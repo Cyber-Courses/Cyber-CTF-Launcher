@@ -79,9 +79,17 @@ pub(crate) const RECOVERING: &str = "Docker kept something of an earlier run: cl
 #[cfg(test)]
 pub(crate) const PREPARE: [&str; 5] = [LOW_MEMORY, EMULATING, OPENING_UTM, CLEARING_LEFTOVERS, RECOVERING];
 
+/// Said once a lab is up and its attack box is added in the same operation ("start it with each
+/// lab"): the lab page files what follows (its image's download, its container) under a step of
+/// its own, "Add the attack box", rather than back under the lab's own steps.
+pub(crate) const ADDING_ATTACK_BOX: &str = "Adding the attack box…";
+
+/// How the line starts when that box couldn't be added: the lab page marks its step failed.
+pub(crate) const ATTACK_BOX_NOT_ADDED: &str = "The lab is up, but its attack box couldn't be added";
+
 /// A lab up whose attack box, started with each lab, couldn't be added (`why`): the lab stays up.
 pub(crate) fn attack_box_not_added(why: &str) -> String {
-    format!("The lab is up, but its attack box couldn't be added ({why}). Add it from the lab's page.")
+    format!("{ATTACK_BOX_NOT_ADDED} ({why}). Add it from the lab's page.")
 }
 
 /// A lab's VMs asking for `needed_mb` of memory with only `available_mb` free here.

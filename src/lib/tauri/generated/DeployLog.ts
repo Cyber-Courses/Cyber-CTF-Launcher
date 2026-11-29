@@ -16,6 +16,13 @@ export const FETCH_LINES: readonly string[] = ["Downloading ", "Lab installed", 
  *  comes first (Rust's `deploy_log::PREPARE`). */
 export const PREPARE_LINES: readonly string[] = ["This lab's VMs ask for about ", "Emulating ", "Opening UTM and waiting for it to answer…", "Clearing a previous, stopped run…", "Docker kept something of an earlier run: clearing it, then starting again…"];
 
+/** The line said when a lab just up gets its attack box in the same operation: what follows is the "Add the attack box"
+ *  step (Rust's `deploy_log::ADDING_ATTACK_BOX`). */
+export const ADDING_ATTACK_BOX = "Adding the attack box…";
+
+/** How the line starts when that box couldn't be added (Rust's `deploy_log::ATTACK_BOX_NOT_ADDED`). */
+export const ATTACK_BOX_NOT_ADDED = "The lab is up, but its attack box couldn't be added";
+
 /** Every step id the runner says, in the order a format goes through its own (Rust's `deploy_log::step_ids`): the lab
  *  page names each. */
 export const STEP_IDS = ["images", "create", "start", "health", "boxes", "up", "provision", "init", "apply", "ready"] as const;
