@@ -145,6 +145,40 @@ describe("deriveSteps", () => {
     ]);
   });
 
+  it("gives the attack box added once the lab is up its own step, leaving the lab's steps done", () => {
+    // The owner's screen: the box's image download reopened "Get images" (3/11) after every
+    // step of the lab was done.
+    const lab = [" web Pulled", " Container web-1  Started"];
+    const labMarks = [said(0, "images started"), said(1, "images done 1/1"), said(1, "start started 0/1"), said(2, "start done 1/1")];
+    const box = ["Adding the attack box…", " d6aa418261cb Downloading 186.2MB", " Container box-1  Started"];
+    const boxMarks = [said(3, "images started"), said(4, "images started 0/1"), said(5, "images done 1/1"), said(5, "start started 0/1")];
+    expect(steps([...lab, ...box], [...labMarks, ...boxMarks])).toEqual([
+      ["images", "labs.deploy.phases.images", 1, "ok", "1/1"],
+      ["start", "labs.deploy.phases.start", 1, "ok", "1/1"],
+      ["attackBox", "labs.deploy.steps.attackBox", 3, "running", "labs.deploy.phases.start 0/1"],
+    ]);
+    // Its steps done: done too.
+    expect(steps([...lab, ...box], [...labMarks, ...boxMarks, said(5, "start done 1/1")]).at(-1)).toEqual([
+      "attackBox",
+      "labs.deploy.steps.attackBox",
+      3,
+      "ok",
+      null,
+    ]);
+  });
+
+  it("marks the attack box's step failed when it isn't added, the lab's steps left done", () => {
+    const lines = [
+      " Container web-1  Started",
+      "Adding the attack box…",
+      "The lab is up, but its attack box couldn't be added (no space). Add it from the lab's page.",
+    ];
+    expect(steps(lines, [said(0, "start started"), said(1, "start done 1/1")])).toEqual([
+      ["start", "labs.deploy.phases.start", 1, "ok", "1/1"],
+      ["attackBox", "labs.deploy.steps.attackBox", 2, "fail", null],
+    ]);
+  });
+
   it("an empty log has no steps", () => {
     expect(deriveSteps(t, [])).toEqual([]);
   });

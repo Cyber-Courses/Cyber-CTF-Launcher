@@ -484,7 +484,10 @@ async fn auto_attack_box(
     }
     let added = match status().await {
         Ok(s) if !s.reachable || s.running => return,
-        Ok(_) => attach(AttachPick { network: None, image: settings.attack_image.clone(), desktop: settings.attack_desktop }).await,
+        Ok(_) => {
+            log(crate::runtime::deploy_log::ADDING_ATTACK_BOX.to_owned());
+            attach(AttachPick { network: None, image: settings.attack_image.clone(), desktop: settings.attack_desktop }).await
+        }
         Err(e) => Err(e),
     };
     if let Err(e) = added {
@@ -551,14 +554,17 @@ mod attack_box_tests {
         let (asked, said) = after_launch(on(), Ok(reachable()), Ok(())).await;
         let pick = asked.expect("the box is added in the launch");
         assert_eq!((pick.network, pick.image.as_deref(), pick.desktop), (None, Some("kalilinux/kali-rolling:2026.3"), true));
-        assert!(said.is_empty(), "{said:?}");
+        assert_eq!(said, ["Adding the attack box…"], "the lab page's own step for it");
     }
 
     #[tokio::test]
     async fn a_box_that_cant_be_added_leaves_the_lab_up_and_says_so() {
         let (asked, said) = after_launch(on(), Ok(reachable()), Err(Error::Invalid("no space left on the device".into()))).await;
         assert!(asked.is_some());
-        assert_eq!(said, ["The lab is up, but its attack box couldn't be added (no space left on the device). Add it from the lab's page."]);
+        assert_eq!(
+            said,
+            ["Adding the attack box…", "The lab is up, but its attack box couldn't be added (no space left on the device). Add it from the lab's page."]
+        );
         // Its place unreadable: the same, and nothing asked.
         let (asked, said) = after_launch(on(), Err(Error::Invalid("the run's status can't be read".into())), Ok(())).await;
         assert!(asked.is_none());
