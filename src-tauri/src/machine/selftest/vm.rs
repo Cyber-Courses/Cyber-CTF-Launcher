@@ -64,10 +64,14 @@ pub(super) async fn ensure_box(dirs: &AppDirs, p: isothrum_runner::Provider, bx:
         if let Some(_busy) = Busy::try_take(&VM_BOX_DOWNLOADING) {
             on_line(format!("Downloading {bx} for {}, once…", p.id()));
             let mut line = |l: &str| {
+                let l = box_line::shown(l);
+                if l.is_empty() {
+                    return;
+                }
                 if let Ok(mut last) = VM_BOX_PROGRESS.lock() {
                     l.clone_into(&mut last);
                 }
-                on_line(l.to_owned());
+                on_line(l);
             };
             let added = hypervisor::add_box(&cx, p, bx, &mut line).await.map_err(Error::Invalid)?;
             super::keep(dirs, added).await;
@@ -191,6 +195,8 @@ pub(super) async fn run_test(dirs: &AppDirs, dir: &Path, preferred: Option<Provi
     }
     passed
 }
+
+mod box_line;
 
 #[cfg(test)]
 mod tests;
