@@ -179,6 +179,27 @@ describe("deriveSteps", () => {
     ]);
   });
 
+  it("keeps the attack box's step on the step still running, and marks it failed for good once one fails", () => {
+    const lines = ["Adding the attack box…", " box Pulling", " box Pulled"];
+    const row = (marks: SaidStep[]) => steps(lines, marks).at(-1);
+    // A step ends while another still runs: the row still says the one running.
+    expect(row([said(1, "images started 0/1"), said(1, "warmup started"), said(2, "images done 1/1")])).toEqual([
+      "attackBox",
+      "labs.deploy.steps.attackBox",
+      3,
+      "running",
+      "warmup",
+    ]);
+    // A step fails: the row fails, naming it, and a later mark doesn't bring it back.
+    expect(row([said(1, "images started"), said(2, "images failed"), said(3, "start started")])).toEqual([
+      "attackBox",
+      "labs.deploy.steps.attackBox",
+      3,
+      "fail",
+      "labs.deploy.phases.images",
+    ]);
+  });
+
   it("an empty log has no steps", () => {
     expect(deriveSteps(t, [])).toEqual([]);
   });
