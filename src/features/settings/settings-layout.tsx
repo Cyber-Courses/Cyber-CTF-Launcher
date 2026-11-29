@@ -44,7 +44,8 @@ export function SectionTitle({ title, description, saved }: { title: string; des
 /** One setting: label + description on the left, its control on the right (or below, when `stacked`).
  *  The row is a size container: narrower than 26.25rem (420px, a small window or a long German
  *  label beside a wide control), the label goes above its control instead of folding into a
- *  column a word wide. */
+ *  column a word wide. Wider, the text keeps at least 14rem: a control too wide to sit beside
+ *  that (Diagnostics' three buttons) wraps below it. */
 export function Row({
   title,
   description,
@@ -63,10 +64,12 @@ export function Row({
       <div
         className={cn(
           "flex flex-col",
-          stacked ? "gap-0" : "gap-2.5 @min-[26.25rem]:flex-row @min-[26.25rem]:items-center @min-[26.25rem]:justify-between @min-[26.25rem]:gap-6",
+          stacked
+            ? "gap-0"
+            : "gap-2.5 @min-[26.25rem]:flex-row @min-[26.25rem]:flex-wrap @min-[26.25rem]:items-center @min-[26.25rem]:justify-between @min-[26.25rem]:gap-x-6",
         )}
       >
-        <div className="min-w-0">
+        <div className={cn("min-w-0", !stacked && "@min-[26.25rem]:min-w-[14rem] @min-[26.25rem]:flex-1")}>
           <div className="text-[0.8125rem] font-medium text-foreground">{title}</div>
           {description && <div className="mt-0.5 text-[0.75rem] leading-relaxed text-muted-foreground">{description}</div>}
         </div>
