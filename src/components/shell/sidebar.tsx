@@ -10,6 +10,7 @@ import type { AuthStatus } from "@/lib/tauri";
 import { cn } from "@/lib/class-names";
 import { useT } from "@/lib/i18n";
 import { useAgentInfo } from "@/lib/use-agent-info";
+import { useThrottled } from "@/lib/use-throttled";
 import { NAV, type ActiveLab, type Tab } from "@/components/shell/shell-model";
 
 type SidebarProps = {
@@ -163,6 +164,24 @@ const sameActiveLab = (a: { lab: ActiveLab; onNavigate: unknown }, b: { lab: Act
   a.lab.op?.machine === b.lab.op?.machine &&
   a.lab.op?.step === b.lab.op?.step;
 
+/** How often the step line may change: a pull's progress changes many times a second. */
+const STEP_EVERY_MS = 1000;
+
+/** The step an operation is at, at most once a second. It fades in when the step itself changes
+ *  (another layer, Downloading to Extracting), not when only its numbers move. */
+function StepLine({ step }: { step: string }) {
+  const shown = useThrottled(step, STEP_EVERY_MS);
+  return (
+    <span key={stepKind(shown)} className="animate-fade-in block truncate font-mono text-[0.625rem] text-faint" title={shown}>
+      {shown}
+    </span>
+  );
+}
+
+/** A step without its numbers: `d6aa418261cb Downloading 186.2MB/300MB` and the same at 190MB
+ *  are one step. */
+const stepKind = (step: string) => step.replace(/[\d.]+/g, "#");
+
 /** A lab running or busy: its name, then what it is doing and the step it is at. */
 const ActiveLabItem = memo(function ActiveLabItem({ lab, onNavigate }: { lab: ActiveLab; onNavigate: (tab: Tab, slug?: string) => void }) {
   const t = useT();
@@ -182,12 +201,7 @@ const ActiveLabItem = memo(function ActiveLabItem({ lab, onNavigate }: { lab: Ac
         {op ? (
           <>
             <span className="block truncate font-mono text-[0.625rem] text-warning">{operationLabel(op)}</span>
-            {/* The step the operation is at, re-entering as it changes. */}
-            {op.step && (
-              <span key={op.step} className="animate-fade-in block truncate font-mono text-[0.625rem] text-faint" title={op.step}>
-                {op.step}
-              </span>
-            )}
+            {op.step && <StepLine step={op.step} />}
           </>
         ) : (
           <span className="block truncate font-mono text-[0.625rem] text-faint">{t("shell.sidebar.labRunning")}</span>
