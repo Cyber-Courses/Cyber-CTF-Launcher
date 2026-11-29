@@ -6,6 +6,17 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Vagrant installed by the setup is found at once on a Mac.** On a Mac with Apple silicon,
+  `/usr/local/bin` doesn't exist until Vagrant's installer makes it, so the check right after the
+  install still said Vagrant was missing and its plugin couldn't be installed until a restart.
+  Isothrum 3.0.2 looks there before the folder exists.
+- **An install button says where it is.** After Installing…, it reads Checking… while the
+  machine is checked again, and Check again if the check still misses what was installed.
+- **Sign-in ends on cyberctf.org.** The browser tab goes on to the website's "You're signed in"
+  page instead of staying on the 127.0.0.1 address.
+
 ## [2.0.0] — 2026-11-23
 
 ### Added
