@@ -12,8 +12,10 @@ should (RFC 8252): the player never copies a token. The code is in
    (`prompt=select_account`).
 2. cyber-auth redirects to a one-shot server the launcher runs on
    `http://127.0.0.1:<port>/callback` (the first free one of 47290, 47291, 47292). The launcher
-   checks the `state`, exchanges the code with its PKCE verifier, and only then tells the browser
-   tab "You're signed in. You can close this tab."
+   checks the `state`, exchanges the code with its PKCE verifier, and only then sends the browser
+   tab on (303) to the website's `https://www.cyberctf.org/launcher/sign-in/done` ("You're signed
+   in"), or `/failed` when the sign-in didn't finish, so the tab never stays on the 127.0.0.1
+   address.
 3. The tokens go to the OS keychain (macOS Keychain, Secret Service on Linux, Windows Credential
    Manager), never to a file or the webview. The access token is refreshed silently a minute
    before it expires, so the session survives restarts until the refresh token is revoked.
