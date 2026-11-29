@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { LogConsole } from "@/components/ui/log-console";
 import { StatusDot } from "@/components/ui/status-pill";
 import { StepCircle } from "@/features/machine/step-row";
-import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
+import { type InstallPhase, MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import { useCopy } from "@/components/ui/copy-value";
 import { useT } from "@/lib/i18n";
 import { openExternal } from "@/lib/failure";
@@ -138,6 +138,53 @@ export function Skipped({ title, reason }: { title: string; reason: string }) {
 }
 
 /** A button's label, or a spinner and `label` while its action runs. */
+/** The button of a row's install (`id` in the setup's installs): its label while nothing ran,
+ *  then "Installing…" while it runs and "Checking…" while the machine check after it runs. A row
+ *  still shown once its install finished means the check misses what it installed: the button then
+ *  checks again instead of installing again. */
+export function InstallButton({
+  id,
+  setup,
+  primary,
+  size = "xs",
+  disabled = false,
+  onInstall,
+  children,
+}: {
+  id: string;
+  setup: MachineSetupState;
+  primary: boolean;
+  size?: "xs" | "sm";
+  disabled?: boolean;
+  onInstall: () => void;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const phase: InstallPhase = setup.installs.phase(id);
+  const spinner = size === "xs" ? "size-3" : "size-3.5";
+  if (phase === "finished") {
+    return (
+      <Button
+        variant="outline"
+        size={size}
+        onClick={() => {
+          setup.installs.checkAgain(id);
+        }}
+        disabled={!setup.installs.canInstall}
+      >
+        <Check className={spinner} aria-hidden /> {t("machine.vm.checkAgain")}
+      </Button>
+    );
+  }
+  return (
+    <Button variant={primary ? "primary" : "outline"} size={size} onClick={onInstall} disabled={disabled || !setup.installs.canInstall}>
+      <BusyLabel busy={phase !== null} label={t(phase === "checking" ? "machine.vm.checkingInstall" : "machine.vm.installing")} spinner={spinner}>
+        {children}
+      </BusyLabel>
+    </Button>
+  );
+}
+
 export function BusyLabel({ busy, label, spinner = "size-3.5", children }: { busy: boolean; label: string; spinner?: string; children: ReactNode }) {
   return busy ? (
     <>

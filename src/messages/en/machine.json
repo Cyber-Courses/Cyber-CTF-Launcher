@@ -349,6 +349,8 @@
     "share": "Let VirtualBox use it",
     "sharing": "Setting up…",
     "shareLog": "Letting VirtualBox share the CPU's virtualization with KVM…",
+    "checkingInstall": "Checking…",
+    "checkAgain": "Check again",
     "installPlugin": "Install plugin",
     "utilityDetail": "HashiCorp's service the VMware plugin drives VMware through. Installed from HashiCorp's signed package; asks for your password.",
     "utilityTitle": "Vagrant VMware Utility",

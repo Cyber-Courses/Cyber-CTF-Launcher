@@ -349,6 +349,8 @@
     "share": "Deixar o VirtualBox usá-la",
     "sharing": "Configurando…",
     "shareLog": "Compartilhando a virtualização do processador entre o KVM e o VirtualBox…",
+    "checkingInstall": "Verificando…",
+    "checkAgain": "Verificar de novo",
     "installPlugin": "Instalar plugin",
     "utilityDetail": "O serviço da HashiCorp pelo qual o plugin VMware controla o VMware. Instalado a partir do pacote assinado da HashiCorp; pede sua senha.",
     "utilityTitle": "Vagrant VMware Utility",

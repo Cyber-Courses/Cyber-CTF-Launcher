@@ -1,10 +1,9 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { type ProviderStatus, type SystemReport } from "@/lib/tauri";
 import { UTILITY, UtilityRequirement } from "@/features/machine/setup-steps/utility-requirement";
 import { providerLabel } from "@/features/machine/hypervisors";
-import { BusyLabel, Log, OwnInstall, Requirement } from "@/features/machine/setup-steps/parts";
+import { InstallButton, Log, OwnInstall, Requirement } from "@/features/machine/setup-steps/parts";
 import { actionFor, vagrantActions } from "@/features/machine/setup-steps/plan";
 import { chosenHypervisor } from "@/features/machine/setup-steps/steps";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
@@ -55,18 +54,16 @@ export function VagrantRequirements({ choice, report, setup }: { choice: Provide
               <OwnInstall action={vagrant} name="Vagrant" />
             ) : (
               // The first thing missing is the jewel: Vagrant, then its plugin (one per view).
-              <Button
-                variant="primary"
-                size="xs"
-                onClick={() => {
+              <InstallButton
+                id="vagrant"
+                setup={setup}
+                primary
+                onInstall={() => {
                   setup.installs.install("vagrant", "vagrant", t("machine.vm.installVagrantLog"), "Vagrant");
                 }}
-                disabled={!setup.installs.canInstall}
               >
-                <BusyLabel busy={setup.installs.installing === "vagrant"} label={t("machine.vm.installing")} spinner="size-3">
-                  {t("machine.vm.installVagrant")}
-                </BusyLabel>
-              </Button>
+                {t("machine.vm.installVagrant")}
+              </InstallButton>
             )
           }
         />
@@ -101,18 +98,17 @@ function PluginRequirement({
       detail={ok || report.vagrant.installed ? plugin : t("machine.vm.pluginLater", { plugin })}
       failed={setup.installs.failure(plugin)}
       action={
-        <Button
-          variant={report.vagrant.installed ? "primary" : "outline"}
-          size="xs"
-          onClick={() => {
+        <InstallButton
+          id={plugin}
+          setup={setup}
+          primary={report.vagrant.installed}
+          disabled={!report.vagrant.installed}
+          onInstall={() => {
             setup.installs.installPlugin(plugin);
           }}
-          disabled={!setup.installs.canInstall || !report.vagrant.installed}
         >
-          <BusyLabel busy={setup.installs.installing === plugin} label={t("machine.vm.installing")} spinner="size-3">
-            {t("machine.vm.installPlugin")}
-          </BusyLabel>
-        </Button>
+          {t("machine.vm.installPlugin")}
+        </InstallButton>
       }
     />
   );
