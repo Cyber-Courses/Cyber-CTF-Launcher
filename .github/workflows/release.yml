@@ -93,6 +93,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       tag: ${{ steps.draft.outputs.tag }}
+      release_id: ${{ steps.draft.outputs.release_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -111,13 +112,15 @@ jobs:
           version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
           tag="${REF_NAME:-v$version}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # The builds upload to this release by its id, draft or not: on a re-run after the release
+          # was published, looking it up by tag as a draft found none and made a second one.
           for attempt in 1 2 3 4 5; do
-            if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-              echo "Release $tag exists."; exit 0
+            if id=$(gh release view "$tag" --repo "${{ github.repository }}" --json databaseId --jq .databaseId 2>/dev/null); then
+              echo "Release $tag exists (id $id)."; echo "release_id=$id" >> "$GITHUB_OUTPUT"; exit 0
             fi
             if gh release create "$tag" --repo "${{ github.repository }}" --draft --target "${{ github.sha }}" \
                 --title "Cyber CTF v$version" --notes "Download the installer for your platform below."; then
-              exit 0
+              continue
             fi
             echo "Creating $tag failed (attempt $attempt); retrying."
             sleep $((attempt * 15))
@@ -303,6 +306,8 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         with:
+          # The release prepare made or found, a draft or (on a re-run) already published.
+          releaseId: ${{ needs.prepare.outputs.release_id }}
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: "Cyber CTF v__VERSION__"
           releaseBody: "Download the installer for your platform below."
