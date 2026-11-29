@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-pill";
 import { type ProviderStatus, type SetupAction, type SystemReport } from "@/lib/tauri";
 import { cantRun, providerLabel, localHypervisors } from "@/features/machine/hypervisors";
-import { BusyLabel, Log } from "@/features/machine/setup-steps/parts";
+import { BusyLabel, InstallButton, Log } from "@/features/machine/setup-steps/parts";
 import { getActions } from "@/features/machine/setup-steps/plan";
 import { Choice, ChoiceAction, ChoiceGrid } from "@/components/ui/choice-card";
 import { chosenHypervisor } from "@/features/machine/setup-steps/steps";
@@ -107,18 +107,17 @@ export function GetHypervisor({ choice, report, setup }: { choice: ProviderStatu
     return (
       <ChoiceAction>
         <span className="text-[0.8125rem] text-muted-foreground">{t("machine.vm.canInstallNamed", { name: label })}</span>
-        <Button
-          variant="primary"
+        <InstallButton
+          id={choice.provider}
+          setup={setup}
+          primary
           size="sm"
-          onClick={() => {
+          onInstall={() => {
             setup.installs.install(choice.provider, dependency, t("machine.vm.installLog", { name: label }), label);
           }}
-          disabled={!setup.installs.canInstall}
         >
-          <BusyLabel busy={setup.installs.installing === choice.provider} label={t("machine.vm.installing")}>
-            {t("machine.vm.install", { name: label })}
-          </BusyLabel>
-        </Button>
+          {t("machine.vm.install", { name: label })}
+        </InstallButton>
       </ChoiceAction>
     );
   }

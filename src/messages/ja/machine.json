@@ -349,6 +349,8 @@
     "share": "VirtualBox に使わせる",
     "sharing": "設定中…",
     "shareLog": "KVM と VirtualBox でプロセッサーの仮想化を共有しています…",
+    "checkingInstall": "確認中…",
+    "checkAgain": "もう一度確認",
     "installPlugin": "プラグインをインストール",
     "utilityDetail": "VMware プラグインが VMware を操作するための HashiCorp のサービスです。HashiCorp の署名付きパッケージからインストールし、パスワードを求められます。",
     "utilityTitle": "Vagrant VMware Utility",

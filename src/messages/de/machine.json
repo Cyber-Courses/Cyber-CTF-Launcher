@@ -349,6 +349,8 @@
     "share": "VirtualBox nutzen lassen",
     "sharing": "Wird eingerichtet…",
     "shareLog": "KVM teilt die Virtualisierung des Prozessors mit VirtualBox…",
+    "checkingInstall": "Wird geprüft…",
+    "checkAgain": "Erneut prüfen",
     "installPlugin": "Plugin installieren",
     "utilityDetail": "Dienst von HashiCorp, über den das VMware-Plugin VMware steuert. Aus dem signierten Paket von HashiCorp installiert; fragt nach deinem Passwort.",
     "utilityTitle": "Vagrant VMware Utility",

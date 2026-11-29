@@ -63,43 +63,90 @@ function useAsking() {
   return { pending, setPending, cancelPending, asking, setAsking, progress };
 }
 
+/** Where one install is (`useInstalls().phase`). */
+export type InstallPhase = "installing" | "checking" | "finished" | null;
+
+/** Which install runs, which one's machine check runs after it, and which finished in this flow
+ *  (until run again): a row the check still misses once its install finished offers to check
+ *  again rather than to install again. */
+function usePhases(onRefresh: () => unknown) {
+  const [installing, setInstalling] = useState<string | null>(null);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [finished, setFinished] = useState<Partial<Record<string, true>>>({});
+  // Why each install that failed in this flow failed, by its id, until it is run again: its row
+  // says so instead of reading as still to do (or, worse, as done).
+  const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
+  /** Checks the machine again for install `id`, `checking` set until the check has answered. */
+  async function check(id: string) {
+    setChecking(id);
+    try {
+      await onRefresh();
+    } finally {
+      setChecking(null);
+    }
+  }
+  return {
+    installing,
+    idle: installing === null && checking === null,
+    started: (id: string) => {
+      setInstalling(id);
+      setFinished((f) => ({ ...f, [id]: undefined }));
+      setFailures((f) => ({ ...f, [id]: undefined }));
+    },
+    succeeded: (id: string) => {
+      setFinished((f) => ({ ...f, [id]: true }));
+    },
+    failed: (id: string, why: string) => {
+      setFailures((f) => ({ ...f, [id]: why }));
+    },
+    /** Why install `id` failed in this flow, if it did (and wasn't run again since). */
+    failure: (id: string): string | null => failures[id] ?? null,
+    /** The install ended: the machine check after it runs. */
+    ended: async (id: string) => {
+      setInstalling(null);
+      await check(id);
+    },
+    phase: (id: string): InstallPhase => (installing === id ? "installing" : checking === id ? "checking" : finished[id] ? "finished" : null),
+    checkAgain: (id: string) => {
+      void check(id);
+    },
+  };
+}
+
 /** The installs the steps run (a tool, a Vagrant plugin), one at a time, with their log, each
  *  followed by a new machine check. One that asks something of the player (a password prompt, the
  *  agreement a vendor's app will show them, a restart: the report's setup options say what) tells
  *  them first and waits for Install (`pending`), and what the step running asks shows while it
  *  runs (`asking`). Nothing accepts an agreement for them. */
-function useInstalls(report: SystemReport | null, onRefresh: () => void) {
-  const [installing, setInstalling] = useState<string | null>(null);
+function useInstalls(report: SystemReport | null, onRefresh: () => unknown) {
+  // `installing`, `phase`, `checkAgain`, `failure`: what each install is at (`usePhases`).
+  const { idle, started, succeeded, failed, ended, ...phases } = usePhases(onRefresh);
   const [installerOpened, setInstallerOpened] = useState(false);
   // "Turn on WSL 2" finished here: Windows needs a restart, whatever the last check said.
   const [wslTurnedOn, setWslTurnedOn] = useState(false);
   const { lines, run: runLog } = useRunLog();
   // What the log is about (an install id or a plugin): each step shows only its own.
   const [logsFor, setLogsFor] = useState<string | null>(null);
-  // Why each install that failed in this flow failed, by its id, until it is run again: its row
-  // says so instead of reading as still to do (or, worse, as done).
-  const [failures, setFailures] = useState<Partial<Record<string, string>>>({});
   // `pending` (the install waiting for the player), `cancelPending`, `asking` (what the step running asks).
   const { setPending, setAsking, progress, ...consent } = useAsking();
 
   /** Runs install `id`, its log starting at `first`; a failure ends the log with "✗ <why>" and
    *  is kept as the install's failure. */
   async function run(id: string, first: string, task: (onLog: (line: string) => void) => Promise<void>) {
-    setInstalling(id);
+    started(id);
     setLogsFor(id);
-    setFailures((f) => ({ ...f, [id]: undefined }));
     setAsking(null);
     await runLog(first, async (onLog) => {
       try {
         await task(onLog);
+        succeeded(id);
       } catch (e) {
-        setFailures((f) => ({ ...f, [id]: describeError(e) }));
+        failed(id, describeError(e));
         throw e;
       }
     });
-    setInstalling(null);
     setAsking(null);
-    onRefresh();
+    await ended(id);
   }
 
   const installsOff = useToolInstallsOff();
@@ -129,11 +176,9 @@ function useInstalls(report: SystemReport | null, onRefresh: () => void) {
     if (installsOff) return;
     void run(id, translate("machine.vm.shareLog"), (onLog) => shareVirtualization(progress(onLog)));
   };
-  /** No install runs, and the policy allows one. */
-  const canInstall = installing === null && !installsOff;
-  /** Why install `id` failed in this flow, if it did (and wasn't run again since). */
-  const failure = (id: string): string | null => failures[id] ?? null;
-  return { installing, installsOff, canInstall, installerOpened, wslTurnedOn, logs: lines ?? [], logsFor, install, installPlugin, share, failure, ...consent };
+  /** No install runs, nor the check after one, and the policy allows one. */
+  const canInstall = idle && !installsOff;
+  return { ...phases, installsOff, canInstall, installerOpened, wslTurnedOn, logs: lines ?? [], logsFor, install, installPlugin, share, ...consent };
 }
 
 /** Windows counts down to the restart that finishes WSL 2 (or Hyper-V): kept with the flow, not

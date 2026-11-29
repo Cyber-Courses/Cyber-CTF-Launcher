@@ -1,7 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { BusyLabel, OwnInstall, Requirement } from "@/features/machine/setup-steps/parts";
+import { InstallButton, OwnInstall, Requirement } from "@/features/machine/setup-steps/parts";
 import type { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import type { Dependency, SetupAction, UtilityState } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
@@ -43,18 +42,16 @@ export function UtilityRequirement({
         own ? (
           <OwnInstall action={action} name={t("machine.vm.utilityTitle")} />
         ) : (
-          <Button
-            variant={first ? "primary" : "outline"}
-            size="xs"
-            onClick={() => {
+          <InstallButton
+            id={UTILITY}
+            setup={setup}
+            primary={first}
+            onInstall={() => {
               setup.installs.install(UTILITY, UTILITY, t("machine.vm.utilityLog"), t("machine.vm.utilityTitle"));
             }}
-            disabled={!setup.installs.canInstall}
           >
-            <BusyLabel busy={setup.installs.installing === UTILITY} label={t("machine.vm.installing")} spinner="size-3">
-              {utility === "stopped" ? t("machine.vm.utilityRestart") : t("machine.vm.utilityInstall")}
-            </BusyLabel>
-          </Button>
+            {utility === "stopped" ? t("machine.vm.utilityRestart") : t("machine.vm.utilityInstall")}
+          </InstallButton>
         )
       }
     />

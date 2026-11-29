@@ -38,7 +38,7 @@ function Step({
 }: {
   step: MachineStep;
   report: SystemReport;
-  onRefresh?: () => void;
+  onRefresh?: () => unknown;
   onSetup?: (s: MachineSetupState) => void;
 }) {
   const report = withSetup(machine);
@@ -547,6 +547,15 @@ describe("VM step", () => {
   });
 });
 
+/** A Windows machine with VMware but no Vagrant yet: Vagrant, VMware's plugin and its utility to install. */
+const vagrantMissing = (): SystemReport =>
+  withNeeds({
+    ...readyReport(),
+    os: "windows",
+    vagrant: { installed: false, version: null },
+    vmProviders: [hv({ provider: "vmware_desktop", available: false, plugin: "vagrant-vmware-desktop", pluginInstalled: false, utility: "missing" })],
+  });
+
 describe("Vagrant step", () => {
   it("says there is nothing for Vagrant to drive without a local hypervisor", () => {
     installTauri();
@@ -557,12 +566,7 @@ describe("Vagrant step", () => {
   it("installs Vagrant, then the hypervisor's plugin", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    const report: SystemReport = withNeeds({
-      ...readyReport(),
-      os: "windows",
-      vagrant: { installed: false, version: null },
-      vmProviders: [hv({ provider: "vmware_desktop", available: false, plugin: "vagrant-vmware-desktop", pluginInstalled: false, utility: "missing" })],
-    });
+    const report = vagrantMissing();
     const r = render(<Step step="vagrant" report={report} />);
     expect(text()).toContain("vagrant-vmware-desktop, once Vagrant is installed.");
     expect(button(/install plugin/i).hasAttribute("disabled")).toBe(true);
@@ -578,6 +582,30 @@ describe("Vagrant step", () => {
     await flush();
     expect(calls.find((c) => c.cmd === "install_vagrant_plugin")?.args).toMatchObject({ plugin: "vagrant-vmware-desktop" });
     expect(text()).toContain("Installing the Vagrant plugin vagrant-vmware-desktop…");
+  });
+
+  it("says Checking… while the check after an install runs, then offers to check again if it still misses it", async () => {
+    installTauri();
+    const user = userEvent.setup();
+    const report = vagrantMissing();
+    let answer = () => {};
+    const onRefresh = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(<Step step="vagrant" report={report} onRefresh={onRefresh} />);
+    await user.click(button(/install vagrant/i));
+    await agreeToInstall(user);
+    await flush();
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(within(requirement("Vagrant")).getByRole("button").textContent).toContain("Checking…");
+    answer();
+    await flush();
+    // The check still misses Vagrant: the row offers to check again, not to install again.
+    await user.click(within(requirement("Vagrant")).getByRole("button", { name: /check again/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(2);
   });
 
   /** The owner's Apple Silicon Mac when the loop was seen: Fusion installed, Vagrant in with other
