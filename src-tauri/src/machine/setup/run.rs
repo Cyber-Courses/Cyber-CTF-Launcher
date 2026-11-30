@@ -181,10 +181,11 @@ mod tests {
         let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
         let report = system::system_check(t.dirs()).await;
         let mut events = Vec::new();
-        // Ready for containers on a machine without Docker: its install is the first step (one of
-        // the player's own where the guided setup doesn't install, as on an unknown Linux).
+        // Ready for containers on a machine without them: its first step (WSL on Windows, Docker
+        // elsewhere) is run, or left to the player where the guided setup doesn't install (an
+        // unknown Linux), and ended.
         let wanted = Wanted { paths: vec![isothrum_machine::setup::SetupPath::Docker], ..Wanted::default() };
         let walked = walk(&t.dirs(), &wanted, report, OnFailure::Stop, |e| events.push(e)).await;
-        assert!(format!("{events:?}").contains("Ended { item: \"docker\""), "{walked:?}: {events:?}");
+        assert!(format!("{events:?}").contains("Ended { item: "), "{walked:?}: {events:?}");
     }
 }
