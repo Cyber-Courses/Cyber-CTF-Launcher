@@ -33,6 +33,8 @@ pub(crate) struct Engine {
     pub(crate) failing_pull: bool,
     /// `compose up` is told here as it begins, then runs until it is cut short (a long download).
     pub(crate) held_up: Option<std::sync::Arc<tokio::sync::Notify>>,
+    /// `compose up` takes this long (a slow engine): an operation stays under way that long.
+    pub(crate) slow_up: Option<std::time::Duration>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -62,29 +64,7 @@ pub(crate) fn answer(engine: &Mutex<Engine>, call: &Call) -> Reply {
         "config" => Reply::ok(
             r#"{"services":{"web":{"ports":[{"target":80,"host_ip":"127.0.0.1","published":"","protocol":"tcp"}]}},"networks":{"lab":{"name":"cyberctf-web_lab"}}}"#,
         ),
-        // Compose pulls what it lacks inside its `up`.
-        "up" if e.failing_pull && !has("--no-recreate") => {
-            Reply::fail(18, "Error response from daemon: toomanyrequests: You have reached your pull rate limit")
-        }
-        // A resume: what exists is started as it is.
-        "up" if has("--no-recreate") => {
-            if e.containers == Containers::Stopped {
-                e.containers = Containers::Up;
-            }
-            Reply::ok("")
-        }
-        "up" if e.failing_up => Reply::fail(1, "Error response from daemon: pull access denied"),
-        "up" if e.held_up.is_some() => {
-            e.held_up.iter().for_each(|began| began.notify_one());
-            let mut held = Reply::ok("");
-            held.delay = std::time::Duration::from_secs(3600);
-            held
-        }
-        "up" => {
-            e.containers = Containers::Up;
-            e.host_port = if call.env("ISOLOOM_PUBLISH_FIXED").is_some() { 8080 } else { 41873 };
-            Reply::ok(" Container cyberctf-web-web-1  Started")
-        }
+        "up" => up(&mut e, call, has("--no-recreate")),
         "run" if rest.iter().any(|a| a == "isoloom-check") => Reply::ok("isoloom-check: PASS http://web/\nisoloom-check: END 1 passed, 0 failed"),
         "stop" => {
             if e.containers == Containers::Up {
@@ -109,6 +89,40 @@ pub(crate) fn answer(engine: &Mutex<Engine>, call: &Call) -> Reply {
             Reply::ok("")
         }
         _ => Reply::ok(""),
+    }
+}
+
+/// The engine's answer to `compose up` (`resume`: with `--no-recreate`, what exists started as it is).
+fn up(e: &mut Engine, call: &Call, resume: bool) -> Reply {
+    match () {
+        // A slow engine: any `up` (a start or a resume) takes its time.
+        () if e.slow_up.is_some() => {
+            e.containers = Containers::Up;
+            let mut slow = Reply::ok(" Container cyberctf-web-web-1  Started");
+            slow.delay = e.slow_up.unwrap_or_default();
+            slow
+        }
+        // Compose pulls what it lacks inside its `up`.
+        () if e.failing_pull && !resume => Reply::fail(18, "Error response from daemon: toomanyrequests: You have reached your pull rate limit"),
+        // A resume: what exists is started as it is.
+        () if resume => {
+            if e.containers == Containers::Stopped {
+                e.containers = Containers::Up;
+            }
+            Reply::ok("")
+        }
+        () if e.failing_up => Reply::fail(1, "Error response from daemon: pull access denied"),
+        () if e.held_up.is_some() => {
+            e.held_up.iter().for_each(|began| began.notify_one());
+            let mut held = Reply::ok("");
+            held.delay = std::time::Duration::from_secs(3600);
+            held
+        }
+        () => {
+            e.containers = Containers::Up;
+            e.host_port = if call.env("ISOLOOM_PUBLISH_FIXED").is_some() { 8080 } else { 41873 };
+            Reply::ok(" Container cyberctf-web-web-1  Started")
+        }
     }
 }
 
