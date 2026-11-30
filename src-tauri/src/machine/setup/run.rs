@@ -108,3 +108,82 @@ pub async fn walk(dirs: &AppDirs, wanted: &Wanted, report: SystemReport, on_fail
     )
     .await
 }
+
+#[cfg(test)]
+mod tests {
+    use isothrum_machine::providers::Unavailable;
+    use isothrum_machine::setup::ManualReason;
+    use isothrum_runner::fake::{FakeProcesses, Reply};
+
+    use super::*;
+    use crate::machine::system::docker::Engine;
+    use crate::machine::tools::install::Dependency;
+
+    fn manual(reason: ManualReason, url: Option<&str>) -> Action {
+        Action::Manual { interactions: Vec::new(), reason, dependency: Some(Dependency::Vagrant), url: url.map(str::to_owned) }
+    }
+
+    #[test]
+    fn a_step_the_setup_doesnt_run_is_skipped_or_failed_saying_why() {
+        assert!(matches!(left_alone(&manual(ManualReason::Distribution, None)), Some(Outcome::Skipped(_))));
+        assert_eq!(
+            left_alone(&manual(ManualReason::Vendor, Some("https://vendor.example"))),
+            Some(Outcome::Skipped("links out: https://vendor.example".into()))
+        );
+        assert_eq!(left_alone(&manual(ManualReason::Vendor, None)), Some(Outcome::Skipped("links out: its vendor's site".into())));
+        let blocked = Action::Blocked { reason: Unavailable::VagrantMissing };
+        assert!(matches!(left_alone(&blocked), Some(Outcome::Failed(why)) if why.starts_with("can't run here: ")));
+        assert_eq!(left_alone(&Action::Relogin), None, "the setup's own step");
+    }
+
+    #[test]
+    fn a_dry_run_says_what_each_step_would_do() {
+        let install = Action::Install { dependency: Dependency::Vagrant, interactions: Vec::new() };
+        assert_eq!(would(&install).unwrap(), format!("would install {}", name(Dependency::Vagrant)));
+        assert_eq!(would(&Action::Plugin { plugin: "vagrant-qemu".into() }).unwrap(), "would install the Vagrant plugin vagrant-qemu");
+        assert_eq!(would(&Action::StartEngine { engine: Engine::Colima }).unwrap(), format!("would start {}", Engine::Colima.id()));
+        assert_eq!(would(&Action::UseEngine { engine: Engine::Colima }).unwrap(), format!("would point Docker at {}", Engine::Colima.id()));
+        assert!(would(&Action::ShareVirtualization { interactions: Vec::new() }).unwrap().contains("share the CPU's virtualization"));
+        assert_eq!(would(&Action::Restart { feature: WindowsFeature::Wsl }).unwrap(), "would restart the computer to turn WSL 2 on");
+        assert_eq!(would(&Action::Restart { feature: WindowsFeature::Hyperv }).unwrap(), "would restart the computer to turn Hyper-V on");
+        assert_eq!(would(&Action::Relogin).unwrap(), "would sign out and back in");
+        assert!(would(&Action::Blocked { reason: Unavailable::KvmSharesAfterRestart }).unwrap().starts_with("would restart the computer: "));
+        assert_eq!(would(&Action::Blocked { reason: Unavailable::VagrantMissing }), None);
+        assert_eq!(would(&manual(ManualReason::Vendor, None)), None);
+    }
+
+    #[tokio::test]
+    async fn each_step_runs_by_the_windows_command_and_a_restart_is_left_to_say() {
+        let t = crate::testing::test_app::TestApp::new();
+        let dirs = t.dirs();
+        // Every tool refuses: each step the setup runs fails, saying why; none is said done.
+        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let mut lines = Vec::new();
+        for action in [
+            Action::Install { dependency: Dependency::Vagrant, interactions: Vec::new() },
+            Action::Plugin { plugin: "vagrant-qemu".into() },
+            Action::StartEngine { engine: Engine::Colima },
+            Action::UseEngine { engine: Engine::Colima },
+            Action::ShareVirtualization { interactions: Vec::new() },
+        ] {
+            let outcome = run_step(&dirs, &action, |l| lines.push(l)).await;
+            assert!(matches!(outcome, Outcome::Failed(_)), "{action:?}: {outcome:?}");
+        }
+        assert_eq!(run_step(&dirs, &Action::Relogin, |_| {}).await, Outcome::Skipped("needs to sign out and back in".into()));
+        assert!(matches!(run_step(&dirs, &manual(ManualReason::Vendor, None), |_| {}).await, Outcome::Skipped(_)));
+    }
+
+    #[tokio::test]
+    async fn a_walk_stops_at_the_first_failed_step_when_asked() {
+        let t = crate::testing::test_app::TestApp::new();
+        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let report = system::system_check(t.dirs()).await;
+        let mut events = Vec::new();
+        // Ready for containers on a machine without Docker: its install is the first step, run, and
+        // failed (every tool refuses), which stops the walk.
+        let wanted = Wanted { paths: vec![isothrum_machine::setup::SetupPath::Docker], ..Wanted::default() };
+        let walked = walk(&t.dirs(), &wanted, report, OnFailure::Stop, |e| events.push(e)).await;
+        assert!(!events.is_empty(), "{walked:?}");
+        assert!(format!("{events:?}").contains("Failed"), "{events:?}");
+    }
+}
