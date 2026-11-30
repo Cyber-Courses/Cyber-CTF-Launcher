@@ -40,7 +40,6 @@ async fn cyberctf(t: &TestApp, args: &[&str]) -> Ran {
 }
 
 /// Runs `cyberctf <args>` on `t`'s folders, on a terminal (`--yes` then still prompts to elevate).
-#[cfg(target_os = "linux")]
 async fn on_a_terminal(t: &TestApp, args: &[&str]) -> Ran {
     run_cyberctf(t, args, true).await
 }
@@ -534,4 +533,39 @@ async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
     let asked: Vec<String> =
         backend.calls().iter().map(|c| c["query"].as_str().unwrap_or_default().split_whitespace().take(4).collect::<Vec<_>>().join(" ")).collect();
     assert_eq!(asked.len(), 3, "{asked:?}");
+}
+
+#[tokio::test]
+async fn on_a_terminal_a_destructive_command_asks_and_takes_only_yes() {
+    let t = TestApp::new();
+    t.host("pve", "proxmox", json!({}));
+    crate::runtime::server::secrets::use_test_file(t.data().join("secrets.json"));
+    super::answer_next("no");
+    let declined = on_a_terminal(&t, &["servers", "remove", "pve", "--json"]).await;
+    assert_eq!(declined.exit, Exit::Usage, "{:?}", declined.lines);
+    assert!(declined.stderr.contains("Remove the saved server pve? [y/N]") || declined.text.contains("[y/N]"), "{} {}", declined.text, declined.stderr);
+    super::answer_next("Yes");
+    let removed = on_a_terminal(&t, &["servers", "remove", "pve", "--json"]).await;
+    assert_eq!((removed.exit, &removed.last()["data"]), (Exit::Ok, &json!({ "removed": "pve" })), "{:?}", removed.lines);
+}
+
+#[tokio::test]
+async fn the_help_and_a_command_line_missing_its_command_are_said_as_text() {
+    let t = TestApp::new();
+    let help = cyberctf(&t, &["--help"]).await;
+    assert_eq!(help.exit, Exit::Ok);
+    assert!(help.text.contains("Usage"), "{}", help.text);
+    let bare = cyberctf(&t, &[]).await;
+    assert_eq!(bare.exit, Exit::Usage, "{} {}", bare.text, bare.stderr);
+}
+
+#[test]
+fn the_verbose_log_writes_info_and_above_only() {
+    use log::Log as _;
+    let info = log::Metadata::builder().level(log::Level::Info).build();
+    let debug = log::Metadata::builder().level(log::Level::Debug).build();
+    assert!(super::StderrLog.enabled(&info) && !super::StderrLog.enabled(&debug));
+    super::StderrLog.log(&log::Record::builder().level(log::Level::Info).args(format_args!("said")).build());
+    super::StderrLog.log(&log::Record::builder().level(log::Level::Debug).args(format_args!("not said")).build());
+    super::StderrLog.flush();
 }
