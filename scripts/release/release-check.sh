@@ -54,7 +54,7 @@ esac
 RUST_LINES_FLOOR=${RUST_LINES_FLOOR:-$default_floor}
 # The files the coverage leaves out: the opt-in integration tests, which run only against a real
 # Docker engine, hypervisor or server (test code, not the app's).
-RUST_COV_IGNORE="src/integration_tests/"
+RUST_COV_IGNORE='src[/\\]integration_tests[/\\]' # either separator: Windows' paths say src\integration_tests\
 # The short list while you work (pnpm check:fast, and ci.yml on pull requests into dev): what a
 # change most often breaks, in a few minutes.
 FAST_STEPS="prereqs install format clippy unit-rust other-platforms types lint unit-web"
