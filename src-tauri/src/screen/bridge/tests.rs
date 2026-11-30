@@ -62,6 +62,15 @@ async fn connect(port: u16, token: &str, origin: &str) -> (TcpStream, String) {
     (s, String::from_utf8_lossy(&head).into_owned())
 }
 
+/// A bridge armed for `target`, and its viewer, connected and upgraded from the app's page.
+async fn viewing(target: Target) -> (Bridge, TcpStream) {
+    let bridge = Bridge::bind().await.unwrap();
+    let token = bridge.arm(target);
+    let (viewer, head) = connect(bridge.port(), &token, "tauri://localhost").await;
+    assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+    (bridge, viewer)
+}
+
 #[tokio::test]
 async fn the_bridge_listens_on_the_loopback_relays_one_viewer_and_spends_its_token() {
     // A fake VNC server: says its version, then echoes what it reads.
@@ -111,10 +120,7 @@ async fn a_ping_is_answered_whole_while_the_screen_streams() {
         // Held open: the relay runs until the test is done with it.
         let _ = s.read(&mut [0u8; 1]).await;
     });
-    let bridge = Bridge::bind().await.unwrap();
-    let token = bridge.arm(Target::Tcp(vnc_at));
-    let (mut viewer, head) = connect(bridge.port(), &token, "tauri://localhost").await;
-    assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+    let (bridge, mut viewer) = viewing(Target::Tcp(vnc_at)).await;
     let mut ping = masked(b"hi");
     ping[0] = 0x89;
     viewer.write_all(&ping).await.unwrap();
@@ -156,9 +162,7 @@ async fn a_screen_that_doesnt_answer_closes_the_viewers_connection_saying_why() 
     let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = silent.local_addr().unwrap();
     let accepting = tokio::spawn(async move { silent.accept().await.map(|(s, _)| s) });
-    let bridge = Bridge::bind().await.unwrap();
-    let token = bridge.arm(Target::Tcp(at));
-    let (mut viewer, _) = connect(bridge.port(), &token, "tauri://localhost").await;
+    let (_bridge, mut viewer) = viewing(Target::Tcp(at)).await;
     // The clock stops only once the bridge's connection is accepted: paused while the connect
     // is still in flight, the idle runtime would jump to the connect limit first. Held open,
     // so the screen stays connected and silent.
@@ -216,10 +220,7 @@ async fn server_bytes(s: &mut TcpStream, buf: &mut Vec<u8>, n: usize) -> Vec<u8>
 #[ignore = "needs a VNC server with no password: CYBERCTF_TEST_SCREEN_VNC=<loopback host:port>"]
 async fn a_real_vnc_server_answers_through_the_bridge() {
     let at: SocketAddr = std::env::var("CYBERCTF_TEST_SCREEN_VNC").expect("CYBERCTF_TEST_SCREEN_VNC").parse().unwrap();
-    let bridge = Bridge::bind().await.unwrap();
-    let token = bridge.arm(Target::Tcp(at));
-    let (mut viewer, head) = connect(bridge.port(), &token, "tauri://localhost").await;
-    assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+    let (_bridge, mut viewer) = viewing(Target::Tcp(at)).await;
     let mut buf = Vec::new();
     let version = server_bytes(&mut viewer, &mut buf, 12).await;
     assert!(version.starts_with(b"RFB 003.00"), "{version:?}");
@@ -236,4 +237,100 @@ async fn a_real_vnc_server_answers_through_the_bridge() {
     let name = server_bytes(&mut viewer, &mut buf, name_len).await;
     println!("the screen through the bridge: {w}x{h}, {}", String::from_utf8_lossy(&name));
     assert!(w > 0 && h > 0);
+}
+
+/// Proxmox VE's console: a `wss://` websocket of its own, signed in with a header, its
+/// self-signed certificate trusted by its confirmed fingerprint.
+fn proxmox_console(port: u16) -> Target {
+    use crate::runtime::server::tls_pin::{Fingerprint, Trust, tests::FINGERPRINT_A};
+    Target::WebSocket {
+        url: format!("wss://127.0.0.1:{port}/api2/json/nodes/pve/qemu/100/vncwebsocket?port=5900&vncticket=t"),
+        header: ("Authorization".into(), "PVEAPIToken=root@pam!t=s".into()),
+        trust: Trust::Pinned(Some(Fingerprint::parse(FINGERPRINT_A).unwrap())),
+    }
+}
+
+#[tokio::test]
+async fn a_proxmox_console_is_relayed_frame_for_frame_once_its_websocket_opens() {
+    let console = crate::runtime::server::tls_pin::tests::websocket_server_a().await;
+    let bridge = Bridge::bind().await.unwrap();
+    let token = bridge.arm(proxmox_console(console));
+    assert!(format!("{:?}", proxmox_console(console)).starts_with("WebSocket { trust: "), "no ticket nor credential said");
+    let (mut viewer, head) = connect(bridge.port(), &token, "tauri://localhost").await;
+    assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+    // The viewer's frame goes to Proxmox as it is (masked), and Proxmox's answer comes back as is.
+    let sent = masked(b"RFB 003.008\n");
+    viewer.write_all(&sent).await.unwrap();
+    let mut echoed = vec![0u8; sent.len()];
+    viewer.read_exact(&mut echoed).await.unwrap();
+    assert_eq!(echoed, sent);
+}
+
+#[tokio::test]
+async fn a_proxmox_console_that_doesnt_open_closes_the_viewers_connection_saying_why() {
+    // Nothing listens there: the websocket can't be opened.
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let (_bridge, mut viewer) = viewing(proxmox_console(closed)).await;
+    let why = close_reason(&mut viewer).await;
+    assert!(why.starts_with("Proxmox VE's console didn't answer: "), "{why}");
+}
+
+/// A fake VNC server at the returned address: says its version, then (`then`) answers as given.
+async fn vnc_server(then: fn(TcpStream) -> tokio::task::JoinHandle<()>) -> SocketAddr {
+    let vnc = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = vnc.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (s, _) = vnc.accept().await.unwrap();
+        then(s).await.unwrap();
+    });
+    at
+}
+
+#[tokio::test]
+async fn a_request_that_isnt_a_websocket_is_refused_and_one_cut_short_is_dropped() {
+    let bridge = Bridge::bind().await.unwrap();
+    let port = bridge.port();
+    let token = bridge.arm(Target::Tcp("127.0.0.1:1".parse().unwrap()));
+    let mut plain = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    plain.write_all(format!("GET /{token} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: tauri://localhost\r\n\r\n").as_bytes()).await.unwrap();
+    let mut said = String::new();
+    plain.read_to_string(&mut said).await.unwrap();
+    assert!(said.starts_with("HTTP/1.1 400"), "{said}");
+    // A connection that closes before its request is whole, or sends one over the limit: dropped,
+    // nothing answered.
+    let cut = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    drop(cut);
+    let mut huge = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let _ = huge.write_all(&vec![b'a'; MAX_REQUEST + 2048]).await;
+    let mut answer = Vec::new();
+    let _ = huge.read_to_end(&mut answer).await;
+    assert!(answer.is_empty(), "{}", String::from_utf8_lossy(&answer));
+}
+
+#[tokio::test]
+async fn a_screen_that_closes_before_it_speaks_closes_the_viewers_connection_saying_so() {
+    let at = vnc_server(|s| tokio::spawn(async move { drop(s) })).await;
+    let (_bridge, mut viewer) = viewing(Target::Tcp(at)).await;
+    let why = close_reason(&mut viewer).await;
+    assert!(why.ends_with("closed the connection before it said anything"), "{why}");
+}
+
+#[tokio::test]
+async fn the_viewers_pong_is_taken_and_a_frame_the_bridge_refuses_ends_the_relay() {
+    let at = vnc_server(|mut s| {
+        tokio::spawn(async move {
+            s.write_all(b"RFB 003.008\n").await.unwrap();
+            let mut buf = [0u8; 64];
+            while s.read(&mut buf).await.is_ok_and(|n| n > 0) {}
+        })
+    })
+    .await;
+    let (_bridge, mut viewer) = viewing(Target::Tcp(at)).await;
+    assert_eq!(frame(&mut viewer).await, b"RFB 003.008\n");
+    // A masked pong, taken without an answer; then an unmasked frame, which a viewer never sends.
+    viewer.write_all(&[0x8A, 0x80, 1, 2, 3, 4]).await.unwrap();
+    viewer.write_all(&[0x82, 0x01, b'x']).await.unwrap();
+    let mut rest = Vec::new();
+    let _ = viewer.read_to_end(&mut rest).await;
+    assert!(rest.is_empty() || rest[0] == 0x88, "the relay ended: {rest:?}");
 }

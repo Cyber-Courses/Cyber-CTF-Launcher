@@ -12,7 +12,7 @@ const GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 pub(super) const MAX_PAYLOAD: u64 = 1 << 20;
 
 /// `Sec-`WebSocket`-Accept` for a client's `Sec-`WebSocket`-Key`.
-pub(super) fn accept_key(key: &str) -> String {
+pub(crate) fn accept_key(key: &str) -> String {
     let digest = sha1(format!("{key}{GUID}").as_bytes());
     base64::engine::general_purpose::STANDARD.encode(digest)
 }

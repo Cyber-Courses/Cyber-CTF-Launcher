@@ -7,7 +7,7 @@
 pub(crate) mod bridge;
 pub(crate) mod native;
 pub(crate) mod rdp;
-mod ws;
+pub(crate) mod ws;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

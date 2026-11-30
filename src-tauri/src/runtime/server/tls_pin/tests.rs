@@ -31,10 +31,8 @@ impl rustls::server::ResolvesServerCert for Fixed {
     }
 }
 
-/// A loopback HTTPS server offering certificate `cert` signed with key `key` (not necessarily
-/// its own), answering every request `200 OK`. Returns its port and how many requests it read
-/// (a request it read is one whose headers, and credentials, reached it).
-async fn server(cert: &str, key: &str) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+/// A loopback TLS listener offering certificate `cert` signed with key `key`, and its port.
+async fn tls_listener(cert: &str, key: &str) -> (tokio_rustls::TlsAcceptor, tokio::net::TcpListener, u16) {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let signing = provider.key_provider.load_private_key(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(der(key)))).unwrap();
     let certified = rustls::sign::CertifiedKey::new(vec![CertificateDer::from(der(cert))], signing);
@@ -46,6 +44,14 @@ async fn server(cert: &str, key: &str) -> (u16, Arc<std::sync::atomic::AtomicUsi
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
+    (acceptor, listener, port)
+}
+
+/// A loopback HTTPS server offering certificate `cert` signed with key `key` (not necessarily
+/// its own), answering every request `200 OK`. Returns its port and how many requests it read
+/// (a request it read is one whose headers, and credentials, reached it).
+async fn server(cert: &str, key: &str) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+    let (acceptor, listener, port) = tls_listener(cert, key).await;
     let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = Arc::clone(&requests);
     tokio::spawn(async move {
@@ -69,6 +75,35 @@ async fn server(cert: &str, key: &str) -> (u16, Arc<std::sync::atomic::AtomicUsi
 /// [`server`] with certificate A and its own key.
 pub(crate) async fn server_a() -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
     server(CERT_A, PKCS8_A).await
+}
+
+/// A loopback `wss://` server offering certificate A, as Proxmox VE's console websocket: it takes
+/// one upgrade, answers it as RFC 6455 says, then echoes what it reads. Returns its port.
+pub(crate) async fn websocket_server_a() -> u16 {
+    let (acceptor, listener, port) = tls_listener(CERT_A, PKCS8_A).await;
+    tokio::spawn(async move {
+        let Ok((tcp, _)) = listener.accept().await else { return };
+        let Ok(mut tls) = acceptor.accept(tcp).await else { return };
+        let mut head = Vec::new();
+        let mut b = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && tls.read(&mut b).await.is_ok_and(|n| n == 1) {
+            head.push(b[0]);
+        }
+        let head = String::from_utf8_lossy(&head).into_owned();
+        let key = head.lines().find_map(|l| {
+            l.to_ascii_lowercase().strip_prefix("sec-websocket-key:").map(|_| l.split_once(':').map(|(_, v)| v.trim().to_owned()).unwrap_or_default())
+        });
+        let accept = crate::screen::ws::accept_key(&key.unwrap_or_default());
+        let answer = format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n");
+        let _ = tls.write_all(answer.as_bytes()).await;
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = tls.read(&mut buf).await {
+            if n == 0 || tls.write_all(&buf[..n]).await.is_err() {
+                break;
+            }
+        }
+    });
+    port
 }
 
 const LIMIT: Duration = Duration::from_secs(10);
