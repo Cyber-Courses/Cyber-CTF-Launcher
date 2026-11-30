@@ -268,9 +268,15 @@ async fn a_proxmox_console_is_relayed_frame_for_frame_once_its_websocket_opens()
 
 #[tokio::test]
 async fn a_proxmox_console_that_doesnt_open_closes_the_viewers_connection_saying_why() {
-    // Nothing listens there: the websocket can't be opened.
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
-    let (_bridge, mut viewer) = viewing(proxmox_console(closed)).await;
+    // A console that hangs up on every connection: the websocket can't be opened.
+    let hangs_up = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = hangs_up.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = hangs_up.accept().await {
+            drop(s);
+        }
+    });
+    let (_bridge, mut viewer) = viewing(proxmox_console(port)).await;
     let why = close_reason(&mut viewer).await;
     assert!(why.starts_with("Proxmox VE's console didn't answer: "), "{why}");
 }
