@@ -135,10 +135,8 @@ async fn tear_down(deps: &Deps, lab_id: &str, runtime: Runtime) -> Result<()> {
         Box::pin(labs::stop_lab_retiring_colocation(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
     };
     // Told as an operation of the lab, so its page shows it stopping.
-    match crate::run_service::LocalRunService::of(dirs) {
-        Ok(service) => Box::pin(service.observe(lab_id, crate::runtime::Operation::Stop, Some(runtime), stop)).await,
-        Err(_) => stop(std::sync::Arc::new(|_| {})).await,
-    }
+    let service = crate::run_service::LocalRunService::of(dirs)?;
+    Box::pin(service.observe(lab_id, crate::runtime::Operation::Stop, Some(runtime), stop)).await
 }
 
 /// `failure`, after tearing down what the failed start brought up, when it must be (see
@@ -176,11 +174,8 @@ async fn run_claimed(deps: &Deps, launch: &labs::Launch, place: &Placement, pres
     // Boxed: the launch's future is large, and the operation around it adds to it.
     let run = |log: crate::run_service::local::Log| Box::pin(labs::run(deps.dirs(), launch.clone(), to, move |l| log(l)));
     // Told as an operation of the lab, so its page shows it starting, with its log.
-    let ran = match crate::run_service::LocalRunService::of(deps.dirs()) {
-        Ok(service) => Box::pin(service.observe(&launch.lab_id, crate::runtime::Operation::Launch, Some(launch.runtime), run)).await,
-        Err(_) => run(std::sync::Arc::new(|_| {})).await,
-    };
-    match ran {
+    let service = crate::run_service::LocalRunService::of(deps.dirs())?;
+    match Box::pin(service.observe(&launch.lab_id, crate::runtime::Operation::Launch, Some(launch.runtime), run)).await {
         Ok(url) => Ok(url),
         Err(e) => Err(undo_start(deps, &launch.lab_id, launch.runtime, present_before, e).await),
     }
@@ -213,6 +208,17 @@ fn running_message(host_name: Option<String>) -> String {
 
 /// Claims one pending session and runs its lab on this machine.
 async fn claim_and_run(deps: &Deps, session_id: &str) -> Result<()> {
+    let start = |launch: labs::Launch, place: Placement, present: bool| async move { Box::pin(run_claimed(deps, &launch, &place, present)).await };
+    claim_and_start(deps, session_id, start).await
+}
+
+/// [`claim_and_run`], the claimed lab started by `start` (the launch, where, and whether
+/// something of it was there before): where it is reachable here, once running.
+async fn claim_and_start<S, F>(deps: &Deps, session_id: &str, start: S) -> Result<()>
+where
+    S: FnOnce(labs::Launch, Placement, bool) -> F,
+    F: Future<Output = Result<Option<String>>>,
+{
     let data = api::graphql_signed_in(
         "mutation ($id: ID!) { claimLaunch(sessionId: $id) { labId runtime repository commit target env { name value } } }",
         json!({ "id": session_id }),
@@ -228,7 +234,7 @@ async fn claim_and_run(deps: &Deps, session_id: &str) -> Result<()> {
     // Anything this start brought up before failing (one unhealthy service, say) is torn down, or
     // it would keep running under a FAILED session and every later launch of it would be refused.
     let present = crate::runtime::lab_present(deps.dirs(), &launch.lab_id).await;
-    let url = run_claimed(deps, launch, &place, present).await?;
+    let url = start(launch.clone(), place, present).await?;
     // The lab is actually running now. If reporting back to the backend fails, tear down what
     // this start brought up before returning the error, so we don't leave infra running under a
     // session the poller will mark FAILED.
