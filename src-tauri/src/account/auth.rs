@@ -249,6 +249,12 @@ pub async fn auth_login(show: impl FnOnce(&url::Url)) -> Result<AuthStatus> {
     if config::scheme_redirect() { login_by_link(open).await } else { login_by_loopback(open).await }
 }
 
+/// Whether a sign-in waits now: a test's cue to cancel it.
+#[cfg(test)]
+pub(crate) fn sign_in_waits() -> bool {
+    waiting::is_waiting()
+}
+
 /// Ends the sign-in waiting for the browser, if any: it returns [`Error::Cancelled`].
 pub fn auth_login_cancel() {
     waiting::cancel();

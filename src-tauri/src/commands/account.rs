@@ -153,7 +153,9 @@ mod tests {
         crate::app::links::fail_opening(Some("no browser"));
         crate::testing::logs::take_warnings();
         let cancel = tokio::spawn(async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            while !crate::account::auth::sign_in_waits() {
+                tokio::task::yield_now().await;
+            }
             super::auth_login_cancel();
         });
         let ended = super::auth_login(t.handle().clone(), crate::testing::test_app::Sink::default().channel()).await;
