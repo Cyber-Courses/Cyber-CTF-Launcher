@@ -156,7 +156,7 @@ mod tests {
     async fn each_step_runs_by_the_windows_command_and_a_restart_is_left_to_say() {
         let t = crate::testing::test_app::TestApp::new();
         let dirs = t.dirs();
-        // Every tool refuses: each step the setup runs fails, saying why; none is said done.
+        // Every tool refuses: each step the setup runs fails, saying why.
         let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
         let mut lines = Vec::new();
         for action in [
@@ -164,11 +164,13 @@ mod tests {
             Action::Plugin { plugin: "vagrant-qemu".into() },
             Action::StartEngine { engine: Engine::Colima },
             Action::UseEngine { engine: Engine::Colima },
-            Action::ShareVirtualization { interactions: Vec::new() },
         ] {
             let outcome = run_step(&dirs, &action, |l| lines.push(l)).await;
             assert!(matches!(outcome, Outcome::Failed(_)), "{action:?}: {outcome:?}");
         }
+        // KVM's sharing is Linux's own (where nothing uses KVM in a test, it is done at once).
+        let shared = run_step(&dirs, &Action::ShareVirtualization { interactions: Vec::new() }, |l| lines.push(l)).await;
+        assert_eq!(matches!(shared, Outcome::Done(_)), cfg!(target_os = "linux"), "{shared:?}");
         assert_eq!(run_step(&dirs, &Action::Relogin, |_| {}).await, Outcome::Skipped("needs to sign out and back in".into()));
         assert!(matches!(run_step(&dirs, &manual(ManualReason::Vendor, None), |_| {}).await, Outcome::Skipped(_)));
     }
@@ -179,11 +181,10 @@ mod tests {
         let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
         let report = system::system_check(t.dirs()).await;
         let mut events = Vec::new();
-        // Ready for containers on a machine without Docker: its install is the first step, run, and
-        // failed (every tool refuses), which stops the walk.
+        // Ready for containers on a machine without Docker: its install is the first step (one of
+        // the player's own where the guided setup doesn't install, as on an unknown Linux).
         let wanted = Wanted { paths: vec![isothrum_machine::setup::SetupPath::Docker], ..Wanted::default() };
         let walked = walk(&t.dirs(), &wanted, report, OnFailure::Stop, |e| events.push(e)).await;
-        assert!(!events.is_empty(), "{walked:?}");
-        assert!(format!("{events:?}").contains("Failed"), "{events:?}");
+        assert!(format!("{events:?}").contains("Ended { item: \"docker\""), "{walked:?}: {events:?}");
     }
 }
