@@ -383,3 +383,77 @@ async fn the_setup_installs_through_its_steps_and_a_rerun_finds_nothing_to_do() 
     let steps = again.last()["data"]["plan"]["steps"].as_array().unwrap().clone();
     assert!(steps.iter().all(|s| s["kind"] != "install"), "{steps:?}");
 }
+
+#[tokio::test]
+async fn the_saved_servers_are_said_as_text_the_default_marked() {
+    let t = TestApp::new();
+    assert_eq!(cyberctf(&t, &["servers", "list"]).await.text.trim(), "No server or cloud account is saved.");
+    t.host("pve", "proxmox", json!({}));
+    t.host("aws1", "aws", json!({ "useCliCreds": true }));
+    cyberctf(&t, &["servers", "set-default", "pve"]).await;
+    let text = cyberctf(&t, &["servers", "list"]).await.text;
+    let rows: Vec<&str> = text.lines().collect();
+    assert!(rows[0].starts_with("* pve ") && rows[0].ends_with("Host pve"), "{rows:?}");
+    assert!(rows[1].starts_with("  aws1 "), "{rows:?}");
+    assert!(cyberctf(&t, &["servers", "show", "pve"]).await.text.contains("\"default\": true"));
+}
+
+#[tokio::test]
+async fn a_server_test_says_ok_or_failed_with_why() {
+    let t = TestApp::new();
+    t.host("aws1", "aws", json!({ "useCliCreds": true }));
+    let _tools = fake(FakeProcesses::model(|_| Reply::fail(1, "Unable to locate credentials")));
+    let ran = cyberctf(&t, &["servers", "test", "aws1"]).await;
+    assert!(ran.text.starts_with("FAILED: ") || ran.text.starts_with("ok: "), "{} {}", ran.text, ran.stderr);
+    let json = cyberctf(&t, &["servers", "test", "aws1", "--json"]).await;
+    assert!(json.last()["data"]["ok"].is_boolean() || json.last()["error"].is_object(), "{:?}", json.lines);
+}
+
+#[tokio::test]
+async fn the_cloud_status_is_one_cloud_a_line_and_a_cli_sign_in_that_fails_says_why() {
+    let t = TestApp::new();
+    let _tools = fake(FakeProcesses::model(|_| Reply::fail(1, "not signed in")));
+    let text = cyberctf(&t, &["cloud", "status"]).await.text;
+    assert_eq!(text.lines().collect::<Vec<_>>(), ["aws: not signed in", "azure: 0 subscriptions", "gcp: not signed in", "oci: not configured"]);
+    for cloud in ["aws", "azure", "gcp"] {
+        let ran = cyberctf(&t, &["cloud", "signin", cloud, "--json"]).await;
+        assert_ne!(ran.exit, Exit::Ok, "{cloud}: {:?}", ran.lines);
+    }
+}
+
+#[tokio::test]
+async fn the_account_is_said_signed_in_signed_out_or_unreadable_and_signs_out() {
+    let t = TestApp::new();
+    assert_eq!(cyberctf(&t, &["account", "status"]).await.text.trim(), "Signed out.");
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    assert_eq!(cyberctf(&t, &["account", "status"]).await.text.trim(), "Signed in as  <ada@example.com>");
+    let out = cyberctf(&t, &["account", "signout", "--json"]).await;
+    assert_eq!((out.exit, &out.last()["data"]), (Exit::Ok, &json!({ "signedOut": true })));
+    assert_eq!(cyberctf(&t, &["account", "signout"]).await.text.trim(), "Signed out.");
+    crate::account::auth::lock_session_for_test();
+    assert!(cyberctf(&t, &["account", "status"]).await.text.trim().starts_with("Signed out ("), "the keychain's reason");
+}
+
+#[tokio::test]
+async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
+    let t = TestApp::new();
+    let grant =
+        json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
+    let tokens = json!({ "access_token": "at1", "refresh_token": "rt1", "expires_in": 3600 });
+    let backend = crate::testing::backend::Backend::serve(vec![(200, grant), (200, tokens)]).await;
+    crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+    let ran = cyberctf(&t, &["account", "signin"]).await;
+    assert!(ran.text.starts_with("Go to https://auth.example/device and enter the code WDJB-MJHT"), "{}", ran.text);
+    assert_eq!(ran.exit, Exit::Ok, "{} {}", ran.text, ran.stderr);
+    // The browser's sign-in: its link said, then (nobody signs in here) cancelled.
+    let cancel = tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        crate::account::auth::auth_login_cancel();
+    });
+    let browser = cyberctf(&t, &["account", "signin", "--browser", "--json"]).await;
+    cancel.await.unwrap();
+    crate::platform::config::set_test_auth_base(None);
+    assert_eq!(browser.lines[0]["event"]["event"], "signInLink", "{:?}", browser.lines);
+    assert_ne!(browser.exit, Exit::Ok);
+    crate::account::auth::auth_logout().await.unwrap();
+}

@@ -12,6 +12,7 @@ use crate::platform::config;
 /// A scripted CyberBackend: the test thread's API until it is dropped.
 pub struct Backend {
     calls: Arc<Mutex<Vec<Value>>>,
+    url: String,
 }
 
 impl Backend {
@@ -19,7 +20,8 @@ impl Backend {
     /// API at it.
     pub async fn serve(answers: Vec<(u16, Value)>) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        config::set_test_api_url(Some(format!("http://{}", listener.local_addr().unwrap())));
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        config::set_test_api_url(Some(url.clone()));
         let calls: Arc<Mutex<Vec<Value>>> = Arc::default();
         let seen = calls.clone();
         tokio::spawn(async move {
@@ -34,7 +36,13 @@ impl Backend {
                 let _ = stream.shutdown().await;
             }
         });
-        Self { calls }
+        Self { calls, url }
+    }
+
+    /// Where it answers: also a test's cyber-auth (`config::set_test_auth_base`), whose form
+    /// posts it answers in turn (their bodies aren't JSON: kept as null).
+    pub fn url(&self) -> &str {
+        &self.url
     }
 
     /// The calls it took so far: each one's JSON body (`query`, `variables`).
