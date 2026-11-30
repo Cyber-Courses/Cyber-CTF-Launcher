@@ -1,6 +1,7 @@
 //! Opening a link in the system's browser (or the app registered for its scheme): the sign-in's
-//! page, a VM's console that opens as a URL. A unit test never opens one: the links it would have
-//! opened are kept for it to read, and it can make the opening fail.
+//! page, a VM's console that opens as a URL; and a folder in its file manager (the logs, the
+//! shared folder). A unit test never opens one: the links and folders it would have opened are
+//! kept for it to read, and it can make the opening fail.
 
 use crate::AppHandle;
 
@@ -19,6 +20,22 @@ pub fn open(app: &AppHandle, url: &str) -> std::result::Result<(), String> {
 #[cfg(test)]
 pub fn open(_app: &AppHandle, url: &str) -> std::result::Result<(), String> {
     testing::open(url)
+}
+
+/// Opens the folder `path` in the system's file manager.
+///
+/// # Errors
+///
+/// No file manager took it: the opener's reason.
+#[cfg(not(test))]
+pub fn open_path(path: &std::path::Path) -> std::result::Result<(), String> {
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// A test's opening of folder `path`: kept for the test (as its path), or failed as asked.
+#[cfg(test)]
+pub fn open_path(path: &std::path::Path) -> std::result::Result<(), String> {
+    testing::open(&path.display().to_string())
 }
 
 #[cfg(test)]
