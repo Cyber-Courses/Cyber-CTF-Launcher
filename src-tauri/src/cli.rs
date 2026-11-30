@@ -15,7 +15,7 @@ mod output;
 mod tests;
 
 use std::ffi::OsString;
-use std::io::{BufRead, IsTerminal};
+use std::io::IsTerminal;
 
 use clap::{CommandFactory, FromArgMatches};
 use serde_json::Value;
@@ -45,8 +45,7 @@ impl Context {
             return Err(Failure::usage(format!("{what}: this needs --yes when not run on a terminal")));
         }
         out.note(&format!("{what}? [y/N]"));
-        let mut answer = String::new();
-        let _ = std::io::stdin().lock().read_line(&mut answer);
+        let answer = read_answer();
         if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") { Ok(()) } else { Err(Failure::usage("cancelled: nothing was changed")) }
     }
 
@@ -55,6 +54,33 @@ impl Context {
     pub fn unattended(&self) -> bool {
         self.yes && !self.tty
     }
+}
+
+/// The person's answer to a prompt: a line of stdin.
+#[cfg(not(test))]
+fn read_answer() -> String {
+    use std::io::BufRead as _;
+    let mut answer = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut answer);
+    answer
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The answers a test gives the prompts on its thread, in order.
+    static ANSWERS: std::cell::RefCell<std::collections::VecDeque<String>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// A test's answer to a prompt: the next it gave ([`answer_next`]), none (refused) when it gave none.
+#[cfg(test)]
+fn read_answer() -> String {
+    ANSWERS.with(|a| a.borrow_mut().pop_front()).unwrap_or_default()
+}
+
+/// Answers this test thread's next prompt with `answer`.
+#[cfg(test)]
+pub(crate) fn answer_next(answer: &str) {
+    ANSWERS.with(|a| a.borrow_mut().push_back(answer.to_owned()));
 }
 
 /// The command line's entry (`cyberctf`, see the module), or the runner service it started
@@ -142,22 +168,24 @@ fn name(matches: &clap::ArgMatches) -> String {
 
 /// The launcher's log on stderr (`--verbose`): what it does, as the app's log file says it.
 fn log_to_stderr() {
-    /// A logger writing each record as one line on stderr.
-    struct Stderr;
-    impl log::Log for Stderr {
-        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-            metadata.level() <= log::Level::Info
-        }
-        fn log(&self, record: &log::Record<'_>) {
-            if self.enabled(record.metadata()) {
-                eprintln!("[{}] {}", record.level(), record.args());
-            }
-        }
-        fn flush(&self) {}
-    }
-    if log::set_boxed_logger(Box::new(Stderr)).is_ok() {
+    if log::set_boxed_logger(Box::new(StderrLog)).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }
+}
+
+/// A logger writing each record of info and above as one line on stderr.
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Info
+    }
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            eprintln!("[{}] {}", record.level(), record.args());
+        }
+    }
+    fn flush(&self) {}
 }
 
 /// Runs `command`.
