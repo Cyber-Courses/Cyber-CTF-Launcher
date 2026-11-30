@@ -32,7 +32,7 @@ pub(super) struct Session {
 
 use crate::platform::keychain::bypassed as in_a_file;
 
-/// The keychain entry holding the session, or its head when it is split (see [`split_chunks`]).
+/// The keychain entry holding the session, or its head when it is split (see [`split_chunks_at`]).
 const SESSION: &str = "session";
 
 /// The keychain entry of the session's piece `i` (1-based).
