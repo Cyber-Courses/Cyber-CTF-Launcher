@@ -285,6 +285,8 @@ pub(super) fn runner_provider(id: &str) -> Result<isothrum_runner::Provider> {
 }
 
 #[cfg(test)]
+pub(crate) mod compose_engine;
+#[cfg(test)]
 mod test_lab;
 #[cfg(test)]
 mod tests;

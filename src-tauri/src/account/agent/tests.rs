@@ -306,3 +306,23 @@ async fn a_claimed_start_that_fails_at_once_has_nothing_to_undo_and_a_failed_und
     assert!(err.to_string().starts_with("unhealthy. Stopping what it had started failed too ("), "{err}");
     assert!(crate::testing::logs::take_warnings().iter().any(|w| w.starts_with("stopping what a failed launch of agent-undo started: ")));
 }
+
+#[tokio::test]
+async fn a_website_launch_brings_its_lab_up_here_and_reports_where_it_is() {
+    use crate::runtime::isothrum::compose_engine::{self, Containers};
+    use crate::testing::backend::Backend;
+    let t = crate::testing::test_app::TestApp::new();
+    let spec = "version: 1\nname: web\nnetworks: { lab: { cidr: 10.30.0.0/24 } }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
+    t.lab("web", &[("isoloom.yml", spec), (crate::runtime::lab::COMMIT_MARKER, COMMIT)]);
+    let engine = compose_engine::serve_for(&t.dirs());
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    let claim = json!({ "data": { "claimLaunch": claim_json("web") } });
+    let backend = Backend::serve(vec![(200, claim), (200, updated()), (200, updated())]).await;
+    let approved = answer("s-1", true);
+    Box::pin(claim_and_run(&test_deps(&t, Arc::default()), "s-1")).await.unwrap();
+    approved.await.unwrap();
+    assert_eq!(engine.lock().unwrap().containers, Containers::Up);
+    let running = &backend.calls()[2]["variables"];
+    assert_eq!(running["s"], "RUNNING");
+    assert!(running["u"].as_str().is_some_and(|u| u.starts_with("http://127.0.0.1:")), "{running}");
+}
