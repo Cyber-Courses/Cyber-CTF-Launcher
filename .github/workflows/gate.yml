@@ -117,13 +117,19 @@ jobs:
           path: coverage/coverage-summary.json
           if-no-files-found: ignore
 
-  # The Rust core's line coverage, held to the check's floor.
-  coverage-rust:
-    runs-on: ubuntu-22.04
+  # The Rust core's line coverage on each system, each its own platform code: each writes its
+  # report as LCOV (no floor of its own here), and coverage-rust merges them.
+  coverage-rust-os:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/apt-deps
+      - if: startsWith(matrix.os, 'ubuntu')
+        uses: ./.github/actions/apt-deps
       - uses: ./.github/actions/setup-rust
         with:
           components: llvm-tools-preview
@@ -138,6 +144,28 @@ jobs:
         env:
           ONLY: prereqs install coverage-rust
           CYBERCTF_TEST_ISOLOOM_DIR: ${{ runner.temp }}/isoloom
+          RUST_LINES_FLOOR: "0"
+          RUST_LCOV: ${{ runner.temp }}/rust.lcov
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-lcov-${{ matrix.os }}
+          path: ${{ runner.temp }}/rust.lcov
+          retention-days: 14
+
+  # The Rust core's line coverage across the systems, held to a floor: a line counts as covered
+  # when a test runs it on any of them (scripts/release/coverage-merge.ts).
+  coverage-rust:
+    needs: coverage-rust-os
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-lcov-*
+          path: ${{ runner.temp }}/lcov
+      - run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/coverage-merge.ts --floor 90.5 "$RUNNER_TEMP"/lcov/*/rust.lcov
 
   # The real frontend in Chromium, every screen and locale, the commands answered by the dev mock.
   e2e-mock:
