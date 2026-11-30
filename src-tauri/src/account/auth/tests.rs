@@ -216,7 +216,8 @@ async fn the_sign_in_link_is_given_before_the_wait_and_cancel_ends_it() {
     let url = url::Url::parse(&rx.await.unwrap()).unwrap();
     assert!(url.path().ends_with("/oauth2/authorize"));
     let redirect = url.query_pairs().find(|(k, _)| k == "redirect_uri").unwrap().1.into_owned();
-    assert!(redirect.starts_with("http://127.0.0.1:4729") && redirect.ends_with("/callback"), "{redirect}");
+    // A loopback page (in a test, on any free port: see `callback::bind_loopback`).
+    assert!(redirect.starts_with("http://127.0.0.1:") && redirect.ends_with("/callback"), "{redirect}");
     assert!(still_waiting(&mut login).await);
     auth_login_cancel();
     let Err(err) = login.await.unwrap() else { panic!("a cancelled sign-in went through") };

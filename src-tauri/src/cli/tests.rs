@@ -279,7 +279,7 @@ fn bare_linux(install_fails: bool) -> (crate::runtime::providers::testing::Faked
                 docker.0.store(true, Ordering::Relaxed);
                 Reply::ok("Setting up docker-ce (5:29.1.0) ...\n")
             }
-            "docker" if docker.get() => docker_answer(&line),
+            "docker" if docker.get() => running_docker(&line),
             "id" | "getent" => Reply::ok("player : player docker\n"),
             _ => Reply::missing(),
         }
@@ -300,8 +300,7 @@ impl Installed {
 }
 
 /// What an installed, running Docker Engine answers to `docker <line>`.
-#[cfg(target_os = "linux")]
-fn docker_answer(line: &str) -> Reply {
+fn running_docker(line: &str) -> Reply {
     if line.starts_with("--version") || line.starts_with("version") {
         Reply::ok("Docker version 29.1.0, build 1\n")
     } else if line.starts_with("compose") {
@@ -382,4 +381,157 @@ async fn the_setup_installs_through_its_steps_and_a_rerun_finds_nothing_to_do() 
     let again = cyberctf(&t, &["machine", "setup", "--for", "docker", "--dry-run", "--json"]).await;
     let steps = again.last()["data"]["plan"]["steps"].as_array().unwrap().clone();
     assert!(steps.iter().all(|s| s["kind"] != "install"), "{steps:?}");
+}
+
+#[tokio::test]
+async fn the_saved_servers_are_said_as_text_the_default_marked() {
+    let t = TestApp::new();
+    assert_eq!(cyberctf(&t, &["servers", "list"]).await.text.trim(), "No server or cloud account is saved.");
+    t.host("pve", "proxmox", json!({}));
+    t.host("aws1", "aws", json!({ "useCliCreds": true }));
+    cyberctf(&t, &["servers", "set-default", "pve"]).await;
+    let text = cyberctf(&t, &["servers", "list"]).await.text;
+    let rows: Vec<&str> = text.lines().collect();
+    assert!(rows[0].starts_with("* pve ") && rows[0].ends_with("Host pve"), "{rows:?}");
+    assert!(rows[1].starts_with("  aws1 "), "{rows:?}");
+    assert!(cyberctf(&t, &["servers", "show", "pve"]).await.text.contains("\"default\": true"));
+}
+
+#[tokio::test]
+async fn a_server_test_says_ok_or_failed_with_why() {
+    let t = TestApp::new();
+    t.host("aws1", "aws", json!({ "useCliCreds": true }));
+    let _tools = fake(FakeProcesses::model(|_| Reply::fail(1, "Unable to locate credentials")));
+    let ran = cyberctf(&t, &["servers", "test", "aws1"]).await;
+    assert!(ran.text.starts_with("FAILED: ") || ran.text.starts_with("ok: "), "{} {}", ran.text, ran.stderr);
+    let json = cyberctf(&t, &["servers", "test", "aws1", "--json"]).await;
+    assert!(json.last()["data"]["ok"].is_boolean() || json.last()["error"].is_object(), "{:?}", json.lines);
+}
+
+#[tokio::test]
+async fn the_cloud_status_is_one_cloud_a_line_and_a_cli_sign_in_that_fails_says_why() {
+    let t = TestApp::new();
+    let _tools = fake(FakeProcesses::model(|_| Reply::fail(1, "not signed in")));
+    let text = cyberctf(&t, &["cloud", "status"]).await.text;
+    assert_eq!(text.lines().collect::<Vec<_>>(), ["aws: not signed in", "azure: 0 subscriptions", "gcp: not signed in", "oci: not configured"]);
+    for cloud in ["aws", "azure", "gcp"] {
+        let ran = cyberctf(&t, &["cloud", "signin", cloud, "--json"]).await;
+        assert_ne!(ran.exit, Exit::Ok, "{cloud}: {:?}", ran.lines);
+    }
+}
+
+#[tokio::test]
+async fn the_account_is_said_signed_in_signed_out_or_unreadable_and_signs_out() {
+    let t = TestApp::new();
+    assert_eq!(cyberctf(&t, &["account", "status"]).await.text.trim(), "Signed out.");
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    assert_eq!(cyberctf(&t, &["account", "status"]).await.text.trim(), "Signed in as  <ada@example.com>");
+    let out = cyberctf(&t, &["account", "signout", "--json"]).await;
+    assert_eq!((out.exit, &out.last()["data"]), (Exit::Ok, &json!({ "signedOut": true })));
+    assert_eq!(cyberctf(&t, &["account", "signout"]).await.text.trim(), "Signed out.");
+    crate::account::auth::lock_session_for_test();
+    assert!(cyberctf(&t, &["account", "status"]).await.text.trim().starts_with("Signed out ("), "the keychain's reason");
+}
+
+#[tokio::test]
+async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
+    let t = TestApp::new();
+    let grant =
+        json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
+    let tokens = json!({ "access_token": "at1", "refresh_token": "rt1", "expires_in": 3600 });
+    let backend = crate::testing::backend::Backend::serve(vec![(200, grant), (200, tokens)]).await;
+    crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+    let ran = cyberctf(&t, &["account", "signin"]).await;
+    assert!(ran.text.starts_with("Go to https://auth.example/device and enter the code WDJB-MJHT"), "{}", ran.text);
+    assert_eq!(ran.exit, Exit::Ok, "{} {}", ran.text, ran.stderr);
+    // The browser's sign-in: its link said, then (nobody signs in here) cancelled.
+    let cancel = tokio::spawn(async {
+        while !crate::account::auth::sign_in_waits() {
+            tokio::task::yield_now().await;
+        }
+        crate::account::auth::auth_login_cancel();
+    });
+    let browser = cyberctf(&t, &["account", "signin", "--browser", "--json"]).await;
+    cancel.await.unwrap();
+    crate::platform::config::set_test_auth_base(None);
+    assert_eq!(browser.lines[0]["event"]["event"], "signInLink", "{:?}", browser.lines);
+    assert_ne!(browser.exit, Exit::Ok);
+    crate::account::auth::auth_logout().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_lab_from_a_folder_runs_is_shown_parked_resumed_and_stopped_from_the_command_line() {
+    use crate::runtime::isothrum::compose_engine::{self, Containers};
+    let t = TestApp::new();
+    let engine = compose_engine::serve_for(&t.dirs());
+    let src = crate::testing::temp_dir("cli-local-lab");
+    let folder = src.join("web");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("isoloom.yml"), SPEC).unwrap();
+    let installed = cyberctf(&t, &["labs", "install", folder.to_str().unwrap(), "--json"]).await;
+    assert_eq!(installed.exit, Exit::Ok, "{:?}", installed.lines);
+    let id = installed.last()["data"]["lab"].as_str().unwrap().to_owned();
+    assert_eq!(engine.lock().unwrap().containers, Containers::Up);
+    // Shown, as JSON and as the details card says it; its status with the check.
+    let shown = cyberctf(&t, &["labs", "show", &id, "--runtime", "docker"]).await.text;
+    assert!(shown.starts_with(&format!("{id} (DOCKER)\nrunning")), "{shown}");
+    let status = cyberctf(&t, &["labs", "status", &id, "--runtime", "docker", "--json"]).await;
+    assert_eq!(status.last()["data"]["status"]["running"], true, "{:?}", status.lines);
+    assert!(cyberctf(&t, &["labs", "status", &id, "--runtime", "docker"]).await.text.starts_with(&format!("{id}: running")));
+    // Parked, resumed, then stopped (confirmed) on the engine.
+    let parked = cyberctf(&t, &["labs", "park", &id, "--runtime", "docker"]).await;
+    assert_eq!(parked.exit, Exit::Ok, "{} {}", parked.text, parked.stderr);
+    assert!(parked.text.trim_end().ends_with(&format!("Pause of {id}: done.")), "{}", parked.text);
+    assert_eq!(engine.lock().unwrap().containers, Containers::Paused);
+    assert_eq!(cyberctf(&t, &["labs", "resume", &id, "--runtime", "docker", "--json"]).await.exit, Exit::Ok);
+    assert_eq!(cyberctf(&t, &["labs", "stop", &id, "--runtime", "docker", "--json"]).await.exit, Exit::Usage, "needs --yes");
+    let stopped = cyberctf(&t, &["labs", "stop", &id, "--runtime", "docker", "--yes", "--json"]).await;
+    assert_eq!(stopped.exit, Exit::Ok, "{:?}", stopped.lines);
+    assert_eq!(engine.lock().unwrap().containers, Containers::None);
+    // Its run's journal: the operations it ran, newest first.
+    let journal = cyberctf(&t, &["labs", "logs", &id]).await.text;
+    assert!(journal.lines().count() >= 3, "{journal}");
+    let followed = cyberctf(&t, &["labs", "logs", &id, "--follow", "--json"]).await;
+    assert_eq!(followed.last()["data"]["running"], false);
+    // Its attack box, which it never had.
+    let boxed = cyberctf(&t, &["attack-box", "status", &id, "--runtime", "docker"]).await;
+    assert!(boxed.text.starts_with(&format!("attack box of {id}: ")), "{} {}", boxed.text, boxed.stderr);
+}
+
+#[tokio::test]
+async fn a_lab_that_fails_to_start_says_why_with_its_operation() {
+    use crate::runtime::isothrum::compose_engine;
+    let t = TestApp::new();
+    let engine = compose_engine::serve_for(&t.dirs());
+    engine.lock().unwrap().failing_up = true;
+    let src = crate::testing::temp_dir("cli-failing-lab");
+    let folder = src.join("web");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("isoloom.yml"), SPEC).unwrap();
+    let ran = cyberctf(&t, &["labs", "install", folder.to_str().unwrap(), "--json"]).await;
+    assert_eq!(ran.exit, Exit::Failed, "{:?}", ran.lines);
+    assert!(ran.last()["error"]["operation"].is_string(), "{:?}", ran.last());
+    assert_ne!(cyberctf(&t, &["labs", "install", "/nonexistent/no-lab-here", "--json"]).await.exit, Exit::Ok);
+}
+
+#[tokio::test]
+async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
+    use crate::runtime::isothrum::compose_engine::{self, Containers};
+    let t = TestApp::new();
+    let engine = compose_engine::serve_for(&t.dirs());
+    let _github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let listed = json!({ "data": { "labs": [{ "runtime": { "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit } }] } });
+    let started = json!({ "data": { "startLab": { "labId": "web", "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit, "env": [] } } });
+    let backend = crate::testing::backend::Backend::serve(vec![(200, listed.clone()), (200, listed), (200, started)]).await;
+    // Docker installed and running here, as the launcher's checks ask it.
+    let _docker = fake(FakeProcesses::model(|call| if call.program == "docker" { running_docker(&call.args.join(" ")) } else { Reply::missing() }));
+    let ran = cyberctf(&t, &["labs", "start", "web", "--json"]).await;
+    assert_eq!(ran.exit, Exit::Ok, "{:?} {}", ran.lines, ran.stderr);
+    assert_eq!(engine.lock().unwrap().containers, Containers::Up);
+    assert!(t.data().join("labs/web/isoloom.yml").is_file(), "the tarball was installed");
+    let asked: Vec<String> =
+        backend.calls().iter().map(|c| c["query"].as_str().unwrap_or_default().split_whitespace().take(4).collect::<Vec<_>>().join(" ")).collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
 }

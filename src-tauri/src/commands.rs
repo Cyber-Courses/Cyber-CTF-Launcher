@@ -166,8 +166,6 @@ mod tests {
     /// Commands no unit test can call, each with why. Everything else in build.rs's list is
     /// called by name from a test.
     const NOT_UNIT_TESTED: &[(&str, &str)] = &[
-        ("auth_login", "opens the system browser and waits for cyber-auth's redirect; authorize_url and the callback are tested"),
-        ("auth_login_device", "polls cyber-auth's device endpoint; login_by_device_at is tested against a local cyber-auth"),
         ("restart_app", "restarts this very process"),
         ("open_log_folder", "opens the system's file manager; log_dir is tested"),
         ("lab_requirements", "fetches the spec at the pinned commit (lab_at downloads it); its sizing, lab::requirements, is unit-tested"),
@@ -194,6 +192,49 @@ mod tests {
         for (name, _) in NOT_UNIT_TESTED {
             assert!(commands.contains(*name), "{name} is no longer a command");
         }
+    }
+
+    /// The parameters command `name` requires of the webview's call (not an optional one, nor the
+    /// app, a window or the app's state, which Tauri hands it), from its signature in
+    /// `src/commands/`.
+    fn webview_params(name: &str) -> Vec<String> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
+        let sources = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "rs"));
+        let signature = sources
+            .filter_map(|p| std::fs::read_to_string(p).ok())
+            .find_map(|code| code.split_once(&format!("fn {name}(")).map(|(_, rest)| rest.split_once(')').map(|(p, _)| p.to_owned()).unwrap_or_default()))
+            .unwrap_or_else(|| panic!("no signature for {name}"));
+        let handed = ["AppHandle", "State<", "WebviewWindow", "Window", "Webview", "Option<"];
+        signature.split(',').map(str::trim).filter(|p| !p.is_empty() && !handed.iter().any(|h| p.contains(h))).map(str::to_owned).collect()
+    }
+
+    /// Every command that requires arguments reads them from the webview's call, and refuses one
+    /// without them before anything runs: the IPC side of each command, which a call from Rust
+    /// never goes through. (A command whose arguments are all optional would run: not called.)
+    #[test]
+    fn every_command_reads_its_arguments_from_the_webviews_call() {
+        let app = super::register(crate::app::services(tauri::test::mock_builder())).build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().unwrap();
+        let registered = names_between(include_str!("commands.rs"), "generate_handler![", "])");
+        let mut asked = 0;
+        for name in &registered {
+            if webview_params(name).is_empty() {
+                continue;
+            }
+            asked += 1;
+            let request = tauri::webview::InvokeRequest {
+                cmd: name.clone(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" }.parse().unwrap(),
+                body: tauri::ipc::InvokeBody::Json(serde_json::json!({})),
+                headers: tauri::http::HeaderMap::default(),
+                invoke_key: tauri::test::INVOKE_KEY.to_string(),
+            };
+            let refused = tauri::test::get_ipc_response(&webview, request).err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(refused.contains("missing required key"), "{name} ran without its arguments: {refused:?}");
+        }
+        assert!(asked > 50, "{asked} commands with arguments");
     }
 
     /// What opens a window: Tauri's builder, the app's own, and the helpers built on them.

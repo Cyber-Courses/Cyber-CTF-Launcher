@@ -10,10 +10,25 @@ use tokio::net::{TcpListener, TcpStream};
 use crate::error::{Code, Error, Result};
 use crate::platform::config;
 
-/// The first free loopback port registered on the OAuth client.
+/// The loopback ports a sign-in comes back to: the ones registered on the OAuth client.
+#[cfg(not(test))]
+const LOOPBACK_PORTS: [u16; 3] = config::REDIRECT_PORTS;
+
+/// In a unit test, any free one: tests running at once never compete for the registered three
+/// (no cyber-auth checks the redirect there).
+#[cfg(test)]
+const LOOPBACK_PORTS: [u16; 1] = [0];
+
+/// The first free loopback port a sign-in comes back to.
 pub(super) async fn bind_loopback() -> Result<(TcpListener, u16)> {
-    for port in config::REDIRECT_PORTS {
-        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)).await {
+    bind_first(&LOOPBACK_PORTS).await
+}
+
+/// The first of `ports` free on the loopback, bound, and its number.
+async fn bind_first(ports: &[u16]) -> Result<(TcpListener, u16)> {
+    for port in ports {
+        if let Ok(listener) = TcpListener::bind(("127.0.0.1", *port)).await {
+            let port = listener.local_addr()?.port();
             return Ok((listener, port));
         }
     }
@@ -287,13 +302,16 @@ mod tests {
                 held.push(listener);
             }
         }
-        let err = bind_loopback().await.unwrap_err();
+        let err = bind_first(&config::REDIRECT_PORTS).await.unwrap_err();
         assert!(matches!(err, Error::Invalid(_)), "{err:?}");
         assert_eq!(err.to_string(), "no free login callback port (47290-47292)");
         drop(held);
-        let (listener, port) = bind_loopback().await.unwrap();
+        let (listener, port) = bind_first(&config::REDIRECT_PORTS).await.unwrap();
         assert!(config::REDIRECT_PORTS.contains(&port));
         assert_eq!(listener.local_addr().unwrap().port(), port);
+        // A test's sign-in comes back to any free port, never one of the registered three.
+        let (any, port) = bind_loopback().await.unwrap();
+        assert_eq!(any.local_addr().unwrap().port(), port);
     }
 }
 

@@ -16,10 +16,9 @@ use crate::platform::AppDirs;
 /// Once through, the app comes forward from the browser: the player is back where they started.
 #[tauri::command]
 pub async fn auth_login(app: AppHandle, events: Channel<String>) -> Result<AuthStatus> {
-    use tauri_plugin_opener::OpenerExt;
     let status = auth::auth_login(|url| {
         let _ = events.send(url.to_string());
-        if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
+        if let Err(e) = crate::app::links::open(&app, url.as_str()) {
             log::warn!("no browser opened for sign-in ({e}); the link is offered to copy");
         }
     })
@@ -112,5 +111,77 @@ mod tests {
         }
         let err = invoke_api_query(json!({ "query": "{ me { email } }" })).unwrap_err().to_string();
         assert!(err.contains("missing required key operation"), "{err}");
+    }
+
+    /// A sign-in's tokens, as cyber-auth answers them.
+    fn tokens() -> serde_json::Value {
+        // An ID token naming Ada, made here (a written-out one reads as a secret to the scan).
+        use base64::Engine as _;
+        let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"sub":"u1","name":"Ada","email":"ada@example.com"}"#);
+        json!({ "access_token": "at1", "refresh_token": "rt1", "expires_in": 3600, "id_token": format!("h.{claims}.s") })
+    }
+
+    #[tokio::test]
+    async fn the_browser_sign_in_opens_its_link_and_brings_the_app_forward() {
+        let t = crate::testing::test_app::TestApp::new();
+        let backend = crate::testing::backend::Backend::serve(vec![(200, tokens())]).await;
+        crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+        let sink = crate::testing::test_app::Sink::default();
+        let browser = async {
+            // The link the page shows: the browser comes back to it with a code.
+            let link = loop {
+                if let Some(url) = sink.messages().first().and_then(|m| m.as_str().map(str::to_owned)) {
+                    break url::Url::parse(&url).unwrap();
+                }
+                tokio::task::yield_now().await;
+            };
+            let q: std::collections::HashMap<String, String> = link.query_pairs().into_owned().collect();
+            let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+            client.get(format!("{}?code=c1&state={}", q["redirect_uri"], q["state"])).send().await.unwrap();
+        };
+        let (status, ()) = tokio::join!(super::auth_login(t.handle().clone(), sink.channel()), browser);
+        crate::platform::config::set_test_auth_base(None);
+        assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["name"], "Ada");
+        assert_eq!(crate::app::links::opened().len(), 1, "the browser was asked to open the link");
+        assert_eq!(serde_json::to_value(super::auth_status().await).unwrap()["loggedIn"], true);
+        super::auth_logout(t.handle().clone()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_link_no_browser_opens_is_logged_and_a_cancel_ends_the_sign_in() {
+        let t = crate::testing::test_app::TestApp::new();
+        crate::app::links::fail_opening(Some("no browser"));
+        crate::testing::logs::take_warnings();
+        let cancel = tokio::spawn(async {
+            while !crate::account::auth::sign_in_waits() {
+                tokio::task::yield_now().await;
+            }
+            super::auth_login_cancel();
+        });
+        let ended = super::auth_login(t.handle().clone(), crate::testing::test_app::Sink::default().channel()).await;
+        cancel.await.unwrap();
+        crate::app::links::fail_opening(None);
+        assert!(matches!(ended, Err(crate::error::Error::Cancelled)));
+        assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("no browser opened for sign-in (no browser)")));
+    }
+
+    #[tokio::test]
+    async fn a_code_sign_in_sends_its_code_and_the_agent_and_queries_answer() {
+        let t = crate::testing::test_app::TestApp::new();
+        let grant =
+            json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
+        let labs = json!({ "data": { "challenges": [] } });
+        let backend = crate::testing::backend::Backend::serve(vec![(200, grant), (200, tokens()), (200, labs)]).await;
+        crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+        let sink = crate::testing::test_app::Sink::default();
+        let status = super::auth_login_device(t.handle().clone(), sink.channel()).await;
+        crate::platform::config::set_test_auth_base(None);
+        assert!(status.is_ok());
+        assert_eq!(sink.messages()[0]["userCode"], "WDJB-MJHT");
+        let data = super::api_query(crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
+        assert!(data["challenges"].is_array());
+        assert_eq!(serde_json::to_value(super::agent_info(t.handle().clone()).unwrap()).unwrap()["state"], "registering");
+        assert!(!super::confirm_launch("no-such-session", true), "no launch waited for it");
+        super::auth_logout(t.handle().clone()).await.unwrap();
     }
 }

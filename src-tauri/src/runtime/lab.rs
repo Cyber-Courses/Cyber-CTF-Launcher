@@ -425,7 +425,7 @@ where
     let text = if let Some(text) = cached {
         text
     } else {
-        let text = fetch(format!("https://raw.githubusercontent.com/{repository}/{commit}/isoloom.yml")).await?;
+        let text = fetch(crate::platform::config::lab_spec_url(repository, commit)).await?;
         FETCHED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, text.clone());
         text
     };

@@ -5,6 +5,7 @@
 //! [`Switch`] a test shares with the model of its fake tools.
 
 pub mod backend;
+pub mod github;
 mod guardrails;
 pub mod logs;
 pub mod proptest_support;

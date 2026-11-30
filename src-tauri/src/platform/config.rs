@@ -44,6 +44,15 @@ thread_local! {
     static TEST_API_URL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     /// A unit test's cyber-auth, per test thread like its session file.
     static TEST_AUTH_BASE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// A unit test's GitHub (`testing::github`): the labs' tarballs and specs.
+    static TEST_GITHUB: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Points this test thread's lab downloads ([`lab_archive_url`], [`lab_spec_url`]) at `url`, or
+/// back at GitHub with none.
+#[cfg(test)]
+pub(crate) fn set_test_github(url: Option<String>) {
+    TEST_GITHUB.with(|u| *u.borrow_mut() = url);
 }
 
 /// Points this test thread's [`auth_base`] at `url`, or back at the default with none.
@@ -56,6 +65,24 @@ pub(crate) fn set_test_auth_base(url: Option<String>) {
 #[cfg(test)]
 pub(crate) fn set_test_api_url(url: Option<String>) {
     TEST_API_URL.with(|u| *u.borrow_mut() = url);
+}
+
+/// Where a lab's GitHub tarball at `commit` is downloaded from.
+pub fn lab_archive_url(repository: &str, commit: &str) -> String {
+    #[cfg(test)]
+    if let Some(base) = TEST_GITHUB.with(|u| u.borrow().clone()) {
+        return format!("{base}/archive/{repository}/{commit}");
+    }
+    format!("https://codeload.github.com/{repository}/tar.gz/{commit}")
+}
+
+/// Where a lab's `isoloom.yml` at `commit` is read from, before the lab is installed.
+pub fn lab_spec_url(repository: &str, commit: &str) -> String {
+    #[cfg(test)]
+    if let Some(base) = TEST_GITHUB.with(|u| u.borrow().clone()) {
+        return format!("{base}/raw/{repository}/{commit}/isoloom.yml");
+    }
+    format!("https://raw.githubusercontent.com/{repository}/{commit}/isoloom.yml")
 }
 
 /// Public OAuth client registered in cyber-auth for the launcher (PKCE, no secret).

@@ -84,9 +84,17 @@ fn name_the_app() {
 /// Runs `task` in the background on the app's async runtime (Tauri's; the command line sets its
 /// own with [`use_runtime`]): the domain's background work reaches the runtime through here, never
 /// through Tauri itself.
+#[cfg(not(test))]
 pub(crate) fn spawn(task: impl Future<Output = ()> + Send + 'static) {
     // A task an operation spawns tells its steps as the operation does.
     drop(tauri::async_runtime::spawn(runtime::deploy_log::carried(task)));
+}
+
+/// [`spawn`] in a unit test: on the test's own runtime, so the task sees what the test set on its
+/// thread (its machine's tools, its session, its scripted servers), as the app's sees the app's.
+#[cfg(test)]
+pub(crate) fn spawn(task: impl Future<Output = ()> + Send + 'static) {
+    drop(tokio::spawn(runtime::deploy_log::carried(task)));
 }
 
 /// Makes `runtime` the one [`spawn`] runs on: the command line's, which has no app.
