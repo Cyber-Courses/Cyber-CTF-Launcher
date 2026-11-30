@@ -254,4 +254,30 @@ mod tests {
             assert!(err.to_string().contains("only on Windows"), "{err}");
         }
     }
+
+    /// Each machine command reaches its tools through the test's machine: none answering, the
+    /// reads find nothing and the changes fail saying why (nothing on this computer is touched).
+    #[tokio::test]
+    async fn each_machine_command_goes_through_the_machines_tools() {
+        use isothrum_runner::fake::{FakeProcesses, Reply};
+        let t = TestApp::new();
+        let app = || t.handle().clone();
+        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let report = system_check(app()).await;
+        assert!(serde_json::to_value(&report).unwrap().is_object());
+        let _ = machine_metrics().await;
+        assert!(machine_restart(app(), "WSL 2".into(), WindowsFeature::Wsl).await.is_err() || cfg!(windows));
+        assert!(docker_use_engine("colima".into()).await.is_err());
+        assert!(docker_start_engine("colima".into()).await.is_err());
+        assert_eq!(image_download_size("not an image!".into()).await, None, "refused before any registry is asked");
+        let events = Channel::new(|_| Ok(()));
+        assert!(machine_selftest(app(), Kind::Docker, None, None, events).await.is_err());
+        let _ = machine_selftest_prefetch(app(), Kind::Docker, None).await;
+        assert!(machine_workloads(app()).await.unwrap_or_default().is_empty());
+        let _ = machine_workload_stop(app(), workloads::WorkloadKind::Docker, "nope".into()).await;
+        assert!(install_dependency(app(), Dependency::Vagrant, Channel::new(|_| Ok(()))).await.is_err());
+        assert!(install_vagrant_plugin("vagrant-qemu".into(), Channel::new(|_| Ok(()))).await.is_err());
+        assert!(installed_tools(app()).await.is_empty());
+        assert!(uninstall_dependency(app(), Dependency::Vagrant, Channel::new(|_| Ok(()))).await.is_err());
+    }
 }
