@@ -78,7 +78,7 @@ pub(crate) fn validate_source(repository: &str, commit: &str) -> Result<()> {
 
 /// The lab's GitHub tarball at `commit`.
 async fn download(repository: &str, commit: &str) -> Result<Vec<u8>> {
-    fetch_archive(&format!("https://codeload.github.com/{repository}/tar.gz/{commit}"), crate::platform::http::MAX_LAB_ARCHIVE).await
+    fetch_archive(&crate::platform::config::lab_archive_url(repository, commit), crate::platform::http::MAX_LAB_ARCHIVE).await
 }
 
 /// A lab archive at `url`, streamed with timeouts (a stalled transfer is given up) and refused

@@ -279,7 +279,7 @@ fn bare_linux(install_fails: bool) -> (crate::runtime::providers::testing::Faked
                 docker.0.store(true, Ordering::Relaxed);
                 Reply::ok("Setting up docker-ce (5:29.1.0) ...\n")
             }
-            "docker" if docker.get() => docker_answer(&line),
+            "docker" if docker.get() => running_docker(&line),
             "id" | "getent" => Reply::ok("player : player docker\n"),
             _ => Reply::missing(),
         }
@@ -300,8 +300,7 @@ impl Installed {
 }
 
 /// What an installed, running Docker Engine answers to `docker <line>`.
-#[cfg(target_os = "linux")]
-fn docker_answer(line: &str) -> Reply {
+fn running_docker(line: &str) -> Reply {
     if line.starts_with("--version") || line.starts_with("version") {
         Reply::ok("Docker version 29.1.0, build 1\n")
     } else if line.starts_with("compose") {
@@ -447,7 +446,9 @@ async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
     assert_eq!(ran.exit, Exit::Ok, "{} {}", ran.text, ran.stderr);
     // The browser's sign-in: its link said, then (nobody signs in here) cancelled.
     let cancel = tokio::spawn(async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        while !crate::account::auth::sign_in_waits() {
+            tokio::task::yield_now().await;
+        }
         crate::account::auth::auth_login_cancel();
     });
     let browser = cyberctf(&t, &["account", "signin", "--browser", "--json"]).await;
@@ -511,4 +512,26 @@ async fn a_lab_that_fails_to_start_says_why_with_its_operation() {
     assert_eq!(ran.exit, Exit::Failed, "{:?}", ran.lines);
     assert!(ran.last()["error"]["operation"].is_string(), "{:?}", ran.last());
     assert_ne!(cyberctf(&t, &["labs", "install", "/nonexistent/no-lab-here", "--json"]).await.exit, Exit::Ok);
+}
+
+#[tokio::test]
+async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
+    use crate::runtime::isothrum::compose_engine::{self, Containers};
+    let t = TestApp::new();
+    let engine = compose_engine::serve_for(&t.dirs());
+    let _github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let listed = json!({ "data": { "labs": [{ "runtime": { "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit } }] } });
+    let started = json!({ "data": { "startLab": { "labId": "web", "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit, "env": [] } } });
+    let backend = crate::testing::backend::Backend::serve(vec![(200, listed.clone()), (200, listed), (200, started)]).await;
+    // Docker installed and running here, as the launcher's checks ask it.
+    let _docker = fake(FakeProcesses::model(|call| if call.program == "docker" { running_docker(&call.args.join(" ")) } else { Reply::missing() }));
+    let ran = cyberctf(&t, &["labs", "start", "web", "--json"]).await;
+    assert_eq!(ran.exit, Exit::Ok, "{:?} {}", ran.lines, ran.stderr);
+    assert_eq!(engine.lock().unwrap().containers, Containers::Up);
+    assert!(t.data().join("labs/web/isoloom.yml").is_file(), "the tarball was installed");
+    let asked: Vec<String> =
+        backend.calls().iter().map(|c| c["query"].as_str().unwrap_or_default().split_whitespace().take(4).collect::<Vec<_>>().join(" ")).collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
 }
