@@ -2,6 +2,7 @@
 //! quitting, and the log file.
 
 pub mod events;
+pub mod links;
 pub mod logging;
 pub mod menu;
 pub mod operations;

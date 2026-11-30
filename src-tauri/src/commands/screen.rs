@@ -58,8 +58,7 @@ pub async fn screen_open_native(app: AppHandle, id: String, runtime: Runtime, ma
         match launch {
             native::Launch::Program { program, args } => native::run(&program, &args).await,
             native::Launch::Url(url) => {
-                use tauri_plugin_opener::OpenerExt as _;
-                app.opener().open_url(url, None::<&str>).map_err(|e| Error::Invalid(format!("couldn't open {}'s console: {e}", console.app)))
+                crate::app::links::open(&app, &url).map_err(|e| Error::Invalid(format!("couldn't open {}'s console: {e}", console.app)))
             }
         }
     })
