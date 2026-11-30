@@ -457,3 +457,58 @@ async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
     assert_ne!(browser.exit, Exit::Ok);
     crate::account::auth::auth_logout().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_lab_from_a_folder_runs_is_shown_parked_resumed_and_stopped_from_the_command_line() {
+    use crate::runtime::isothrum::compose_engine::{self, Containers};
+    let t = TestApp::new();
+    let engine = compose_engine::serve_for(&t.dirs());
+    let src = crate::testing::temp_dir("cli-local-lab");
+    let folder = src.join("web");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("isoloom.yml"), SPEC).unwrap();
+    let installed = cyberctf(&t, &["labs", "install", folder.to_str().unwrap(), "--json"]).await;
+    assert_eq!(installed.exit, Exit::Ok, "{:?}", installed.lines);
+    let id = installed.last()["data"]["lab"].as_str().unwrap().to_owned();
+    assert_eq!(engine.lock().unwrap().containers, Containers::Up);
+    // Shown, as JSON and as the details card says it; its status with the check.
+    let shown = cyberctf(&t, &["labs", "show", &id, "--runtime", "docker"]).await.text;
+    assert!(shown.starts_with(&format!("{id} (DOCKER)\nrunning")), "{shown}");
+    let status = cyberctf(&t, &["labs", "status", &id, "--runtime", "docker", "--json"]).await;
+    assert_eq!(status.last()["data"]["status"]["running"], true, "{:?}", status.lines);
+    assert!(cyberctf(&t, &["labs", "status", &id, "--runtime", "docker"]).await.text.starts_with(&format!("{id}: running")));
+    // Parked, resumed, then stopped (confirmed) on the engine.
+    let parked = cyberctf(&t, &["labs", "park", &id, "--runtime", "docker"]).await;
+    assert_eq!(parked.exit, Exit::Ok, "{} {}", parked.text, parked.stderr);
+    assert!(parked.text.trim_end().ends_with(&format!("Pause of {id}: done.")), "{}", parked.text);
+    assert_eq!(engine.lock().unwrap().containers, Containers::Paused);
+    assert_eq!(cyberctf(&t, &["labs", "resume", &id, "--runtime", "docker", "--json"]).await.exit, Exit::Ok);
+    assert_eq!(cyberctf(&t, &["labs", "stop", &id, "--runtime", "docker", "--json"]).await.exit, Exit::Usage, "needs --yes");
+    let stopped = cyberctf(&t, &["labs", "stop", &id, "--runtime", "docker", "--yes", "--json"]).await;
+    assert_eq!(stopped.exit, Exit::Ok, "{:?}", stopped.lines);
+    assert_eq!(engine.lock().unwrap().containers, Containers::None);
+    // Its run's journal: the operations it ran, newest first.
+    let journal = cyberctf(&t, &["labs", "logs", &id]).await.text;
+    assert!(journal.lines().count() >= 3, "{journal}");
+    let followed = cyberctf(&t, &["labs", "logs", &id, "--follow", "--json"]).await;
+    assert_eq!(followed.last()["data"]["running"], false);
+    // Its attack box, which it never had.
+    let boxed = cyberctf(&t, &["attack-box", "status", &id, "--runtime", "docker"]).await;
+    assert!(boxed.text.starts_with(&format!("attack box of {id}: ")), "{} {}", boxed.text, boxed.stderr);
+}
+
+#[tokio::test]
+async fn a_lab_that_fails_to_start_says_why_with_its_operation() {
+    use crate::runtime::isothrum::compose_engine;
+    let t = TestApp::new();
+    let engine = compose_engine::serve_for(&t.dirs());
+    engine.lock().unwrap().failing_up = true;
+    let src = crate::testing::temp_dir("cli-failing-lab");
+    let folder = src.join("web");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("isoloom.yml"), SPEC).unwrap();
+    let ran = cyberctf(&t, &["labs", "install", folder.to_str().unwrap(), "--json"]).await;
+    assert_eq!(ran.exit, Exit::Failed, "{:?}", ran.lines);
+    assert!(ran.last()["error"]["operation"].is_string(), "{:?}", ran.last());
+    assert_ne!(cyberctf(&t, &["labs", "install", "/nonexistent/no-lab-here", "--json"]).await.exit, Exit::Ok);
+}
