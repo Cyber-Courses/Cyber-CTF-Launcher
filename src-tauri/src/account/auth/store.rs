@@ -458,7 +458,7 @@ mod keychain_tests {
 
     #[test]
     fn a_session_is_kept_read_and_forgotten_in_the_keychain() {
-        let keychain = Keychain::install();
+        let _keychain = Keychain::install();
         backoff::set(None);
         assert!(!in_a_file() && session_file().is_none(), "a keychain to keep it in: no file");
         assert_eq!(load_blocking(None).map(|s| s.is_none()), Ok(true));
@@ -467,31 +467,31 @@ mod keychain_tests {
         // Split where an entry is small (Windows), then shorter again: the old pieces go.
         let long = Session { access_token: "x".repeat(3000), ..ada() };
         save_in_keychain(&serde_json::to_string(&long).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        assert!(keychain.entries().len() >= 4);
+        assert!(crate::platform::keychain::fake::entries().len() >= 4);
         assert_eq!(load_blocking(None).unwrap().unwrap().access_token.len(), 3000, "joined back from its pieces");
         save_blocking(&ada(), None).unwrap();
-        assert_eq!(keychain.entries().keys().collect::<Vec<_>>(), ["session"]);
+        assert_eq!(crate::platform::keychain::fake::entries().keys().collect::<Vec<_>>(), ["session"]);
         clear_blocking(None).unwrap();
-        assert!(keychain.entries().is_empty());
+        assert!(crate::platform::keychain::fake::entries().is_empty());
         assert_eq!(load_blocking(None).map(|s| s.is_none()), Ok(true));
     }
 
     #[test]
     fn a_locked_keychain_is_not_asked_again_for_a_while_unless_the_player_signs_in() {
-        let keychain = Keychain::install();
+        let _keychain = Keychain::install();
         backoff::set(None);
         save_blocking(&ada(), None).unwrap();
-        keychain.answer(Answers::Locked);
+        crate::platform::keychain::fake::answer(Answers::Locked);
         let why = load_blocking(None).err().unwrap();
         assert!(why.contains("the keychain is locked"), "{why}");
         // Unlocked since, but not asked again yet: the unlock prompt isn't raised every few seconds.
-        keychain.answer(Answers::Normally);
+        crate::platform::keychain::fake::answer(Answers::Normally);
         assert_eq!(load_blocking(None).err(), Some(why));
         ask_keychain_again();
         assert!(load_blocking(None).unwrap().is_some(), "a sign-in asks again");
         // A piece it can't read: the session is there, unreadable for now.
         save_in_keychain(&serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        keychain.answer(Answers::PiecesLocked);
+        crate::platform::keychain::fake::answer(Answers::PiecesLocked);
         assert!(load_blocking(None).is_err());
         backoff::set(None);
     }
@@ -504,15 +504,15 @@ mod keychain_tests {
 
     #[test]
     fn a_save_or_sign_out_the_keychain_refuses_says_why() {
-        let keychain = Keychain::install();
+        let _keychain = Keychain::install();
         backoff::set(None);
-        keychain.answer(Answers::Locked);
+        crate::platform::keychain::fake::answer(Answers::Locked);
         assert!(save_blocking(&ada(), None).is_err());
         assert!(clear_blocking(None).is_err());
         // Saved, but a piece of a longer session before stays: logged, the session still kept.
-        keychain.answer(Answers::Normally);
+        crate::platform::keychain::fake::answer(Answers::Normally);
         save_in_keychain(&serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        keychain.answer(Answers::DeletesRefused);
+        crate::platform::keychain::fake::answer(Answers::DeletesRefused);
         crate::testing::logs::take_warnings();
         save_blocking(&ada(), None).unwrap();
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("a piece of the one before stays in the keychain")));
