@@ -32,7 +32,7 @@ impl From<&AppHandle> for platform::AppDirs {
 
 /// Opens folder `path` in the system's file manager (through the opener plugin).
 pub fn open_folder(path: &std::path::Path) -> crate::error::Result<()> {
-    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| crate::error::Error::Invalid(format!("couldn't open {}: {e}", path.display())))
+    links::open_path(path).map_err(|e| crate::error::Error::Invalid(format!("couldn't open {}: {e}", path.display())))
 }
 
 /// Records this process's tools from now on in the runner's ledger in the app's data folder,

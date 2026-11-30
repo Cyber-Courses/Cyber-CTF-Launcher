@@ -143,4 +143,44 @@ mod tests {
         assert_eq!(level_problem(Some("debug")), None);
         assert_eq!(level_problem(Some("loud")).as_deref(), Some(r#"CYBERCTF_LOG="loud" isn't a log level (error, warn, info, debug, trace): logging at info"#));
     }
+
+    #[test]
+    fn the_log_plugin_is_built_for_the_apps_file() {
+        // Built, not installed: a test process keeps its own logger.
+        let plugin = plugin::<tauri::test::MockRuntime>("cyberctf-test");
+        assert_eq!(tauri::plugin::Plugin::name(&plugin), "log");
+    }
+
+    #[test]
+    fn the_log_folder_opens_in_the_file_manager_or_says_why_not() {
+        let t = crate::testing::test_app::TestApp::new();
+        open_log_folder(t.handle()).unwrap();
+        let dir = log_dir(t.handle()).unwrap();
+        assert!(dir.is_dir(), "made first");
+        assert_eq!(crate::app::links::opened(), [dir.display().to_string()]);
+        crate::app::links::fail_opening(Some("no file manager"));
+        let err = open_log_folder(t.handle()).unwrap_err().to_string();
+        crate::app::links::fail_opening(None);
+        assert!(err.starts_with("couldn't open ") && err.ends_with(": no file manager"), "{err}");
+    }
+
+    #[test]
+    fn a_session_says_its_build_first_and_a_panic_is_logged_with_where_it_happened() {
+        let t = crate::testing::test_app::TestApp::new();
+        log_startup(t.handle(), "app");
+        install_panic_hook();
+        // The hook logs on the panicking thread: read there, once the panic is caught.
+        let logged = std::thread::Builder::new()
+            .name("panicking".into())
+            .spawn(|| {
+                crate::testing::logs::take_warnings();
+                assert!(std::panic::catch_unwind(|| panic!("on purpose")).is_err());
+                crate::testing::logs::take_warnings()
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert!(logged.iter().any(|l| l.contains("panic on thread 'panicking': ") && l.contains("on purpose")), "{logged:?}");
+        assert_ne!(os_version(), "");
+    }
 }
