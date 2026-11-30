@@ -245,18 +245,16 @@ pub mod fake {
             STATE.with(|s| *s.borrow_mut() = Some(State { entries: BTreeMap::new(), answers: Answers::Normally }));
             Self
         }
+    }
 
-        /// Answers as `answers` says from now on.
-        #[expect(clippy::unused_self, reason = "a method of the installed keychain, so a test can only call it while it has one")]
-        pub fn answer(&self, answers: Answers) {
-            STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.answers = answers));
-        }
+    /// This thread's fake keychain answers as `answers` says from now on.
+    pub fn answer(answers: Answers) {
+        STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.answers = answers));
+    }
 
-        /// The entries kept, by name.
-        #[expect(clippy::unused_self, reason = "a method of the installed keychain, so a test can only call it while it has one")]
-        pub fn entries(&self) -> BTreeMap<String, String> {
-            STATE.with(|s| s.borrow().as_ref().map(|s| s.entries.clone()).unwrap_or_default())
-        }
+    /// The entries this thread's fake keychain keeps, by name.
+    pub fn entries() -> BTreeMap<String, String> {
+        STATE.with(|s| s.borrow().as_ref().map(|s| s.entries.clone()).unwrap_or_default())
     }
 
     impl Drop for Keychain {
@@ -384,7 +382,7 @@ mod tests {
 
     #[test]
     fn a_value_is_kept_read_and_deleted_whole_however_long() {
-        let keychain = fake::Keychain::install();
+        let _keychain = fake::Keychain::install();
         assert!(!bypassed(), "a test with a keychain keeps its secrets there");
         assert_eq!(get("token").unwrap(), None);
         set("token", "t1").unwrap();
@@ -394,15 +392,15 @@ mod tests {
         assert_eq!(get("token").unwrap(), None, "deleted, and deleting again is done");
         // Where one entry holds 4 units: a 10-unit value is a head and 3 pieces.
         set_whole_in("key", "0123456789", 4).unwrap();
-        assert_eq!(keychain.entries().len(), 4);
+        assert_eq!(fake::entries().len(), 4);
         assert_eq!(get_whole("key").unwrap().as_deref(), Some("0123456789"));
         // A shorter value replaces it: the pieces of the longer one are removed.
         set_whole_in("key", "01234", 4).unwrap();
-        assert_eq!(keychain.entries().keys().collect::<Vec<_>>(), ["key", "key.1", "key.2"]);
+        assert_eq!(fake::entries().keys().collect::<Vec<_>>(), ["key", "key.1", "key.2"]);
         assert_eq!(get_whole("key").unwrap().as_deref(), Some("01234"));
         assert!(set_whole_in("key", &"x".repeat(pieces::MAX_CHUNKS * 4 + 1), 4).is_err(), "too long: refused at save");
         delete_whole_in("key", 4).unwrap();
-        assert!(keychain.entries().is_empty());
+        assert!(fake::entries().is_empty());
         // Where an entry holds any value: one entry, nothing to split or delete beyond it.
         set_whole("whole", "0123456789").unwrap();
         assert_eq!(get_whole("whole").unwrap().as_deref(), Some("0123456789"));
@@ -412,23 +410,23 @@ mod tests {
 
     #[test]
     fn a_locked_or_missing_keychain_says_why_and_a_piece_gone_reads_as_nothing_kept() {
-        let keychain = fake::Keychain::install();
+        let _keychain = fake::Keychain::install();
         set_whole_in("key", "0123456789", 4).unwrap();
         delete("key.2").unwrap();
         assert_eq!(get_whole("key").unwrap(), None, "a piece is gone: nothing kept, never part of it");
-        keychain.answer(fake::Answers::Locked);
+        fake::answer(fake::Answers::Locked);
         assert!(get("key").unwrap_err().to_string().contains("the keychain is locked"));
         assert!(get_whole("key").is_err());
         assert!(set("key", "v").is_err());
         assert!(delete_whole("key").is_err());
         set_whole_in("key", "0123456789", 4).unwrap_err();
-        keychain.answer(fake::Answers::Normally);
+        fake::answer(fake::Answers::Normally);
         set_whole_in("key", "0123456789", 4).unwrap();
-        keychain.answer(fake::Answers::PiecesLocked);
+        fake::answer(fake::Answers::PiecesLocked);
         assert!(get_whole("key").unwrap_err().to_string().contains("the keychain is locked"), "a piece unreadable: why, never part of it");
-        keychain.answer(fake::Answers::DeletesRefused);
+        fake::answer(fake::Answers::DeletesRefused);
         assert!(delete_pieces("key", 1, 4).is_err(), "a piece that stays: why");
-        keychain.answer(fake::Answers::Unavailable);
+        fake::answer(fake::Answers::Unavailable);
         assert!(get("key").unwrap_err().to_string().contains("the keychain can't be opened"));
         assert!(delete_pieces("key", 1, 4).is_err());
     }

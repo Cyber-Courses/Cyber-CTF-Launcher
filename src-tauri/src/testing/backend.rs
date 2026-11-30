@@ -59,16 +59,23 @@ impl Drop for Backend {
 
 /// A request's JSON body, as much as its `Content-Length` says (null when it isn't JSON).
 async fn read_body(stream: &mut tokio::net::TcpStream) -> Value {
+    serde_json::from_slice(&read_request(stream).await.1).unwrap_or(Value::Null)
+}
+
+/// One HTTP request a test's server took: its path, then as much body as its `Content-Length`
+/// says (the head read up to its empty line, or the end of the connection).
+pub async fn read_request(stream: &mut tokio::net::TcpStream) -> (String, Vec<u8>) {
     let mut reader = tokio::io::BufReader::new(stream);
-    let (mut length, mut line) = (0, String::new());
-    // The head, up to its empty line (or the end of the connection).
+    let (mut path, mut length, mut line) = (String::new(), 0, String::new());
     while reader.read_line(&mut line).await.unwrap_or(0) > 2 {
-        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+        if path.is_empty() {
+            path = line.split_whitespace().nth(1).unwrap_or_default().to_string();
+        } else if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
             length = value.trim().parse().unwrap_or(0);
         }
         line.clear();
     }
     let mut body = vec![0; length];
     let _ = reader.read_exact(&mut body).await;
-    serde_json::from_slice(&body).unwrap_or(Value::Null)
+    (path, body)
 }

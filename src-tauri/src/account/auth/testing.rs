@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
 /// A request the server took: its path and its form, decoded.
 #[derive(Debug, Clone)]
@@ -34,20 +34,8 @@ pub(super) async fn serve(answers: Vec<(u16, &'static str)>) -> (String, Request
     (base, requests)
 }
 
-/// One request: its head, then as much body as its `Content-Length` says.
+/// One request: its path and its form.
 async fn read(stream: &mut tokio::net::TcpStream) -> Request {
-    let mut reader = tokio::io::BufReader::new(stream);
-    let (mut path, mut length, mut line) = (String::new(), 0, String::new());
-    // The head, up to its empty line (or the end of the connection).
-    while reader.read_line(&mut line).await.unwrap_or(0) > 2 {
-        if path.is_empty() {
-            path = line.split_whitespace().nth(1).unwrap_or_default().to_string();
-        } else if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
-            length = value.trim().parse().unwrap_or(0);
-        }
-        line.clear();
-    }
-    let mut body = vec![0; length];
-    let _ = reader.read_exact(&mut body).await;
+    let (path, body) = crate::testing::backend::read_request(stream).await;
     Request { path, form: url::form_urlencoded::parse(&body).into_owned().collect() }
 }
