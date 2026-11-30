@@ -95,4 +95,11 @@ mod tests {
         let identifier = &t.handle().config().identifier;
         assert_eq!(app_data_dir(identifier).as_deref(), Some(t.data()));
     }
+
+    /// The startup cache folder is the OS's cache folder, then the app's identifier.
+    #[test]
+    fn the_startup_cache_folder_is_the_oss_then_the_apps() {
+        let cache = app_cache_dir("org.cyberctf.test").unwrap();
+        assert!(cache.is_absolute() && cache.ends_with("org.cyberctf.test"), "{}", cache.display());
+    }
 }

@@ -61,3 +61,24 @@ impl ProcessRunner for Ledgered {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that isn't there is said so, whether or not the app's ledger records the call;
+    /// an empty ledger has nothing left behind to end.
+    #[tokio::test]
+    async fn the_apps_runner_records_its_tools_in_the_ledger_and_says_a_missing_one() {
+        let ledger = crate::testing::temp_dir("processes-ledger");
+        assert_eq!(end_left_behind(&ledger).await, Vec::<u32>::new());
+        keep_ledger_in(ledger.to_path_buf());
+        let runner = system();
+        let missing = ProcessSpec::new("cyberctf-no-such-tool", ["--version"]);
+        assert!(runner.run(&missing, &mut |_, _| {}).await.is_err());
+        let mut own = missing.clone();
+        own.ledger_dir = Some(ledger.join("own"));
+        assert!(runner.run(&own, &mut |_, _| {}).await.is_err());
+        end_all_now();
+    }
+}
