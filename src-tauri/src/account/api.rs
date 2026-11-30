@@ -187,14 +187,18 @@ mod tests {
         assert_eq!(err.code(), Code::Unreachable { detail: "API error (HTTP 503 Service Unavailable): Service Unavailable".into() });
     }
 
-    /// Hits the real CyberBackend anonymously: `cargo test -- --ignored`.
     #[tokio::test]
-    #[ignore = "slow: asks the real CyberBackend over the network"]
-    async fn queries_the_api_anonymously() {
+    async fn signed_out_a_public_query_is_anonymous_and_a_players_one_is_refused() {
+        let catalogue = json!({ "data": { "challenges": [], "me": null } });
+        let backend = crate::testing::backend::Backend::serve(vec![(200, catalogue.clone()), (200, catalogue)]).await;
         let data = super::graphql_public("{ challenges { id } me { authId } }", serde_json::Value::Null).await.unwrap();
+        assert!(data["challenges"].is_array() && data["me"].is_null());
+        let data = super::api_query(crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
         assert!(data["challenges"].is_array());
-        assert!(data["me"].is_null());
         let err = super::graphql_signed_in("mutation { startLab(labId: \"x\") { labId } }", serde_json::Value::Null).await.unwrap_err();
-        assert_eq!(err.code(), crate::error::Code::SignedOut);
+        assert_eq!(err.code(), Code::SignedOut);
+        let calls = backend.calls();
+        assert_eq!(calls.len(), 2, "a call needing the player went out signed out");
+        assert_eq!(calls[1]["query"], crate::account::api_operation::ApiOperation::Labs.document());
     }
 }

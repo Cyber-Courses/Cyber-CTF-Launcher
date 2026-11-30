@@ -419,3 +419,101 @@ fn the_signed_in_user_is_the_tokens_subject_else_the_email() {
     assert_eq!(user_of(&session("opaque".into(), Some("a@x"))), "a@x");
     assert_eq!(user_of(&session("opaque".into(), None)), "");
 }
+
+/// The query of `url` as a map.
+fn query(url: &url::Url) -> std::collections::HashMap<String, String> {
+    url.query_pairs().into_owned().collect()
+}
+
+#[tokio::test]
+async fn signing_in_through_the_browser_keeps_the_session_and_ends_on_the_website() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
+    let (base, requests) = testing::serve(vec![(200, ada_tokens())]).await;
+    config::set_test_auth_base(Some(base));
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let browser = async {
+        // The browser comes back to the loopback page with the code and this sign-in's state.
+        let authorize: url::Url = rx.await.unwrap();
+        let q = query(&authorize);
+        let callback = format!("{}?code=code-1&state={}", q["redirect_uri"], q["state"]);
+        let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        client.get(callback).send().await.unwrap()
+    };
+    let (status, page) = tokio::join!(auth_login(|url| tx.send(url.clone()).unwrap()), browser);
+    config::set_test_auth_base(None);
+    assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["email"], "ada@example.com");
+    assert_eq!(page.headers()["location"], format!("{}/done", config::SIGN_IN_PAGE));
+    let sent = requests.lock().unwrap()[0].clone();
+    assert_eq!((sent.form["grant_type"].as_str(), sent.form["code"].as_str()), ("authorization_code", "code-1"));
+    assert_eq!(signed_in_user().await.unwrap().as_deref(), Some("ada@example.com"), "the access token has no sub: the email tells accounts apart");
+    auth_logout().await.unwrap();
+}
+
+#[tokio::test]
+async fn signing_in_through_the_app_link_keeps_the_session() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
+    let (base, _) = testing::serve(vec![(200, ada_tokens())]).await;
+    config::set_test_auth_base(Some(base));
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let link = async {
+        let authorize: url::Url = rx.await.unwrap();
+        assert_eq!(query(&authorize)["redirect_uri"], scheme::REDIRECT_URI);
+        let url = url::Url::parse(&format!("{}?code=code-2&state={}", scheme::REDIRECT_URI, query(&authorize)["state"])).unwrap();
+        assert!(deliver_link(&url));
+    };
+    let open = |url: &url::Url| {
+        tx.send(url.clone()).unwrap();
+        Ok(())
+    };
+    let (status, ()) = tokio::join!(login_by_link(open), link);
+    config::set_test_auth_base(None);
+    assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["name"], "Ada");
+    auth_logout().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_cancelled_sign_in_ends_without_a_session() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
+    let cancel_on_open = |_: &url::Url| auth_login_cancel();
+    assert!(matches!(auth_login(cancel_on_open).await, Err(Error::Cancelled)));
+    let cancel_on_open = |_: &url::Url| {
+        auth_login_cancel();
+        Ok(())
+    };
+    assert!(matches!(login_by_link(cancel_on_open).await, Err(Error::Cancelled)));
+    assert_eq!(signed_in_user().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_token_near_expiry_is_renewed_at_cyber_auth() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
+    let (base, requests) = testing::serve(vec![(200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)]).await;
+    config::set_test_auth_base(Some(base));
+    store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    let token = access_token().await;
+    config::set_test_auth_base(None);
+    assert_eq!(token.unwrap(), "at9");
+    assert_eq!(requests.lock().unwrap()[0].form["refresh_token"], "rt1");
+    auth_logout().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_sign_in_with_a_code_goes_to_cyber_auth_and_a_garbled_answer_ends_it() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
+    let (base, _) = testing::serve(vec![(200, DEVICE_GRANT), (200, ada_tokens())]).await;
+    config::set_test_auth_base(Some(base));
+    let status = auth_login_device(|_| {}).await;
+    config::set_test_auth_base(None);
+    assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["loggedIn"], true);
+    auth_logout().await.unwrap();
+    // An answer to a poll that is neither tokens nor a refusal ends the sign-in, saying so.
+    let (base, _) = testing::serve(vec![(200, DEVICE_GRANT), (200, "not json")]).await;
+    let err = login_by_device_at(&base, |_| {}, |_| std::future::ready(())).await.err().unwrap();
+    assert!(!matches!(err, Error::Unreachable(_) | Error::Cancelled), "{err:?}");
+    assert_eq!(signed_in_user().await.unwrap(), None);
+}
