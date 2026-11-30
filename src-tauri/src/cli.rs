@@ -89,6 +89,11 @@ pub fn main() -> std::process::ExitCode {
     let args: Vec<OsString> = std::env::args_os().collect();
     // As the app does first (see `crate::run`): rustls's provider, the PATH of the tools it places.
     let _ = rustls::crypto::ring::default_provider().install_default();
+    // Before any process starts (the runner service the client starts, a tool): none holds this
+    // one's stdout and stderr. On Windows the runner service it started held them open until it
+    // idled out, so a script reading `cyberctf`'s output waited minutes for its end.
+    #[cfg(windows)]
+    crate::platform::sys::keep_std_handles();
     // The command line's client starts this executable as the home's runner service when none
     // runs (after ring is in, as in the app). Regression: it read `serve` as an unknown command, so
     // every operation without the app open waited out the client's start (10 s), then ran in this
