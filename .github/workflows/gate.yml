@@ -153,8 +153,10 @@ jobs:
           retention-days: 14
 
   # The Rust lines only the real app runs (its startup, windows, menus): the desktop end-to-end's
-  # specs a runner can meet (the shell group: no lab, VM nor account) on an app built with coverage
-  # instrumentation, under Xvfb (scripts/release/e2e-coverage.sh). coverage-rust merges its report.
+  # specs a runner can meet (the shell group: no VM nor account; but labs, whose lab start on an
+  # instrumented debug build outlasts its wait here, which the rig runs) on an app built with
+  # coverage instrumentation, under Xvfb with a window manager (scripts/release/e2e-coverage.sh).
+  # coverage-rust merges its report.
   coverage-e2e:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -162,7 +164,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/apt-deps
         with:
-          extra-packages: xvfb dbus-x11
+          extra-packages: xvfb dbus-x11 openbox
       - uses: ./.github/actions/setup-rust
         with:
           components: llvm-tools-preview
@@ -172,6 +174,8 @@ jobs:
           tool: cargo-llvm-cov
       - run: pnpm install --frozen-lockfile
       - run: scripts/release/e2e-coverage.sh "$RUNNER_TEMP/rust.lcov" --group shell
+        env:
+          SKIP: labs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-lcov-e2e-linux
