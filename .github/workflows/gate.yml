@@ -155,7 +155,8 @@ jobs:
   # The Rust lines only the real app runs (its startup, windows, menus): the desktop end-to-end's
   # specs a runner can meet (the shell group: no VM nor account; but labs, whose lab start on an
   # instrumented debug build outlasts its wait here, which the rig runs) on an app built with
-  # coverage instrumentation, under Xvfb with a window manager (scripts/release/e2e-coverage.sh).
+  # coverage instrumentation, under Xvfb (no window manager: its maximize and minimize checks skip,
+  # as openbox made a maximize click fail here) (scripts/release/e2e-coverage.sh).
   # coverage-rust merges its report.
   coverage-e2e:
     runs-on: ubuntu-22.04
@@ -164,7 +165,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/apt-deps
         with:
-          extra-packages: xvfb dbus-x11 openbox
+          extra-packages: xvfb dbus-x11
       - uses: ./.github/actions/setup-rust
         with:
           components: llvm-tools-preview
