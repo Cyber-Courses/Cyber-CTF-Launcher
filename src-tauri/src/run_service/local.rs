@@ -581,3 +581,27 @@ mod attack_box_tests {
         assert_eq!(after_launch(on(), Ok(running), Ok(())).await, (None, Vec::new()));
     }
 }
+
+/// The service against the runner's own service on the scripted Compose engine.
+#[cfg(test)]
+mod served_tests {
+    use super::*;
+    use crate::runtime::isothrum::compose_engine;
+    use crate::testing::test_app::TestApp;
+
+    const SPEC: &str = "version: 1\nname: web\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
+
+    #[tokio::test]
+    async fn a_box_with_an_invalid_image_and_a_lab_busy_elsewhere_are_refused() {
+        let t = TestApp::new();
+        let _engine = compose_engine::serve_for(&t.dirs());
+        t.lab("web", &[("isoloom.yml", SPEC)]);
+        let log: Log = Arc::new(|_| {});
+        let pick = AttachPick { network: None, image: Some("not an image!".into()), desktop: false };
+        let err = attach_box(&t.dirs(), "web", Runtime::Docker, pick, Arc::clone(&log)).await.unwrap_err();
+        assert_eq!(err.to_string(), "invalid attack-box image `not an image!`");
+        // A provision on a lab that never ran: the run says so, as an operation's failure.
+        let provision = Request::Provision { lab_id: "web".into(), runtime: Runtime::Docker, machine: None };
+        assert!(execute(&t.dirs(), provision, async {}, log).await.is_err());
+    }
+}
