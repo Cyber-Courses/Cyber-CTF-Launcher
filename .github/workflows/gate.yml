@@ -165,7 +165,7 @@ jobs:
         with:
           pattern: rust-lcov-*
           path: ${{ runner.temp }}/lcov
-      - run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/coverage-merge.ts --floor 90.5 "$RUNNER_TEMP"/lcov/*/rust.lcov
+      - run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/coverage-merge.ts --floor 91.0 "$RUNNER_TEMP"/lcov/*/rust.lcov
 
   # The real frontend in Chromium, every screen and locale, the commands answered by the dev mock.
   e2e-mock:
