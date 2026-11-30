@@ -22,6 +22,10 @@ fn setting_in(runtime_overrides: bool, name: &str, build_time: Option<&'static s
 
 /// Better Auth base, e.g. <https://www.cyberauth.co/api/auth>
 pub fn auth_base() -> String {
+    #[cfg(test)]
+    if let Some(url) = TEST_AUTH_BASE.with(|u| u.borrow().clone()) {
+        return url;
+    }
     setting("CYBERCTF_AUTH_BASE", option_env!("CYBERCTF_AUTH_BASE"), "https://www.cyberauth.co/api/auth")
 }
 
@@ -38,6 +42,14 @@ pub fn api_url() -> String {
 thread_local! {
     /// A unit test's CyberBackend (`testing::backend`), per test thread like its session file.
     static TEST_API_URL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// A unit test's cyber-auth, per test thread like its session file.
+    static TEST_AUTH_BASE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Points this test thread's [`auth_base`] at `url`, or back at the default with none.
+#[cfg(test)]
+pub(crate) fn set_test_auth_base(url: Option<String>) {
+    TEST_AUTH_BASE.with(|u| *u.borrow_mut() = url);
 }
 
 /// Points this test thread's [`api_url`] at `url`, or back at the default with none.

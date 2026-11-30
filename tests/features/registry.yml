@@ -138,18 +138,16 @@ areas:
             - src-tauri/src/account/api.rs > only_a_missing_session_makes_a_call_anonymous
             - src-tauri/src/account/api.rs > a_refused_call_is_invalid_and_an_outage_is_unreachable
             - src-tauri/src/account/api.rs > an_operation_is_posted_with_the_token_and_its_data_read_back
+            - src-tauri/src/account/api.rs > signed_out_a_public_query_is_anonymous_and_a_players_one_is_refused
             - src-tauri/src/account/api_operation.rs > a_graphql_document_or_an_unknown_name_is_refused
             - src-tauri/src/commands/account.rs > a_webview_can_run_named_operations_only
           desktop:
             - labs/list
             - fail-offline
-          integration:
-            - src-tauri/src/account/api.rs > queries_the_api_anonymously
         rig:
           - desktop-e2e
         gaps:
           web: api_query is answered by the dev mock; only its failure is forced (failures.spec)
-          integration: "the real-backend test is #[ignore] (network) and in no runner or rig suite"
         note: The command behind every catalogue read; the catalogue features list what the player sees of it.
 
   - id: website
