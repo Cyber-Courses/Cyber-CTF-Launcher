@@ -152,10 +152,41 @@ jobs:
           path: ${{ runner.temp }}/rust.lcov
           retention-days: 14
 
-  # The Rust core's line coverage across the systems, held to a floor: a line counts as covered
-  # when a test runs it on any of them (scripts/release/coverage-merge.ts).
+  # The Rust lines only the real app runs (its startup, windows, menus): the desktop end-to-end's
+  # specs a runner can meet (the shell group: no VM nor account; but labs, whose lab start on an
+  # instrumented debug build outlasts its wait here, which the rig runs) on an app built with
+  # coverage instrumentation, under Xvfb (no window manager: its maximize and minimize checks skip,
+  # as openbox made a maximize click fail here) (scripts/release/e2e-coverage.sh).
+  # coverage-rust merges its report.
+  coverage-e2e:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/apt-deps
+        with:
+          extra-packages: xvfb dbus-x11
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: llvm-tools-preview
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: cargo-llvm-cov
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/release/e2e-coverage.sh "$RUNNER_TEMP/rust.lcov" --group shell
+        env:
+          SKIP: labs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-lcov-e2e-linux
+          path: ${{ runner.temp }}/rust.lcov
+          retention-days: 14
+
+  # The Rust core's line coverage across the systems and the desktop end-to-end, held to a floor: a
+  # line counts as covered when a test runs it on any of them (scripts/release/coverage-merge.ts).
   coverage-rust:
-    needs: coverage-rust-os
+    needs: [coverage-rust-os, coverage-e2e]
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
@@ -165,7 +196,7 @@ jobs:
         with:
           pattern: rust-lcov-*
           path: ${{ runner.temp }}/lcov
-      - run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/coverage-merge.ts --floor 91.0 "$RUNNER_TEMP"/lcov/*/rust.lcov
+      - run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/coverage-merge.ts --floor 93.0 "$RUNNER_TEMP"/lcov/*/rust.lcov
 
   # The real frontend in Chromium, every screen and locale, the commands answered by the dev mock.
   e2e-mock:
