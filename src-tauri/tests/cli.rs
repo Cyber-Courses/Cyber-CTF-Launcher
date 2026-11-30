@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// A folder of the test's own, removed when it drops, the runner service the command line started
 /// for its data folder shut down first: detached, it would serve a deleted folder until it idled
-/// out, minutes after the test.
+/// out, minutes after the test. The folder goes once the service's process has let it go.
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -33,7 +33,12 @@ impl Drop for Scratch {
                 }
             });
         }
-        let _ = std::fs::remove_dir_all(&self.0);
+        // Tried until it goes, within a minute: Windows won't remove the service's store while its
+        // process still has it open, which it does a moment after it stopped answering.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while std::fs::remove_dir_all(&self.0).is_err() && self.0.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
 }
 
