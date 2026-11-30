@@ -4,6 +4,7 @@
 
 use isothrum_runner::{EventKind, Format, Status, StepState, WarningCode};
 
+use super::compose_engine::{Containers, Engine, answer, compose_verb};
 use super::test_lab::prelude::*;
 use super::*;
 use crate::error::Error;
@@ -14,31 +15,6 @@ use isothrum_runner::HostPort;
 mod contract;
 
 const SPEC: &str = "version: 1\nname: t\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\ninputs: { CTF_LAUNCH_TOKEN: { default: dev-launch-token } }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http, publish: 8080 } }\n    files: [{ path: /run/lab/token, input: CTF_LAUNCH_TOKEN }]\n    app: { image: nginx:1.27 }\nchecks:\n  - { http: \"http://web/\" }\nmessage: |\n  Open http://localhost:{{ machines.web.ports.web.published }}/\n";
-
-/// Where the fake project's containers are, and the host port its web port got.
-#[derive(Debug, Default)]
-struct Engine {
-    containers: Containers,
-    host_port: u16,
-    /// `compose up` fails (Compose's own error) from now on.
-    failing_up: bool,
-    /// `compose pull` fails (the registry's refusal) from now on.
-    failing_pull: bool,
-    /// `compose up` is told here as it begins, then runs until it is cut short (a long download).
-    held_up: Option<std::sync::Arc<tokio::sync::Notify>>,
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum Containers {
-    #[default]
-    None,
-    Up,
-    Stopped,
-    /// Frozen by `compose pause`: there, and listed without `--all`.
-    Paused,
-    /// Running, web's health check failing: a lab not up yet.
-    Unhealthy,
-}
 
 /// An installed lab (`<labs>/web`) with its files generated, a runner home, and the fake engine.
 type Fixture = Scripted<Engine>;
@@ -65,86 +41,6 @@ impl Fixture {
     }
 }
 
-/// The fake Compose engine's answer to `call`.
-fn answer(engine: &Mutex<Engine>, call: &Call) -> Reply {
-    let mut e = locked(engine);
-    let (verb, rest) = match compose_asked(call, e.containers) {
-        Ok(asked) => asked,
-        Err(answered) => return answered,
-    };
-    let has = |flag: &str| rest.iter().any(|a| a == flag);
-    match verb {
-        "ps" => Reply::ok(&ps(e.containers, has("--all"), e.host_port)),
-        // The services the project declares (the runner reads a service its listing lacks as gone).
-        "config" if has("--services") => Reply::ok("web\n"),
-        "config" => Reply::ok(
-            r#"{"services":{"web":{"ports":[{"target":80,"host_ip":"127.0.0.1","published":"","protocol":"tcp"}]}},"networks":{"lab":{"name":"cyberctf-web_lab"}}}"#,
-        ),
-        // Compose pulls what it lacks inside its `up`.
-        "up" if e.failing_pull && !has("--no-recreate") => {
-            Reply::fail(18, "Error response from daemon: toomanyrequests: You have reached your pull rate limit")
-        }
-        // A resume: what exists is started as it is.
-        "up" if has("--no-recreate") => {
-            if e.containers == Containers::Stopped {
-                e.containers = Containers::Up;
-            }
-            Reply::ok("")
-        }
-        "up" if e.failing_up => Reply::fail(1, "Error response from daemon: pull access denied"),
-        "up" if e.held_up.is_some() => {
-            e.held_up.iter().for_each(|began| began.notify_one());
-            let mut held = Reply::ok("");
-            held.delay = std::time::Duration::from_secs(3600);
-            held
-        }
-        "up" => {
-            e.containers = Containers::Up;
-            e.host_port = if call.env("ISOLOOM_PUBLISH_FIXED").is_some() { 8080 } else { 41873 };
-            Reply::ok(" Container cyberctf-web-web-1  Started")
-        }
-        "run" if rest.iter().any(|a| a == "isoloom-check") => Reply::ok("isoloom-check: PASS http://web/\nisoloom-check: END 1 passed, 0 failed"),
-        "stop" => {
-            if e.containers == Containers::Up {
-                e.containers = Containers::Stopped;
-            }
-            Reply::ok("")
-        }
-        "pause" => {
-            if e.containers == Containers::Up {
-                e.containers = Containers::Paused;
-            }
-            Reply::ok("")
-        }
-        "unpause" => {
-            if e.containers == Containers::Paused {
-                e.containers = Containers::Up;
-            }
-            Reply::ok("")
-        }
-        "down" => {
-            e.containers = Containers::None;
-            Reply::ok("")
-        }
-        _ => Reply::ok(""),
-    }
-}
-
-/// The Compose verb of `call` and its arguments, past the project's `-p`, `-f` and `--profile`
-/// options; none for a call that isn't `docker compose`.
-fn compose_verb(call: &Call) -> Option<(&str, &[String])> {
-    // A run pinned to an engine names its context first (`docker --context <it> compose …`).
-    let start = if call.args.first().is_some_and(|a| a == "--context") { 2 } else { 0 };
-    if call.program != "docker" || call.args.get(start).map(String::as_str) != Some("compose") {
-        return None;
-    }
-    let mut i = start + 1;
-    while matches!(call.args.get(i).map(String::as_str), Some("-p" | "-f" | "--profile")) {
-        i += 2;
-    }
-    call.args.get(i).map(|verb| (verb.as_str(), &call.args[i + 1..]))
-}
-
 /// Whether `call` is `docker compose … <verb>` with `flag` among its arguments (none: any).
 fn is_compose(call: &Call, verb: &str, flag: Option<&str>) -> bool {
     compose_verb(call).is_some_and(|(v, rest)| v == verb && flag.is_none_or(|f| rest.iter().any(|a| a == f)))
@@ -153,42 +49,6 @@ fn is_compose(call: &Call, verb: &str, flag: Option<&str>) -> bool {
 /// The last `docker compose … <verb>` call (with `flag`, when given).
 fn last_compose(f: &Fixture, verb: &str, flag: Option<&str>) -> Option<Call> {
     f.fake.calls().into_iter().rev().find(|c| is_compose(c, verb, flag))
-}
-
-/// The Compose verb `call` asks and its arguments ([`compose_verb`]); else its answer: `docker ps
-/// -aq …` (whether any container of the project is there) answered from `containers`, nothing for
-/// any other call.
-fn compose_asked(call: &Call, containers: Containers) -> std::result::Result<(&str, &[String]), Reply> {
-    if call.program == "docker" && call.args.first().is_some_and(|a| a == "ps") && call.args.iter().any(|a| a == "-aq") {
-        return Err(Reply::ok(if containers == Containers::None { "" } else { "c1" }));
-    }
-    compose_verb(call).ok_or_else(|| Reply::ok(""))
-}
-
-/// The state `compose ps` lists the project's containers in (`--all`: stopped ones too); none
-/// when it lists none.
-fn listed_state(containers: Containers, all: bool) -> Option<&'static str> {
-    match containers {
-        Containers::None => None,
-        Containers::Stopped if !all => None,
-        Containers::Up | Containers::Unhealthy => Some("running"),
-        Containers::Stopped => Some("exited"),
-        Containers::Paused => Some("paused"),
-    }
-}
-
-/// `compose ps --format json` for the lab's web machine and Isoloom's probe.
-fn ps(containers: Containers, all: bool, host_port: u16) -> String {
-    let Some(state) = listed_state(containers, all) else { return String::new() };
-    let publisher = format!(r#"{{"URL":"127.0.0.1","PublishedPort":{host_port},"TargetPort":80,"Protocol":"tcp"}}"#);
-    let health = if containers == Containers::Unhealthy { "unhealthy" } else { "" };
-    [("web", health, publisher.as_str()), ("isoloom-probe", "", "")]
-        .iter()
-        .map(|(service, health, publishers)| {
-            format!(r#"{{"Service":"{service}","State":"{state}","Health":"{health}","ExitCode":0,"Publishers":[{publishers}]}}"#)
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn launch_env() -> Vec<(String, String)> {
