@@ -64,9 +64,6 @@ struct Registration {
 enum Next {
     /// Signed out: no agent (its id is forgotten), wait for a sign-in.
     SignedOut,
-    /// The session can't be read now (the keychain locked): the registration is kept, and the
-    /// loop waits. Read as signed out, it dropped the agent until the next sign-in.
-    Unreadable,
     /// Signed in as someone it isn't registered for (first sign-in, or another account).
     Register,
     /// Registered for the signed-in account: heartbeat and poll.
@@ -74,11 +71,10 @@ enum Next {
 }
 
 /// `user`: who is signed in (see `auth::signed_in_user`).
-fn next_step(current: Option<&Registration>, user: std::result::Result<Option<&str>, &Error>) -> Next {
+fn next_step(current: Option<&Registration>, user: Option<&str>) -> Next {
     match (current, user) {
-        (_, Err(_)) => Next::Unreadable,
-        (_, Ok(None)) => Next::SignedOut,
-        (Some(r), Ok(Some(u))) if r.user == u => Next::Run,
+        (_, None) => Next::SignedOut,
+        (Some(r), Some(u)) if r.user == u => Next::Run,
         _ => Next::Register,
     }
 }
@@ -112,17 +108,22 @@ fn heartbeat_agent(current: &Mutex<Option<Registration>>, user: Option<&str>) ->
 fn spawn_heartbeat(dirs: AppDirs, current: &'static Mutex<Option<Registration>>) -> OwnedTask {
     OwnedTask::spawn(async move {
         loop {
-            // A session that can't be read is logged by the agent loop: no heartbeat then.
-            if let Ok(user) = auth::signed_in_user().await
-                && let Some(agent_id) = heartbeat_agent(current, user.as_deref())
-                && auth::access_token().await.is_ok()
-                && let Err(e) = heartbeat(&dirs, &agent_id).await
-            {
-                log::warn!("launcherHeartbeat failed: {e}");
-            }
+            beat(&dirs, current).await;
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
     })
+}
+
+/// One heartbeat for the registration in `current`, when it is for the account signed in now.
+/// A session that can't be read is logged by the agent loop: no heartbeat then.
+async fn beat(dirs: &AppDirs, current: &Mutex<Option<Registration>>) {
+    if let Ok(user) = auth::signed_in_user().await
+        && let Some(agent_id) = heartbeat_agent(current, user.as_deref())
+        && auth::access_token().await.is_ok()
+        && let Err(e) = heartbeat(dirs, &agent_id).await
+    {
+        log::warn!("launcherHeartbeat failed: {e}");
+    }
 }
 
 /// Runs the background agent, unless the policy turns it off: waits for login, registers, then
@@ -139,42 +140,45 @@ pub async fn run(deps: Deps) {
     let current = &REGISTRATION;
     let _heartbeat = spawn_heartbeat(deps.dirs().clone(), current);
     loop {
-        let read = auth::signed_in_user().await;
-        let registered = registration(current).clone();
-        // How long to wait before starting the cycle over, when this one can't poll.
-        let start_over_after = match next_step(registered.as_ref(), read.as_ref().map(Option::as_deref)) {
-            Next::Unreadable => {
-                if let Err(e) = &read {
-                    log::warn!("the agent can't read the session, and waits with its registration kept: {e}");
-                }
-                Some(Duration::from_secs(30))
-            }
-            Next::SignedOut => {
-                *registration(current) = None;
-                Some(Duration::from_secs(5))
-            }
-            Next::Register => {
-                // Not online for the account registered before while this one registers.
-                *registration(current) = None;
-                // No token yet, or registering failed: wait and start the cycle over.
-                match try_register(&deps, current, read.ok().flatten()).await {
-                    Attempt::Registered => None,
-                    Attempt::RetryAfter(wait) => Some(wait),
-                }
-            }
-            Next::Run => None,
-        };
-        if let Some(wait) = start_over_after {
-            tokio::time::sleep(wait).await;
-            continue;
-        }
-        if let Some(agent_id) = agent_id_of(current)
-            && auth::access_token().await.is_ok()
-        {
-            Box::pin(poll_once(&deps, &agent_id)).await;
-        }
-        tokio::time::sleep(Duration::from_secs(6)).await;
+        let wait = cycle(&deps, current).await;
+        tokio::time::sleep(wait).await;
     }
+}
+
+/// One turn of the agent loop: registers (again) or forgets the registration as the session
+/// says, and polls for launches once registered. Returns how long to wait before the next turn.
+async fn cycle(deps: &Deps, current: &Mutex<Option<Registration>>) -> Duration {
+    // A session that can't be read now (the keychain locked) keeps the registration: read as
+    // signed out, it dropped the agent until the next sign-in.
+    let user = match auth::signed_in_user().await {
+        Ok(user) => user,
+        Err(e) => {
+            log::warn!("the agent can't read the session, and waits with its registration kept: {e}");
+            return Duration::from_secs(30);
+        }
+    };
+    let registered = registration(current).clone();
+    match next_step(registered.as_ref(), user.as_deref()) {
+        Next::SignedOut => {
+            *registration(current) = None;
+            return Duration::from_secs(5);
+        }
+        Next::Register => {
+            // Not online for the account registered before while this one registers.
+            *registration(current) = None;
+            // No token yet, or registering failed: wait and start the cycle over.
+            if let Attempt::RetryAfter(wait) = try_register(deps, current, user).await {
+                return wait;
+            }
+        }
+        Next::Run => {}
+    }
+    if let Some(agent_id) = agent_id_of(current)
+        && auth::access_token().await.is_ok()
+    {
+        Box::pin(poll_once(deps, &agent_id)).await;
+    }
+    Duration::from_secs(6)
 }
 
 /// How one registration attempt ended.
@@ -251,19 +255,17 @@ mod tests {
 
     use super::*;
     use crate::account::agent::tests::test_deps;
+    use crate::testing::backend::Backend;
 
     #[test]
     fn the_agent_registers_again_for_another_account_and_forgets_it_on_sign_out() {
         // After signing out and in as someone else, the old agent id was still polled with.
         let a = Registration { user: "u1".into(), agent_id: "agent-1".into() };
-        assert_eq!(next_step(None, Ok(None)), Next::SignedOut);
-        assert_eq!(next_step(None, Ok(Some("u1"))), Next::Register);
-        assert_eq!(next_step(Some(&a), Ok(Some("u1"))), Next::Run);
-        assert_eq!(next_step(Some(&a), Ok(Some("u2"))), Next::Register);
-        assert_eq!(next_step(Some(&a), Ok(None)), Next::SignedOut);
-        // Regression: a session that couldn't be read (the keychain locked) read as signed out,
-        // and the agent forgot its registration.
-        assert_eq!(next_step(Some(&a), Err(&Error::Invalid("the keychain is locked".into()))), Next::Unreadable);
+        assert_eq!(next_step(None, None), Next::SignedOut);
+        assert_eq!(next_step(None, Some("u1")), Next::Register);
+        assert_eq!(next_step(Some(&a), Some("u1")), Next::Run);
+        assert_eq!(next_step(Some(&a), Some("u2")), Next::Register);
+        assert_eq!(next_step(Some(&a), None), Next::SignedOut);
         let current = Mutex::new(Some(a));
         assert_eq!(agent_id_of(&current).as_deref(), Some("agent-1"));
         // Regression: during a long claim, a sign-in as another account sent the first account's
@@ -306,5 +308,110 @@ mod tests {
         let _policy = policy::Override::with(&[Key::DisableWebsiteAgent]);
         let ran = tokio::time::timeout(Duration::from_secs(5), Box::pin(run(test_deps(&t, Arc::default())))).await;
         assert!(ran.is_ok(), "the agent kept running");
+    }
+    /// A `registerLauncher` answer naming agent `id`.
+    fn registered(id: &str) -> serde_json::Value {
+        json!({ "data": { "registerLauncher": { "id": id } } })
+    }
+
+    /// A `myPendingLaunches` answer with nothing to launch.
+    fn nothing_pending() -> serde_json::Value {
+        json!({ "data": { "myPendingLaunches": [] } })
+    }
+
+    #[tokio::test]
+    async fn signed_in_the_agent_registers_heartbeats_and_polls_for_its_account() {
+        let t = crate::testing::test_app::TestApp::new();
+        let deps = test_deps(&t, Arc::default());
+        auth::sign_in_for_test("ada@example.com").await;
+        let heartbeat = json!({ "data": { "launcherHeartbeat": { "id": "agent-7" } } });
+        let backend = Backend::serve(vec![(200, registered("agent-7")), (200, nothing_pending()), (200, nothing_pending()), (200, heartbeat)]).await;
+        let current = Mutex::new(None);
+        assert_eq!(cycle(&deps, &current).await, Duration::from_secs(6), "registered, then polled");
+        assert_eq!(*registration(&current), Some(Registration { user: "ada@example.com".into(), agent_id: "agent-7".into() }));
+        assert_eq!(cycle(&deps, &current).await, Duration::from_secs(6), "registered already: polled only");
+        // Signed in still, but the token ran out and can't be renewed: no poll with it.
+        auth::sign_in_for_test_until("ada@example.com", 0).await;
+        assert_eq!(cycle(&deps, &current).await, Duration::from_secs(6));
+        auth::sign_in_for_test("ada@example.com").await;
+        beat(&t.dirs(), &current).await;
+        let calls = backend.calls();
+        assert_eq!(calls.len(), 4);
+        assert!(calls[0]["query"].as_str().unwrap().contains("registerLauncher"));
+        let register = &calls[0]["variables"];
+        assert_eq!(register["i"].as_str().unwrap().len(), 32, "the install id");
+        assert_eq!((&register["n"], &register["v"], &register["o"]), (&json!(machine_name()), &json!(app_version()), &json!(os_label())));
+        for poll in &calls[1..3] {
+            assert!(poll["query"].as_str().unwrap().contains("myPendingLaunches"));
+            assert_eq!(poll["variables"]["a"], "agent-7");
+        }
+        assert!(calls[3]["query"].as_str().unwrap().contains("launcherHeartbeat"));
+        assert_eq!(calls[3]["variables"]["id"], "agent-7");
+    }
+
+    #[tokio::test]
+    async fn a_refused_registration_is_retried_and_never_polled_with() {
+        crate::testing::logs::take_warnings();
+        let t = crate::testing::test_app::TestApp::new();
+        let deps = test_deps(&t, Arc::default());
+        auth::sign_in_for_test("ada@example.com").await;
+        let refused = json!({ "errors": [{ "message": "not allowed" }] });
+        let backend = Backend::serve(vec![(200, refused), (200, json!({ "data": { "registerLauncher": null } }))]).await;
+        let current = Mutex::new(None);
+        assert_eq!(cycle(&deps, &current).await, Duration::from_secs(15));
+        assert_eq!(*registration(&current), None);
+        assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("registerLauncher failed, retrying: not allowed")));
+        let err = register(&t.dirs()).await.unwrap_err().to_string();
+        assert!(err.starts_with("registerLauncher returned no id"), "{err}");
+        assert_eq!(backend.calls().len(), 2, "no poll without a registration");
+    }
+
+    #[tokio::test]
+    async fn a_failed_heartbeat_is_logged_and_none_is_sent_for_another_account() {
+        crate::testing::logs::take_warnings();
+        let t = crate::testing::test_app::TestApp::new();
+        auth::sign_in_for_test("ada@example.com").await;
+        let backend = Backend::serve(vec![(200, json!({ "errors": [{ "message": "unknown agent" }] }))]).await;
+        let other = Mutex::new(Some(Registration { user: "bob@example.com".into(), agent_id: "agent-1".into() }));
+        beat(&t.dirs(), &other).await;
+        assert!(backend.calls().is_empty(), "a heartbeat for another account's agent");
+        let mine = Mutex::new(Some(Registration { user: "ada@example.com".into(), agent_id: "agent-7".into() }));
+        beat(&t.dirs(), &mine).await;
+        assert_eq!(backend.calls().len(), 1);
+        assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("launcherHeartbeat failed")));
+    }
+
+    #[tokio::test]
+    async fn signed_out_the_agent_forgets_its_registration_and_a_locked_session_keeps_it() {
+        // Regression: a session that couldn't be read (the keychain locked) read as signed out,
+        // and the agent forgot its registration.
+        crate::testing::logs::take_warnings();
+        let t = crate::testing::test_app::TestApp::new();
+        let deps = test_deps(&t, Arc::default());
+        let a = Registration { user: "ada@example.com".into(), agent_id: "agent-7".into() };
+        let current = Mutex::new(Some(a.clone()));
+        assert_eq!(cycle(&deps, &current).await, Duration::from_secs(5));
+        assert_eq!(*registration(&current), None);
+        *registration(&current) = Some(a.clone());
+        auth::lock_session_for_test();
+        assert_eq!(cycle(&deps, &current).await, Duration::from_secs(30));
+        assert_eq!(*registration(&current), Some(a));
+        assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("the agent can't read the session")));
+    }
+
+    #[tokio::test]
+    async fn without_a_token_yet_registering_waits() {
+        let t = crate::testing::test_app::TestApp::new();
+        let current = Mutex::new(None);
+        let attempt = try_register(&test_deps(&t, Arc::default()), &current, Some("ada".into())).await;
+        assert!(matches!(attempt, Attempt::RetryAfter(wait) if wait == Duration::from_secs(5)));
+    }
+
+    #[tokio::test]
+    async fn the_agent_runs_until_the_app_ends() {
+        // Signed out, the loop waits for a sign-in: it never returns on its own.
+        let t = crate::testing::test_app::TestApp::new();
+        let ran = tokio::time::timeout(Duration::from_millis(200), Box::pin(run(test_deps(&t, Arc::default())))).await;
+        assert!(ran.is_err(), "the agent loop ended");
     }
 }
