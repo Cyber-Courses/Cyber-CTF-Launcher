@@ -40,13 +40,8 @@ fn piece_name(i: usize) -> String {
     keychain::pieces::name(SESSION, i)
 }
 
-/// What goes in the `session` entry and, for a session too long for one entry here, the pieces
-/// for `session.1`… ([`keychain::pieces`]: only Windows splits it).
-fn split_chunks(raw: &str) -> Result<(String, Vec<String>)> {
-    split_chunks_at(raw, keychain::pieces::UNITS)
-}
-
-/// [`split_chunks`] for entries of at most `max_units` UTF-16 units. A session of more pieces
+/// What goes in the `session` entry and, for a session longer than `max_units` UTF-16 units, the
+/// pieces for `session.1`… ([`keychain::pieces`]: only Windows splits it). A session of more pieces
 /// than are read back is refused at save, never half-saved and read as signed out.
 fn split_chunks_at(raw: &str, max_units: usize) -> Result<(String, Vec<String>)> {
     keychain::pieces::split(raw, max_units).ok_or_else(|| {
@@ -120,9 +115,7 @@ fn load_file(path: &std::path::Path) -> std::result::Result<Option<Session>, Str
 /// Writes the session to a dev session file, creating its folder: both this user's only (the
 /// file holds the session's tokens).
 fn save_file(path: &std::path::Path, raw: &str) -> Result<()> {
-    if let Some(dir) = path.parent() {
-        crate::platform::private_fs::create_dir(dir)?;
-    }
+    crate::platform::private_fs::create_dir(path.parent().unwrap_or_else(|| std::path::Path::new(".")))?;
     crate::platform::atomic_file::write_private(path, raw)?;
     Ok(())
 }
@@ -191,9 +184,14 @@ fn save_blocking(session: &Session, file: Option<&std::path::Path>) -> Result<()
         let path = file.ok_or_else(|| Error::Invalid("no home directory".into()))?;
         return save_file(path, &raw);
     }
-    // The pieces first, then the head naming them: a reader never sees a head whose pieces
-    // aren't there yet. Pieces left from a longer session before are removed.
-    let (head, parts) = split_chunks(&raw)?;
+    save_in_keychain(&raw, keychain::pieces::UNITS)
+}
+
+/// Keeps the session text `raw` in the keychain, in entries of at most `max_units` UTF-16 units.
+/// The pieces first, then the head naming them: a reader never sees a head whose pieces aren't
+/// there yet. Pieces left from a longer session before are removed.
+fn save_in_keychain(raw: &str, max_units: usize) -> Result<()> {
+    let (head, parts) = split_chunks_at(raw, max_units)?;
     for (i, part) in parts.iter().enumerate() {
         keychain::set(&piece_name(i + 1), part)?;
     }
@@ -211,8 +209,32 @@ fn clear_chunks_from(from: usize) -> Result<()> {
     (from..=MAX_CHUNKS).map(|i| keychain::delete(&piece_name(i))).fold(Ok(()), Result::and)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Whether this test thread's saves and removals of the session are refused, as a keychain
+    /// that locked since the session was read refuses them.
+    static REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Makes this test thread's saves and removals of the session fail (`refused`), or work again.
+#[cfg(test)]
+pub(super) fn refuse_writes_for_test(refused: bool) {
+    REFUSED.with(|r| r.set(refused));
+}
+
+/// A save or removal this test thread refuses (see [`refuse_writes_for_test`]).
+#[cfg(test)]
+fn refused() -> Result<()> {
+    if REFUSED.with(std::cell::Cell::get) {
+        return Err(Error::Invalid("the keychain is locked".into()));
+    }
+    Ok(())
+}
+
 /// `save_blocking` on a blocking thread (the keychain may prompt).
 pub(super) async fn store(session: Session) -> Result<()> {
+    #[cfg(test)]
+    refused()?;
     let file = session_file();
     crate::platform::off_runtime(move || save_blocking(&session, file.as_deref())).await
 }
@@ -238,6 +260,8 @@ fn remove_file(path: &std::path::Path) -> Result<()> {
 ///
 /// When the keychain (the session file, in a dev build) still holds it.
 pub(super) async fn clear() -> Result<()> {
+    #[cfg(test)]
+    refused()?;
     let file = session_file();
     crate::platform::off_runtime(move || clear_blocking(file.as_deref())).await
 }
@@ -280,12 +304,9 @@ mod chunk_tests {
     fn only_windows_splits_a_long_session() {
         // macOS asks once per keychain entry for a build it doesn't know: one entry, one prompt.
         let long = long_session();
-        let (head, parts) = split_chunks(&long).unwrap();
-        if cfg!(windows) {
-            assert!(parts.len() >= 3);
-        } else {
-            assert_eq!((head.as_str(), parts.len()), (long.as_str(), 0));
-        }
+        let (head, parts) = split_chunks_at(&long, keychain::pieces::UNITS).unwrap();
+        assert_eq!(parts.len() >= 3, cfg!(windows), "split on Windows only");
+        assert_eq!(head == long, !cfg!(windows));
         // A session an earlier version split is still read, wherever it was split.
         let (old_head, old_parts) = split_chunks_at(&long, WINDOWS_CHUNK_UNITS).unwrap();
         assert_eq!(join_chunks(old_head, |i| old_parts.get(i - 1).cloned()).as_deref(), Some(long.as_str()));
@@ -379,10 +400,9 @@ mod tests {
 
     #[test]
     fn the_dev_session_lives_in_the_home_folder_but_not_in_tests() {
-        if let Some(p) = home_session_path() {
-            assert!(p.ends_with(std::path::Path::new(".cyberctf").join("dev-session.json")));
-            assert_ne!(dev_session_path(), Some(p));
-        }
+        let p = home_session_path().unwrap();
+        assert!(p.ends_with(std::path::Path::new(".cyberctf").join("dev-session.json")));
+        assert_ne!(dev_session_path(), Some(p));
         ask_keychain_again();
     }
 
@@ -424,3 +444,81 @@ mod tests {
 
 #[cfg(test)]
 mod proptests;
+
+/// The session store against a keychain: the fake one of `platform::keychain`, on the test's
+/// thread (the blocking functions are called there, not through `read`/`store`/`clear`).
+#[cfg(test)]
+mod keychain_tests {
+    use super::*;
+    use crate::platform::keychain::fake::{Answers, Keychain};
+
+    fn ada() -> Session {
+        Session { access_token: "at1".into(), refresh_token: Some("rt1".into()), expires_at: 1, name: Some("Ada".into()), email: None, picture: None }
+    }
+
+    #[test]
+    fn a_session_is_kept_read_and_forgotten_in_the_keychain() {
+        let keychain = Keychain::install();
+        backoff::set(None);
+        assert!(!in_a_file() && session_file().is_none(), "a keychain to keep it in: no file");
+        assert_eq!(load_blocking(None).map(|s| s.is_none()), Ok(true));
+        save_blocking(&ada(), None).unwrap();
+        assert_eq!(load_blocking(None).unwrap().unwrap().access_token, "at1");
+        // Split where an entry is small (Windows), then shorter again: the old pieces go.
+        let long = Session { access_token: "x".repeat(3000), ..ada() };
+        save_in_keychain(&serde_json::to_string(&long).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
+        assert!(keychain.entries().len() >= 4);
+        assert_eq!(load_blocking(None).unwrap().unwrap().access_token.len(), 3000, "joined back from its pieces");
+        save_blocking(&ada(), None).unwrap();
+        assert_eq!(keychain.entries().keys().collect::<Vec<_>>(), ["session"]);
+        clear_blocking(None).unwrap();
+        assert!(keychain.entries().is_empty());
+        assert_eq!(load_blocking(None).map(|s| s.is_none()), Ok(true));
+    }
+
+    #[test]
+    fn a_locked_keychain_is_not_asked_again_for_a_while_unless_the_player_signs_in() {
+        let keychain = Keychain::install();
+        backoff::set(None);
+        save_blocking(&ada(), None).unwrap();
+        keychain.answer(Answers::Locked);
+        let why = load_blocking(None).err().unwrap();
+        assert!(why.contains("the keychain is locked"), "{why}");
+        // Unlocked since, but not asked again yet: the unlock prompt isn't raised every few seconds.
+        keychain.answer(Answers::Normally);
+        assert_eq!(load_blocking(None).err(), Some(why));
+        ask_keychain_again();
+        assert!(load_blocking(None).unwrap().is_some(), "a sign-in asks again");
+        // A piece it can't read: the session is there, unreadable for now.
+        save_in_keychain(&serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
+        keychain.answer(Answers::PiecesLocked);
+        assert!(load_blocking(None).is_err());
+        backoff::set(None);
+    }
+
+    #[test]
+    fn without_a_home_folder_a_dev_build_has_nowhere_to_keep_the_session() {
+        assert!(in_a_file());
+        assert_eq!(save_blocking(&ada(), None).unwrap_err().to_string(), "no home directory");
+    }
+
+    #[test]
+    fn a_save_or_sign_out_the_keychain_refuses_says_why() {
+        let keychain = Keychain::install();
+        backoff::set(None);
+        keychain.answer(Answers::Locked);
+        assert!(save_blocking(&ada(), None).is_err());
+        assert!(clear_blocking(None).is_err());
+        // Saved, but a piece of a longer session before stays: logged, the session still kept.
+        keychain.answer(Answers::Normally);
+        save_in_keychain(&serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
+        keychain.answer(Answers::DeletesRefused);
+        crate::testing::logs::take_warnings();
+        save_blocking(&ada(), None).unwrap();
+        assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("a piece of the one before stays in the keychain")));
+        assert_eq!(load_blocking(None).unwrap().unwrap().access_token, "at1");
+        let too_long = "x".repeat(WINDOWS_CHUNK_UNITS * (keychain::pieces::MAX_CHUNKS + 1));
+        assert!(save_in_keychain(&too_long, WINDOWS_CHUNK_UNITS).is_err(), "never half-saved");
+        backoff::set(None);
+    }
+}

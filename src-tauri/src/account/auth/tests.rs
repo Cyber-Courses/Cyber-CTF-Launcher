@@ -517,3 +517,38 @@ async fn a_sign_in_with_a_code_goes_to_cyber_auth_and_a_garbled_answer_ends_it()
     assert!(!matches!(err, Error::Unreachable(_) | Error::Cancelled), "{err:?}");
     assert_eq!(signed_in_user().await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn a_renewed_session_that_cant_be_saved_is_kept_in_memory_until_signed_out() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let (base, _) = testing::serve(vec![(200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)]).await;
+    config::set_test_auth_base(Some(base));
+    store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    store::refuse_writes_for_test(true);
+    crate::testing::logs::take_warnings();
+    let token = access_token().await;
+    config::set_test_auth_base(None);
+    assert_eq!(token.unwrap(), "at9", "the rotated refresh token isn't lost with the write");
+    assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("the renewed session couldn't be saved yet")));
+    assert_eq!(access_token().await.unwrap(), "at9", "the renewed session serves the next call");
+    store::refuse_writes_for_test(false);
+    // Signed out since (the file gone): the renewed session isn't brought back.
+    std::fs::remove_file(store::dev_session_path().unwrap()).unwrap();
+    assert_eq!(access_token().await.unwrap_err().code(), Code::SignedOut);
+}
+
+#[tokio::test]
+async fn a_refused_session_that_cant_be_removed_stays_stored_and_says_so() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let (base, _) = testing::serve(vec![(400, r#"{"error":"invalid_grant"}"#)]).await;
+    config::set_test_auth_base(Some(base));
+    store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    store::refuse_writes_for_test(true);
+    crate::testing::logs::take_warnings();
+    let err = access_token().await.unwrap_err();
+    config::set_test_auth_base(None);
+    store::refuse_writes_for_test(false);
+    assert_eq!(err.code(), Code::SessionExpired);
+    assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("the session the server refused stays stored")));
+    auth_logout().await.unwrap();
+}

@@ -17,6 +17,10 @@ use crate::platform::config::KEYCHAIN_SERVICE;
 /// keychain), or an end-to-end run's app (`platform::test_root`). One decision, which every store
 /// of a secret asks.
 pub fn bypassed() -> bool {
+    #[cfg(test)]
+    if fake::installed() {
+        return false;
+    }
     cfg!(debug_assertions) || cfg!(test) || crate::platform::test_root::root().is_some()
 }
 
@@ -62,25 +66,35 @@ pub fn get_whole(name: &str) -> Result<Option<String>> {
 ///
 /// The keychain refused, or `value` is longer than [`pieces::MAX_CHUNKS`] pieces hold.
 pub fn set_whole(name: &str, value: &str) -> Result<()> {
-    let (head, parts) = pieces::split(value, pieces::UNITS).ok_or_else(|| Error::Invalid(format!("{name} is too large to keep in the system keychain")))?;
+    set_whole_in(name, value, pieces::UNITS)
+}
+
+/// [`set_whole`] where one entry holds at most `units` UTF-16 units.
+fn set_whole_in(name: &str, value: &str, units: usize) -> Result<()> {
+    let (head, parts) = pieces::split(value, units).ok_or_else(|| Error::Invalid(format!("{name} is too large to keep in the system keychain")))?;
     for (i, part) in parts.iter().enumerate() {
         set(&pieces::name(name, i + 1), part)?;
     }
     set(name, &head)?;
-    delete_pieces(name, parts.len() + 1)
+    delete_pieces(name, parts.len() + 1, units)
 }
 
 /// Deletes what [`set_whole`] kept under `name`: the head first (without it no piece is read),
 /// then its pieces, where a system splits values. One that isn't there is deleted already.
 pub fn delete_whole(name: &str) -> Result<()> {
+    delete_whole_in(name, pieces::UNITS)
+}
+
+/// [`delete_whole`] where one entry holds at most `units` UTF-16 units.
+fn delete_whole_in(name: &str, units: usize) -> Result<()> {
     delete(name)?;
-    delete_pieces(name, 1)
+    delete_pieces(name, 1, units)
 }
 
 /// Deletes `name`'s pieces from `from` on, up to the first that isn't there (they are written in
-/// order); none where values are never split.
-fn delete_pieces(name: &str, from: usize) -> Result<()> {
-    if pieces::UNITS == usize::MAX {
+/// order); none where values are never split (`units`: what one entry holds).
+fn delete_pieces(name: &str, from: usize, units: usize) -> Result<()> {
+    if units == usize::MAX {
         return Ok(());
     }
     for i in from..=pieces::MAX_CHUNKS {
@@ -183,6 +197,155 @@ fn failed(e: &keyring::Error) -> Error {
     ))
 }
 
+/// An in-memory keychain for the unit tests, per test thread. While a test keeps [`Keychain`],
+/// the keychain calls made on its thread go to it (never to the system's), and secrets stored on
+/// this thread go to the keychain rather than to a file ([`bypassed`] is false here). It can
+/// refuse, as a locked keychain does.
+#[cfg(test)]
+pub mod fake {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::sync::Once;
+
+    use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+
+    /// How the fake keychain answers.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Answers {
+        /// As a keychain that works.
+        Normally,
+        /// Every read, write and delete refused, as a locked keychain refuses them.
+        Locked,
+        /// Deletes refused, the rest answered.
+        DeletesRefused,
+        /// Reads of a value's pieces (`name.<i>`) refused, the rest answered.
+        PiecesLocked,
+        /// No entry can even be named (the platform store won't open).
+        Unavailable,
+    }
+
+    /// This thread's fake keychain: its entries and how it answers.
+    struct State {
+        entries: BTreeMap<String, String>,
+        answers: Answers,
+    }
+
+    thread_local! {
+        static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+    }
+
+    /// The fake keychain of this test thread, empty and working at first; gone when dropped.
+    pub struct Keychain;
+
+    impl Keychain {
+        /// Installs an empty fake keychain on this test thread.
+        pub fn install() -> Self {
+            static BUILDER: Once = Once::new();
+            BUILDER.call_once(|| keyring::set_default_credential_builder(Box::new(Builder)));
+            STATE.with(|s| *s.borrow_mut() = Some(State { entries: BTreeMap::new(), answers: Answers::Normally }));
+            Self
+        }
+
+        /// Answers as `answers` says from now on.
+        #[expect(clippy::unused_self, reason = "a method of the installed keychain, so a test can only call it while it has one")]
+        pub fn answer(&self, answers: Answers) {
+            STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.answers = answers));
+        }
+
+        /// The entries kept, by name.
+        #[expect(clippy::unused_self, reason = "a method of the installed keychain, so a test can only call it while it has one")]
+        pub fn entries(&self) -> BTreeMap<String, String> {
+            STATE.with(|s| s.borrow().as_ref().map(|s| s.entries.clone()).unwrap_or_default())
+        }
+    }
+
+    impl Drop for Keychain {
+        fn drop(&mut self) {
+            STATE.with(|s| *s.borrow_mut() = None);
+        }
+    }
+
+    /// Whether this thread has a fake keychain.
+    pub(super) fn installed() -> bool {
+        STATE.with(|s| s.borrow().is_some())
+    }
+
+    /// Runs `f` on this thread's keychain state, or refuses where there is none (another
+    /// thread's call never reaches the system's keychain from a test).
+    fn with<T>(f: impl FnOnce(&mut State) -> keyring::Result<T>) -> keyring::Result<T> {
+        STATE.with(|s| match s.borrow_mut().as_mut() {
+            Some(state) => f(state),
+            None => Err(keyring::Error::NoStorageAccess("no fake keychain on this thread".into())),
+        })
+    }
+
+    /// Refuses as a locked keychain does.
+    fn locked() -> keyring::Error {
+        keyring::Error::NoStorageAccess("the keychain is locked".into())
+    }
+
+    /// Makes the fake entries.
+    #[derive(Debug)]
+    struct Builder;
+
+    impl CredentialBuilderApi for Builder {
+        fn build(&self, _: Option<&str>, _: &str, user: &str) -> keyring::Result<Box<Credential>> {
+            with(|state| match state.answers {
+                Answers::Unavailable => Err(keyring::Error::PlatformFailure("the keychain can't be opened".into())),
+                _ => Ok(Box::new(Entry(user.to_string())) as Box<Credential>),
+            })
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    /// One fake entry, by name.
+    #[derive(Debug)]
+    struct Entry(String);
+
+    impl CredentialApi for Entry {
+        fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
+            with(|state| {
+                if state.answers == Answers::Locked {
+                    return Err(locked());
+                }
+                state.entries.insert(self.0.clone(), String::from_utf8_lossy(secret).into_owned());
+                Ok(())
+            })
+        }
+
+        fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+            with(|state| match state.answers {
+                Answers::Locked => Err(locked()),
+                Answers::PiecesLocked if self.0.contains('.') => Err(locked()),
+                _ => state.entries.get(&self.0).map(|v| v.clone().into_bytes()).ok_or(keyring::Error::NoEntry),
+            })
+        }
+
+        fn delete_credential(&self) -> keyring::Result<()> {
+            with(|state| match state.answers {
+                Answers::Locked | Answers::DeletesRefused => Err(locked()),
+                _ => state.entries.remove(&self.0).map(|_| ()).ok_or(keyring::Error::NoEntry),
+            })
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    #[test]
+    fn the_fake_is_this_threads_only_and_says_what_it_is() {
+        let _keychain = Keychain::install();
+        let elsewhere = std::thread::spawn(|| super::get("key")).join().unwrap();
+        assert!(elsewhere.unwrap_err().to_string().contains("no fake keychain on this thread"), "another thread reached a keychain");
+        assert!(Builder.as_any().is::<Builder>());
+        assert!(Entry("key".into()).as_any().is::<Entry>());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +380,56 @@ mod tests {
         // Only a delete reads it so: a read from no keychain still fails, never reads as none.
         let read_missing = read(Err(keyring::Error::PlatformFailure("org.freedesktop.DBus.Error.ServiceUnknown".into())));
         assert!(read_missing.is_err());
+    }
+
+    #[test]
+    fn a_value_is_kept_read_and_deleted_whole_however_long() {
+        let keychain = fake::Keychain::install();
+        assert!(!bypassed(), "a test with a keychain keeps its secrets there");
+        assert_eq!(get("token").unwrap(), None);
+        set("token", "t1").unwrap();
+        assert_eq!(get("token").unwrap().as_deref(), Some("t1"));
+        delete("token").unwrap();
+        delete("token").unwrap();
+        assert_eq!(get("token").unwrap(), None, "deleted, and deleting again is done");
+        // Where one entry holds 4 units: a 10-unit value is a head and 3 pieces.
+        set_whole_in("key", "0123456789", 4).unwrap();
+        assert_eq!(keychain.entries().len(), 4);
+        assert_eq!(get_whole("key").unwrap().as_deref(), Some("0123456789"));
+        // A shorter value replaces it: the pieces of the longer one are removed.
+        set_whole_in("key", "01234", 4).unwrap();
+        assert_eq!(keychain.entries().keys().collect::<Vec<_>>(), ["key", "key.1", "key.2"]);
+        assert_eq!(get_whole("key").unwrap().as_deref(), Some("01234"));
+        assert!(set_whole_in("key", &"x".repeat(pieces::MAX_CHUNKS * 4 + 1), 4).is_err(), "too long: refused at save");
+        delete_whole_in("key", 4).unwrap();
+        assert!(keychain.entries().is_empty());
+        // Where an entry holds any value: one entry, nothing to split or delete beyond it.
+        set_whole("whole", "0123456789").unwrap();
+        assert_eq!(get_whole("whole").unwrap().as_deref(), Some("0123456789"));
+        delete_whole("whole").unwrap();
+        assert_eq!(get_whole("whole").unwrap(), None);
+    }
+
+    #[test]
+    fn a_locked_or_missing_keychain_says_why_and_a_piece_gone_reads_as_nothing_kept() {
+        let keychain = fake::Keychain::install();
+        set_whole_in("key", "0123456789", 4).unwrap();
+        delete("key.2").unwrap();
+        assert_eq!(get_whole("key").unwrap(), None, "a piece is gone: nothing kept, never part of it");
+        keychain.answer(fake::Answers::Locked);
+        assert!(get("key").unwrap_err().to_string().contains("the keychain is locked"));
+        assert!(get_whole("key").is_err());
+        assert!(set("key", "v").is_err());
+        assert!(delete_whole("key").is_err());
+        set_whole_in("key", "0123456789", 4).unwrap_err();
+        keychain.answer(fake::Answers::Normally);
+        set_whole_in("key", "0123456789", 4).unwrap();
+        keychain.answer(fake::Answers::PiecesLocked);
+        assert!(get_whole("key").unwrap_err().to_string().contains("the keychain is locked"), "a piece unreadable: why, never part of it");
+        keychain.answer(fake::Answers::DeletesRefused);
+        assert!(delete_pieces("key", 1, 4).is_err(), "a piece that stays: why");
+        keychain.answer(fake::Answers::Unavailable);
+        assert!(get("key").unwrap_err().to_string().contains("the keychain can't be opened"));
+        assert!(delete_pieces("key", 1, 4).is_err());
     }
 }
