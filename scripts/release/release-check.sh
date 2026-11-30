@@ -27,6 +27,8 @@
 # Knobs:
 #   FAST=1              the short list (FAST_STEPS below), unless ONLY names steps
 #   RUST_LINES_FLOOR    the Rust line coverage floor (default: per OS, RUST_LINES_FLOOR below)
+#   RUST_LCOV           also write the Rust coverage as LCOV to this file (the gate merges each
+#                       system's: scripts/release/coverage-merge.ts)
 #   ONLY, SKIP, STRICT  as every suite runner (scripts/lib/suite.sh)
 set -uo pipefail
 
@@ -90,6 +92,7 @@ format_check() {
 }
 rust_cov() {
   cargo llvm-cov nextest --no-report --manifest-path src-tauri/Cargo.toml &&
+    { [ -z "${RUST_LCOV:-}" ] || cargo llvm-cov report --manifest-path src-tauri/Cargo.toml --ignore-filename-regex "$RUST_COV_IGNORE" --lcov --output-path "$RUST_LCOV"; } &&
     cargo llvm-cov report --manifest-path src-tauri/Cargo.toml --ignore-filename-regex "$RUST_COV_IGNORE" --summary-only --fail-under-lines "$RUST_LINES_FLOOR"
 }
 
