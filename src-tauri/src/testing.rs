@@ -1,9 +1,10 @@
-//! What the unit tests share: an app on Tauri's mock runtime, the property tests' strategies, the
+//! What the unit tests share: an app on Tauri's mock runtime, a scripted CyberBackend, the property tests' strategies, the
 //! scans over the crate's own source, the warnings the code logs, and the TypeScript types written
 //! from the command structs, the way the app's tools reach a test's machine ([`machine_runner`],
 //! [`tool_set`]: Isothrum's `FakeProcesses`, set with `runtime::providers::testing::fake`), and a
 //! [`Switch`] a test shares with the model of its fake tools.
 
+pub mod backend;
 mod guardrails;
 pub mod logs;
 pub mod proptest_support;

@@ -105,6 +105,28 @@ fn session_from_read(read: std::result::Result<Option<Session>, String>) -> Resu
     }
 }
 
+/// Signs this test thread in as `email`, with an access token good for an hour.
+#[cfg(test)]
+pub(crate) async fn sign_in_for_test(email: &str) {
+    sign_in_for_test_until(email, 3600).await;
+}
+
+/// Signs this test thread in as `email`, with an access token good for `secs` seconds and no
+/// refresh token (so it can't be renewed).
+#[cfg(test)]
+pub(crate) async fn sign_in_for_test_until(email: &str, secs: u64) {
+    let email = Some(email.to_string());
+    let session = Session { access_token: "test-token".into(), refresh_token: None, expires_at: unix_secs() + secs, name: None, email, picture: None };
+    store::store(session).await.unwrap();
+}
+
+/// Makes this test thread's session unreadable, as a locked keychain leaves it.
+#[cfg(test)]
+pub(crate) fn lock_session_for_test() {
+    let path = store::dev_session_path().unwrap();
+    std::fs::create_dir_all(path.join("held")).unwrap();
+}
+
 /// Whether a session's access token is still good for a call now.
 fn fresh(session: &Session) -> bool {
     session.expires_at > unix_secs() + REFRESH_MARGIN_SECS

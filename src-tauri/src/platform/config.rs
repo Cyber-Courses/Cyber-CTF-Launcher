@@ -27,7 +27,23 @@ pub fn auth_base() -> String {
 
 /// CyberBackend origin; also the OAuth `resource` (token audience).
 pub fn api_url() -> String {
+    #[cfg(test)]
+    if let Some(url) = TEST_API_URL.with(|u| u.borrow().clone()) {
+        return url;
+    }
     setting("CYBERBACKEND_URL", option_env!("CYBERBACKEND_URL"), "https://cyberbackend.com")
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A unit test's CyberBackend (`testing::backend`), per test thread like its session file.
+    static TEST_API_URL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Points this test thread's [`api_url`] at `url`, or back at the default with none.
+#[cfg(test)]
+pub(crate) fn set_test_api_url(url: Option<String>) {
+    TEST_API_URL.with(|u| *u.borrow_mut() = url);
 }
 
 /// Public OAuth client registered in cyber-auth for the launcher (PKCE, no secret).
@@ -82,5 +98,6 @@ mod tests {
         assert!(auth_base().starts_with("http"));
         assert!(api_url().starts_with("http"));
         assert_ne!(client_id(), "");
+        assert!(!scheme_redirect(), "sign-in comes back to a loopback page until cyber-auth lists the link");
     }
 }
