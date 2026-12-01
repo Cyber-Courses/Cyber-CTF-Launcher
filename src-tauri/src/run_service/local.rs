@@ -605,3 +605,65 @@ mod served_tests {
         assert!(execute(&t.dirs(), provision, async {}, log).await.is_err());
     }
 }
+
+/// What another process asked of the runner service, as this app's run events.
+#[cfg(test)]
+mod others_tests {
+    use super::*;
+    use crate::runtime::deploy_log::{DeployStep, DeployStepState};
+    use isothrum_runner::Op;
+
+    /// The events emitted, as the webview gets them.
+    fn emitted(events: &EventLog) -> Vec<serde_json::Value> {
+        events.since(None).into_iter().map(|c| serde_json::to_value(&c.event).unwrap()).collect()
+    }
+
+    #[test]
+    fn another_process_s_operation_is_told_begun_with_its_lines_and_steps_then_ended() {
+        let (events, running, mut told) = (EventLog::default(), Under::default(), HashMap::new());
+        tell(&events, &running, &mut told, Others::Began { operation: 7, run: "cyberctf-web".into(), op: Op::Up });
+        assert_eq!(running.ops().get(&OperationId("runner-7".into())).map(|r| (r.lab_id.as_str(), r.op, r.here)), Some(("web", Operation::Launch, false)));
+        tell(&events, &running, &mut told, Others::Line { operation: 7, line: "Pulling nginx".into() });
+        let step = DeployStep { step: "up".into(), state: DeployStepState::Started, label: None, count: None };
+        tell(&events, &running, &mut told, Others::Step { operation: 7, step });
+        // One the app never saw begin: nothing to tell.
+        tell(&events, &running, &mut told, Others::Line { operation: 8, line: "elsewhere".into() });
+        tell(&events, &running, &mut told, Others::Ended { operation: 8, error: None });
+        tell(&events, &running, &mut told, Others::Ended { operation: 7, error: Some(Error::Invalid("the port is taken".into())) });
+        let kinds: Vec<(String, String)> =
+            emitted(&events).iter().map(|e| (e["kind"].as_str().unwrap().to_owned(), e["operation"].as_str().unwrap().to_owned())).collect();
+        let want = ["started", "log", "step", "ended"].map(|k| (k.to_owned(), "runner-7".to_owned()));
+        assert_eq!(kinds, want);
+        let all = emitted(&events);
+        assert_eq!(
+            (&all[0]["labId"], &all[0]["op"], &all[0]["deploying"]),
+            (&serde_json::json!("web"), &serde_json::json!("launch"), &serde_json::json!(true))
+        );
+        assert_eq!(all[3]["error"]["message"], "the port is taken");
+        assert!(running.ops().is_empty() && told.is_empty(), "ended");
+    }
+
+    #[test]
+    fn a_stop_isnt_deploying_and_an_operation_the_ui_doesnt_show_isnt_told() {
+        let (events, running, mut told) = (EventLog::default(), Under::default(), HashMap::new());
+        tell(&events, &running, &mut told, Others::Began { operation: 1, run: "cyberctf-web".into(), op: Op::Down });
+        assert_eq!(emitted(&events)[0]["deploying"], false);
+        for (op, ui) in [
+            (Op::Up, Some(Operation::Launch)),
+            (Op::Down, Some(Operation::Stop)),
+            (Op::Park, Some(Operation::Pause)),
+            (Op::Resume, Some(Operation::Resume)),
+            (Op::Provision, Some(Operation::Provision)),
+            (Op::Attach, Some(Operation::Attach)),
+            (Op::Detach, Some(Operation::Detach)),
+            (Op::Retire, Some(Operation::Detach)),
+            (Op::Check, None),
+        ] {
+            assert_eq!(ui_op(op), ui, "{op:?}");
+        }
+        tell(&events, &running, &mut told, Others::Began { operation: 2, run: "cyberctf-web".into(), op: Op::Check });
+        assert_eq!(emitted(&events).len(), 1, "a check isn't told");
+        // A run that left its standing state: its lab's screens end (none open here).
+        tell(&events, &running, &mut told, Others::Left { run: "cyberctf-web".into() });
+    }
+}
