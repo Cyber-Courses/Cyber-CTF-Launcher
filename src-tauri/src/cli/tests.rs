@@ -318,6 +318,19 @@ async fn a_tool_install_asks_first_and_a_vagrant_plugin_installs_with_its_output
     assert!(text.contains("    Installed the plugin") && text.trim_end().ends_with("plugin:vagrant-qemu: done."), "{text}");
 }
 
+#[tokio::test]
+async fn an_unknown_tool_and_a_plugins_removal_are_refused_before_anything_is_asked() {
+    let t = TestApp::new();
+    let tools = no_tools();
+    for args in [["machine", "tools", "install", "nmap", "--json"], ["machine", "tools", "remove", "plugin:vagrant-qemu", "--json"]] {
+        // On a terminal, without --yes: a question would be asked first.
+        let ran = on_a_terminal(&t, &args).await;
+        assert_eq!(ran.exit, Exit::Usage, "{args:?}: {:?}", ran.lines);
+        assert!(!format!("{}{}", ran.text, ran.stderr).contains("[y/N]"), "refused before any question: {} {}", ran.text, ran.stderr);
+    }
+    assert!(tools.lines().is_empty(), "{:?}", tools.lines());
+}
+
 /// A bare Linux machine for the setup's tests: apt, nothing else, until a root step installs
 /// Docker (it then answers as installed and running), or fails it when `install_fails`.
 #[cfg(target_os = "linux")]
