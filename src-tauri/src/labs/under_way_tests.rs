@@ -1,5 +1,5 @@
 //! A lab's run in the runner service while an operation is under way, as the command line's
-//! `labs logs --follow` and a stop see it: the lab imported (`labs`), then driven on the scripted
+//! `labs logs --follow` and a stop see it: the lab run from a folder (`labs`), then driven on the scripted
 //! engine's slow side (`runtime::isothrum::compose_engine`).
 
 use std::time::Duration;
@@ -9,13 +9,13 @@ use crate::testing::test_app::TestApp;
 
 const SPEC: &str = "version: 1\nname: web\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
 
-/// A lab imported as `local-web` into `t`, from a folder of its own.
-fn import(t: &TestApp) -> (crate::testing::TempDir, std::path::PathBuf) {
+/// A folder of its own holding the lab's spec, as a lab is imported from: the folder's root (kept
+/// while the test runs) and the lab's folder.
+fn lab_folder() -> (crate::testing::TempDir, std::path::PathBuf) {
     let src = crate::testing::temp_dir("engine-lab");
     let folder = src.join("web");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("isoloom.yml"), SPEC).unwrap();
-    let _ = t;
     (src, folder)
 }
 
@@ -26,7 +26,7 @@ async fn an_operation_under_way_is_seen_journaled_and_followed_to_its_end() {
     let t = TestApp::new();
     let dirs = t.dirs();
     let engine = serve_for(&dirs);
-    let (_src, folder) = import(&t);
+    let (_src, folder) = lab_folder();
     crate::labs::run_local(&dirs, "local-web", &folder, |_| {}).await.unwrap();
     // A resume on a slow engine: under way for a while.
     crate::runtime::park_lab(&dirs, "local-web", crate::runtime::Runtime::Docker, crate::runtime::Park::Shutdown, |_| {}).await.unwrap();
