@@ -1052,7 +1052,7 @@ areas:
         host: true
         tests:
           unit:
-            - src-tauri/src/app/quit.rs > a_background_finish_stays_open_once_relaunched_and_a_forced_quit_exits_at_once
+            - src-tauri/src/app/quit.rs > a_background_finish_stays_open_once_relaunched_a_quit_is_held_to_ask_and_a_forced_one_exits
             - src-tauri/src/run_service/tests.rs > an_operation_runs_end_to_end_through_a_fake_service_and_a_reloaded_window_replays_it
             - src-tauri/src/run_service/tests.rs > a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_ends
             - src/features/labs/lab-detail/lab-state.test.ts > recovers a deploy the backend still runs after a reload
