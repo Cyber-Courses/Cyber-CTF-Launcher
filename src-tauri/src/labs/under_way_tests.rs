@@ -55,9 +55,10 @@ async fn an_operation_under_way_is_seen_journaled_and_followed_to_its_end() {
     resumed.await.unwrap().unwrap();
     drop(tell);
     assert!(!crate::runtime::isothrum::run_busy(&dirs, "local-web").await);
-    // The resume is this process's own: its others' follower tells only that the run left its
-    // parked state.
-    assert!(!told.is_empty() && told.iter().all(|o| o.starts_with("Left")), "{told:?}");
+    // The resume is this process's own: its others' follower never tells it as another's, only
+    // that the run left its parked state, and that only when the run left it after the
+    // following began (the resume was already under way then, so it may have left it before).
+    assert!(told.iter().all(|o| o.starts_with("Left")), "{told:?}");
     // Nothing under way: nothing to follow, nothing to cancel.
     crate::runtime::isothrum::follow_under_way(&dirs, "local-web", &mut |_| {}).await.unwrap();
     crate::runtime::isothrum::end_operations(&dirs, "local-web").await;
