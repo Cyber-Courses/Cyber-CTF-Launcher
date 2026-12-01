@@ -58,6 +58,11 @@ pub struct AuthStatus {
 }
 
 impl AuthStatus {
+    /// The email signed in with; none when signed out.
+    pub(crate) fn signed_in_as(&self) -> Option<&str> {
+        if self.logged_in { Some(self.email.as_deref().unwrap_or_default()) } else { None }
+    }
+
     fn signed_out() -> Self {
         AuthStatus { logged_in: false, name: None, email: None, picture: None, keychain_error: None, session_expired: None }
     }
