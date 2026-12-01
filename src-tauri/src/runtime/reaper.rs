@@ -12,10 +12,9 @@
 //! deleted API key) would otherwise leave the lab billing unnoticed.
 
 use std::collections::BTreeSet;
-
-use super::{isothrum, server};
 use std::path::Path;
 
+use super::{isothrum, server};
 use crate::error::{Code, Error, Result, Wire};
 use crate::platform::AppDirs;
 

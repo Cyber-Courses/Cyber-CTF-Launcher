@@ -122,7 +122,8 @@ fn named(step: Step) -> (&'static str, &'static str) {
         Step::Boot => ("boot", "Boot the test VM"),
         Step::Exec => ("exec", "Run a command inside the VM"),
         Step::Network => ("network", "VM reachable on a lab network"),
-        _ => ("networks", "Remove the networks the test made"),
+        Step::Networks => ("networks", "Remove the networks the test made"),
+        _ => crate::runtime::selftest_report::UNKNOWN_STEP,
     }
 }
 

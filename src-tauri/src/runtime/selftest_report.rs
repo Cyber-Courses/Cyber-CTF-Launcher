@@ -54,6 +54,10 @@ impl StepState {
     }
 }
 
+/// The id and label of a step a newer Isothrum added that this app doesn't name yet: never
+/// said as one of the steps the app knows (its failure still fails the test).
+pub(crate) const UNKNOWN_STEP: (&str, &str) = ("other", "Another check");
+
 /// Longest live output line shown under a running step, in characters.
 const PROGRESS_MAX: usize = 160;
 
