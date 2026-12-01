@@ -76,9 +76,14 @@ struct Expired {
 
 impl Expired {
     fn new(runs: &[(&str, Option<&str>)]) -> Expired {
+        Expired::on(runs, crate::testing::runner::empty_terraform())
+    }
+
+    /// [`Expired::new`], with Terraform answering as `terraform` does.
+    fn on(runs: &[(&str, Option<&str>)], terraform: isothrum_runner::fake::FakeProcesses) -> Expired {
         let root = crate::testing::temp_dir("reap");
         let home = root.join("isothrum");
-        let fake = std::sync::Arc::new(crate::testing::runner::empty_terraform());
+        let fake = std::sync::Arc::new(terraform);
         let mut config = isothrum_runner::RunnerConfig::new(&home);
         config.processes = std::sync::Arc::clone(&fake) as std::sync::Arc<dyn isothrum_runner::ProcessRunner>;
         for (lab, host) in runs {
@@ -144,5 +149,49 @@ async fn a_sweep_skips_a_gone_account_and_a_busy_lab_and_reports_a_run_with_no_a
     for kept in ["cyberctf-orphan", "cyberctf-busy", "cyberctf-nohost"] {
         assert!(crate::testing::runner::is_recorded(&x.home, kept), "{kept} keeps its record");
     }
+    drop(x.root);
+}
+
+/// A sweep's failures are kept per lab for its page (a run that isn't a lab's is only said), and
+/// only a lab that newly failed is notified: one that failed last time too isn't told twice.
+#[test]
+fn a_sweeps_failures_are_kept_per_lab_and_only_a_new_one_is_notified() {
+    let t = TestApp::new();
+    record(&t, &[("web", &Wire { code: Code::Other, message: "x".into() })]);
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let said = std::sync::Arc::clone(&told);
+    let report = move |title: &str, message: &str| said.lock().unwrap().push(format!("{title}: {message}"));
+    let failures = vec![
+        ("cyberctf-web".to_owned(), Error::Invalid("the token has expired".into())),
+        ("cyberctf-db".to_owned(), Error::Invalid("the quota is reached".into())),
+        ("../x".to_owned(), Error::Invalid("odd".into())),
+    ];
+    keep_failures(&t.dirs(), failures, &report);
+    assert_eq!(
+        *told.lock().unwrap(),
+        ["Auto-stop failed: Auto-stop couldn't destroy db: the quota is reached", "Auto-stop failed: Auto-stop couldn't destroy ../x: odd"]
+    );
+    assert_eq!(failed(&t), ["db", "web"]);
+    assert_eq!(last_failure(&t.dirs(), "web").map(|w| w.message), Some("the token has expired".to_owned()));
+}
+
+/// A destroy Terraform fails is the sweep's failure for that run, with Terraform's error; the
+/// run stays recorded for the next sweep.
+#[tokio::test]
+async fn a_destroy_terraform_fails_is_the_runs_failure_and_the_run_stays() {
+    use isothrum_runner::fake::{FakeProcesses, Reply};
+    let terraform = FakeProcesses::model(|call| match call.args.first().map(String::as_str) {
+        Some("version") => Reply::ok(r#"{"terraform_version":"1.10.5"}"#),
+        Some("show") => Reply::ok(r#"{"values":{"root_module":{"resources":[]}}}"#),
+        _ if call.args.iter().any(|a| a == "destroy" || a == "-destroy") => Reply::fail(1, "Error: the security token included in the request is expired"),
+        _ => Reply::ok(""),
+    });
+    let x = Expired::on(&[("web", Some("aws1"))], terraform);
+    let account = |_: &str| Some(vec![("AWS_ACCESS_KEY_ID".to_owned(), "AKIA".to_owned())]);
+    let failed = sweep(&x.home, account, |_| false).await.unwrap();
+    let names: Vec<&str> = failed.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["cyberctf-web"], "{failed:?}");
+    assert!(failed[0].1.to_string().contains("security token included in the request is expired"), "{:?}", failed[0].1);
+    assert!(crate::testing::runner::is_recorded(&x.home, "cyberctf-web"), "kept for the next sweep");
     drop(x.root);
 }
