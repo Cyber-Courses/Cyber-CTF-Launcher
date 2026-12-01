@@ -7,14 +7,18 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 
 use super::args::{Machine, SetupFor, Storage, Tools};
-use super::{Answer, Context, Exit, Failure, Output, by_id, to_json};
+use super::{Context, Exit, Failure, Output, by_id, to_json};
+use crate::account::auth::AuthStatus;
+use crate::commands::server::HostList;
 use crate::error::Error;
 use crate::machine::setup::run::{Event, OnFailure, Outcome, left_alone, walk, would};
 use crate::machine::setup::{Plan, SetupPath, Wanted, plan};
-use crate::machine::system::system_check;
+use crate::machine::storage::Storage as Stored;
+use crate::machine::system::{SystemReport, Tool, system_check};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::uninstall;
 use crate::runtime::providers::Provider;
+use isothrum_machine::HostOs;
 
 /// How many of a failed step's last lines its error repeats.
 const TAIL: usize = 20;
@@ -24,7 +28,7 @@ pub(super) async fn machine(command: Machine, ctx: &Context, out: &mut Output<'_
     match command {
         Machine::Check => {
             let report = system_check(ctx.dirs.clone()).await;
-            out.finish(to_json(&report), check_text)
+            out.show(Ok(report), check_text)
         }
         Machine::Setup { paths, providers, engine, dry_run } => match wanted(&paths, &providers, engine.as_deref()) {
             Ok(wanted) => setup(ctx, out, wanted, dry_run).await,
@@ -240,8 +244,8 @@ async fn tool_change(ctx: &Context, out: &mut Output<'_>, tool: &str, change: Ch
 pub(super) async fn storage(command: Storage, ctx: &Context, out: &mut Output<'_>) -> Exit {
     match command {
         Storage::Show => {
-            let answer = crate::machine::storage::machine_storage(ctx.dirs.clone(), Vec::new()).await.map_err(Failure::from).and_then(|s| to_json(&s));
-            out.finish(answer, storage_text)
+            let answer = crate::machine::storage::machine_storage(ctx.dirs.clone(), Vec::new()).await.map_err(Failure::from);
+            out.show(answer, storage_text)
         }
         Storage::Clean => {
             if let Err(e) = ctx.confirm(out, "Remove what Cyber CTF stored that no lab needs now") {
@@ -255,53 +259,68 @@ pub(super) async fn storage(command: Storage, ctx: &Context, out: &mut Output<'_
 }
 
 /// The storage as text: each kind's items, with their sizes.
-fn storage_text(s: &Value) -> String {
-    let mut lines = Vec::new();
-    for kind in ["images", "boxes"] {
-        for item in s[kind].as_array().into_iter().flatten() {
-            lines.push(format!("{kind:<8} {:>14} {}", item["bytes"], item["name"].as_str().unwrap_or_default()));
-        }
-    }
+fn storage_text(s: &Stored) -> String {
+    let kinds = [("images", &s.images), ("boxes", &s.boxes)];
+    let lines: Vec<String> =
+        kinds.iter().flat_map(|(kind, items)| items.iter().map(move |item| format!("{kind:<8} {:>14} {}", item.bytes, item.name))).collect();
     if lines.is_empty() { "Cyber CTF stores nothing here.".into() } else { lines.join("\n") }
 }
 
 /// The doctor: the app's health screens in one report (the machine check, the account, the
 /// servers, the labs).
 pub(super) async fn doctor(ctx: &Context, out: &mut Output<'_>) -> Exit {
-    let answer = report(ctx).await;
-    out.finish(answer, doctor_text)
+    let report = report(ctx).await;
+    out.show(Ok(report), doctor_text)
+}
+
+/// [`doctor`]'s report: each screen, or why it couldn't be read.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Report {
+    /// The versions of the app and of the engines it embeds.
+    version: Value,
+    /// The app's data folder, when it is known.
+    data_dir: Option<String>,
+    /// The machine check.
+    machine: SystemReport,
+    /// The account.
+    account: AuthStatus,
+    /// The saved servers, when they could be read.
+    servers: Option<HostList>,
+    /// Why they couldn't.
+    servers_error: Option<String>,
+    /// The installed labs, when they could be listed.
+    labs: Option<Value>,
+    /// Why they couldn't.
+    labs_error: Option<String>,
 }
 
 /// [`doctor`]'s report.
-async fn report(ctx: &Context) -> Answer {
-    let machine = system_check(ctx.dirs.clone()).await;
-    let account = crate::account::auth::auth_status().await;
-    let servers = crate::commands::server::host_list(&ctx.dirs).map_err(Failure::from).and_then(|l| to_json(&l));
+async fn report(ctx: &Context) -> Report {
+    let servers = crate::commands::server::host_list(&ctx.dirs).map_err(Failure::from);
     let labs = super::labs::list(ctx).await;
-    let data = ctx.dirs.data().ok().map(|d| d.display().to_string());
-    let problem = |a: &Answer| a.as_ref().err().map(|f| f.error.message.clone());
-    Ok(json!({
-        "version": super::version(),
-        "dataDir": data,
-        "machine": to_json(&machine)?,
-        "account": to_json(&account)?,
-        "servers": servers.as_ref().ok(),
-        "serversError": problem(&servers),
-        "labs": labs.as_ref().ok(),
-        "labsError": problem(&labs),
-    }))
+    let problem = |f: &Failure| f.error.message.clone();
+    Report {
+        version: super::version(),
+        data_dir: ctx.dirs.data().ok().map(|d| d.display().to_string()),
+        machine: system_check(ctx.dirs.clone()).await,
+        account: crate::account::auth::auth_status().await,
+        servers_error: servers.as_ref().err().map(problem),
+        servers: servers.ok(),
+        labs_error: labs.as_ref().err().map(problem),
+        labs: labs.ok(),
+    }
 }
 
 /// The doctor's report as text: one line a screen.
-fn doctor_text(r: &Value) -> String {
-    let account = &r["account"];
-    let who = if account["loggedIn"] == true { format!("signed in as {}", account["email"].as_str().unwrap_or_default()) } else { "signed out".to_owned() };
-    let servers = r["servers"]["hosts"].as_array().map_or(0, Vec::len);
-    let labs = r["labs"].as_array().map_or(0, Vec::len);
+fn doctor_text(r: &Report) -> String {
+    let who = r.account.signed_in_as().map_or_else(|| "signed out".to_owned(), |email| format!("signed in as {email}"));
+    let servers = r.servers.as_ref().map_or(0, |l| l.hosts.len());
+    let labs = r.labs.as_ref().and_then(Value::as_array).map_or(0, Vec::len);
     [
-        format!("cyberctf {}", r["version"]["version"].as_str().unwrap_or_default()),
-        format!("data: {}", r["dataDir"].as_str().unwrap_or("unknown")),
-        check_text(&r["machine"]),
+        format!("cyberctf {}", env!("CARGO_PKG_VERSION")),
+        format!("data: {}", r.data_dir.as_deref().unwrap_or("unknown")),
+        check_text(&r.machine),
         format!("account: {who}"),
         format!("servers: {servers} saved"),
         format!("labs: {labs} installed"),
@@ -310,20 +329,20 @@ fn doctor_text(r: &Value) -> String {
 }
 
 /// The machine check as text: the OS, Docker, the tools, the hypervisors ready.
-fn check_text(r: &Value) -> String {
-    let tool = |name: &str, t: &Value| format!("{name}: {}", if t["installed"] == true { t["version"].as_str().unwrap_or("installed") } else { "missing" });
-    let ready: Vec<&str> = r["readyHypervisors"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+fn check_text(r: &SystemReport) -> String {
+    let tool = |name: &str, t: &Tool| format!("{name}: {}", if t.installed { t.version.as_deref().unwrap_or("installed") } else { "missing" });
+    let os = match r.os {
+        HostOs::Linux => "linux",
+        HostOs::Macos => "macos",
+        HostOs::Windows => "windows",
+    };
+    let ready: Vec<&str> = r.ready_hypervisors.iter().map(|p| p.id()).collect();
     [
-        format!(
-            "machine: {} {} ({})",
-            r["os"].as_str().unwrap_or_default(),
-            r["arch"].as_str().unwrap_or_default(),
-            r["pkgManager"]["name"].as_str().unwrap_or_default()
-        ),
-        format!("{} ({})", tool("docker", &r["docker"]), if r["dockerRunning"] == true { "running" } else { "not running" }),
-        tool("compose", &r["dockerCompose"]),
-        tool("vagrant", &r["vagrant"]),
-        tool("terraform", &r["terraform"]),
+        format!("machine: {os} {} ({})", r.arch, r.pkg_manager.name),
+        format!("{} ({})", tool("docker", &r.docker), if r.docker_running { "running" } else { "not running" }),
+        tool("compose", &r.docker_compose),
+        tool("vagrant", &r.vagrant),
+        tool("terraform", &r.terraform),
         format!("hypervisors ready: {}", if ready.is_empty() { "none".to_owned() } else { ready.join(", ") }),
     ]
     .join("\n")
@@ -333,4 +352,18 @@ fn check_text(r: &Value) -> String {
 fn lines_of(v: &Value, line: impl Fn(&Value) -> String, empty: &str) -> String {
     let lines: Vec<String> = v.as_array().into_iter().flatten().map(line).collect();
     if lines.is_empty() { empty.to_owned() } else { lines.join("\n") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::machine::storage::StoredItem;
+
+    #[test]
+    fn the_storage_is_said_one_item_a_line_by_kind_with_its_size() {
+        let item = |name: &str, bytes| StoredItem { name: name.into(), bytes };
+        let stored = Stored { images: vec![item("nginx:1.27", 72_000_000)], boxes: vec![item("generic/alpine319 (libvirt, 4.3.12)", 1_200_000_000)] };
+        assert_eq!(storage_text(&stored), "images         72000000 nginx:1.27\nboxes        1200000000 generic/alpine319 (libvirt, 4.3.12)");
+        assert_eq!(storage_text(&Stored { images: Vec::new(), boxes: Vec::new() }), "Cyber CTF stores nothing here.");
+    }
 }

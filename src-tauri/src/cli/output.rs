@@ -176,6 +176,16 @@ impl<'a> Output<'a> {
         }
     }
 
+    /// [`Output::finish`] of a typed answer: its JSON with `--json`, else `text` of it, which reads
+    /// the answer's own fields.
+    pub fn show<T: Serialize>(&mut self, answer: std::result::Result<T, Failure>, text: impl FnOnce(&T) -> String) -> Exit {
+        let answer = answer.and_then(|data| Ok((super::to_json(&data)?, data)));
+        match answer {
+            Ok((value, data)) => self.finish(Ok(value), |_| text(&data)),
+            Err(failure) => self.fail(&failure),
+        }
+    }
+
     /// The command's failure, said. Returns how the command line exits.
     pub fn fail(&mut self, failure: &Failure) -> Exit {
         if self.json {
