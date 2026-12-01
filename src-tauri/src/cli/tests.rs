@@ -297,8 +297,14 @@ async fn the_tools_list_is_empty_until_cyber_ctf_installs_one_and_it_removes_onl
 #[tokio::test]
 async fn a_tool_install_asks_first_and_a_vagrant_plugin_installs_with_its_output_streamed() {
     let t = TestApp::new();
-    let tools =
-        fake(FakeProcesses::script().allow("vagrant plugin install vagrant-qemu", Reply::ok("Installed the plugin 'vagrant-qemu (0.3.12)'!\n")).build());
+    // Vagrant installs the plugin; every other tool (the package managers the question looks at) is missing.
+    let tools = fake(FakeProcesses::model(|call| {
+        if call.program == "vagrant" && call.args.join(" ") == "plugin install vagrant-qemu" {
+            Reply::ok("Installed the plugin 'vagrant-qemu (0.3.12)'!\n")
+        } else {
+            Reply::missing()
+        }
+    }));
     super::answer_next("no");
     let declined = on_a_terminal(&t, &["machine", "tools", "install", "docker", "--json"]).await;
     assert_eq!(declined.exit, Exit::Usage, "{:?}", declined.lines);
