@@ -185,43 +185,53 @@ enum Change {
     Remove,
 }
 
+/// What a tools command acts on.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    /// A Vagrant plugin (`plugin:<name>`), installed only.
+    Plugin(&'a str),
+    /// A tool Cyber CTF installs and removes.
+    Tool(Dependency),
+}
+
 /// Installs or removes `tool` (a Vagrant plugin as `plugin:<name>`, installed only), confirmed,
-/// its output streamed.
+/// its output streamed. An unknown tool and a plugin's removal are refused before anything is
+/// asked.
 async fn tool_change(ctx: &Context, out: &mut Output<'_>, tool: &str, change: Change) -> Exit {
     let verb = if change == Change::Install { "Install" } else { "Remove" };
+    let target = match (tool.strip_prefix("plugin:"), change) {
+        (Some(_), Change::Remove) => return out.fail(&Failure::usage("a Vagrant plugin is removed with Vagrant, not on its own")),
+        (Some(name), Change::Install) => Target::Plugin(name),
+        (None, _) => match by_id::<Dependency>("tool", tool) {
+            Ok(d) => Target::Tool(d),
+            Err(e) => return out.fail(&e),
+        },
+    };
     // What the install asks of the player (a password prompt, the agreement a vendor's app will
     // show them to accept there, a restart) is said in the question.
-    let asks = match by_id::<Dependency>("tool", tool) {
-        Ok(d) if change == Change::Install => install::asks(d).await.iter().map(crate::machine::tools::steps::asks_said).collect::<Vec<_>>().join(" "),
+    let asks = match target {
+        Target::Tool(d) if change == Change::Install => {
+            install::asks(d).await.iter().map(crate::machine::tools::steps::asks_said).collect::<Vec<_>>().join(" ")
+        }
         _ => String::new(),
     };
     let question = if asks.is_empty() { format!("{verb} {tool}") } else { format!("{verb} {tool} ({asks})") };
     if let Err(e) = ctx.confirm(out, &question) {
         return out.fail(&e);
     }
-    let plugin = tool.strip_prefix("plugin:");
-    let dependency = match plugin {
-        Some(_) if change == Change::Remove => return out.fail(&Failure::usage("a Vagrant plugin is removed with Vagrant, not on its own")),
-        Some(_) => None,
-        None => match by_id::<Dependency>("tool", tool) {
-            Ok(d) => Some(d),
-            Err(e) => return out.fail(&e),
-        },
-    };
-    if ctx.unattended()
-        && plugin.is_none()
+    if matches!(target, Target::Tool(_))
+        && ctx.unattended()
         && let Err(e) = crate::platform::elevation::check_unattended().await
     {
         return out.fail(&e.into());
     }
     let mut on_line = |line: String| out.event(&json!({ "event": "line", "item": tool, "line": line }), Some(&format!("    {line}")));
-    let done = match (plugin, dependency) {
-        (Some(name), _) => install::install_vagrant_plugin(name.to_owned(), &mut on_line).await,
-        (None, Some(d)) if change == Change::Install => {
+    let done = match target {
+        Target::Plugin(name) => install::install_vagrant_plugin(name.to_owned(), &mut on_line).await,
+        Target::Tool(d) if change == Change::Install => {
             install::install_dependency(ctx.dirs.clone(), d, crate::machine::tools::steps::as_lines(&mut on_line)).await
         }
-        (None, Some(d)) => uninstall::uninstall_dependency(ctx.dirs.clone(), d, &mut on_line).await,
-        (None, None) => Err(Error::Invalid(format!("unknown tool `{tool}`"))),
+        Target::Tool(d) => uninstall::uninstall_dependency(ctx.dirs.clone(), d, &mut on_line).await,
     };
     out.finish(done.map(|()| json!({ "tool": tool, "change": verb.to_ascii_lowercase() })).map_err(Failure::from), |_| format!("{tool}: done."))
 }
