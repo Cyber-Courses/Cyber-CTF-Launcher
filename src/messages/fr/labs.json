@@ -239,7 +239,7 @@
     "attaching": "Démarrage de l’attack box…",
     "removing": "Suppression de l’attack box…",
     "credentials": "Identifiants",
-    "credentialsHint": "Connectez-vous en {user} avec ce mot de passe partout où la box en demande un : son écran, su, SSH. sudo n’en demande aucun.",
+    "credentialsHint": "Connectez-vous en {user} avec ce mot de passe partout où la box en demande un : son écran, su, SSH. root le prend aussi (su -), et sudo n’en demande aucun.",
     "showPassword": "Afficher le mot de passe",
     "hidePassword": "Masquer le mot de passe",
     "copyPassword": "Copier le mot de passe"

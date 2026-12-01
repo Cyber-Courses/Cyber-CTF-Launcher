@@ -38,10 +38,11 @@ pub(crate) const NAME: &str = "attackbox";
 
 /// The account the player works as in the box, whatever its form: its shell opens as it, in its
 /// home, with sudo that asks no password, and a password of its box's own ([`mod@sign_in`]) where
-/// something else asks (the screen locker, a login, `su`, SSH). The box makes it with the attack
-/// box repository's `player-account.sh` ([`Scripts::player_account`]); the attack box image has it
-/// already, under this name (that repository's contract, which its smoke test checks), without a
-/// password.
+/// something else asks (the screen locker, a login, `su`, SSH), which root takes too (`su -`). The
+/// box makes it with the attack box repository's `player-account.sh` ([`Scripts::player_account`]),
+/// which also installs sudo where the image has none (the bare `kalilinux/kali-rolling`); the attack
+/// box image has the account already, under this name (that repository's contract, which its smoke
+/// test checks), without a password.
 pub(crate) const PLAYER: &str = "player";
 
 /// The learner's shared folder as the box gets it: the folder of this computer, and whether its
