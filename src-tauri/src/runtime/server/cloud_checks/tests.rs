@@ -321,3 +321,38 @@ fn a_settled_first_step_ends_the_checklist_or_goes_on() {
     assert!(!done.reachable && !done.ok && done.latency_ms.is_none());
     assert_eq!(done.message, "down");
 }
+
+#[tokio::test]
+async fn a_token_cloud_checks_the_token_then_terraform_and_stops_on_a_rejected_token() {
+    use isothrum_machine::cloud::TokenError;
+    let _tools = fake(FakeProcesses::script().expect("terraform version", Reply::ok("Terraform v1.9")).build());
+    let result = test_token_api("Linode", "Linodes", Ok(())).await;
+    assert!(result.ok, "{:?}", result.checks);
+    assert_eq!(result.checks.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["API token", "Terraform"]);
+    let tools = fake(FakeProcesses::script().build());
+    let result = test_token_api("DigitalOcean", "droplets", Err(TokenError::Rejected)).await;
+    assert!(!result.ok);
+    assert_eq!(result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(), [("API token", CheckState::Fail)]);
+    assert!(tools.lines().is_empty(), "Terraform isn't asked after a rejected token: {:?}", tools.lines());
+}
+
+#[tokio::test]
+async fn the_oci_test_reads_the_compartment_and_only_warns_without_the_cli() {
+    let _tools =
+        fake(FakeProcesses::script().expect("oci iam compartment get", Reply::ok("labs\n")).expect("terraform version", Reply::ok("Terraform v1.9")).build());
+    let result = test_oci(&profile(Provider::Oci)).await;
+    assert!(result.ok, "{:?}", result.checks);
+    assert_eq!(result.checks[0].detail, "Reached compartment \"labs\". Labs run in your tenancy.");
+    // No OCI CLI: Terraform only needs ~/.oci/config, so the checklist goes on with a warning.
+    let _tools = fake(FakeProcesses::model(|call| if call.program == "terraform" { Reply::ok("Terraform v1.9") } else { Reply::missing() }));
+    let result = test_oci(&profile(Provider::Oci)).await;
+    assert_eq!(
+        result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(),
+        [("Compartment", CheckState::Warn), ("Terraform", CheckState::Ok)]
+    );
+    // The CLI refuses: the checklist ends there.
+    let _tools = fake(FakeProcesses::script().expect("oci iam compartment get", Reply::fail(1, "ServiceError: NotAuthenticated")).build());
+    let result = test_oci(&profile(Provider::Oci)).await;
+    assert!(!result.ok);
+    assert_eq!(result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(), [("Compartment", CheckState::Fail)]);
+}
