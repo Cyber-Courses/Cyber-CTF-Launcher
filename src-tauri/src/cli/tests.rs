@@ -259,6 +259,59 @@ async fn an_unknown_tool_is_a_usage_error_and_a_plugin_isnt_removed_alone() {
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
 }
 
+#[tokio::test]
+async fn the_machine_check_and_the_doctor_say_each_screen_in_json_and_as_text() {
+    let t = TestApp::new();
+    // A machine with none of the tools.
+    let _tools = fake(FakeProcesses::model(|_| Reply::missing()));
+    let check = cyberctf(&t, &["machine", "check", "--json"]).await;
+    assert_eq!((check.exit, &check.last()["data"]["docker"]["installed"]), (Exit::Ok, &json!(false)), "{:?}", check.lines);
+    let said = cyberctf(&t, &["machine", "check"]).await.text;
+    assert!(said.contains("docker: missing (not running)") && said.contains("vagrant: missing"), "{said}");
+    assert!(said.contains("hypervisors ready: none"), "{said}");
+    let doctor = cyberctf(&t, &["doctor", "--json"]).await;
+    assert_eq!(doctor.exit, Exit::Ok, "{:?}", doctor.lines);
+    let data = &doctor.last()["data"];
+    assert_eq!((&data["account"]["loggedIn"], &data["labs"], &data["labsError"]), (&json!(false), &json!([]), &Value::Null), "{data}");
+    assert_eq!(data["dataDir"], json!(t.data().display().to_string()));
+    let report = cyberctf(&t, &["doctor"]).await.text;
+    let lines: Vec<&str> = report.lines().collect();
+    assert!(lines[0].starts_with("cyberctf ") && lines[1] == format!("data: {}", t.data().display()), "{report}");
+    for line in ["account: signed out", "servers: 0 saved", "labs: 0 installed"] {
+        assert!(lines.contains(&line), "{line} in {report}");
+    }
+}
+
+#[tokio::test]
+async fn the_tools_list_is_empty_until_cyber_ctf_installs_one_and_it_removes_only_its_own() {
+    let t = TestApp::new();
+    let _tools = no_tools();
+    let listed = cyberctf(&t, &["machine", "tools", "list", "--json"]).await;
+    assert_eq!((listed.exit, &listed.last()["data"]), (Exit::Ok, &json!([])), "{:?}", listed.lines);
+    assert_eq!(cyberctf(&t, &["machine", "tools", "list"]).await.text.trim(), "Cyber CTF installed no tool here.");
+    let removed = on_a_terminal(&t, &["machine", "tools", "remove", "docker", "--yes", "--json"]).await;
+    assert_eq!(removed.exit, Exit::Failed, "{:?}", removed.lines);
+    assert_eq!(removed.last()["error"]["message"], "Cyber CTF didn't install this tool, so it won't remove it.");
+}
+
+#[tokio::test]
+async fn a_tool_install_asks_first_and_a_vagrant_plugin_installs_with_its_output_streamed() {
+    let t = TestApp::new();
+    let tools =
+        fake(FakeProcesses::script().allow("vagrant plugin install vagrant-qemu", Reply::ok("Installed the plugin 'vagrant-qemu (0.3.12)'!\n")).build());
+    super::answer_next("no");
+    let declined = on_a_terminal(&t, &["machine", "tools", "install", "docker", "--json"]).await;
+    assert_eq!(declined.exit, Exit::Usage, "{:?}", declined.lines);
+    assert!(format!("{}{}", declined.text, declined.stderr).contains("Install docker"), "{} {}", declined.text, declined.stderr);
+    let ran = cyberctf(&t, &["machine", "tools", "install", "plugin:vagrant-qemu", "--yes", "--json"]).await;
+    assert_eq!((ran.exit, &ran.last()["data"]), (Exit::Ok, &json!({ "tool": "plugin:vagrant-qemu", "change": "install" })), "{:?}", ran.lines);
+    let said: Vec<&str> = ran.lines.iter().filter(|l| l["type"] == "event").filter_map(|l| l["event"]["line"].as_str()).collect();
+    assert!(said.iter().any(|l| l.contains("Installed the plugin")), "{said:?}");
+    assert!(tools.last("vagrant plugin install vagrant-qemu").is_some(), "{:?}", tools.lines());
+    let text = cyberctf(&t, &["machine", "tools", "install", "plugin:vagrant-qemu", "--yes"]).await.text;
+    assert!(text.contains("    Installed the plugin") && text.trim_end().ends_with("plugin:vagrant-qemu: done."), "{text}");
+}
+
 /// A bare Linux machine for the setup's tests: apt, nothing else, until a root step installs
 /// Docker (it then answers as installed and running), or fails it when `install_fails`.
 #[cfg(target_os = "linux")]
