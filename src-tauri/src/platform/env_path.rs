@@ -54,6 +54,16 @@ pub async fn refresh(cx: &isothrum_machine::Context) {
     drop(dirs);
 }
 
+/// The `PATH` a tool starts with in a process that outlives tool installs (the runner service,
+/// which the app starts once and every later app reuses): `env`'s, with each tool folder that
+/// exists now appended ([`tool_path::augmented`]). None when it adds nothing. Worked out again on
+/// each call, so a tool installed after the process started (Docker Desktop's CLI, in its app or
+/// in `~/.docker/bin`) is found without the process's own `PATH` changing.
+pub fn for_tool(env: &Env) -> Option<std::ffi::OsString> {
+    let dirs = tool_path::augmented(isothrum_runner::this_host(), env, &[])?;
+    std::env::join_paths(dirs).ok()
+}
+
 /// Puts on `PATH` the folders a GUI launch misses and the folders of the tools the app places
 /// itself (`own`, which may not exist yet), while `only` this thread runs.
 pub fn augment(only: &crate::platform::sys::SingleThreaded, own: &[PathBuf]) {
