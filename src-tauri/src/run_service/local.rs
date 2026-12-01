@@ -66,16 +66,16 @@ impl Under {
     /// a stop runs after what the player asked before it, never alongside (a launch still
     /// downloading would otherwise start the lab once the stop is done).
     async fn earlier_ended(&self, operation: &OperationId) {
+        self.until(|ops| ops.get(operation).is_none_or(|mine| !ops.values().any(|r| r.here && r.lab_id == mine.lab_id && r.turn < mine.turn))).await;
+    }
+
+    /// Returns once `done` holds of the operations under way, read again each time one ends.
+    async fn until(&self, done: impl Fn(&HashMap<OperationId, Running>) -> bool) {
         loop {
             let ended = self.ended.notified();
             tokio::pin!(ended);
             ended.as_mut().enable();
-            let busy = {
-                let ops = self.ops();
-                let Some(mine) = ops.get(operation) else { return };
-                ops.values().any(|r| r.here && r.lab_id == mine.lab_id && r.turn < mine.turn)
-            };
-            if !busy {
+            if done(&self.ops()) {
                 return;
             }
             ended.await;
@@ -134,6 +134,11 @@ impl LocalRunService {
         labs.sort();
         labs.dedup();
         labs
+    }
+
+    /// Returns once no operation of this process is under way.
+    pub(crate) async fn idle(&self) {
+        self.running.until(HashMap::is_empty).await;
     }
 
     /// Marks lab `id` as under operation `op` until the hold drops (a test's stand-in for an
@@ -665,5 +670,32 @@ mod others_tests {
         assert_eq!(emitted(&events).len(), 1, "a check isn't told");
         // A run that left its standing state: its lab's screens end (none open here).
         tell(&events, &running, &mut told, Others::Left { run: "cyberctf-web".into() });
+    }
+}
+
+#[cfg(test)]
+mod idle_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn idle_returns_once_every_operation_of_this_process_ended() {
+        let t = crate::testing::test_app::TestApp::new();
+        let service = LocalRunService::of(&t.dirs()).unwrap();
+        service.idle().await;
+        let (web, db) = (service.hold("web", Operation::Launch), service.hold("db", Operation::Stop));
+        let waiting = tokio::spawn({
+            let service = Arc::clone(&service);
+            async move { service.idle().await }
+        });
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        drop(web);
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!waiting.is_finished(), "db's stop is still under way");
+        drop(db);
+        waiting.await.unwrap();
     }
 }
