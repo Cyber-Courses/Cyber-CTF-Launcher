@@ -197,7 +197,7 @@ fn sleeps(l: &str) -> bool {
 const SLEEP_ALLOWED: &[(&str, &str, &str)] = &[
     ("app.rs", "tokio::time::sleep(every).await;", "every_pass's own interval: shipped code after the test module"),
     ("app.rs", "tokio::time::sleep(std::time::Duration::from_millis(5)).await;", "a poll under a 5 s timeout for the passes to count three"),
-    ("app/quit.rs", "std::thread::sleep(Duration::from_millis(2500));", "wall clock: an absence (the relaunched app doesn't exit) takes time to see"),
+    ("app/quit.rs", "std::thread::sleep(Duration::from_millis(300));", "wall clock: an absence (the relaunched app doesn't exit) takes time to see"),
     ("account/auth/tests.rs", "tokio::time::sleep(std::time::Duration::from_millis(10)).await;", "a poll under a 5 s timeout for the refresh to be saved"),
     ("cloud_cli/tests.rs", "tokio::time::sleep(Duration::from_millis(100)).await;", "wall clock: the sign-in under way before it is cancelled"),
     ("run_service/tests.rs", "tokio::time::sleep(Duration::from_millis(10)).await;", "polls for an operation's end and its first statuses, bounded"),
