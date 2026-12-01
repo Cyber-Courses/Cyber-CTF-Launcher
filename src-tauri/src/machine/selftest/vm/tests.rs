@@ -69,3 +69,67 @@ fn each_step_is_said_in_the_apps_words() {
         "no test VM exists yet for hyperv on arm64 computers, so the test has nothing to boot here"
     );
 }
+
+/// The box download's flight is the process's: its tests take turns where they share a process.
+static FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Scripted Vagrant with box `generic/alpine319` for libvirt once `held`: `box add` adds it,
+/// saying a progress line; every other tool is missing.
+fn vagrant_with_box(held: std::sync::Arc<std::sync::atomic::AtomicBool>) -> crate::runtime::providers::testing::Faked {
+    use isothrum_runner::fake::{FakeProcesses, Reply};
+    use std::sync::atomic::Ordering;
+    crate::runtime::providers::testing::fake(FakeProcesses::model(move |call| match (call.program.as_str(), call.args.join(" ")) {
+        ("vagrant", line) if line == "box list" => Reply::ok(if held.load(Ordering::Relaxed) { "generic/alpine319 (libvirt, 4.3.12)\n" } else { "" }),
+        ("vagrant", line) if line.starts_with("box add generic/alpine319 --provider libvirt") => {
+            held.store(true, Ordering::Relaxed);
+            Reply::ok("==> box: Loading metadata for box 'generic/alpine319'\nProgress: 4% (Rate: 0/s, Estimated time remaining: 1:05:29)\n")
+        }
+        _ => Reply::missing(),
+    }))
+}
+
+#[tokio::test]
+async fn the_test_box_is_added_once_with_its_progress_said_then_found_there() {
+    let _turn = FLIGHT.lock().await;
+    let held = std::sync::Arc::default();
+    let tools = vagrant_with_box(std::sync::Arc::clone(&held));
+    let t = crate::testing::test_app::TestApp::new();
+    let said = Mutex::new(Vec::new());
+    let on_line = |l: String| said.lock().unwrap().push(l);
+    let was_there = ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap();
+    assert!(!was_there, "added by this call");
+    let lines = std::mem::take(&mut *said.lock().unwrap());
+    assert_eq!(lines.first().map(String::as_str), Some("Downloading generic/alpine319 for libvirt, once…"), "{lines:?}");
+    assert!(lines.iter().any(|l| l == "Downloading: 4%, 1:05:29 left"), "Vagrant's progress said plainly: {lines:?}");
+    assert!(ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap(), "there now");
+    assert!(said.lock().unwrap().is_empty(), "nothing downloaded again");
+    assert_eq!(tools.made("vagrant box add").len(), 1, "{:?}", tools.lines());
+}
+
+#[tokio::test]
+async fn a_test_waits_for_a_box_download_already_under_way_saying_its_progress() {
+    let _turn = FLIGHT.lock().await;
+    let held = std::sync::Arc::<std::sync::atomic::AtomicBool>::default();
+    let tools = vagrant_with_box(std::sync::Arc::clone(&held));
+    let t = crate::testing::test_app::TestApp::new();
+    // Another download (the setup's) holds the box's flight, its last line said.
+    let other = Busy::try_take(&VM_BOX_DOWNLOADING).expect("no download under way yet");
+    "Downloading: 50%, 0:30 left".clone_into(&mut VM_BOX_PROGRESS.lock().unwrap());
+    let (sent, mut said) = tokio::sync::mpsc::unbounded_channel();
+    let on_line = move |l: String| {
+        let _ = sent.send(l);
+    };
+    let dirs = t.dirs();
+    let waited = ensure_box(&dirs, isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line);
+    let other_ends = async {
+        let first = said.recv().await.unwrap();
+        // The other download ends: the box is there.
+        held.store(true, std::sync::atomic::Ordering::Relaxed);
+        drop(other);
+        first
+    };
+    let (was_there, first) = tokio::join!(waited, other_ends);
+    assert_eq!(first, "Downloading: 50%, 0:30 left", "the other download's progress");
+    assert!(was_there.unwrap(), "there without this call adding it");
+    assert!(tools.made("vagrant box add").is_empty(), "{:?}", tools.lines());
+}
