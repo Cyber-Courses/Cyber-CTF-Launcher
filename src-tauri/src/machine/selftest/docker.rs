@@ -19,7 +19,8 @@ fn named(step: Step) -> (&'static str, &'static str) {
         Step::Pull => ("pull", "Download a test image"),
         Step::Start => ("start", "Start a two-container test lab"),
         Step::Network => ("network", "Containers reach each other"),
-        _ => ("port", "Lab port reachable from this machine"),
+        Step::Port => ("port", "Lab port reachable from this machine"),
+        _ => crate::runtime::selftest_report::UNKNOWN_STEP,
     }
 }
 
