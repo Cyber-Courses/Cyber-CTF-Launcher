@@ -155,9 +155,9 @@ mod tests {
         }
     }
 
-    /// One test for both: they share the process-wide quit state.
+    /// One test for the three: they share the process-wide quit state.
     #[test]
-    fn a_background_finish_stays_open_once_relaunched_and_a_forced_quit_exits_at_once() {
+    fn a_background_finish_stays_open_once_relaunched_a_quit_is_held_to_ask_and_a_forced_one_exits() {
         let t = crate::testing::test_app::TestApp::new();
         // A deploy in flight holds the background finish (it looks again every 2 s).
         let service = crate::run_service::LocalRunService::of(&t.dirs()).unwrap();
@@ -170,6 +170,22 @@ mod tests {
         drop(deploy);
         std::thread::sleep(Duration::from_millis(2500));
         assert_ne!(phase(), Phase::Forced, "a relaunched app doesn't exit");
+
+        // A quit while a deploy runs, with the main window there to ask in: held, the window told
+        // how many labs are busy. A second quit right after is the user insisting: let through.
+        let window = tauri::WebviewWindowBuilder::new(t.handle(), crate::app::window::MAIN, tauri::WebviewUrl::default()).build().unwrap();
+        let deploy = service.hold("quit-test-prompt", crate::runtime::Operation::Launch);
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = std::sync::Arc::clone(&told);
+        tauri::Listener::listen(t.handle(), crate::app::events::QUIT_BLOCKED, move |e| heard.lock().unwrap().push(e.payload().to_owned()));
+        assert!(intercept(t.handle()), "held, to ask");
+        assert_eq!(*told.lock().unwrap(), ["1"]);
+        assert!(!intercept(t.handle()), "insisting");
+        assert_eq!(phase(), Phase::Forced);
+        drop(deploy);
+        window.close().unwrap();
+        state().phase = Phase::Open;
+        state().prompted_at = None;
 
         // Quit anyway: the quit guard lets go and the runtime is asked to exit (Tauri's mock
         // runtime has no exit to request: it panics there).
