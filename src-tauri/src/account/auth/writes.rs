@@ -9,7 +9,7 @@
 //!   be signed in again at the next call) or over another account's sign-in.
 
 use super::store::{self, Session, Vault};
-use crate::error::Result;
+use crate::error::{Code, Result};
 
 /// The lock every write of the session holds (see the module).
 static SESSION_WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -71,17 +71,28 @@ impl SessionWrite {
         store::clear(&self.vault).await
     }
 
+    /// The stored session, read again: what another process (the app and its command line share
+    /// the keychain) may have saved since.
+    pub(super) async fn stored_session(&self) -> std::result::Result<Option<Session>, String> {
+        store::read(&self.vault).await
+    }
+
     /// The session calls use: the stored one, unless a newer renewed one is still waiting to be
     /// saved (then that one, and saving is tried again).
     pub(super) async fn current_session(&self) -> Result<Session> {
         let stored = super::session_or_signed_out(&self.vault).await;
         let Some(renewed) = unsaved() else { return stored };
         match stored {
-            // Signed out (or unreadable) since: the renewed session is not resurrected.
-            Err(e) => {
+            // Signed out since: the renewed session is not resurrected.
+            Err(e) if e.code() == Code::SignedOut => {
                 self.set_unsaved(None);
                 Err(e)
             }
+            // The keychain can't be read (locked, or not asked again yet, `store::Backoff`): the
+            // session it holds has a spent refresh token, so the renewed one goes on serving until
+            // the keychain takes it. Dropped here, the player was signed out as "session expired"
+            // once the keychain unlocked.
+            Err(_) => Ok(renewed),
             Ok(s) if renewed.expires_at <= s.expires_at => {
                 self.set_unsaved(None);
                 Ok(s)

@@ -28,7 +28,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use super::ws;
 use crate::error::{Error, Result};
-use crate::platform::loopback_http::{ct_eq, header};
+use crate::platform::loopback_http::{ct_eq, header, read_head, serve_each};
 
 /// Where the bridge relays to.
 #[derive(Clone)]
@@ -148,9 +148,6 @@ pub(crate) const CONNECT_LIMIT: Duration = Duration::from_secs(10);
 /// switch protocols.
 pub(crate) const ANSWER_LIMIT: Duration = Duration::from_secs(15);
 
-/// The largest request the bridge reads.
-const MAX_REQUEST: usize = 8 * 1024;
-
 /// What an armed bridge holds: its target, and its token until a viewer spends it.
 #[derive(Debug, Default)]
 struct Armed {
@@ -198,18 +195,14 @@ impl Bridge {
 
 /// Accepts connections on `listener` (`port`), each answered on its own.
 async fn accept(listener: TcpListener, port: u16, armed: Arc<Mutex<Armed>>) {
-    loop {
-        let Ok((socket, _)) = listener.accept().await else {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            continue;
-        };
-        tokio::spawn(serve(socket, port, Arc::clone(&armed)));
-    }
+    match serve_each(&listener, |socket| serve(socket, port, Arc::clone(&armed))).await {}
 }
 
-/// Reads one request; an accepted one spends the token and is relayed to the target.
+/// Reads one request (dropped when its head isn't whole: the connection closed first, or sent
+/// more than a head holds); an accepted one spends the token and is relayed to the target.
 async fn serve(mut socket: TcpStream, port: u16, armed: Arc<Mutex<Armed>>) {
-    let Ok(Some((req, rest))) = tokio::time::timeout(REQUEST_TIMEOUT, read_request(&mut socket)).await.unwrap_or(Ok(None)) else { return };
+    let Some(head) = read_head(&mut socket, REQUEST_TIMEOUT).await.filter(|head| head.whole) else { return };
+    let (req, rest) = (head.text, head.rest);
     let judged = {
         let mut a = armed.lock().unwrap_or_else(PoisonError::into_inner);
         let judged = judge(&req, a.token.as_deref(), port, cfg!(debug_assertions));
@@ -240,27 +233,6 @@ async fn serve(mut socket: TcpStream, port: u16, armed: Arc<Mutex<Armed>>) {
                 log::warn!("the screen's connection ended: {e}");
             }
         }
-    }
-}
-
-/// The request's head (up to its blank line) and the bytes after it; `None` when the connection
-/// closes first or the head is over [`MAX_REQUEST`].
-async fn read_request(socket: &mut TcpStream) -> std::io::Result<Option<(String, Vec<u8>)>> {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 1024];
-    loop {
-        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            let rest = buf.split_off(end + 4);
-            return Ok(Some((String::from_utf8_lossy(&buf).into_owned(), rest)));
-        }
-        if buf.len() > MAX_REQUEST {
-            return Ok(None);
-        }
-        let n = socket.read(&mut chunk).await?;
-        if n == 0 {
-            return Ok(None);
-        }
-        buf.extend(chunk.iter().take(n));
     }
 }
 

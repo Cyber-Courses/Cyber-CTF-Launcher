@@ -15,16 +15,21 @@ fn encoded(v: &str) -> String {
 /// The longest a request head can be read as: the read stops at the first full chunk past 8 KiB.
 const MAX_READ: usize = 8192 + 1024;
 
-/// Where `read_request` must have read up to, at least: the end of the first blank line, or 8 KiB.
-fn must_read(bytes: &[u8]) -> usize {
+/// Where the first blank line of `bytes` ends, if it has one.
+fn blank_line_end(bytes: &[u8]) -> Option<usize> {
     let crlf = bytes.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4);
     let lf = bytes.windows(2).position(|w| w == b"\n\n").map(|i| i + 2);
-    [crlf, lf, Some(8192), Some(bytes.len())].into_iter().flatten().min().unwrap_or(0)
+    crlf.into_iter().chain(lf).min()
+}
+
+/// Where `read_head` must have read up to, at least: the end of the first blank line, or 8 KiB.
+fn must_read(bytes: &[u8]) -> usize {
+    [blank_line_end(bytes), Some(8192), Some(bytes.len())].into_iter().flatten().min().unwrap_or(0)
 }
 
 /// Sends `bytes` in `cuts` pieces to a loopback connection, closes it, and returns what
-/// `read_request` read on the other side.
-fn read_over_loopback(bytes: Vec<u8>, cuts: Vec<usize>) -> Option<String> {
+/// `read_head` read on the other side.
+fn read_over_loopback(bytes: Vec<u8>, cuts: Vec<usize>) -> Option<crate::platform::loopback_http::Head> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     rt.block_on(async move {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -44,7 +49,7 @@ fn read_over_loopback(bytes: Vec<u8>, cuts: Vec<usize>) -> Option<String> {
             let _ = client.shutdown().await;
         });
         let (mut server, _) = listener.accept().await.unwrap();
-        let got = read_request(&mut server).await;
+        let got = read_head(&mut server, READ_TIMEOUT).await;
         drop(server);
         let _ = writer.await;
         got
@@ -100,7 +105,7 @@ proptest! {
     #![proptest_config(ProptestConfig { cases: 48, ..config() })]
 
     #[test]
-    fn read_request_reads_a_bounded_prefix_of_any_bytes(
+    fn a_request_head_is_a_bounded_prefix_of_any_bytes(
         bytes in prop_oneof![
             proptest::collection::vec(any::<u8>(), 0..600),
             // Long enough to reach the 8 KiB cap, sometimes with a blank line inside.
@@ -122,11 +127,21 @@ proptest! {
             return Ok(());
         }
         let got = got.expect("bytes were sent before the close");
-        // What was read is the decoded text of a prefix of what was sent, past its blank line
-        // (or 8 KiB), and never more than a chunk past that.
+        if got.whole {
+            // The head ends with its first blank line, wherever the connection was cut; what was
+            // read with it comes after, never more than a chunk.
+            let end = blank_line_end(&bytes).expect("a whole head has a blank line");
+            prop_assert!(end <= MAX_READ);
+            prop_assert_eq!(got.text, String::from_utf8_lossy(&bytes[..end]));
+            prop_assert!(got.rest.len() < 1024 && bytes[end..].starts_with(&got.rest));
+            return Ok(());
+        }
+        // Without one, what was read is the decoded text of a prefix of what was sent, all of it
+        // or 8 KiB, and never more than a chunk past that.
+        prop_assert!(blank_line_end(&bytes).is_none_or(|end| end > 8192));
         let low = must_read(&bytes);
         let high = (low + 1023).min(bytes.len()).min(MAX_READ);
-        let matches = (low..=high).any(|k| String::from_utf8_lossy(&bytes[..k]) == got.as_str());
-        prop_assert!(matches, "read {} chars, expected a prefix of {}..={} bytes", got.chars().count(), low, high);
+        let matches = (low..=high).any(|k| String::from_utf8_lossy(&bytes[..k]) == got.text.as_str());
+        prop_assert!(matches, "read {} chars, expected a prefix of {}..={} bytes", got.text.chars().count(), low, high);
     }
 }

@@ -63,7 +63,11 @@ areas:
             - src-tauri/src/account/auth/tests.rs > an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out
             - src-tauri/src/account/auth/tests.rs > an_expired_session_without_a_refresh_token_says_session_expired
             - src-tauri/src/account/auth/tests.rs > a_corrupt_stored_session_reads_as_signed_out_without_an_error
-            - src-tauri/src/account/auth/store.rs > a_session_too_long_for_one_windows_credential_is_split_and_joined_back
+            - src-tauri/src/account/auth/tests.rs > a_renewed_session_waiting_to_be_saved_outlives_a_keychain_that_cant_be_read
+            - src-tauri/src/account/auth/tests.rs > a_refresh_refused_because_another_process_renewed_the_session_uses_theirs
+            - src-tauri/src/account/auth/store.rs > a_split_session_is_read_whole_while_it_is_saved_and_after_a_save_cut_short
+            - src-tauri/src/platform/keychain.rs > a_value_too_long_for_one_windows_credential_is_split_and_joined_back
+            - src-tauri/src/account/api.rs > a_token_the_backend_refuses_is_renewed_and_the_call_sent_once_more
             - src/components/shell-behavior.test.tsx > says once, as a toast, when a re-read finds the session expired under the app
             - src/features/settings/settings-rows.test.tsx > shows the signed-in player and this machine's agent
           web:

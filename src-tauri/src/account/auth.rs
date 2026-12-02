@@ -131,6 +131,21 @@ pub(crate) async fn sign_in_for_test_until(email: &str, secs: u64) {
     store::store(&Vault::default(), session).await.unwrap();
 }
 
+/// Signs `account` in (where it keeps its session) with the access token `access`, good for an
+/// hour by its expiry, and the refresh token `refresh` to renew it with.
+#[cfg(test)]
+pub(crate) async fn sign_in_renewable_for_test(account: &Context, access: &str, refresh: &str) {
+    let session = Session {
+        access_token: access.into(),
+        refresh_token: Some(refresh.into()),
+        expires_at: unix_secs() + 3600,
+        name: None,
+        email: Some("ada@example.com".into()),
+        picture: None,
+    };
+    store::store(&account.vault, session).await.unwrap();
+}
+
 /// Makes this test thread's session unreadable, as a locked keychain leaves it.
 #[cfg(test)]
 pub(crate) fn lock_session_for_test() {
@@ -146,9 +161,22 @@ fn fresh(session: &Session) -> bool {
 /// A valid access token for `account`'s CyberBackend, refreshed at its cyber-auth if it expires
 /// within a minute.
 pub(crate) async fn access_token(account: &Context) -> Result<String> {
+    renewed_whatever_the_caller(account.vault.clone(), None, refresh_at(account)).await
+}
+
+/// An access token for `account`'s CyberBackend other than `refused`, which the backend just
+/// answered with a 401 though it looked good here (this computer's clock is behind, or the token
+/// was revoked): the session is renewed at cyber-auth whatever its expiry says, unless another
+/// call renewed it meanwhile.
+pub(crate) async fn access_token_after_refusal(account: &Context, refused: &str) -> Result<String> {
+    renewed_whatever_the_caller(account.vault.clone(), Some(refused.to_owned()), refresh_at(account)).await
+}
+
+/// The refresh of a session at `account`'s cyber-auth, for its API: what [`access_token`] renews
+/// an expired session with.
+fn refresh_at(account: &Context) -> impl FnOnce(String) -> std::pin::Pin<Box<dyn Future<Output = Result<TokenResponse>> + Send>> + Send + 'static {
     let (base, api) = (account.auth_base.clone(), account.api.clone());
-    let refresh = move |refresh: String| async move { refresh_tokens_at(&base, &config::client_id(), &api, &refresh).await };
-    renewed_whatever_the_caller(account.vault.clone(), refresh).await
+    move |refresh: String| Box::pin(async move { refresh_tokens_at(&base, &config::client_id(), &api, &refresh).await })
 }
 
 /// [`access_token_renewed_by`] on a task of its own, which runs to its end even when the caller
@@ -156,12 +184,14 @@ pub(crate) async fn access_token(account: &Context) -> Result<String> {
 /// a refresh cut off after cyber-auth answered (or while it did) lost the only valid refresh
 /// token with the renewed session that was never saved, and the player was signed out at the
 /// next call.
-async fn renewed_whatever_the_caller<F, Fut>(vault: Vault, renew: F) -> Result<String>
+async fn renewed_whatever_the_caller<F, Fut>(vault: Vault, refused: Option<String>, renew: F) -> Result<String>
 where
     F: FnOnce(String) -> Fut + Send + 'static,
     Fut: Future<Output = Result<TokenResponse>> + Send + 'static,
 {
-    tokio::spawn(async move { access_token_renewed_by(&vault, renew).await }).await.map_err(|e| Error::Invalid(format!("renewing the session: {e}")))?
+    tokio::spawn(async move { access_token_renewed_by(&vault, refused.as_deref(), renew).await })
+        .await
+        .map_err(|e| Error::Invalid(format!("renewing the session: {e}")))?
 }
 
 /// Exchanges a refresh token at the cyber-auth at `base`, for the API `api`.
@@ -170,40 +200,35 @@ async fn refresh_tokens_at(base: &str, client_id: &str, api: &str, refresh: &str
 }
 
 /// [`access_token`] of the session in `vault`, an expired one renewed by `renew` (given its
-/// refresh token).
-async fn access_token_renewed_by<F, Fut>(vault: &Vault, renew: F) -> Result<String>
+/// refresh token). `refused`: an access token the backend no longer takes
+/// ([`access_token_after_refusal`]), renewed like an expired one.
+async fn access_token_renewed_by<F, Fut>(vault: &Vault, refused: Option<&str>, renew: F) -> Result<String>
 where
     F: FnOnce(String) -> Fut,
     Fut: Future<Output = Result<TokenResponse>>,
 {
+    let usable = |session: &Session| fresh(session) && refused != Some(session.access_token.as_str());
     // The common case reads only: a fresh stored session and nothing waiting to be saved.
     if unsaved().is_none() {
         let session = session_or_signed_out(vault).await?;
-        if fresh(&session) {
+        if usable(&session) {
             return Ok(session.access_token);
         }
     }
     let write = SessionWrite::lock(vault).await;
     let session = write.current_session().await?;
-    if fresh(&session) {
+    if usable(&session) {
         return Ok(session.access_token);
     }
     let refresh = session.refresh_token.clone().ok_or_else(|| Error::coded(Code::SessionExpired))?;
-    let tokens = match renew(refresh).await {
+    let tokens = match renew(refresh.clone()).await {
         Ok(tokens) => tokens,
-        Err(e) => {
-            // Only drop the session when the server explicitly rejected the refresh token
-            // (OAuth `invalid_grant`, see `refresh_request_at`). On any other failure (network,
-            // 5xx, another refusal) keep it, so a blip near expiry doesn't log the user out and
-            // stop the background agent.
-            if e.code() == Code::SessionExpired {
-                if let Err(kept) = write.clear().await {
-                    log::warn!("the session the server refused stays stored: {kept}");
-                }
-                set_expired(true);
-            }
-            return Err(e);
-        }
+        // Only the server explicitly rejecting the refresh token (OAuth `invalid_grant`, see
+        // `refresh_request_at`) ends the session. On any other failure (network, 5xx, another
+        // refusal) it is kept, so a blip near expiry doesn't log the user out and stop the
+        // background agent.
+        Err(e) if e.code() == Code::SessionExpired => return renewed_elsewhere_or_expired(&write, &refresh, e).await,
+        Err(e) => return Err(e),
     };
     let renewed = session_from(tokens, Some(&session));
     let token = renewed.access_token.clone();
@@ -214,6 +239,35 @@ where
         write.set_unsaved(Some(renewed));
     }
     Ok(token)
+}
+
+/// What a call gets once cyber-auth refused the refresh token `sent` (`refused`: its answer).
+///
+/// The write lock orders the refreshes of one process only, and the app and its command line
+/// (`labs start`) share the keychain: both find the same expired session after a sleep and send
+/// the same refresh token. Refresh tokens rotate, so the second is refused, though the player is
+/// signed in: the first saved the renewed session by then. Clearing here deleted that session and
+/// signed both out. So the stored session is read again: one with another refresh token that is
+/// good for a call is the other process's, and is used. Only the session whose own refresh token
+/// was refused is forgotten.
+async fn renewed_elsewhere_or_expired(write: &SessionWrite, sent: &str, refused: Error) -> Result<String> {
+    match write.stored_session().await {
+        Ok(Some(theirs)) if theirs.refresh_token.as_deref() != Some(sent) && fresh(&theirs) => {
+            // Theirs is newer than any session of this process still waiting to be saved.
+            write.set_unsaved(None);
+            return Ok(theirs.access_token);
+        }
+        // Unreadable for now (the keychain locked): nothing says whose session it holds, so it
+        // stays, and the call fails as the keychain does.
+        Err(why) => return Err(Error::Invalid(why)),
+        Ok(_) => {}
+    }
+    write.set_unsaved(None);
+    if let Err(kept) = write.clear().await {
+        log::warn!("the session the server refused stays stored: {kept}");
+    }
+    set_expired(true);
+    Err(refused)
 }
 
 /// Who is signed in, to tell accounts apart: the access token's `sub`, else the email. None

@@ -16,6 +16,8 @@ pub struct Request {
     pub method: String,
     /// The path asked, with its query.
     pub path: String,
+    /// The bearer token it came with (`Authorization: Bearer …`), if any.
+    pub bearer: Option<String>,
     /// As much body as its `Content-Length` said.
     pub body: Vec<u8>,
 }
@@ -186,6 +188,7 @@ fn head(reply: &Reply) -> Vec<u8> {
 async fn read_request(stream: &mut tokio::net::TcpStream) -> Request {
     let mut reader = tokio::io::BufReader::new(stream);
     let (mut method, mut path, mut length, mut line) = (String::new(), String::new(), 0, String::new());
+    let mut bearer = None;
     while reader.read_line(&mut line).await.unwrap_or(0) > 2 {
         if method.is_empty() {
             let mut words = line.split_whitespace();
@@ -193,12 +196,14 @@ async fn read_request(stream: &mut tokio::net::TcpStream) -> Request {
             path = words.next().unwrap_or_default().to_owned();
         } else if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
             length = value.trim().parse().unwrap_or(0);
+        } else if line.to_ascii_lowercase().starts_with("authorization: bearer ") {
+            bearer = line.get("authorization: bearer ".len()..).map(|token| token.trim().to_owned());
         }
         line.clear();
     }
     let mut body = vec![0; length];
     let _ = reader.read_exact(&mut body).await;
-    Request { method, path, body }
+    Request { method, path, bearer, body }
 }
 
 #[cfg(test)]
@@ -234,12 +239,14 @@ mod tests {
         let first = client.post(format!("{}/graphql", server.url())).json(&serde_json::json!({ "query": "q" })).send().await.unwrap();
         assert_eq!(first.headers()["content-type"], "application/json");
         assert_eq!(first.json::<Value>().await.unwrap(), serde_json::json!({ "a": 1 }));
-        let second = client.post(format!("{}/token", server.url())).form(&[("grant_type", "g")]).send().await.unwrap();
+        let second = client.post(format!("{}/token", server.url())).bearer_auth("tok").form(&[("grant_type", "g")]).send().await.unwrap();
         assert_eq!(second.status().as_u16(), 503);
         assert!(client.get(server.url()).send().await.is_err(), "a third request refused");
         let requests = server.requests();
         assert_eq!(requests[0].json()["query"], "q");
+        assert_eq!(requests[0].bearer, None);
         assert_eq!((requests[1].path.as_str(), requests[1].form()["grant_type"].as_str()), ("/token", "g"));
+        assert_eq!(requests[1].bearer.as_deref(), Some("tok"));
         assert_eq!(requests.len(), 2);
     }
 }
