@@ -54,6 +54,15 @@ describe("the run events store", () => {
     expect(lastRunOf("web")?.error?.message).toBe("no");
   });
 
+  it("takes in a run that left its standing state without touching the operations (the core's screens hear it)", () => {
+    takeIn([started(1, "op-1", "web")]);
+    const before = runEventsNow().operations;
+    takeIn([{ cursor: 2, event: { kind: "left", labId: "web" } }]);
+    expect(runEventsNow().cursor).toBe(2);
+    expect(runEventsNow().operations).toEqual(before);
+    expect(inFlight().map((r) => r.operation)).toEqual(["op-1"]);
+  });
+
   it("follows an operation to its end for the action that started it: every line, then its outcome", async () => {
     installTauri({ run_events: () => [] });
     takeIn([started(1, "op-1", "web"), log(2, "op-1", "web", "before")]);

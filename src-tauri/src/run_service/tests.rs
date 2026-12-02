@@ -279,7 +279,7 @@ async fn an_operation_run_outside_a_request_is_told_like_the_others() {
             RunEvent::Log { .. } => "log",
             RunEvent::Step { .. } => "step",
             RunEvent::Ended { .. } => "ended",
-            RunEvent::Status { .. } | RunEvent::Running { .. } => "lab",
+            RunEvent::Status { .. } | RunEvent::Running { .. } | RunEvent::Left { .. } => "lab",
         })
         .collect();
     assert_eq!(kinds, ["started", "log", "step", "ended"]);

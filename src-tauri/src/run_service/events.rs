@@ -87,6 +87,13 @@ pub enum RunEvent {
         /// The labs seen up.
         lab_ids: Vec<String>,
     },
+    /// A lab's run left its standing state (taken down, a machine retired, failed), as the runner
+    /// service told it of another process's operation: what holds onto the run lets go (its
+    /// screens' sessions end, [`crate::screen::on_run_event`]).
+    Left {
+        /// The lab.
+        lab_id: String,
+    },
 }
 
 /// An event with its place among every event: a window reloading asks for the ones after the last

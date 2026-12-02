@@ -16,6 +16,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::run_service::{Cursored, RunEvent};
 use crate::runtime::Runtime;
 
 /// The machine a screen window shows.
@@ -336,6 +337,14 @@ pub(crate) fn close_lab(id: &str) {
     }
 }
 
+/// Hears a run event: a lab whose run left its standing state ([`RunEvent::Left`]) has its
+/// windows' sessions end ([`close_lab`]).
+pub(crate) fn on_run_event(e: &Cursored) {
+    if let RunEvent::Left { lab_id } = &e.event {
+        close_lab(lab_id);
+    }
+}
+
 /// Ends every window's session, as the app quits: their bridges, tunnels and `.rdp` files go
 /// with it, rather than outliving the app.
 pub(crate) fn close_all() {
@@ -398,6 +407,24 @@ mod tests {
         assert!(vnc.url.unwrap().starts_with(&format!("ws://127.0.0.1:{port}/")), "the first session's bridge serves the window");
         close(label);
         assert!(!has_session(label));
+    }
+
+    #[tokio::test]
+    async fn a_lab_whose_run_left_its_standing_state_has_its_screens_end() {
+        // Labs of their own: the sessions are the process's, shared with the other tests.
+        let of = |id: &str, machine: &str| Which { id: id.into(), runtime: Runtime::Vm, machine: machine.into() };
+        let (dc01, dc02, other) = ("screen-leftlab:dc01", "screen-leftlab:dc02", "screen-stayinglab:dc01");
+        for (label, which) in [(dc01, of("leftlab", "dc01")), (dc02, of("leftlab", "dc02")), (other, of("stayinglab", "dc01"))] {
+            start(label, which).await.unwrap().expect("a new session");
+        }
+        let events = crate::run_service::EventLog::default();
+        events.listen(Box::new(on_run_event));
+        events.emit(RunEvent::Running { lab_ids: vec![] });
+        assert!(has_session(dc01) && has_session(dc02), "another event ends nothing");
+        events.emit(RunEvent::Left { lab_id: "leftlab".into() });
+        assert!(!has_session(dc01) && !has_session(dc02), "the lab's screens ended");
+        assert!(has_session(other), "another lab's screen stays");
+        close(other);
     }
 
     #[tokio::test]
