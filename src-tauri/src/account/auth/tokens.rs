@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 
 use super::store::Session;
 use crate::error::{Code, Error, Result};
-use crate::platform::config;
 
 /// Lifetime assumed for an access token whose response doesn't say.
 const DEFAULT_EXPIRES_IN: u64 = 3600;
@@ -62,11 +61,7 @@ pub(super) fn jwt_claim(token: &str, name: &str) -> Option<String> {
     jwt_claims(token)?.get(name)?.as_str().map(str::to_string)
 }
 
-pub(super) async fn token_request(form: &[(&str, &str)]) -> Result<TokenResponse> {
-    token_request_at(&config::auth_base(), form).await
-}
-
-/// [`token_request`] to the cyber-auth at `base`.
+/// A token request to the cyber-auth at `base`.
 pub(super) async fn token_request_at(base: &str, form: &[(&str, &str)]) -> Result<TokenResponse> {
     post_form(&format!("{base}/oauth2/token"), "token request", form).await?.map_err(Refusal::rejected)
 }

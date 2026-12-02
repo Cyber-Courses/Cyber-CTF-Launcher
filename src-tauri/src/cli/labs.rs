@@ -127,7 +127,7 @@ async fn start_lab(ctx: &Context, out: &mut Output<'_>, start: StartArgs) -> Exi
 /// window sends it.
 async fn launch_request(ctx: &Context, s: StartArgs) -> Result<Request, Failure> {
     let choice = choice_of(&s)?;
-    let listed = crate::labs::catalogue_source(&ctx.dirs, &s.id, s.offline).await?;
+    let listed = crate::labs::catalogue_source(&ctx.dirs, &ctx.account, &s.id, s.offline).await?;
     let placement = placement::for_lab(&ctx.dirs, &s.id, listed.runtime, listed.source(&ctx.runtime.github), &choice).await?;
     Ok(Request::Launch(LaunchRequest { lab_id: s.id, placement, offline: s.offline }))
 }
@@ -157,7 +157,7 @@ fn choice_of(s: &StartArgs) -> Result<placement::Choice, Failure> {
 /// events streamed until it ends. Ctrl+C stops following it: what it already asked of the lab's
 /// run goes on in the runner service; the launcher's own steps it hadn't reached don't run.
 async fn operate(ctx: &Context, out: &mut Output<'_>, request: Request) -> Exit {
-    let service = LocalRunService::new(ctx.dirs.clone(), ctx.runtime.clone());
+    let service = LocalRunService::new(ctx.dirs.clone(), (ctx.runtime.clone(), ctx.account.clone()));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     service.events().listen(Box::new(move |e| {
         let _ = tx.send(e.event.clone());

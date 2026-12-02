@@ -109,16 +109,16 @@ fn start(only: platform::sys::SingleThreaded) -> Started {
 }
 
 /// The app's services, made once here and reached through the app's state: the app and a unit
-/// test's app (`testing::test_app`) are put together alike, each with its runtime's `context`
-/// (the player's, or a test's fakes).
-pub(crate) fn services(builder: tauri::Builder<AppRuntime>, context: crate::runtime::Context) -> tauri::Builder<AppRuntime> {
-    builder.manage(terminal::Terminals::default()).manage(context)
+/// test's app (`testing::test_app`) are put together alike, each with its runtime's `context` and
+/// its account's (the player's, or a test's fakes).
+pub(crate) fn services(builder: tauri::Builder<AppRuntime>, context: crate::runtime::Context, account: account::Context) -> tauri::Builder<AppRuntime> {
+    builder.manage(terminal::Terminals::default()).manage(context).manage(account)
 }
 
 /// The app: its plugins, window and menu events, and setup (`proxy_note`: what startup found of
 /// the system proxy, for the log).
 fn app_builder(proxy_note: Option<String>) -> tauri::Builder<AppRuntime> {
-    let mut builder = services(tauri::Builder::<AppRuntime>::new(), crate::runtime::Context::default());
+    let mut builder = services(tauri::Builder::<AppRuntime>::new(), crate::runtime::Context::default(), account::Context::default());
     // First: a cyberctf:// link opened while the app runs goes to that window (Windows/Linux would
     // otherwise start a second instance). Off during a GUI e2e run (TAURI_WEBDRIVER_PORT set), so a
     // test instance runs beside an installed app and parallel runs don't collide.
@@ -322,8 +322,8 @@ fn setup(app: &mut App) {
     // folder and the two effects it reaches the player through (the launch prompt, a system
     // notification).
     let dirs = platform::AppDirs::from(app.handle());
-    let runtime = app.state::<runtime::Context>().inner().clone();
-    let agent = account::agent::Deps::new(dirs.clone(), runtime, agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
+    let contexts = (app.state::<runtime::Context>().inner().clone(), app.state::<account::Context>().inner().clone());
+    let agent = account::agent::Deps::new(dirs.clone(), contexts, agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
     tauri::async_runtime::spawn(account::agent::run(agent));
     spawn_reaper(app.handle().clone());
 }

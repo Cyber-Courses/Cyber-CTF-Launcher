@@ -9,7 +9,7 @@ use crate::platform::config::GitHub;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::account::api;
+use crate::account::{self, api};
 use crate::error::{Error, Result};
 use crate::runtime::{self, Runtime};
 
@@ -334,10 +334,10 @@ struct StartLabData {
     start_lab: Launch,
 }
 
-/// The backend's `startLab` answer for `lab_id`: what to download and run, and the launch's
-/// values, typed at the boundary rather than as raw JSON the caller types a step later.
-async fn start_lab(lab_id: &str) -> Result<Launch> {
-    let data = api::graphql_signed_in(START_LAB, json!({ "id": lab_id })).await?;
+/// `account`'s backend's `startLab` answer for `lab_id`: what to download and run, and the
+/// launch's values, typed at the boundary rather than as raw JSON the caller types a step later.
+async fn start_lab(account: &account::Context, lab_id: &str) -> Result<Launch> {
+    let data = api::graphql_signed_in(account, START_LAB, json!({ "id": lab_id })).await?;
     let answer: StartLabData = serde_json::from_value(data).map_err(|e| Error::Invalid(format!("invalid launch spec: {e}")))?;
     Ok(answer.start_lab)
 }
@@ -350,16 +350,16 @@ pub(crate) async fn launch_values_at(base: &str, token: &str, lab_id: &str) -> R
     Ok(launch_env(parse_launch(data["startLab"].clone())?.env))
 }
 
-/// The launch spec for `lab_id`: the backend's answer (whose source is kept for a later offline
-/// start), or, when the backend can't be reached and the player asked for it (`offline`), the
-/// installed lab's (see `offline`).
-async fn launch_spec(dirs: &AppDirs, lab_id: &str, offline: bool, log: &impl Fn(String)) -> Result<Launch> {
+/// The launch spec for `lab_id`: `account`'s backend's answer (whose source is kept for a later
+/// offline start), or, when the backend can't be reached and the player asked for it (`offline`),
+/// the installed lab's (see `offline`).
+async fn launch_spec(dirs: &AppDirs, account: &account::Context, lab_id: &str, offline: bool, log: &impl Fn(String)) -> Result<Launch> {
     let base = dirs.data()?;
-    let user = crate::account::auth::signed_in_user().await.unwrap_or_else(|e| {
+    let user = crate::account::auth::signed_in_user(account).await.unwrap_or_else(|e| {
         log::warn!("the session can't be read, so {lab_id}'s launch isn't kept for an offline start: {e}");
         None
     });
-    match start_lab(lab_id).await {
+    match start_lab(account, lab_id).await {
         Ok(answer) => {
             if let Some(user) = &user
                 && let Err(e) = offline::keep(base, &answer, user)
@@ -398,13 +398,13 @@ impl CatalogueSource {
     }
 }
 
-/// Lab `lab_id`'s runtime and source as the catalogue lists it; when the backend can't be reached,
+/// Lab `lab_id`'s runtime and source as `account`'s catalogue lists it; when the backend can't be reached,
 /// the source of its last launch online (kept for an offline start) when the player asked for an
 /// offline start (`offline`), as [`launch_spec`] falls back.
-pub(crate) async fn catalogue_source(dirs: &AppDirs, lab_id: &str, offline: bool) -> Result<CatalogueSource> {
+pub(crate) async fn catalogue_source(dirs: &AppDirs, account: &account::Context, lab_id: &str, offline: bool) -> Result<CatalogueSource> {
     runtime::validate_id(lab_id)?;
     let listed = async {
-        let data = api::graphql_signed_in(CATALOGUE_SOURCE, json!({ "id": lab_id })).await?;
+        let data = api::graphql_signed_in(account, CATALOGUE_SOURCE, json!({ "id": lab_id })).await?;
         let entry = data["labs"].get(0).map(|l| l["runtime"].clone()).filter(|r| !r.is_null());
         let entry = entry.ok_or_else(|| Error::Invalid(format!("the catalogue has no lab `{lab_id}`")))?;
         serde_json::from_value::<CatalogueSource>(entry).map_err(|e| Error::Invalid(format!("the catalogue's entry of `{lab_id}` is incomplete: {e}")))
@@ -412,7 +412,7 @@ pub(crate) async fn catalogue_source(dirs: &AppDirs, lab_id: &str, offline: bool
     match listed.await {
         Ok(listed) => Ok(listed),
         Err(failed) => {
-            let user = crate::account::auth::signed_in_user().await.ok().flatten();
+            let user = crate::account::auth::signed_in_user(account).await.ok().flatten();
             let kept = offline::instead_of(failed, dirs.data()?, lab_id, user.as_deref(), offline)?;
             Ok(CatalogueSource { runtime: kept.runtime, repository: kept.repository, commit: kept.commit })
         }
@@ -446,16 +446,23 @@ pub(crate) struct PreparedLaunch {
 /// the backend can't be reached and the player asked) and the Docker context of the engine it
 /// runs on. The deploy itself runs next ([`run`]), its run's operations in the runner service (so
 /// quitting the app never cuts them short); `log` carries the one "starting offline" line the
-/// preparation may emit. The spec is read from `github`.
-pub(crate) async fn prepare_launch(dirs: &AppDirs, github: &GitHub, request: LaunchRequest, log: &impl Fn(String)) -> Result<PreparedLaunch> {
-    let listed = catalogue_source(dirs, &request.lab_id, request.offline).await?;
+/// preparation may emit. The spec is read from `github`, the catalogue and `startLab` from
+/// `account`'s backend.
+pub(crate) async fn prepare_launch(
+    dirs: &AppDirs,
+    github: &GitHub,
+    account: &account::Context,
+    request: LaunchRequest,
+    log: &impl Fn(String),
+) -> Result<PreparedLaunch> {
+    let listed = catalogue_source(dirs, account, &request.lab_id, request.offline).await?;
     let (lab_id, placement) = (request.lab_id.clone(), request.placement.clone());
     // Boxed: the preflight reads the spec and asks this machine's tools, which makes its future large.
     let check = |at: CatalogueSource| {
         let (lab_id, placement) = (&lab_id, &placement);
         async move { Box::pin(runtime::preflight::check(dirs, lab_id, at.runtime, at.source(github), placement)).await }
     };
-    prepare_checked(request, listed, check, async |request: &LaunchRequest| launch_spec(dirs, &request.lab_id, request.offline, log).await).await
+    prepare_checked(request, listed, check, async |request: &LaunchRequest| launch_spec(dirs, account, &request.lab_id, request.offline, log).await).await
 }
 
 /// [`prepare_launch`] once the catalogue was read (`listed`): `check` (the preflight) of the spec

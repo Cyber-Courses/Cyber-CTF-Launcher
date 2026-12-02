@@ -21,11 +21,11 @@ pub(crate) fn of(app: &AppHandle) -> Arc<dyn RunService> {
     if let Some(service) = app.try_state::<Arc<dyn RunService>>() {
         return Arc::clone(&service);
     }
-    let context = || app.state::<crate::runtime::Context>().inner().clone();
-    let made: Arc<dyn RunService> = match LocalRunService::of_with(&crate::platform::AppDirs::from(app), context) {
+    let contexts = || (app.state::<crate::runtime::Context>().inner().clone(), app.state::<crate::account::Context>().inner().clone());
+    let made: Arc<dyn RunService> = match LocalRunService::of_with(&crate::platform::AppDirs::from(app), contexts) {
         Ok(service) => service,
         // No data folder: a service of its own, whose operations fail on the folder they need.
-        Err(_) => Arc::new(LocalRunService::new(crate::platform::AppDirs::from(app), context())),
+        Err(_) => Arc::new(LocalRunService::new(crate::platform::AppDirs::from(app), contexts())),
     };
     app.manage(made);
     Arc::clone(&app.state::<Arc<dyn RunService>>())

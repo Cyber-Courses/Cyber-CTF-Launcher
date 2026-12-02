@@ -45,7 +45,8 @@ impl Said {
 async fn cyberctf(dirs: &AppDirs, args: &[&str]) -> Said {
     let line = ["cyberctf"].iter().chain(args).chain(&["--json"]).map(std::ffi::OsString::from).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let exit = crate::cli::run(line, false, Some((dirs.clone(), crate::runtime::Context::default())), &mut out, &mut err).await;
+    let exit =
+        crate::cli::run(line, false, Some((dirs.clone(), crate::runtime::Context::default(), crate::account::Context::default())), &mut out, &mut err).await;
     let out = String::from_utf8_lossy(&out);
     // Events (the run's log) come first, one line each; the answer is the last line.
     for l in out.lines() {

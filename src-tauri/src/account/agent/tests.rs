@@ -6,7 +6,13 @@ use super::*;
 /// in `prompts`, and a no-op notification (a system notification has nothing to show here).
 pub(super) fn test_deps(t: &crate::testing::test_app::TestApp, prompts: Arc<Mutex<Vec<LaunchRequest>>>) -> Deps {
     let prompt = move |request: &LaunchRequest| prompts.lock().unwrap().push(request.clone());
-    Deps::new(t.dirs(), crate::testing::context(), Arc::new(prompt), Arc::new(|_: &str, _: &str| {}), Arc::new(|_: &str| Box::pin(async {}) as _))
+    Deps::new(
+        t.dirs(),
+        (crate::testing::context(), crate::testing::account()),
+        Arc::new(prompt),
+        Arc::new(|_: &str, _: &str| {}),
+        Arc::new(|_: &str| Box::pin(async {}) as _),
+    )
 }
 
 #[test]
@@ -160,7 +166,7 @@ async fn the_agents_failures_with_the_website_are_logged_not_dropped() {
     let t = crate::testing::test_app::TestApp::new();
     crate::testing::logs::take_warnings();
     Box::pin(poll_once(&test_deps(&t, Arc::default()), "agent-1")).await;
-    report_failed("s-1".into(), "it broke".into()).await;
+    report_failed(&crate::testing::account(), "s-1".into(), "it broke".into()).await;
     assert_eq!(control_url("web", Err(Error::Invalid("no free port".into()))), None);
     assert_eq!(control_url("web", Ok(47100)).as_deref(), Some("http://127.0.0.1:47100"));
     let logged = crate::testing::logs::take_warnings();
@@ -230,7 +236,13 @@ async fn a_website_launch_is_claimed_approved_started_and_reported_running_here(
     let notified = Arc::new(Mutex::new(Vec::new()));
     let seen = notified.clone();
     let notify = move |title: &str, body: &str| seen.lock().unwrap().push(format!("{title}: {body}"));
-    let deps = Deps::new(t.dirs(), crate::testing::context(), Arc::new(|_: &LaunchRequest| {}), Arc::new(notify), Arc::new(|_: &str| Box::pin(async {}) as _));
+    let deps = Deps::new(
+        t.dirs(),
+        (crate::testing::context(), backend.account()),
+        Arc::new(|_: &LaunchRequest| {}),
+        Arc::new(notify),
+        Arc::new(|_: &str| Box::pin(async {}) as _),
+    );
     let approved = answer("s-1", true);
     let started = Arc::new(Mutex::new(None));
     let start = |launch: labs::Launch, place: Placement, present: bool| {
@@ -258,7 +270,7 @@ async fn a_lab_that_ran_but_couldnt_be_reported_is_stopped_and_a_failed_start_to
     let claim = || (200, json!({ "data": { "claimLaunch": claim_json("web") } }));
     let refused = (200, json!({ "errors": [{ "message": "session gone" }] }));
     let backend = Backend::serve(vec![claim(), (200, updated()), refused, claim(), (200, updated())]).await;
-    let deps = test_deps(&t, Arc::default());
+    let deps = test_deps(&t, Arc::default()).reaching(backend.account());
     crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
     let approved = answer("s-1", true);
     let ran = |_: labs::Launch, _: Placement, _: bool| async { Ok(None) };
@@ -283,7 +295,7 @@ async fn a_pending_launch_that_fails_is_marked_failed_on_the_website() {
     let no_claim = || (200, json!({ "errors": [{ "message": "already claimed" }] }));
     let not_marked = json!({ "errors": [{ "message": "no such session" }] });
     let backend = Backend::serve(vec![(200, pending), no_claim(), (200, not_marked), no_claim(), (200, updated())]).await;
-    Box::pin(poll_once(&test_deps(&t, Arc::default()), "agent-1")).await;
+    Box::pin(poll_once(&test_deps(&t, Arc::default()).reaching(backend.account()), "agent-1")).await;
     let calls = backend.calls();
     assert_eq!((&calls[2]["variables"]["s"], &calls[2]["variables"]["m"]), (&json!("FAILED"), &json!("already claimed")));
     let logged = crate::testing::logs::take_warnings();
@@ -322,7 +334,7 @@ async fn a_website_launch_brings_its_lab_up_here_and_reports_where_it_is() {
     let claim = json!({ "data": { "claimLaunch": claim_json("web") } });
     let backend = Backend::serve(vec![(200, claim), (200, updated()), (200, updated())]).await;
     let approved = answer("s-1", true);
-    Box::pin(claim_and_run(&test_deps(&t, Arc::default()), "s-1")).await.unwrap();
+    Box::pin(claim_and_run(&test_deps(&t, Arc::default()).reaching(backend.account()), "s-1")).await.unwrap();
     approved.await.unwrap();
     assert_eq!(engine.lock().unwrap().containers, Containers::Up);
     let running = &backend.calls()[2]["variables"];

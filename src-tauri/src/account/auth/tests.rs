@@ -1,16 +1,41 @@
 use super::*;
+use crate::platform::keychain::fake::Answers;
 use tokens::token_request_at;
+
+/// This test thread's account: the session in its file, no CyberBackend or cyber-auth.
+fn account() -> Context {
+    crate::testing::account()
+}
+
+/// Where this test thread's session is kept.
+fn vault() -> Vault {
+    Vault::default()
+}
+
+/// An account signing in at the cyber-auth at `base`, its session kept in a fake keychain, which
+/// a test makes refuse (`Answers`).
+fn in_a_fake_keychain(base: String) -> (crate::platform::keychain::fake::Keychain, Context) {
+    let keychain = crate::platform::keychain::fake::Keychain::new();
+    let account = Context { vault: Vault::in_keychain(keychain.keychain()), ..signing_in_at(base) };
+    (keychain, account)
+}
+
+/// This test thread's account, signing in at the cyber-auth at `base`.
+fn signing_in_at(base: String) -> Context {
+    Context { auth_base: base, ..account() }
+}
 
 #[test]
 fn the_authorize_url_asks_for_pkce_and_an_account_choice() {
-    let url = authorize_url("client", "http://127.0.0.1:47290/callback", "st", "verifier", "https://api.example").unwrap();
+    let url = authorize_url(&Context::at("https://auth.example"), "client", "http://127.0.0.1:47290/callback", "st", "verifier").unwrap();
     let q: std::collections::HashMap<String, String> = url.query_pairs().into_owned().collect();
     assert_eq!(q["code_challenge"], code_challenge("verifier"));
     assert_eq!(q["code_challenge_method"], "S256");
     assert_eq!(q["prompt"], "select_account");
     assert_eq!(q["redirect_uri"], "http://127.0.0.1:47290/callback");
     assert_eq!(q["scope"], SCOPES);
-    assert!(url.path().ends_with("/oauth2/authorize"));
+    assert!(url.as_str().starts_with("https://auth.example/oauth2/authorize?"), "the account's cyber-auth");
+    assert_eq!(q["resource"], "https://auth.example", "the account's API");
 }
 
 #[test]
@@ -66,19 +91,19 @@ static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
 async fn the_status_follows_the_kept_session_and_logout_forgets_it() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let kept = Session { expires_at: unix_secs() + 3600, ..session() };
-    store::store(kept).await.unwrap();
-    let status = serde_json::to_value(auth_status().await).unwrap();
+    store::store(&vault(), kept).await.unwrap();
+    let status = serde_json::to_value(auth_status(&account()).await).unwrap();
     assert_eq!(status, serde_json::json!({ "loggedIn": true, "name": "Ada", "email": "ada@example.com" }));
     // A fresh token is used as is: no refresh, no network.
-    assert_eq!(access_token().await.unwrap(), "tok");
-    assert_eq!(signed_in_user().await.unwrap().as_deref(), Some("ada@example.com"));
+    assert_eq!(access_token(&account()).await.unwrap(), "tok");
+    assert_eq!(signed_in_user(&account()).await.unwrap().as_deref(), Some("ada@example.com"));
 
-    auth_logout().await.unwrap();
-    assert_eq!(serde_json::to_value(auth_status().await).unwrap()["loggedIn"], false);
-    assert_eq!(access_token().await.unwrap_err().code(), Code::SignedOut);
-    assert_eq!(signed_in_user().await.unwrap(), None);
+    auth_logout(&account()).await.unwrap();
+    assert_eq!(serde_json::to_value(auth_status(&account()).await).unwrap()["loggedIn"], false);
+    assert_eq!(access_token(&account()).await.unwrap_err().code(), Code::SignedOut);
+    assert_eq!(signed_in_user(&account()).await.unwrap(), None);
     // Signing out twice is fine.
-    auth_logout().await.unwrap();
+    auth_logout(&account()).await.unwrap();
 }
 
 /// A renewed session the keychain couldn't take is served (its refresh token is the only
@@ -88,22 +113,22 @@ async fn the_status_follows_the_kept_session_and_logout_forgets_it() {
 async fn a_renewed_session_that_could_not_be_saved_is_served_then_saved_and_forgotten_by_logout() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let stale = Session { expires_at: unix_secs() + 10, ..session() };
-    store::store(stale).await.unwrap();
+    store::store(&vault(), stale).await.unwrap();
     let renewed = Session { access_token: "tok2".into(), refresh_token: Some("ref2".into()), expires_at: unix_secs() + 3600, ..session() };
-    SessionWrite::lock().await.set_unsaved(Some(renewed));
+    SessionWrite::lock(&vault()).await.set_unsaved(Some(renewed));
     // Served over the stored one, and saved now that the store takes it.
-    assert_eq!(access_token().await.unwrap(), "tok2");
+    assert_eq!(access_token(&account()).await.unwrap(), "tok2");
     assert!(unsaved().is_none());
-    assert_eq!(store::read().await.unwrap().unwrap().refresh_token.as_deref(), Some("ref2"));
+    assert_eq!(store::read(&vault()).await.unwrap().unwrap().refresh_token.as_deref(), Some("ref2"));
     // An older leftover never replaces a newer stored session.
-    SessionWrite::lock().await.set_unsaved(Some(Session { access_token: "old".into(), expires_at: unix_secs() + 5, ..session() }));
-    assert_eq!(access_token().await.unwrap(), "tok2");
+    SessionWrite::lock(&vault()).await.set_unsaved(Some(Session { access_token: "old".into(), expires_at: unix_secs() + 5, ..session() }));
+    assert_eq!(access_token(&account()).await.unwrap(), "tok2");
     assert!(unsaved().is_none());
     // Sign-out forgets both.
-    SessionWrite::lock().await.set_unsaved(Some(Session { access_token: "tok3".into(), expires_at: unix_secs() + 3600, ..session() }));
-    auth_logout().await.unwrap();
+    SessionWrite::lock(&vault()).await.set_unsaved(Some(Session { access_token: "tok3".into(), expires_at: unix_secs() + 3600, ..session() }));
+    auth_logout(&account()).await.unwrap();
     assert!(unsaved().is_none());
-    assert_eq!(access_token().await.unwrap_err().code(), Code::SignedOut);
+    assert_eq!(access_token(&account()).await.unwrap_err().code(), Code::SignedOut);
 }
 
 /// A session whose access token needs a refresh, and the tokens a refresh answers with.
@@ -123,12 +148,13 @@ fn renewed(access: &str) -> TokenResponse {
 async fn refresh_in_flight() -> (tokio::task::JoinHandle<Result<String>>, tokio::sync::oneshot::Sender<()>) {
     let (started_tx, started) = tokio::sync::oneshot::channel();
     let (release, released) = tokio::sync::oneshot::channel::<()>();
-    let refresh = tokio::spawn(access_token_renewed_by(move |refresh| async move {
+    let renew = move |refresh| async move {
         assert_eq!(refresh, "r1");
         let _ = started_tx.send(());
         let _ = released.await;
         Ok(renewed("renewed"))
-    }));
+    };
+    let refresh = tokio::spawn(async move { access_token_renewed_by(&vault(), renew).await });
     started.await.unwrap();
     (refresh, release)
 }
@@ -146,10 +172,10 @@ async fn still_waiting<T>(task: &mut tokio::task::JoinHandle<T>) -> bool {
 #[tokio::test]
 async fn a_refresh_whose_caller_is_dropped_still_saves_the_renewed_session() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (started_tx, started) = tokio::sync::oneshot::channel();
     let (release, released) = tokio::sync::oneshot::channel::<()>();
-    let caller = tokio::spawn(renewed_whatever_the_caller(move |_| async move {
+    let caller = tokio::spawn(renewed_whatever_the_caller(vault(), move |_| async move {
         let _ = started_tx.send(());
         let _ = released.await;
         Ok(renewed("renewed"))
@@ -160,13 +186,13 @@ async fn a_refresh_whose_caller_is_dropped_still_saves_the_renewed_session() {
     release.send(()).unwrap();
     // The refresh goes on without its caller, then saves; the next call reads it.
     let saved = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while store::read().await.ok().flatten().and_then(|s| s.refresh_token).as_deref() != Some("r2") {
+        while store::read(&vault()).await.ok().flatten().and_then(|s| s.refresh_token).as_deref() != Some("r2") {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     });
     saved.await.expect("the renewed session was saved");
-    assert_eq!(access_token().await.unwrap(), "renewed");
-    auth_logout().await.unwrap();
+    assert_eq!(access_token(&account()).await.unwrap(), "renewed");
+    auth_logout(&account()).await.unwrap();
 }
 
 /// The refresh's renewed session used to be stored right after the sign-out's clear: the
@@ -175,15 +201,15 @@ async fn a_refresh_whose_caller_is_dropped_still_saves_the_renewed_session() {
 #[tokio::test]
 async fn a_sign_out_during_a_refresh_in_flight_stays_signed_out() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (refresh, release) = refresh_in_flight().await;
-    let mut logout = tokio::spawn(auth_logout());
+    let mut logout = tokio::spawn(async { auth_logout(&account()).await });
     assert!(still_waiting(&mut logout).await, "the sign-out went through while the refresh was in flight");
     release.send(()).unwrap();
     assert_eq!(refresh.await.unwrap().unwrap(), "renewed");
     logout.await.unwrap().unwrap();
-    assert!(store::read().await.unwrap().is_none());
-    assert_eq!(access_token().await.unwrap_err().code(), Code::SignedOut);
+    assert!(store::read(&vault()).await.unwrap().is_none());
+    assert_eq!(access_token(&account()).await.unwrap_err().code(), Code::SignedOut);
 }
 
 /// A sign-in during another session's refresh is the session kept, not the refreshed one.
@@ -191,16 +217,16 @@ async fn a_sign_out_during_a_refresh_in_flight_stays_signed_out() {
 #[tokio::test]
 async fn a_sign_in_during_a_refresh_in_flight_is_the_session_kept() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (refresh, release) = refresh_in_flight().await;
     let other = Session { access_token: "other-account".into(), expires_at: unix_secs() + 3600, ..session() };
-    let mut sign_in = tokio::spawn(keep_signed_in(other));
+    let mut sign_in = tokio::spawn(async move { keep_signed_in(&vault(), other).await });
     assert!(still_waiting(&mut sign_in).await, "the sign-in was saved while the refresh was in flight");
     release.send(()).unwrap();
     refresh.await.unwrap().unwrap();
     sign_in.await.unwrap().unwrap();
-    assert_eq!(access_token().await.unwrap(), "other-account");
-    auth_logout().await.unwrap();
+    assert_eq!(access_token(&account()).await.unwrap(), "other-account");
+    auth_logout(&account()).await.unwrap();
 }
 
 /// The sign-in link reaches the app before the wait, for a "copy the link" fallback when no
@@ -209,10 +235,11 @@ async fn a_sign_in_during_a_refresh_in_flight_is_the_session_kept() {
 async fn the_sign_in_link_is_given_before_the_wait_and_cancel_ends_it() {
     let _serial = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut login = tokio::spawn(login_by_loopback(move |url| {
+    let open = move |url: &url::Url| {
         tx.send(url.to_string()).unwrap();
         Ok(())
-    }));
+    };
+    let mut login = tokio::spawn(async move { login_by_loopback(&account(), open).await });
     let url = url::Url::parse(&rx.await.unwrap()).unwrap();
     assert!(url.path().ends_with("/oauth2/authorize"));
     let redirect = url.query_pairs().find(|(k, _)| k == "redirect_uri").unwrap().1.into_owned();
@@ -256,49 +283,49 @@ async fn the_code_exchange_sends_the_pkce_verifier_and_reads_who_signed_in() {
 #[tokio::test]
 async fn an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (base, server) = testing::serve(vec![(200, r#"{"access_token":"at2","refresh_token":"r2","expires_in":3600}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "https://api.example", &refresh).await };
-    assert_eq!(access_token_renewed_by(renew).await.unwrap(), "at2");
+    assert_eq!(access_token_renewed_by(&vault(), renew).await.unwrap(), "at2");
     let sent = server.requests()[0].clone();
     assert_eq!(sent.form()["grant_type"], "refresh_token");
     assert_eq!(sent.form()["refresh_token"], "r1");
     assert_eq!(sent.form()["resource"], "https://api.example");
-    let kept = store::read().await.unwrap().unwrap();
+    let kept = store::read(&vault()).await.unwrap().unwrap();
     assert_eq!(kept.refresh_token.as_deref(), Some("r2"));
     // The profile carries over a refresh without an ID token.
     assert_eq!(kept.email.as_deref(), Some("ada@example.com"));
 
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (base, _) = testing::serve(vec![(400, r#"{"error":"invalid_grant"}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "api", &refresh).await };
-    assert_eq!(access_token_renewed_by(renew).await.unwrap_err().code(), Code::SessionExpired);
-    assert!(store::read().await.unwrap().is_none(), "a refused refresh token was kept");
+    assert_eq!(access_token_renewed_by(&vault(), renew).await.unwrap_err().code(), Code::SessionExpired);
+    assert!(store::read(&vault()).await.unwrap().is_none(), "a refused refresh token was kept");
     // Signed out under the app: the status says the session expired, until a sign-out on purpose.
-    let status = serde_json::to_value(auth_status().await).unwrap();
+    let status = serde_json::to_value(auth_status(&account()).await).unwrap();
     assert_eq!(status["loggedIn"], false);
     assert_eq!(status["sessionExpired"], true);
-    auth_logout().await.unwrap();
-    assert!(serde_json::to_value(auth_status().await).unwrap().get("sessionExpired").is_none());
+    auth_logout(&account()).await.unwrap();
+    assert!(serde_json::to_value(auth_status(&account()).await).unwrap().get("sessionExpired").is_none());
 
     // Another refusal keeps the session, even one whose description names `invalid_grant`:
     // only the OAuth error code says the refresh token itself was refused.
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (base, _) = testing::serve(vec![(400, r#"{"error":"invalid_request","error_description":"not an invalid_grant: resource missing"}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "api", &refresh).await };
-    let err = access_token_renewed_by(renew).await.unwrap_err();
+    let err = access_token_renewed_by(&vault(), renew).await.unwrap_err();
     assert_ne!(err.code(), Code::SessionExpired, "{err}");
     assert!(err.to_string().starts_with("token request rejected"), "{err}");
-    assert!(store::read().await.unwrap().is_some(), "another refusal signed the player out");
-    assert!(serde_json::to_value(auth_status().await).unwrap().get("sessionExpired").is_none());
+    assert!(store::read(&vault()).await.unwrap().is_some(), "another refusal signed the player out");
+    assert!(serde_json::to_value(auth_status(&account()).await).unwrap().get("sessionExpired").is_none());
 
     // An outage keeps the session: a blip near expiry doesn't sign the player out.
-    store::store(expiring()).await.unwrap();
+    store::store(&vault(), expiring()).await.unwrap();
     let (base, _) = testing::serve(vec![(503, "{}")]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "api", &refresh).await };
-    assert!(matches!(access_token_renewed_by(renew).await.unwrap_err(), Error::Unreachable(_)));
-    assert!(store::read().await.unwrap().is_some());
-    auth_logout().await.unwrap();
+    assert!(matches!(access_token_renewed_by(&vault(), renew).await.unwrap_err(), Error::Unreachable(_)));
+    assert!(store::read(&vault()).await.unwrap().is_some());
+    auth_logout(&account()).await.unwrap();
 }
 
 const DEVICE_GRANT: &str = r#"{"device_code":"dev-1","user_code":"WDJB-MJHT","verification_uri":"https://auth.example/device","expires_in":600,"interval":0}"#;
@@ -311,14 +338,14 @@ async fn a_sign_in_with_a_code_shows_it_then_keeps_the_session() {
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, _) = testing::serve(vec![(200, DEVICE_GRANT), (400, r#"{"error":"authorization_pending"}"#), (200, ada_tokens())]).await;
     let shown = std::sync::Mutex::new(None);
-    let status = login_by_device_at(&base, |code| *shown.lock().unwrap() = Some(code.clone()), |_| std::future::ready(())).await.unwrap();
+    let status = login_by_device(&signing_in_at(base), |code| *shown.lock().unwrap() = Some(code.clone()), |_| std::future::ready(())).await.unwrap();
     let status = serde_json::to_value(status).unwrap();
     assert_eq!(status, serde_json::json!({ "loggedIn": true, "name": "Ada", "email": "ada@example.com" }));
     let shown = serde_json::to_value(shown.into_inner().unwrap().unwrap()).unwrap();
     assert_eq!(shown["userCode"], "WDJB-MJHT");
     assert_eq!(shown["verificationUri"], "https://auth.example/device");
-    assert_eq!(access_token().await.unwrap(), "at1");
-    auth_logout().await.unwrap();
+    assert_eq!(access_token(&account()).await.unwrap(), "at1");
+    auth_logout(&account()).await.unwrap();
 }
 
 /// Cancel ends a sign-in with a code waiting for its approval, as cancelled.
@@ -327,7 +354,8 @@ async fn a_sign_in_with_a_code_can_be_cancelled() {
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, _) = testing::serve(vec![(200, DEVICE_GRANT)]).await;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut login = tokio::spawn(async move { login_by_device_at(&base, move |code| tx.send(code).unwrap(), |_| std::future::pending::<()>()).await });
+    let mut login =
+        tokio::spawn(async move { login_by_device(&signing_in_at(base), move |code| tx.send(code).unwrap(), |_| std::future::pending::<()>()).await });
     rx.await.unwrap();
     assert!(still_waiting(&mut login).await);
     auth_login_cancel();
@@ -344,12 +372,12 @@ async fn a_corrupt_stored_session_reads_as_signed_out_without_an_error() {
     let path = store::dev_session_path().unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{\"access_token\":").unwrap();
-    let status = serde_json::to_value(auth_status().await).unwrap();
+    let status = serde_json::to_value(auth_status(&account()).await).unwrap();
     assert_eq!(status["loggedIn"], false);
     assert!(status.get("keychainError").is_none(), "{status}");
-    assert_eq!(access_token().await.unwrap_err().code(), Code::SignedOut);
-    assert_eq!(signed_in_user().await.unwrap(), None);
-    auth_logout().await.unwrap();
+    assert_eq!(access_token(&account()).await.unwrap_err().code(), Code::SignedOut);
+    assert_eq!(signed_in_user(&account()).await.unwrap(), None);
+    auth_logout(&account()).await.unwrap();
 }
 
 /// Regression: a session that is there but can't be read (the dev build's file, as a locked
@@ -362,10 +390,10 @@ async fn an_unreadable_stored_session_is_an_error_not_signed_out() {
     let path = store::dev_session_path().unwrap();
     let _ = std::fs::remove_file(&path);
     std::fs::create_dir_all(path.join("held")).unwrap();
-    assert!(signed_in_user().await.unwrap_err().to_string().starts_with("the session file "));
-    assert_eq!(access_token().await.unwrap_err().code(), Code::Other);
+    assert!(signed_in_user(&account()).await.unwrap_err().to_string().starts_with("the session file "));
+    assert_eq!(access_token(&account()).await.unwrap_err().code(), Code::Other);
     std::fs::remove_dir_all(&path).unwrap();
-    assert_eq!(signed_in_user().await.unwrap(), None);
+    assert_eq!(signed_in_user(&account()).await.unwrap(), None);
 }
 
 /// An access token past its margin with no refresh token kept (a sign-in that was given
@@ -375,12 +403,12 @@ async fn an_unreadable_stored_session_is_an_error_not_signed_out() {
 #[tokio::test]
 async fn an_expired_session_without_a_refresh_token_says_session_expired() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    store::store(Session { refresh_token: None, expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    store::store(&vault(), Session { refresh_token: None, expires_at: unix_secs() + 10, ..session() }).await.unwrap();
     let renew = |_: String| -> std::future::Ready<Result<TokenResponse>> { panic!("there is no refresh token to send") };
-    let err = access_token_renewed_by(renew).await.unwrap_err();
+    let err = access_token_renewed_by(&vault(), renew).await.unwrap_err();
     assert_eq!(err.code(), Code::SessionExpired);
-    assert!(store::read().await.unwrap().is_some(), "the session was dropped");
-    auth_logout().await.unwrap();
+    assert!(store::read(&vault()).await.unwrap().is_some(), "the session was dropped");
+    auth_logout(&account()).await.unwrap();
 }
 
 /// CyberBackend refusing a call (401: the token isn't accepted, 403: not allowed) is that
@@ -390,17 +418,17 @@ async fn an_expired_session_without_a_refresh_token_says_session_expired() {
 #[tokio::test]
 async fn a_backend_refusal_keeps_the_session() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    store::store(Session { expires_at: unix_secs() + 3600, ..session() }).await.unwrap();
+    store::store(&vault(), Session { expires_at: unix_secs() + 3600, ..session() }).await.unwrap();
     for status in ["401 Unauthorized", "403 Forbidden"] {
         let body = r#"{"errors":[{"message":"not allowed"}]}"#;
         let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         let base = crate::platform::http::tests::serve_once(response.into_bytes()).await;
-        let token = access_token().await.unwrap();
+        let token = access_token(&account()).await.unwrap();
         let err = crate::account::api::send(base.trim_end_matches('/'), Some(token), "{ me { id } }", serde_json::Value::Null).await.unwrap_err();
         assert_eq!((err.code(), err.to_string()), (Code::Other, "not allowed".to_string()), "{status}");
-        assert_eq!(access_token().await.unwrap(), "tok", "{status}: the session was dropped");
+        assert_eq!(access_token(&account()).await.unwrap(), "tok", "{status}: the session was dropped");
     }
-    auth_logout().await.unwrap();
+    auth_logout(&account()).await.unwrap();
 }
 
 #[test]
@@ -431,7 +459,7 @@ async fn signing_in_through_the_browser_keeps_the_session_and_ends_on_the_websit
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, server) = testing::serve(vec![(200, ada_tokens())]).await;
-    config::set_test_auth_base(Some(base));
+    let signing_in = signing_in_at(base);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let browser = async {
         // The browser comes back to the loopback page with the code and this sign-in's state.
@@ -441,14 +469,13 @@ async fn signing_in_through_the_browser_keeps_the_session_and_ends_on_the_websit
         let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
         client.get(callback).send().await.unwrap()
     };
-    let (status, page) = tokio::join!(auth_login(|url| tx.send(url.clone()).unwrap()), browser);
-    config::set_test_auth_base(None);
+    let (status, page) = tokio::join!(auth_login(&signing_in, |url| tx.send(url.clone()).unwrap()), browser);
     assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["email"], "ada@example.com");
     assert_eq!(page.headers()["location"], format!("{}/done", config::SIGN_IN_PAGE));
     let sent = server.requests()[0].clone();
     assert_eq!((sent.form()["grant_type"].as_str(), sent.form()["code"].as_str()), ("authorization_code", "code-1"));
-    assert_eq!(signed_in_user().await.unwrap().as_deref(), Some("ada@example.com"), "the access token has no sub: the email tells accounts apart");
-    auth_logout().await.unwrap();
+    assert_eq!(signed_in_user(&account()).await.unwrap().as_deref(), Some("ada@example.com"), "the access token has no sub: the email tells accounts apart");
+    auth_logout(&account()).await.unwrap();
 }
 
 #[tokio::test]
@@ -456,7 +483,7 @@ async fn signing_in_through_the_app_link_keeps_the_session() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, _) = testing::serve(vec![(200, ada_tokens())]).await;
-    config::set_test_auth_base(Some(base));
+    let signing_in = signing_in_at(base);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let link = async {
         let authorize: url::Url = rx.await.unwrap();
@@ -468,10 +495,9 @@ async fn signing_in_through_the_app_link_keeps_the_session() {
         tx.send(url.clone()).unwrap();
         Ok(())
     };
-    let (status, ()) = tokio::join!(login_by_link(open), link);
-    config::set_test_auth_base(None);
+    let (status, ()) = tokio::join!(login_by_link(&signing_in, open), link);
     assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["name"], "Ada");
-    auth_logout().await.unwrap();
+    auth_logout(&account()).await.unwrap();
 }
 
 #[tokio::test]
@@ -479,13 +505,13 @@ async fn a_cancelled_sign_in_ends_without_a_session() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let cancel_on_open = |_: &url::Url| auth_login_cancel();
-    assert!(matches!(auth_login(cancel_on_open).await, Err(Error::Cancelled)));
+    assert!(matches!(auth_login(&account(), cancel_on_open).await, Err(Error::Cancelled)));
     let cancel_on_open = |_: &url::Url| {
         auth_login_cancel();
         Ok(())
     };
-    assert!(matches!(login_by_link(cancel_on_open).await, Err(Error::Cancelled)));
-    assert_eq!(signed_in_user().await.unwrap(), None);
+    assert!(matches!(login_by_link(&account(), cancel_on_open).await, Err(Error::Cancelled)));
+    assert_eq!(signed_in_user(&account()).await.unwrap(), None);
 }
 
 #[tokio::test]
@@ -493,13 +519,11 @@ async fn a_token_near_expiry_is_renewed_at_cyber_auth() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, server) = testing::serve(vec![(200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)]).await;
-    config::set_test_auth_base(Some(base));
-    store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
-    let token = access_token().await;
-    config::set_test_auth_base(None);
+    store::store(&vault(), Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    let token = access_token(&signing_in_at(base)).await;
     assert_eq!(token.unwrap(), "at9");
     assert_eq!(server.requests()[0].form()["refresh_token"], "rt1");
-    auth_logout().await.unwrap();
+    auth_logout(&account()).await.unwrap();
 }
 
 #[tokio::test]
@@ -507,49 +531,51 @@ async fn a_sign_in_with_a_code_goes_to_cyber_auth_and_a_garbled_answer_ends_it()
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, _) = testing::serve(vec![(200, DEVICE_GRANT), (200, ada_tokens())]).await;
-    config::set_test_auth_base(Some(base));
-    let status = auth_login_device(|_| {}).await;
-    config::set_test_auth_base(None);
+    let status = auth_login_device(&signing_in_at(base), |_| {}).await;
     assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["loggedIn"], true);
-    auth_logout().await.unwrap();
+    auth_logout(&account()).await.unwrap();
     // An answer to a poll that is neither tokens nor a refusal ends the sign-in, saying so.
     let (base, _) = testing::serve(vec![(200, DEVICE_GRANT), (200, "not json")]).await;
-    let err = login_by_device_at(&base, |_| {}, |_| std::future::ready(())).await.err().unwrap();
+    let err = login_by_device(&signing_in_at(base), |_| {}, |_| std::future::ready(())).await.err().unwrap();
     assert!(!matches!(err, Error::Unreachable(_) | Error::Cancelled), "{err:?}");
-    assert_eq!(signed_in_user().await.unwrap(), None);
+    assert_eq!(signed_in_user(&account()).await.unwrap(), None);
+}
+
+/// A session due for a refresh, kept in a fake keychain that has since locked for writes (reads
+/// still answered), its account's cyber-auth answering the refresh with `refresh`.
+async fn expiring_in_a_keychain_locked_for_writes(
+    refresh: (u16, &'static str),
+) -> (crate::platform::keychain::fake::Keychain, Context, crate::testing::http::Http) {
+    let (base, server) = testing::serve(vec![refresh]).await;
+    let (keychain, account) = in_a_fake_keychain(base);
+    store::store(&account.vault, Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    keychain.answer(Answers::WritesRefused);
+    crate::testing::logs::take_warnings();
+    (keychain, account, server)
 }
 
 #[tokio::test]
 async fn a_renewed_session_that_cant_be_saved_is_kept_in_memory_until_signed_out() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    let (base, _) = testing::serve(vec![(200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)]).await;
-    config::set_test_auth_base(Some(base));
-    store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
-    store::refuse_writes_for_test(true);
-    crate::testing::logs::take_warnings();
-    let token = access_token().await;
-    config::set_test_auth_base(None);
+    let (keychain, account, _) = expiring_in_a_keychain_locked_for_writes((200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)).await;
+    let token = access_token(&account).await;
     assert_eq!(token.unwrap(), "at9", "the rotated refresh token isn't lost with the write");
     assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("the renewed session couldn't be saved yet")));
-    assert_eq!(access_token().await.unwrap(), "at9", "the renewed session serves the next call");
-    store::refuse_writes_for_test(false);
-    // Signed out since (the file gone): the renewed session isn't brought back.
-    std::fs::remove_file(store::dev_session_path().unwrap()).unwrap();
-    assert_eq!(access_token().await.unwrap_err().code(), Code::SignedOut);
+    assert_eq!(access_token(&account).await.unwrap(), "at9", "the renewed session serves the next call");
+    keychain.answer(Answers::Normally);
+    // Signed out since (the session gone from the keychain): the renewed session isn't brought back.
+    keychain.keychain().delete("session").unwrap();
+    assert_eq!(access_token(&account).await.unwrap_err().code(), Code::SignedOut);
 }
 
 #[tokio::test]
 async fn a_refused_session_that_cant_be_removed_stays_stored_and_says_so() {
     let _serial = ONE_AT_A_TIME.lock().await;
-    let (base, _) = testing::serve(vec![(400, r#"{"error":"invalid_grant"}"#)]).await;
-    config::set_test_auth_base(Some(base));
-    store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
-    store::refuse_writes_for_test(true);
-    crate::testing::logs::take_warnings();
-    let err = access_token().await.unwrap_err();
-    config::set_test_auth_base(None);
-    store::refuse_writes_for_test(false);
+    let (keychain, account, _) = expiring_in_a_keychain_locked_for_writes((400, r#"{"error":"invalid_grant"}"#)).await;
+    let err = access_token(&account).await.unwrap_err();
     assert_eq!(err.code(), Code::SessionExpired);
     assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("the session the server refused stays stored")));
-    auth_logout().await.unwrap();
+    assert!(store::read(&account.vault).await.unwrap().is_some(), "the refused session is still stored");
+    keychain.answer(Answers::Normally);
+    auth_logout(&account).await.unwrap();
 }

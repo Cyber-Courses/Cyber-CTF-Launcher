@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::identity::{app_version, arch, capabilities, install_id, machine_name, os_label};
 use super::{Deps, poll_once};
-use crate::account::{api, auth};
+use crate::account::{Context, api, auth};
 use crate::error::{Error, Result};
 use crate::platform::AppDirs;
 use crate::platform::policy::{self, Key};
@@ -16,8 +16,9 @@ use crate::platform::sync::OwnedTask;
 use crate::runtime::server;
 
 /// Upserts this machine as the player's launcher agent and returns the server agent id.
-async fn register(dirs: &AppDirs) -> Result<String> {
+async fn register(dirs: &AppDirs, account: &Context) -> Result<String> {
     let data = api::graphql_signed_in(
+        account,
         "mutation ($i: ID!, $n: String!, $c: [String!]!, $a: String, $t: [LaunchTargetInput!], $v: String, $o: String) { registerLauncher(installId: $i, name: $n, capabilities: $c, arch: $a, targets: $t, version: $v, os: $o) { id } }",
         json!({ "i": install_id(dirs)?, "n": machine_name(), "c": capabilities(), "a": arch(), "t": server::launch_targets(dirs)?, "v": app_version(), "o": os_label() }),
     )
@@ -43,8 +44,9 @@ struct Agent {
 
 /// Keep-alive, re-reporting the targets so hosts added since registering show on the website, and
 /// the app version and OS, so an update installed since registering shows too.
-async fn heartbeat(dirs: &AppDirs, agent_id: &str) -> Result<()> {
+async fn heartbeat(dirs: &AppDirs, account: &Context, agent_id: &str) -> Result<()> {
     api::graphql_signed_in(
+        account,
         "mutation ($id: ID!, $t: [LaunchTargetInput!], $v: String, $o: String) { launcherHeartbeat(agentId: $id, targets: $t, version: $v, os: $o) { id } }",
         json!({ "id": agent_id, "t": server::launch_targets(dirs)?, "v": app_version(), "o": os_label() }),
     )
@@ -105,10 +107,10 @@ fn heartbeat_agent(current: &Mutex<Option<Registration>>, user: Option<&str>) ->
 /// and the machine must keep reporting that it's online for the whole launch, not drop offline
 /// while busy. It lives as long as what it returns is kept: the agent loop keeps it, so it ends
 /// (and is cancelled) with the loop.
-fn spawn_heartbeat(dirs: AppDirs, current: &'static Mutex<Option<Registration>>) -> OwnedTask {
+fn spawn_heartbeat(dirs: AppDirs, account: Context, current: &'static Mutex<Option<Registration>>) -> OwnedTask {
     OwnedTask::spawn(async move {
         loop {
-            beat(&dirs, current).await;
+            beat(&dirs, &account, current).await;
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
     })
@@ -116,11 +118,11 @@ fn spawn_heartbeat(dirs: AppDirs, current: &'static Mutex<Option<Registration>>)
 
 /// One heartbeat for the registration in `current`, when it is for the account signed in now.
 /// A session that can't be read is logged by the agent loop: no heartbeat then.
-async fn beat(dirs: &AppDirs, current: &Mutex<Option<Registration>>) {
-    if let Ok(user) = auth::signed_in_user().await
+async fn beat(dirs: &AppDirs, account: &Context, current: &Mutex<Option<Registration>>) {
+    if let Ok(user) = auth::signed_in_user(account).await
         && let Some(agent_id) = heartbeat_agent(current, user.as_deref())
-        && auth::access_token().await.is_ok()
-        && let Err(e) = heartbeat(dirs, &agent_id).await
+        && auth::access_token(account).await.is_ok()
+        && let Err(e) = heartbeat(dirs, account, &agent_id).await
     {
         log::warn!("launcherHeartbeat failed: {e}");
     }
@@ -138,7 +140,7 @@ pub async fn run(deps: Deps) {
         return;
     }
     let current = &REGISTRATION;
-    let _heartbeat = spawn_heartbeat(deps.dirs().clone(), current);
+    let _heartbeat = spawn_heartbeat(deps.dirs().clone(), deps.account().clone(), current);
     loop {
         let wait = cycle(&deps, current).await;
         tokio::time::sleep(wait).await;
@@ -150,7 +152,7 @@ pub async fn run(deps: Deps) {
 async fn cycle(deps: &Deps, current: &Mutex<Option<Registration>>) -> Duration {
     // A session that can't be read now (the keychain locked) keeps the registration: read as
     // signed out, it dropped the agent until the next sign-in.
-    let user = match auth::signed_in_user().await {
+    let user = match auth::signed_in_user(deps.account()).await {
         Ok(user) => user,
         Err(e) => {
             log::warn!("the agent can't read the session, and waits with its registration kept: {e}");
@@ -174,7 +176,7 @@ async fn cycle(deps: &Deps, current: &Mutex<Option<Registration>>) -> Duration {
         Next::Run => {}
     }
     if let Some(agent_id) = agent_id_of(current)
-        && auth::access_token().await.is_ok()
+        && auth::access_token(deps.account()).await.is_ok()
     {
         Box::pin(poll_once(deps, &agent_id)).await;
     }
@@ -193,10 +195,10 @@ enum Attempt {
 /// Registers this machine for `user`, keeping its agent id in `current`. Retries after a while
 /// when there is no access token yet, or `registerLauncher` failed.
 async fn try_register(deps: &Deps, current: &Mutex<Option<Registration>>, user: Option<String>) -> Attempt {
-    if auth::access_token().await.is_err() {
+    if auth::access_token(deps.account()).await.is_err() {
         return Attempt::RetryAfter(Duration::from_secs(5));
     }
-    match register(deps.dirs()).await {
+    match register(deps.dirs(), deps.account()).await {
         Ok(agent_id) => {
             log::info!("launcher agent online: {agent_id}");
             *registration(current) = Some(Registration { user: user.unwrap_or_default(), agent_id });
@@ -322,10 +324,10 @@ mod tests {
     #[tokio::test]
     async fn signed_in_the_agent_registers_heartbeats_and_polls_for_its_account() {
         let t = crate::testing::test_app::TestApp::new();
-        let deps = test_deps(&t, Arc::default());
         auth::sign_in_for_test("ada@example.com").await;
         let heartbeat = json!({ "data": { "launcherHeartbeat": { "id": "agent-7" } } });
         let backend = Backend::serve(vec![(200, registered("agent-7")), (200, nothing_pending()), (200, nothing_pending()), (200, heartbeat)]).await;
+        let deps = test_deps(&t, Arc::default()).reaching(backend.account());
         let current = Mutex::new(None);
         assert_eq!(cycle(&deps, &current).await, Duration::from_secs(6), "registered, then polled");
         assert_eq!(*registration(&current), Some(Registration { user: "ada@example.com".into(), agent_id: "agent-7".into() }));
@@ -334,7 +336,7 @@ mod tests {
         auth::sign_in_for_test_until("ada@example.com", 0).await;
         assert_eq!(cycle(&deps, &current).await, Duration::from_secs(6));
         auth::sign_in_for_test("ada@example.com").await;
-        beat(&t.dirs(), &current).await;
+        beat(&t.dirs(), &backend.account(), &current).await;
         let calls = backend.calls();
         assert_eq!(calls.len(), 4);
         assert!(calls[0]["query"].as_str().unwrap().contains("registerLauncher"));
@@ -353,15 +355,15 @@ mod tests {
     async fn a_refused_registration_is_retried_and_never_polled_with() {
         crate::testing::logs::take_warnings();
         let t = crate::testing::test_app::TestApp::new();
-        let deps = test_deps(&t, Arc::default());
         auth::sign_in_for_test("ada@example.com").await;
         let refused = json!({ "errors": [{ "message": "not allowed" }] });
         let backend = Backend::serve(vec![(200, refused), (200, json!({ "data": { "registerLauncher": null } }))]).await;
+        let deps = test_deps(&t, Arc::default()).reaching(backend.account());
         let current = Mutex::new(None);
         assert_eq!(cycle(&deps, &current).await, Duration::from_secs(15));
         assert_eq!(*registration(&current), None);
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("registerLauncher failed, retrying: not allowed")));
-        let err = register(&t.dirs()).await.unwrap_err().to_string();
+        let err = register(&t.dirs(), &backend.account()).await.unwrap_err().to_string();
         assert!(err.starts_with("registerLauncher returned no id"), "{err}");
         assert_eq!(backend.calls().len(), 2, "no poll without a registration");
     }
@@ -373,10 +375,10 @@ mod tests {
         auth::sign_in_for_test("ada@example.com").await;
         let backend = Backend::serve(vec![(200, json!({ "errors": [{ "message": "unknown agent" }] }))]).await;
         let other = Mutex::new(Some(Registration { user: "bob@example.com".into(), agent_id: "agent-1".into() }));
-        beat(&t.dirs(), &other).await;
+        beat(&t.dirs(), &backend.account(), &other).await;
         assert!(backend.calls().is_empty(), "a heartbeat for another account's agent");
         let mine = Mutex::new(Some(Registration { user: "ada@example.com".into(), agent_id: "agent-7".into() }));
-        beat(&t.dirs(), &mine).await;
+        beat(&t.dirs(), &backend.account(), &mine).await;
         assert_eq!(backend.calls().len(), 1);
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("launcherHeartbeat failed")));
     }
