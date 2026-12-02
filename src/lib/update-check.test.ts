@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { installTauri } from "@/test/tauri";
+import { installTauri, settled } from "@/test/tauri";
 
 // The window's one update check: an update it no longer offers (a newer check found another, or
 // none) is closed, the updater plugin's resource behind it let go.
@@ -41,9 +41,9 @@ describe("the update check", () => {
     await vi.waitFor(() => {
       expect(asked).toHaveBeenCalledOnce();
     });
-    await new Promise((r) => setTimeout(r, 10));
+    await settled();
     checkOnLaunch();
-    await new Promise((r) => setTimeout(r, 10));
+    await settled();
     expect(asked).toHaveBeenCalledOnce();
     expect(update.close).not.toHaveBeenCalled();
   });

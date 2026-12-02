@@ -96,8 +96,9 @@ describe("the settings' copy in a window", () => {
     });
     changeSettings({ setting: "portMode", value: "default" });
     reread.resolve(settings({ portMode: "random", dockerEngine: "orbstack" }));
-    // Its answer lands (the mock core answers within a few ticks) and is dropped.
-    await new Promise((r) => setTimeout(r, 20));
+    // Its answer lands (the mock core answers within a few microtasks) and is dropped.
+    await reread.promise;
+    for (let i = 0; i < 20; i++) await Promise.resolve();
     expect(settingsNow().portMode).toBe("default");
   });
 });
