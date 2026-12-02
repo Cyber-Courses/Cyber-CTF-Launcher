@@ -51,6 +51,13 @@ fn with_held<T>(f: impl FnOnce(&mut BTreeMap<String, Values>) -> T) -> T {
 /// imported, started offline) forgets them. A store that refuses is logged, by the values' count
 /// only: the start goes on, and a resume after a restart gets the lab's defaults.
 pub(crate) fn keep(run: &str, values: &[(String, String)]) {
+    keep_in(run, values, secrets::set_named);
+}
+
+/// [`keep`], the values written to the store by `set` (the keychain's, a test's that refuses).
+/// A write that fails deletes what the store kept for the run before, as best it can: a resume
+/// after a restart then gets the lab's defaults, never the previous launch's token and flags.
+fn keep_in(run: &str, values: &[(String, String)], set: impl FnOnce(&str, &str) -> Result<()>) {
     if values.is_empty() {
         if let Err(e) = forget(run) {
             log::warn!("the values {run} was launched with before stay in the keychain: {e}");
@@ -58,9 +65,12 @@ pub(crate) fn keep(run: &str, values: &[(String, String)]) {
         return;
     }
     with_held(|held| held.insert(run.to_owned(), values.to_vec()));
-    let saved = serde_json::to_string(values).map_err(|e| crate::error::Error::Invalid(e.to_string())).and_then(|raw| secrets::set_named(&entry(run), &raw));
+    let saved = serde_json::to_string(values).map_err(|e| crate::error::Error::Invalid(e.to_string())).and_then(|raw| set(&entry(run), &raw));
     if let Err(e) = saved {
         log::warn!("the {} values {run} was launched with aren't kept, so a resume after a restart gets the lab's defaults: {e}", values.len());
+        if let Err(e) = secrets::delete_named(&entry(run)) {
+            log::warn!("the values {run} was launched with before stay in the keychain, for a resume after a restart: {e}");
+        }
     }
 }
 
