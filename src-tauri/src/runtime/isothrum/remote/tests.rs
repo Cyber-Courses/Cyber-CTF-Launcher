@@ -81,3 +81,17 @@ async fn a_connection_to_a_service_gone_since_is_made_again_once() {
     assert_eq!(super::records(&home).await.unwrap(), [], "connected again, and answered");
     super::POOL.forget(&home).await;
 }
+
+/// Regression: every operation this process queued stayed among its own for the life of the
+/// process, one id more each time. The last ones are kept, and the newest is always among them.
+#[test]
+fn the_operations_of_ours_kept_are_the_last_ones_not_every_one() {
+    let base = i64::from(rand::random::<u32>()) << 20;
+    for id in base..base + i64::try_from(super::OURS_KEPT).unwrap() * 3 {
+        super::queued(id);
+    }
+    let last = base + i64::try_from(super::OURS_KEPT).unwrap() * 3 - 1;
+    assert!(super::OURS.lock().unwrap().len() <= super::OURS_KEPT);
+    assert!(super::ours(isothrum_client::v1::OperationId(last)), "the newest");
+    assert!(!super::ours(isothrum_client::v1::OperationId(base)), "the oldest let go");
+}
