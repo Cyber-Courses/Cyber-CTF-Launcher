@@ -50,6 +50,7 @@
     },
     "labRunningHere": "Este lab ainda está rodando nesta máquina (ou as máquinas dele ainda estão aqui). Pare-o e tente de novo.",
     "labRunningOn": "Este lab ainda está rodando em {host}. Pare-o lá e tente de novo.",
+    "labImportedFromAnotherFolder": "O lab de outra pasta já está importado aqui como {lab}, a partir de {folder}. Remova esse lab primeiro (Remover lab, na página dele), ou dê outro nome a este no isoloom.yml dele, e importe-o de novo.",
     "inputsMissing": "Este lab não pode iniciar sem um valor para {names}: o lab não define um valor padrão e o lançamento não forneceu nenhum. Inicie-o de novo pela página dele com a sessão iniciada, ou peça ao autor do lab para adicionar um valor padrão.",
     "reapNoHost": "Nenhuma conta está registrada para ele, então o launcher não pode destruí-lo. Remova os recursos dele no console da sua nuvem.",
     "pickCloudAccount": "Este lab roda na sua conta de nuvem: escolha uma das suas contas de nuvem para iniciá-lo.",

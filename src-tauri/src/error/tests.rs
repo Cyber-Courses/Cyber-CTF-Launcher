@@ -139,11 +139,12 @@ fn form(code: &Code) -> usize {
         Code::HypervisorNotApproved { .. } => 52,
         Code::DockerDesktopAgreement => 53,
         Code::InputsMissing { .. } => 54,
+        Code::LabImportedFromAnotherFolder { .. } => 55,
     }
 }
 
 /// How many forms [`form`] tells apart.
-const FORMS: usize = 55;
+const FORMS: usize = 56;
 
 #[test]
 fn every_form_has_a_sample() {
@@ -180,6 +181,7 @@ fn sample_codes() -> Vec<Code> {
         Code::HostHasLabs { count: 3 },
         Code::LabRunningHere,
         Code::LabRunningOn { host: "My Proxmox".into() },
+        Code::LabImportedFromAnotherFolder { lab: "local-web".into(), folder: "/Users/player/labs/web".into() },
         Code::InputsMissing { names: "CTF_FLAG_MAIN, CTF_LAUNCH_TOKEN".into() },
         Code::ReapNoHost,
         Code::ToolMissing { tool: "terraform".into() },

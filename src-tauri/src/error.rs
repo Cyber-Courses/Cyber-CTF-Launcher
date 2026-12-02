@@ -106,6 +106,15 @@ pub enum Code {
         /// The saved host's name.
         host: String,
     },
+    /// A lab imported from a folder has the id of one already imported here from another folder:
+    /// importing it would replace that lab (its copy, its records), so it is refused until that one
+    /// is removed or this one is named otherwise.
+    LabImportedFromAnotherFolder {
+        /// The lab's id (`local-<name>`).
+        lab: String,
+        /// The folder the lab installed here was imported from.
+        folder: String,
+    },
     /// A container lab's start needs values its launch didn't give: its inputs `names`
     /// (comma-separated) have no default, which every lab input should declare, and its Compose
     /// file reads them as secrets, which Docker won't create a container without. Refused before
@@ -379,6 +388,7 @@ impl Error {
                 | Error::Coded {
                     code: Code::LabRunningHere
                         | Code::LabRunningOn { .. }
+                        | Code::LabImportedFromAnotherFolder { .. }
                         | Code::InputsMissing { .. }
                         | Code::TurnedOffByPolicy { .. }
                         | Code::PickCloudAccount

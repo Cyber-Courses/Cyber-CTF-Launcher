@@ -1,6 +1,7 @@
 //! The account's commands: the sign-in, the backend's queries, and the agent.
 
 use serde_json::Value;
+use tauri::Manager;
 use tauri::ipc::Channel;
 
 use crate::AppHandle;
@@ -12,11 +13,16 @@ use crate::app::window;
 use crate::error::Result;
 use crate::platform::AppDirs;
 
+/// What the app's account reaches CyberBackend and cyber-auth through.
+fn account(app: &AppHandle) -> crate::account::Context {
+    app.state::<crate::account::Context>().inner().clone()
+}
+
 /// Signs in through the system browser, the sign-in link sent on `events` (see [`auth::auth_login`]).
 /// Once through, the app comes forward from the browser: the player is back where they started.
 #[tauri::command]
 pub async fn auth_login(app: AppHandle, events: Channel<String>) -> Result<AuthStatus> {
-    let status = auth::auth_login(|url| {
+    let status = auth::auth_login(&account(&app), |url| {
         let _ = events.send(url.to_string());
         if let Err(e) = crate::app::links::open(&app, url.as_str()) {
             log::warn!("no browser opened for sign-in ({e}); the link is offered to copy");
@@ -31,7 +37,7 @@ pub async fn auth_login(app: AppHandle, events: Channel<String>) -> Result<AuthS
 /// [`auth::auth_login_device`]). Once approved, the app comes forward like after a browser sign-in.
 #[tauri::command]
 pub async fn auth_login_device(app: AppHandle, events: Channel<DeviceCode>) -> Result<AuthStatus> {
-    let status = auth::auth_login_device(|code| {
+    let status = auth::auth_login_device(&account(&app), |code| {
         let _ = events.send(code);
     })
     .await?;
@@ -47,23 +53,23 @@ pub fn auth_login_cancel() {
 
 /// Whether the player is signed in, and as whom.
 #[tauri::command]
-pub async fn auth_status() -> AuthStatus {
-    auth::auth_status().await
+pub async fn auth_status(app: AppHandle) -> AuthStatus {
+    auth::auth_status(&account(&app)).await
 }
 
 /// Signs out; fails when the keychain still holds the session. The values the account's runs
 /// were launched with go too (`runtime::launch_values`).
 #[tauri::command]
 pub async fn auth_logout(app: AppHandle) -> Result<()> {
-    auth::auth_logout().await?;
+    auth::auth_logout(&account(&app)).await?;
     crate::runtime::launch_values::forget_all(&AppDirs::from(&app));
     Ok(())
 }
 
 /// One of the backend's known queries, with the player's token (see [`api::api_query`]).
 #[tauri::command]
-pub async fn api_query(operation: ApiOperation, variables: Option<Value>) -> Result<Value> {
-    api::api_query(operation, variables).await
+pub async fn api_query(app: AppHandle, operation: ApiOperation, variables: Option<Value>) -> Result<Value> {
+    api::api_query(&account(&app), operation, variables).await
 }
 
 /// This launcher as the website's agent sees it.
@@ -123,9 +129,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_browser_sign_in_opens_its_link_and_brings_the_app_forward() {
-        let t = crate::testing::test_app::TestApp::new();
         let backend = crate::testing::backend::Backend::serve(vec![(200, tokens())]).await;
-        crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+        let t = crate::testing::test_app::TestApp::reaching(backend.account());
         let sink = crate::testing::test_app::Sink::default();
         let browser = async {
             // The link the page shows: the browser comes back to it with a code.
@@ -140,10 +145,9 @@ mod tests {
             client.get(format!("{}?code=c1&state={}", q["redirect_uri"], q["state"])).send().await.unwrap();
         };
         let (status, ()) = tokio::join!(super::auth_login(t.handle().clone(), sink.channel()), browser);
-        crate::platform::config::set_test_auth_base(None);
         assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["name"], "Ada");
         assert_eq!(crate::app::links::opened().len(), 1, "the browser was asked to open the link");
-        assert_eq!(serde_json::to_value(super::auth_status().await).unwrap()["loggedIn"], true);
+        assert_eq!(serde_json::to_value(super::auth_status(t.handle().clone()).await).unwrap()["loggedIn"], true);
         super::auth_logout(t.handle().clone()).await.unwrap();
     }
 
@@ -167,18 +171,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_code_sign_in_sends_its_code_and_the_agent_and_queries_answer() {
-        let t = crate::testing::test_app::TestApp::new();
         let grant =
             json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
         let labs = json!({ "data": { "challenges": [] } });
         let backend = crate::testing::backend::Backend::serve(vec![(200, grant), (200, tokens()), (200, labs)]).await;
-        crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+        let t = crate::testing::test_app::TestApp::reaching(backend.account());
         let sink = crate::testing::test_app::Sink::default();
         let status = super::auth_login_device(t.handle().clone(), sink.channel()).await;
-        crate::platform::config::set_test_auth_base(None);
         assert!(status.is_ok());
         assert_eq!(sink.messages()[0]["userCode"], "WDJB-MJHT");
-        let data = super::api_query(crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
+        let data = super::api_query(t.handle().clone(), crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
         assert!(data["challenges"].is_array());
         assert_eq!(serde_json::to_value(super::agent_info(t.handle().clone()).unwrap()).unwrap()["state"], "registering");
         assert!(!super::confirm_launch("no-such-session", true), "no launch waited for it");

@@ -171,6 +171,46 @@ mod tests {
     static MAC: LazyLock<Host> = LazyLock::new(|| host_on(HostOs::Macos, isothrum_machine::Arch::Arm64, Some(Packages::Homebrew(BREW))));
     static WINDOWS: LazyLock<Host> = LazyLock::new(|| host_on(HostOs::Windows, isothrum_machine::Arch::Amd64, Some(Packages::Winget)));
 
+    /// VirtualBox's uninstaller runs from the installer image Homebrew keeps, fetched again first:
+    /// an image that isn't there, a fetch that failed or an answer that names none each say why
+    /// the removal can't go on, Homebrew's lines shown as it said them.
+    #[tokio::test]
+    async fn virtualboxs_uninstaller_needs_the_installer_image_homebrew_keeps() {
+        use isothrum_runner::fake::{Call, FakeProcesses, Reply};
+        let homebrew = |fetch: Reply, cache: &str| {
+            let cache = cache.to_owned();
+            crate::runtime::providers::testing::fake(FakeProcesses::model(move |c: &Call| match c.args.first().map(String::as_str) {
+                _ if c.program != BREW => Reply::missing(),
+                Some("fetch") => fetch.clone(),
+                Some("--cache") => Reply::ok(&cache),
+                _ => Reply::missing(),
+            }))
+        };
+        let dmg = crate::testing::temp_dir("virtualbox-dmg");
+        let image = dmg.join("VirtualBox-7.1.4.dmg");
+        std::fs::write(&image, b"dmg").unwrap();
+        let image = image.to_string_lossy().into_owned();
+        {
+            let _brew = homebrew(Reply::ok("==> Fetching virtualbox"), &image);
+            let mut lines = Vec::new();
+            assert_eq!(virtualbox_dmg(BREW, &mut |l| lines.push(l)).await.unwrap(), image);
+            assert!(lines.iter().any(|l| l == "==> Fetching virtualbox"), "{lines:?}");
+        }
+        {
+            let _brew = homebrew(Reply::ok(""), "/nonexistent/VirtualBox-7.1.4.dmg");
+            let gone = virtualbox_dmg(BREW, &mut |_| {}).await.unwrap_err().to_string();
+            assert!(gone.contains("(/nonexistent/VirtualBox-7.1.4.dmg)") && gone.contains("brew fetch --cask virtualbox"), "{gone}");
+        }
+        {
+            let _brew = homebrew(Reply::ok(""), "Warning: no cask named virtualbox");
+            let unsaid = virtualbox_dmg(BREW, &mut |_| {}).await.unwrap_err().to_string();
+            assert!(unsaid.starts_with("Homebrew didn't say where VirtualBox's installer image is"), "{unsaid}");
+        }
+        let _brew = homebrew(Reply::fail(1, "Error: Download failed"), &image);
+        let failed = virtualbox_dmg(BREW, &mut |_| {}).await.unwrap_err().to_string();
+        assert!(failed.contains("exited with exit status: 1"), "{failed}");
+    }
+
     #[tokio::test]
     async fn the_policy_refuses_a_removal_before_anything_runs() {
         use crate::platform::policy::{Key, Override};

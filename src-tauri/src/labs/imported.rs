@@ -10,6 +10,38 @@ use crate::runtime::{self, is_lab_id};
 /// How an imported lab's id starts ([`super::local_id`]); a catalogue lab's is a UUID.
 pub(crate) const PREFIX: &str = "local-";
 
+/// The marker in an imported lab's copy naming the folder it was imported from ([`source`]).
+pub(crate) const SOURCE_MARKER: &str = ".cyberctf-source";
+
+/// Folder `src` as an imported lab's copy records it: its full path, links resolved, so two
+/// spellings of one folder are the same source (on Windows without its `\\?\` prefix).
+///
+/// # Errors
+///
+/// The folder can't be resolved (it is gone).
+pub(crate) fn source(src: &Path) -> crate::error::Result<String> {
+    let full = src.canonicalize().map_err(|e| crate::error::Error::Invalid(format!("not a lab folder ({}): {e}", src.display())))?;
+    let full = full.to_string_lossy();
+    Ok(full.strip_prefix(r"\\?\").filter(|rest| !rest.starts_with(r"UNC\")).unwrap_or(&full).to_owned())
+}
+
+/// Refuses to import lab `id` from folder `source` ([`source`]) over its copy in `dir` when that
+/// copy came from another folder: two folders whose labs have the same name get the same id
+/// ([`super::local_id`]), and the second import replaced the first, its records with it. A copy
+/// with no marker (imported before the launcher kept one, or none installed) is no reason.
+///
+/// # Errors
+///
+/// [`Code::LabImportedFromAnotherFolder`](crate::error::Code::LabImportedFromAnotherFolder).
+pub(crate) fn refuse_another_folder(dir: &Path, id: &str, source: &str) -> crate::error::Result<()> {
+    match std::fs::read_to_string(dir.join(SOURCE_MARKER)) {
+        Ok(recorded) if recorded != source => {
+            Err(crate::error::Error::coded(crate::error::Code::LabImportedFromAnotherFolder { lab: id.to_owned(), folder: recorded }))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// An imported lab as its page shows it.
 #[derive(Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]

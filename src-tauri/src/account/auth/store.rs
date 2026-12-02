@@ -5,16 +5,20 @@
 //! re-prompts for access on each run ("...wants to use your confidential information").
 //! A file avoids that churn while developing. (A signed release build, with a stable code
 //! signature + keychain-access-group, prompts at most once.) Both stores are built in every
-//! build, so each is checked and tested; [`in_a_file`] picks one: a test, whatever profile built
-//! it, keeps the session in a file too, never in the system's keychain.
+//! build, so each is checked and tested; [`Vault::default`] picks the player's: a test, whatever
+//! profile built it, keeps the session in a file too, never in the system's keychain, unless it
+//! hands the store a fake keychain of its own (`platform::keychain::fake`).
 
 use serde::{Deserialize, Serialize};
 
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
+
 use crate::error::{Error, Result};
-use crate::platform::keychain;
 #[cfg(test)]
 use crate::platform::keychain::pieces::{CHUNKS_PREFIX, WINDOWS_CHUNK_UNITS};
 use crate::platform::keychain::pieces::{MAX_CHUNKS, join as join_chunks};
+use crate::platform::keychain::{self, Keychain};
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Session {
@@ -30,7 +34,33 @@ pub(super) struct Session {
     pub picture: Option<String>,
 }
 
-use crate::platform::keychain::bypassed as in_a_file;
+/// Where the session is kept: a keychain, or a file of the app's (see the module). Handed down
+/// with the account's context (`account::Context`); every clone is the same place.
+#[derive(Clone, Debug)]
+pub(crate) enum Vault {
+    /// The dev session file; none where there is no home folder to keep it in.
+    File(Option<PathBuf>),
+    /// A keychain, and when it last failed (see [`Backoff`]).
+    Keychain(Keychain, Arc<Backoff>),
+}
+
+impl Default for Vault {
+    /// The player's: the system keychain in a release build, else the dev session file
+    /// ([`keychain::bypassed`]). One backoff for every vault of the player's.
+    fn default() -> Self {
+        static PLAYERS: LazyLock<Arc<Backoff>> = LazyLock::new(Arc::default);
+        if keychain::bypassed() { Vault::File(dev_session_path()) } else { Vault::Keychain(Keychain::system(), Arc::clone(&PLAYERS)) }
+    }
+}
+
+impl Vault {
+    /// The session kept in `keychain`, a test's (`platform::keychain::fake`), with a backoff of
+    /// its own.
+    #[cfg(test)]
+    pub(crate) fn in_keychain(keychain: Keychain) -> Vault {
+        Vault::Keychain(keychain, Arc::default())
+    }
+}
 
 /// The keychain entry holding the session, or its head when it is split (see [`split_chunks_at`]).
 const SESSION: &str = "session";
@@ -68,10 +98,10 @@ fn decode(head: String, mut piece: impl FnMut(usize) -> std::result::Result<Opti
     }
 }
 
-pub(super) fn dev_session_path() -> Option<std::path::PathBuf> {
+pub(super) fn dev_session_path() -> Option<PathBuf> {
     // Unit tests never read or replace the developer's own session, nor each other's: each test
     // thread has its own, removed when the thread ends (a `#[tokio::test]` runs its tasks on its
-    // one thread, and the file is resolved there, before any blocking thread, see `session_file`).
+    // one thread, and the file is resolved there, when its `Vault` is made).
     #[cfg(test)]
     let path = Some(crate::testing::thread_dir("test-session").join("dev-session.json"));
     #[cfg(not(test))]
@@ -79,14 +109,8 @@ pub(super) fn dev_session_path() -> Option<std::path::PathBuf> {
     path
 }
 
-/// The dev session file a read, save or clear goes to (none when the keychain keeps the
-/// session), resolved on the caller's thread.
-fn session_file() -> Option<std::path::PathBuf> {
-    if in_a_file() { dev_session_path() } else { None }
-}
-
 /// The dev session file in the home folder (an end-to-end run's, in one).
-fn home_session_path() -> Option<std::path::PathBuf> {
+fn home_session_path() -> Option<PathBuf> {
     Some(crate::platform::own_home()?.join(".cyberctf").join("dev-session.json"))
 }
 
@@ -104,7 +128,7 @@ fn session_of(raw: &str) -> Option<Session> {
 
 /// The session kept in a dev session file: none when there is no file or it doesn't parse (as a
 /// keychain entry that isn't a session), an error when it can't be read.
-fn load_file(path: &std::path::Path) -> std::result::Result<Option<Session>, String> {
+fn load_file(path: &Path) -> std::result::Result<Option<Session>, String> {
     match std::fs::read_to_string(path) {
         Ok(raw) => Ok(session_of(&raw)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -114,31 +138,34 @@ fn load_file(path: &std::path::Path) -> std::result::Result<Option<Session>, Str
 
 /// Writes the session to a dev session file, creating its folder: both this user's only (the
 /// file holds the session's tokens).
-fn save_file(path: &std::path::Path, raw: &str) -> Result<()> {
-    crate::platform::private_fs::create_dir(path.parent().unwrap_or_else(|| std::path::Path::new(".")))?;
+fn save_file(path: &Path, raw: &str) -> Result<()> {
+    crate::platform::private_fs::create_dir(path.parent().unwrap_or_else(|| Path::new(".")))?;
     crate::platform::atomic_file::write_private(path, raw)?;
     Ok(())
 }
 
 /// The stored session: `Ok(None)` when there is none, `Err` when the keychain couldn't be read.
 /// Blocking (the Secret Service may show its unlock prompt and wait): call `read`.
-fn load_blocking(file: Option<&std::path::Path>) -> std::result::Result<Option<Session>, String> {
-    if in_a_file() { file.map_or(Ok(None), load_file) } else { load_keychain() }
+fn load_blocking(vault: &Vault) -> std::result::Result<Option<Session>, String> {
+    match vault {
+        Vault::File(file) => file.as_deref().map_or(Ok(None), load_file),
+        Vault::Keychain(keychain, backoff) => load_keychain(keychain, backoff),
+    }
 }
 
-/// The session in the keychain, unless the keychain failed a moment ago (see [`backoff`]).
-fn load_keychain() -> std::result::Result<Option<Session>, String> {
-    if let Some(why) = backoff::active() {
+/// The session in `keychain`, unless it failed a moment ago (see [`Backoff`]).
+fn load_keychain(keychain: &Keychain, backoff: &Backoff) -> std::result::Result<Option<Session>, String> {
+    if let Some(why) = backoff.active() {
         return Err(why);
     }
-    let piece = |i: usize| keychain::get(&piece_name(i)).map_err(|e| e.to_string());
-    let read = match keychain::get(SESSION) {
+    let piece = |i: usize| keychain.get(&piece_name(i)).map_err(|e| e.to_string());
+    let read = match keychain.get(SESSION) {
         Ok(Some(head)) => decode(head, piece),
         Ok(None) => Ok(None),
         Err(e) => Err(e.to_string()),
     };
     if let Err(why) = &read {
-        backoff::set(Some(why.clone()));
+        backoff.set(Some(why.clone()));
     }
     read
 }
@@ -147,110 +174,89 @@ fn load_keychain() -> std::result::Result<Option<Session>, String> {
 /// asked again for a minute: the background agent reads the session every few seconds, and each
 /// read would raise the unlock prompt again right after the player dismissed it. Signing in
 /// clears it.
-mod backoff {
-    use std::sync::{Mutex, PoisonError};
-    use std::time::{Duration, Instant};
+#[derive(Debug, Default)]
+pub(crate) struct Backoff(std::sync::Mutex<Option<(std::time::Instant, String)>>);
 
-    static KEYCHAIN_BACKOFF: Mutex<Option<(Instant, String)>> = Mutex::new(None);
-    const KEYCHAIN_RETRY: Duration = Duration::from_secs(60);
+impl Backoff {
+    const RETRY: std::time::Duration = std::time::Duration::from_secs(60);
 
-    /// Why the keychain failed, while it isn't to be asked again.
-    pub(super) fn active() -> Option<String> {
-        let guard = KEYCHAIN_BACKOFF.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.as_ref().filter(|(at, _)| at.elapsed() < KEYCHAIN_RETRY).map(|(_, why)| why.clone())
+    fn held(&self) -> std::sync::MutexGuard<'_, Option<(std::time::Instant, String)>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub(super) fn set(why: Option<String>) {
-        *KEYCHAIN_BACKOFF.lock().unwrap_or_else(PoisonError::into_inner) = why.map(|w| (Instant::now(), w));
+    /// Why the keychain failed, while it isn't to be asked again.
+    fn active(&self) -> Option<String> {
+        self.held().as_ref().filter(|(at, _)| at.elapsed() < Self::RETRY).map(|(_, why)| why.clone())
+    }
+
+    fn set(&self, why: Option<String>) {
+        *self.held() = why.map(|w| (std::time::Instant::now(), w));
     }
 }
 
 /// A fresh sign-in asks the keychain again, even right after it failed.
-pub(super) fn ask_keychain_again() {
-    if !in_a_file() {
-        backoff::set(None);
+pub(super) fn ask_keychain_again(vault: &Vault) {
+    if let Vault::Keychain(_, backoff) = vault {
+        backoff.set(None);
     }
 }
 
 /// `load_blocking` on a blocking thread, never the UI thread or an async worker.
-pub(super) async fn read() -> std::result::Result<Option<Session>, String> {
-    let file = session_file();
-    tokio::task::spawn_blocking(move || load_blocking(file.as_deref())).await.unwrap_or_else(|e| Err(e.to_string()))
+pub(super) async fn read(vault: &Vault) -> std::result::Result<Option<Session>, String> {
+    let vault = vault.clone();
+    tokio::task::spawn_blocking(move || load_blocking(&vault)).await.unwrap_or_else(|e| Err(e.to_string()))
 }
 
-fn save_blocking(session: &Session, file: Option<&std::path::Path>) -> Result<()> {
+fn save_blocking(session: &Session, vault: &Vault) -> Result<()> {
     let raw = serde_json::to_string(session).map_err(|e| Error::Invalid(e.to_string()))?;
-    if in_a_file() {
-        let path = file.ok_or_else(|| Error::Invalid("no home directory".into()))?;
-        return save_file(path, &raw);
+    match vault {
+        Vault::File(file) => save_file(file.as_deref().ok_or_else(|| Error::Invalid("no home directory".into()))?, &raw),
+        Vault::Keychain(keychain, backoff) => save_in_keychain(keychain, backoff, &raw, keychain::pieces::UNITS),
     }
-    save_in_keychain(&raw, keychain::pieces::UNITS)
 }
 
-/// Keeps the session text `raw` in the keychain, in entries of at most `max_units` UTF-16 units.
+/// Keeps the session text `raw` in `keychain`, in entries of at most `max_units` UTF-16 units.
 /// The pieces first, then the head naming them: a reader never sees a head whose pieces aren't
 /// there yet. Pieces left from a longer session before are removed.
-fn save_in_keychain(raw: &str, max_units: usize) -> Result<()> {
+fn save_in_keychain(keychain: &Keychain, backoff: &Backoff, raw: &str, max_units: usize) -> Result<()> {
     let (head, parts) = split_chunks_at(raw, max_units)?;
     for (i, part) in parts.iter().enumerate() {
-        keychain::set(&piece_name(i + 1), part)?;
+        keychain.set(&piece_name(i + 1), part)?;
     }
-    keychain::set(SESSION, &head)?;
+    keychain.set(SESSION, &head)?;
     // The head names how many pieces to read: one left from before is never read, only stale.
-    if let Err(e) = clear_chunks_from(parts.len() + 1) {
+    if let Err(e) = clear_chunks_from(keychain, parts.len() + 1) {
         log::warn!("the session is saved, but a piece of the one before stays in the keychain: {e}");
     }
-    backoff::set(None);
+    backoff.set(None);
     Ok(())
 }
 
 /// Removes the session pieces `session.<from>` and after, every one tried; the first failure.
-fn clear_chunks_from(from: usize) -> Result<()> {
-    (from..=MAX_CHUNKS).map(|i| keychain::delete(&piece_name(i))).fold(Ok(()), Result::and)
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Whether this test thread's saves and removals of the session are refused, as a keychain
-    /// that locked since the session was read refuses them.
-    static REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Makes this test thread's saves and removals of the session fail (`refused`), or work again.
-#[cfg(test)]
-pub(super) fn refuse_writes_for_test(refused: bool) {
-    REFUSED.with(|r| r.set(refused));
-}
-
-/// A save or removal this test thread refuses (see [`refuse_writes_for_test`]).
-#[cfg(test)]
-fn refused() -> Result<()> {
-    if REFUSED.with(std::cell::Cell::get) {
-        return Err(Error::Invalid("the keychain is locked".into()));
-    }
-    Ok(())
+fn clear_chunks_from(keychain: &Keychain, from: usize) -> Result<()> {
+    (from..=MAX_CHUNKS).map(|i| keychain.delete(&piece_name(i))).fold(Ok(()), Result::and)
 }
 
 /// `save_blocking` on a blocking thread (the keychain may prompt).
-pub(super) async fn store(session: Session) -> Result<()> {
-    #[cfg(test)]
-    refused()?;
-    let file = session_file();
-    crate::platform::off_runtime(move || save_blocking(&session, file.as_deref())).await
+pub(super) async fn store(vault: &Vault, session: Session) -> Result<()> {
+    let vault = vault.clone();
+    crate::platform::off_runtime(move || save_blocking(&session, &vault)).await
 }
 
-fn clear_blocking(file: Option<&std::path::Path>) -> Result<()> {
-    if in_a_file() {
-        return file.map_or(Ok(()), remove_file);
+fn clear_blocking(vault: &Vault) -> Result<()> {
+    match vault {
+        Vault::File(file) => file.as_deref().map_or(Ok(()), remove_file),
+        Vault::Keychain(keychain, _) => {
+            // The head first: without it the pieces are never read, so the session is gone even
+            // if one of them stays.
+            keychain.delete(SESSION)?;
+            clear_chunks_from(keychain, 1)
+        }
     }
-    // The head first: without it the pieces are never read, so the session is gone even if one
-    // of them stays.
-    keychain::delete(SESSION)?;
-    clear_chunks_from(1)
 }
 
 /// Removes the dev build's session file; one that isn't there is removed already.
-fn remove_file(path: &std::path::Path) -> Result<()> {
+fn remove_file(path: &Path) -> Result<()> {
     crate::platform::fs::remove_if_present(path).map_err(|e| Error::Invalid(format!("couldn't remove {}: {e}", path.display())))
 }
 
@@ -259,11 +265,9 @@ fn remove_file(path: &std::path::Path) -> Result<()> {
 /// # Errors
 ///
 /// When the keychain (the session file, in a dev build) still holds it.
-pub(super) async fn clear() -> Result<()> {
-    #[cfg(test)]
-    refused()?;
-    let file = session_file();
-    crate::platform::off_runtime(move || clear_blocking(file.as_deref())).await
+pub(super) async fn clear(vault: &Vault) -> Result<()> {
+    let vault = vault.clone();
+    crate::platform::off_runtime(move || clear_blocking(&vault)).await
 }
 
 #[cfg(test)]
@@ -273,8 +277,7 @@ mod chunk_tests {
     #[test]
     fn a_test_keeps_the_session_in_a_file_whatever_profile_built_it() {
         // `cargo test --profile rig` (a release) has no debug assertions: the keychain, before.
-        assert!(in_a_file(), "a test reaches the system keychain");
-        assert!(session_file().is_some());
+        assert!(matches!(Vault::default(), Vault::File(Some(_))), "a test reaches the system keychain");
     }
 
     #[test]
@@ -403,7 +406,7 @@ mod tests {
         let p = home_session_path().unwrap();
         assert!(p.ends_with(std::path::Path::new(".cyberctf").join("dev-session.json")));
         assert_ne!(dev_session_path(), Some(p));
-        ask_keychain_again();
+        ask_keychain_again(&Vault::default());
     }
 
     #[test]
@@ -450,7 +453,15 @@ mod proptests;
 #[cfg(test)]
 mod keychain_tests {
     use super::*;
-    use crate::platform::keychain::fake::{Answers, Keychain};
+    use crate::platform::keychain::fake::{Answers, Keychain as Fake};
+
+    /// A fake keychain, and the session kept in it.
+    fn in_a_fake() -> (Fake, Vault, Keychain, Arc<Backoff>) {
+        let fake = Fake::new();
+        let vault = Vault::in_keychain(fake.keychain());
+        let Vault::Keychain(keychain, backoff) = vault.clone() else { unreachable!() };
+        (fake, vault, keychain, backoff)
+    }
 
     fn ada() -> Session {
         Session { access_token: "at1".into(), refresh_token: Some("rt1".into()), expires_at: 1, name: Some("Ada".into()), email: None, picture: None }
@@ -458,67 +469,62 @@ mod keychain_tests {
 
     #[test]
     fn a_session_is_kept_read_and_forgotten_in_the_keychain() {
-        let _keychain = Keychain::install();
-        backoff::set(None);
-        assert!(!in_a_file() && session_file().is_none(), "a keychain to keep it in: no file");
-        assert_eq!(load_blocking(None).map(|s| s.is_none()), Ok(true));
-        save_blocking(&ada(), None).unwrap();
-        assert_eq!(load_blocking(None).unwrap().unwrap().access_token, "at1");
+        let (fake, vault, keychain, backoff) = in_a_fake();
+        assert_eq!(load_blocking(&vault).map(|s| s.is_none()), Ok(true));
+        save_blocking(&ada(), &vault).unwrap();
+        assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token, "at1");
         // Split where an entry is small (Windows), then shorter again: the old pieces go.
         let long = Session { access_token: "x".repeat(3000), ..ada() };
-        save_in_keychain(&serde_json::to_string(&long).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        assert!(crate::platform::keychain::fake::entries().len() >= 4);
-        assert_eq!(load_blocking(None).unwrap().unwrap().access_token.len(), 3000, "joined back from its pieces");
-        save_blocking(&ada(), None).unwrap();
-        assert_eq!(crate::platform::keychain::fake::entries().keys().collect::<Vec<_>>(), ["session"]);
-        clear_blocking(None).unwrap();
-        assert!(crate::platform::keychain::fake::entries().is_empty());
-        assert_eq!(load_blocking(None).map(|s| s.is_none()), Ok(true));
+        save_in_keychain(&keychain, &backoff, &serde_json::to_string(&long).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
+        assert!(fake.entries().len() >= 4);
+        assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token.len(), 3000, "joined back from its pieces");
+        save_blocking(&ada(), &vault).unwrap();
+        assert_eq!(fake.entries().keys().collect::<Vec<_>>(), ["session"]);
+        clear_blocking(&vault).unwrap();
+        assert!(fake.entries().is_empty());
+        assert_eq!(load_blocking(&vault).map(|s| s.is_none()), Ok(true));
     }
 
     #[test]
     fn a_locked_keychain_is_not_asked_again_for_a_while_unless_the_player_signs_in() {
-        let _keychain = Keychain::install();
-        backoff::set(None);
-        save_blocking(&ada(), None).unwrap();
-        crate::platform::keychain::fake::answer(Answers::Locked);
-        let why = load_blocking(None).err().unwrap();
+        let (fake, vault, keychain, backoff) = in_a_fake();
+        save_blocking(&ada(), &vault).unwrap();
+        fake.answer(Answers::Locked);
+        let why = load_blocking(&vault).err().unwrap();
         assert!(why.contains("the keychain is locked"), "{why}");
         // Unlocked since, but not asked again yet: the unlock prompt isn't raised every few seconds.
-        crate::platform::keychain::fake::answer(Answers::Normally);
-        assert_eq!(load_blocking(None).err(), Some(why));
-        ask_keychain_again();
-        assert!(load_blocking(None).unwrap().is_some(), "a sign-in asks again");
+        fake.answer(Answers::Normally);
+        assert_eq!(load_blocking(&vault).err(), Some(why));
+        ask_keychain_again(&vault);
+        assert!(load_blocking(&vault).unwrap().is_some(), "a sign-in asks again");
         // A piece it can't read: the session is there, unreadable for now.
-        save_in_keychain(&serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        crate::platform::keychain::fake::answer(Answers::PiecesLocked);
-        assert!(load_blocking(None).is_err());
-        backoff::set(None);
+        save_in_keychain(&keychain, &backoff, &serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS)
+            .unwrap();
+        fake.answer(Answers::PiecesLocked);
+        assert!(load_blocking(&vault).is_err());
     }
 
     #[test]
     fn without_a_home_folder_a_dev_build_has_nowhere_to_keep_the_session() {
-        assert!(in_a_file());
-        assert_eq!(save_blocking(&ada(), None).unwrap_err().to_string(), "no home directory");
+        assert_eq!(save_blocking(&ada(), &Vault::File(None)).unwrap_err().to_string(), "no home directory");
     }
 
     #[test]
     fn a_save_or_sign_out_the_keychain_refuses_says_why() {
-        let _keychain = Keychain::install();
-        backoff::set(None);
-        crate::platform::keychain::fake::answer(Answers::Locked);
-        assert!(save_blocking(&ada(), None).is_err());
-        assert!(clear_blocking(None).is_err());
+        let (fake, vault, keychain, backoff) = in_a_fake();
+        fake.answer(Answers::Locked);
+        assert!(save_blocking(&ada(), &vault).is_err());
+        assert!(clear_blocking(&vault).is_err());
         // Saved, but a piece of a longer session before stays: logged, the session still kept.
-        crate::platform::keychain::fake::answer(Answers::Normally);
-        save_in_keychain(&serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        crate::platform::keychain::fake::answer(Answers::DeletesRefused);
+        fake.answer(Answers::Normally);
+        save_in_keychain(&keychain, &backoff, &serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS)
+            .unwrap();
+        fake.answer(Answers::DeletesRefused);
         crate::testing::logs::take_warnings();
-        save_blocking(&ada(), None).unwrap();
+        save_blocking(&ada(), &vault).unwrap();
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("a piece of the one before stays in the keychain")));
-        assert_eq!(load_blocking(None).unwrap().unwrap().access_token, "at1");
+        assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token, "at1");
         let too_long = "x".repeat(WINDOWS_CHUNK_UNITS * (keychain::pieces::MAX_CHUNKS + 1));
-        assert!(save_in_keychain(&too_long, WINDOWS_CHUNK_UNITS).is_err(), "never half-saved");
-        backoff::set(None);
+        assert!(save_in_keychain(&keychain, &backoff, &too_long, WINDOWS_CHUNK_UNITS).is_err(), "never half-saved");
     }
 }

@@ -143,6 +143,55 @@ pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntim
 }
 
 #[cfg(test)]
+pub(crate) mod ipc {
+    //! The webview's side of the commands in a test: an app with every command registered, its
+    //! folders its own (removed when it drops), and a window calling them through Tauri's IPC.
+
+    use serde_json::Value;
+    use tauri::http::HeaderMap;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{INVOKE_KEY, get_ipc_response};
+    use tauri::webview::InvokeRequest;
+
+    /// The app's own origin, which Tauri trusts: `http://tauri.localhost` on Windows.
+    const ORIGIN: &str = if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" };
+
+    /// An app with every command registered and its main window.
+    pub(crate) struct Ipc {
+        webview: crate::WebviewWindow,
+        /// The app, kept for as long as its window calls it.
+        _app: tauri::App<crate::AppRuntime>,
+        data: std::path::PathBuf,
+    }
+
+    impl Ipc {
+        pub(crate) fn new() -> Ipc {
+            let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+            context.config_mut().identifier = format!("com.cyberctf.unit-test.ipc-{}-{}", std::process::id(), rand::random::<u64>());
+            let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context())).build(context).expect("mock app");
+            let data = tauri::Manager::path(&app).app_data_dir().expect("app data dir");
+            let webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().expect("the main window");
+            Ipc { webview, _app: app, data }
+        }
+
+        /// What the webview gets calling `cmd` with `args`: its answer, or its error, as JSON.
+        pub(crate) fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
+            let (callback, error) = (CallbackFn(0), CallbackFn(1));
+            let (url, body, invoke_key) = (ORIGIN.parse().expect("the app's origin"), InvokeBody::Json(args), INVOKE_KEY.to_owned());
+            let request = InvokeRequest { cmd: cmd.into(), callback, error, url, body, headers: HeaderMap::default(), invoke_key };
+            get_ipc_response(&self.webview, request).map(|answer| answer.deserialize::<Value>().expect("a JSON answer"))
+        }
+    }
+
+    impl Drop for Ipc {
+        fn drop(&mut self) {
+            crate::store::forget(&self.data);
+            let _ = std::fs::remove_dir_all(&self.data);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
@@ -213,7 +262,7 @@ mod tests {
     /// never goes through. (A command whose arguments are all optional would run: not called.)
     #[test]
     fn every_command_reads_its_arguments_from_the_webviews_call() {
-        let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context()))
+        let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context(), crate::testing::account()))
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().unwrap();

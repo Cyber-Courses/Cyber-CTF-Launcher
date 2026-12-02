@@ -143,6 +143,22 @@ mod tests {
         assert_eq!(config["identifier"], super::APP_IDENTIFIER);
     }
 
+    /// The app's folders: the system's, as Tauri resolves them, each named after the app; an
+    /// end-to-end run's own under its folder.
+    #[test]
+    fn the_standard_folders_are_the_systems_named_after_the_app() {
+        let dirs = super::AppDirs::standard();
+        let data = dirs.data().unwrap();
+        if let Some(root) = super::test_root::root() {
+            assert_eq!(data, super::test_root::app_dir(&root));
+            return;
+        }
+        assert_eq!(Some(data), super::env_path::app_data_dir(super::APP_IDENTIFIER).as_deref());
+        assert!(data.ends_with(super::APP_IDENTIFIER) && data.is_absolute(), "{}", data.display());
+        assert_eq!(Some(dirs.cache().unwrap()), super::env_path::app_cache_dir(super::APP_IDENTIFIER).as_deref());
+        assert_eq!(dirs.data_file("settings.json"), Some(data.join("settings.json")));
+    }
+
     #[test]
     fn bytes_read_as_two_lowercase_hex_digits_each() {
         assert_eq!(super::hex(&[0x00, 0x0f, 0xab, 0xff]), "000fabff");

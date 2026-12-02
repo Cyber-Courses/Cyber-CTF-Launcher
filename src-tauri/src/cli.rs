@@ -30,6 +30,8 @@ pub(crate) struct Context {
     pub dirs: AppDirs,
     /// What its operations reach beyond those folders through: the player's, or a test's.
     pub runtime: crate::runtime::Context,
+    /// What the account reaches CyberBackend and cyber-auth through: the player's, or a test's.
+    pub account: crate::account::Context,
     /// Whether stdin is a terminal a person answers prompts on.
     pub tty: bool,
     /// The confirmation `--yes` gives.
@@ -100,7 +102,7 @@ pub fn main() -> std::process::ExitCode {
     // runs (after ring is in, as in the app). Regression: it read `serve` as an unknown command, so
     // every operation without the app open waited out the client's start (10 s), then ran in this
     // process.
-    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args()) {
+    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args_os()) {
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
     {
@@ -121,12 +123,12 @@ pub fn main() -> std::process::ExitCode {
 
 /// Runs the command line `args` (the program's name first), writing to `stdout` and `stderr`;
 /// `tty`: whether a person answers prompts; `app`: the folders to use instead of the ones the
-/// arguments and the OS say, and the runtime's context instead of the player's (a test's). How it
-/// exits.
+/// arguments and the OS say, and the runtime's and the account's contexts instead of the player's
+/// (a test's). How it exits.
 pub(crate) async fn run(
     args: Vec<OsString>,
     tty: bool,
-    app: Option<(AppDirs, crate::runtime::Context)>,
+    app: Option<(AppDirs, crate::runtime::Context, crate::account::Context)>,
     stdout: &mut dyn std::io::Write,
     stderr: &mut dyn std::io::Write,
 ) -> Exit {
@@ -141,8 +143,11 @@ pub(crate) async fn run(
     if cli.verbose {
         log_to_stderr();
     }
-    let (dirs, runtime) = app.unwrap_or_else(|| (cli.data_dir.as_ref().map_or_else(AppDirs::standard, |d| own_dirs(d)), crate::runtime::Context::default()));
-    let ctx = Context { dirs, runtime, tty, yes: cli.yes };
+    let (dirs, runtime, account) = app.unwrap_or_else(|| {
+        let dirs = cli.data_dir.as_ref().map_or_else(AppDirs::standard, |d| own_dirs(d));
+        (dirs, crate::runtime::Context::default(), crate::account::Context::default())
+    });
+    let ctx = Context { dirs, runtime, account, tty, yes: cli.yes };
     crate::platform::elevation::set_unattended(ctx.unattended());
     // Boxed: every command's future is held in it, and the callers keep theirs small.
     Box::pin(dispatch(cli.command, &ctx, &mut out)).await
@@ -187,7 +192,8 @@ fn log_to_stderr() {
     }
 }
 
-/// A logger writing each record of info and above as one line on stderr.
+/// A logger writing each record of info and above as one line on stderr, redacted as the app's
+/// log file is.
 struct StderrLog;
 
 impl log::Log for StderrLog {
@@ -196,10 +202,18 @@ impl log::Log for StderrLog {
     }
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
-            eprintln!("[{}] {}", record.level(), record.args());
+            eprintln!("{}", log_line(record));
         }
     }
     fn flush(&self) {}
+}
+
+/// `record` as `--verbose` writes it: its level and message, the whole line redacted
+/// (`platform::redact`), as the app's log file is. Regression: written as is, a registered secret
+/// (an attack box's password, a launch's flag) or a token in a failing tool's command line reached
+/// stderr, and a CI job's log with it.
+fn log_line(record: &log::Record<'_>) -> String {
+    crate::platform::redact::redact(&format!("[{}] {}", record.level(), record.args())).into_owned()
 }
 
 /// Runs `command`.

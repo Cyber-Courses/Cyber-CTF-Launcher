@@ -127,7 +127,7 @@ async fn start_lab(ctx: &Context, out: &mut Output<'_>, start: StartArgs) -> Exi
 /// window sends it.
 async fn launch_request(ctx: &Context, s: StartArgs) -> Result<Request, Failure> {
     let choice = choice_of(&s)?;
-    let listed = crate::labs::catalogue_source(&ctx.dirs, &s.id, s.offline).await?;
+    let listed = crate::labs::catalogue_source(&ctx.dirs, &ctx.account, &s.id, s.offline).await?;
     let placement = placement::for_lab(&ctx.dirs, &s.id, listed.runtime, listed.source(&ctx.runtime.github), &choice).await?;
     Ok(Request::Launch(LaunchRequest { lab_id: s.id, placement, offline: s.offline }))
 }
@@ -157,7 +157,7 @@ fn choice_of(s: &StartArgs) -> Result<placement::Choice, Failure> {
 /// events streamed until it ends. Ctrl+C stops following it: what it already asked of the lab's
 /// run goes on in the runner service; the launcher's own steps it hadn't reached don't run.
 async fn operate(ctx: &Context, out: &mut Output<'_>, request: Request) -> Exit {
-    let service = LocalRunService::new(ctx.dirs.clone(), ctx.runtime.clone());
+    let service = LocalRunService::new(ctx.dirs.clone(), (ctx.runtime.clone(), ctx.account.clone()));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     service.events().listen(Box::new(move |e| {
         let _ = tx.send(e.event.clone());
@@ -492,5 +492,73 @@ mod tests {
         assert_eq!(choice_of(&all).unwrap(), expected);
         assert!(choice_of(&start(&["--provider", "nope"])).is_err());
         assert!(choice_of(&start(&["--docker-engine", "nope"])).is_err());
+    }
+
+    fn installed(id: &str, running: bool, busy: bool) -> InstalledLab {
+        InstalledLab { id: id.into(), name: Some(format!("The {id} lab")), runtime: Runtime::Docker, imported: false, host: None, running, busy }
+    }
+
+    /// `labs list` says each lab's state, an operation on it before whether it runs.
+    #[test]
+    fn the_list_says_each_lab_busy_running_or_stopped() {
+        assert_eq!(list_text(&[]), "No lab is installed.");
+        let text = list_text(&[installed("web", true, true), installed("sqli", true, false), installed("xss", false, false)]);
+        let states: Vec<Vec<&str>> = text.lines().map(|l| l.split_whitespace().take(3).collect()).collect();
+        assert_eq!(states, [["web", "DOCKER", "busy"], ["sqli", "DOCKER", "running"], ["xss", "DOCKER", "stopped"]]);
+        assert!(text.lines().next().unwrap().ends_with("The web lab"), "{text}");
+    }
+
+    /// `labs show` reads as the details card: where it runs, its machines (not the runner's own),
+    /// the attack box's sign-in and a launch that failed.
+    #[test]
+    fn a_lab_shown_reads_as_its_details_card() {
+        use crate::runtime::{Machine, Place};
+        let machine = |name: &str, infra: bool| Machine {
+            name: name.into(),
+            state: "running".into(),
+            ip: "10.70.0.10".into(),
+            ports: Vec::new(),
+            interfaces: Vec::new(),
+            services: Vec::new(),
+            infra,
+            console: None,
+        };
+        let status = LabStatus {
+            running: true,
+            place: Some(Place::Server),
+            provider: Some("proxmox".into()),
+            host: Some("pve".into()),
+            url: Some("http://127.0.0.1:18080/".into()),
+            machines: vec![machine("web", false), machine("router", true)],
+            ..LabStatus::default()
+        };
+        let sign_in = SignIn { user: "player".into(), password: "a-b-c".into() };
+        let lab = LabShown { id: "web".into(), runtime: Runtime::Vm, status, tools: Vec::new(), attack_box: Some(sign_in), last_launch_failed: true };
+        let text = show_text(&lab);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[..3], ["web (VM)", "running (server, proxmox, pve)", "url: http://127.0.0.1:18080/"]);
+        assert_eq!(lines[3].trim(), "web running 10.70.0.10");
+        assert!(!text.contains("router"), "the runner's own machine isn't the lab's: {text}");
+        assert_eq!(lines[4..], ["attack box: player / a-b-c", "its last launch failed: `cyberctf labs logs` shows why"]);
+    }
+
+    /// A lab's state line: running, parked by how, or not running; where only when known.
+    #[test]
+    fn a_labs_state_says_whether_it_runs_is_parked_and_where() {
+        assert_eq!(state_line(&LabStatus::default()), "not running");
+        assert_eq!(state_line(&LabStatus { parked: Some(Park::Pause), ..LabStatus::default() }), "parked (pause)");
+        let local = LabStatus { running: true, provider: Some("virtualbox".into()), ..LabStatus::default() };
+        assert_eq!(state_line(&local), "running (virtualbox)");
+    }
+
+    /// `labs box status` says whether the box runs, can't be reached, its address and sign-in.
+    #[test]
+    fn the_attack_box_reads_as_its_state_address_and_sign_in() {
+        let shown = |status: AttackStatus, sign_in: Option<SignIn>| box_text(&BoxShown { lab: "web".into(), status, sign_in });
+        assert_eq!(shown(AttackStatus::default(), None), "attack box of web: unreachable");
+        assert_eq!(shown(AttackStatus { reachable: true, ..AttackStatus::default() }, None), "attack box of web: not running");
+        let running = AttackStatus { reachable: true, running: true, ip: "10.70.0.99".into(), lab_network: "lan".into(), ..AttackStatus::default() };
+        let sign_in = SignIn { user: "player".into(), password: masked("a-b-c", false) };
+        assert_eq!(shown(running, Some(sign_in)), "attack box of web: running\nip: 10.70.0.99 (lan)\nsign in: player / ********");
     }
 }

@@ -89,6 +89,8 @@ pub(crate) struct LocalRunService {
     dirs: AppDirs,
     /// What its operations reach beyond the app's files through (the attack box's scripts).
     context: Context,
+    /// What a launch reaches the account's backend through (the catalogue, `startLab`).
+    account: crate::account::Context,
     /// Every operation's events.
     events: Arc<EventLog>,
     /// The operations under way.
@@ -106,11 +108,13 @@ fn services() -> &'static Mutex<HashMap<std::path::PathBuf, Arc<LocalRunService>
 
 impl LocalRunService {
     /// The service of the app whose folders are `dirs`, its operations reaching out through
-    /// `context`: no window or app handle needed, so the command line runs it as the app does.
-    pub(crate) fn new(dirs: AppDirs, context: Context) -> LocalRunService {
+    /// `context` and `account` (the runtime's and the account's): no window or app handle needed,
+    /// so the command line runs it as the app does.
+    pub(crate) fn new(dirs: AppDirs, (context, account): (Context, crate::account::Context)) -> LocalRunService {
         LocalRunService {
             dirs,
             context,
+            account,
             events: Arc::new(EventLog::default()),
             running: Arc::new(Under::default()),
             watch: Arc::new(Mutex::new(Watch::default())),
@@ -118,24 +122,26 @@ impl LocalRunService {
     }
 
     /// This process's service for the data folder of `dirs`, made on first use with the player's
-    /// context ([`Context::default`]; a test makes its own first with [`LocalRunService::of_with`]).
+    /// contexts ([`Context::default`], the account's default; a test makes its own first with
+    /// [`LocalRunService::of_with`]).
     ///
     /// # Errors
     ///
     /// No data folder.
     pub(crate) fn of(dirs: &AppDirs) -> Result<Arc<LocalRunService>> {
-        Self::of_with(dirs, Context::default)
+        Self::of_with(dirs, Default::default)
     }
 
-    /// [`LocalRunService::of`], made with `context` when it is made here.
+    /// [`LocalRunService::of`], made with `contexts` (the runtime's, the account's) when it is
+    /// made here.
     ///
     /// # Errors
     ///
     /// No data folder.
-    pub(crate) fn of_with(dirs: &AppDirs, context: impl FnOnce() -> Context) -> Result<Arc<LocalRunService>> {
+    pub(crate) fn of_with(dirs: &AppDirs, contexts: impl FnOnce() -> (Context, crate::account::Context)) -> Result<Arc<LocalRunService>> {
         let data = dirs.data()?.to_path_buf();
         let mut all = services().lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(Arc::clone(all.entry(data).or_insert_with(|| Arc::new(LocalRunService::new(dirs.clone(), context())))))
+        Ok(Arc::clone(all.entry(data).or_insert_with(|| Arc::new(LocalRunService::new(dirs.clone(), contexts())))))
     }
 
     /// Whether an operation acts on lab `id` now.
@@ -314,9 +320,10 @@ impl RunService for LocalRunService {
         // A stop is never refused: it ends what runs on the lab first, then waits for this
         // process's operations on it asked before.
         let exclusive = !matches!(request, Request::Stop { .. });
-        let (dirs, context, running, id) = (self.dirs.clone(), self.context.clone(), Arc::clone(&self.running), operation.clone());
-        let earlier_ended = async move { running.earlier_ended(&id).await };
-        self.begin(started, exclusive, move |log| Box::pin(async move { execute(Env { dirs: &dirs, ctx: &context }, request, earlier_ended, log).await }))?;
+        let (dirs, ctx, account, running, id) = (self.dirs.clone(), self.context.clone(), self.account.clone(), Arc::clone(&self.running), operation.clone());
+        self.begin(started, exclusive, move |log| {
+            Box::pin(async move { execute(Env { dirs: &dirs, ctx: &ctx, account: &account }, request, running.earlier_ended(&id), log).await })
+        })?;
         Ok(operation)
     }
 
@@ -423,6 +430,7 @@ fn ui_op(op: isothrum_runner::Op) -> Option<Operation> {
 struct Env<'a> {
     dirs: &'a AppDirs,
     ctx: &'a Context,
+    account: &'a crate::account::Context,
 }
 
 /// Runs `request` in the app `env`, its log lines to `log`; a stop once what
@@ -439,7 +447,7 @@ async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Outp
     match request {
         Request::Launch(launch) => {
             let line = |l: String| log(l);
-            let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, &env.ctx.github, launch, &line).await?;
+            let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, &env.ctx.github, env.account, launch, &line).await?;
             let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
             let up = crate::labs::run(dirs, &env.ctx.github, launch, place.destination(), line);
             Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
@@ -643,11 +651,13 @@ mod served_tests {
         t.lab("web", &[("isoloom.yml", SPEC)]);
         let log: Log = Arc::new(|_| {});
         let pick = AttachPick { network: None, image: Some("not an image!".into()), desktop: false };
-        let err = attach_box(Env { dirs: &t.dirs(), ctx: &crate::testing::context() }, "web", Runtime::Docker, pick, Arc::clone(&log)).await.unwrap_err();
+        let (dirs, ctx, account) = (t.dirs(), crate::testing::context(), crate::testing::account());
+        let env = Env { dirs: &dirs, ctx: &ctx, account: &account };
+        let err = attach_box(env, "web", Runtime::Docker, pick, Arc::clone(&log)).await.unwrap_err();
         assert_eq!(err.to_string(), "invalid attack-box image `not an image!`");
         // A provision on a lab that never ran: the run says so, as an operation's failure.
         let provision = Request::Provision { lab_id: "web".into(), runtime: Runtime::Docker, machine: None };
-        assert!(execute(Env { dirs: &t.dirs(), ctx: &crate::testing::context() }, provision, async {}, log).await.is_err());
+        assert!(execute(env, provision, async {}, log).await.is_err());
     }
 }
 
@@ -726,7 +736,7 @@ mod idle_tests {
     #[tokio::test]
     async fn idle_returns_once_every_operation_of_this_process_ended() {
         let t = crate::testing::test_app::TestApp::new();
-        let service = LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
+        let service = LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
         service.idle().await;
         let (web, db) = (service.hold("web", Operation::Launch), service.hold("db", Operation::Stop));
         let waiting = tokio::spawn({
