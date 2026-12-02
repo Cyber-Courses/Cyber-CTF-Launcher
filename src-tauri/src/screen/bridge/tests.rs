@@ -307,7 +307,7 @@ async fn a_request_that_isnt_a_websocket_is_refused_and_one_cut_short_is_dropped
     let cut = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     drop(cut);
     let mut huge = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let _ = huge.write_all(&vec![b'a'; MAX_REQUEST + 2048]).await;
+    let _ = huge.write_all(&vec![b'a'; crate::platform::loopback_http::MAX_HEAD + 2048]).await;
     let mut answer = Vec::new();
     let _ = huge.read_to_end(&mut answer).await;
     assert!(answer.is_empty(), "{}", String::from_utf8_lossy(&answer));

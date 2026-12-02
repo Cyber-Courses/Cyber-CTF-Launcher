@@ -122,6 +122,23 @@ async fn a_silent_connection_is_dropped_after_the_timeout() {
     served.await.unwrap();
 }
 
+/// Regression (#113): the request was one `read()` of 2 KiB. A request the network delivered in
+/// two TCP segments was answered on its first, which named no path, host or token: refused, and
+/// the website couldn't tell the lab ran on this computer.
+#[tokio::test]
+async fn a_request_split_across_tcp_segments_is_read_whole() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    // A pipe of 16 bytes: the request can only arrive in pieces, each read before the next fits.
+    let (mut client, mut server_side) = tokio::io::duplex(16);
+    let probe = Probe::new("tok".into(), "the-nonce".into(), PORT);
+    let served = tokio::spawn(async move { super::answer(&mut server_side, &probe, std::time::Duration::from_secs(5)).await });
+    client.write_all(get("/health?token=tok", "https://cyberctf.com").as_bytes()).await.unwrap();
+    let mut said = String::new();
+    client.read_to_string(&mut said).await.unwrap();
+    assert!(said.starts_with("HTTP/1.1 200") && said.contains("the-nonce"), "{said}");
+    served.await.unwrap();
+}
+
 #[test]
 fn the_token_is_the_first_token_parameter_read_as_typed() {
     // Among other parameters, and first of two: the one checked. A percent-encoded, a

@@ -30,7 +30,23 @@ pub(crate) async fn graphql_public(account: &Context, query: &str, variables: Va
 
 async fn graphql(account: &Context, query: &str, variables: Value, caller: Caller) -> Result<Value> {
     let token = token_for_call(auth::access_token(account).await, caller)?;
-    send(&account.api, token, query, variables).await
+    let (status, text) = post(&account.api, token.as_deref(), query, &variables).await?;
+    if let (reqwest::StatusCode::UNAUTHORIZED, Some(refused)) = (status, token.as_deref()) {
+        // The token looked good here and the backend refused it: this computer's clock is behind
+        // the server's, or the token was revoked there. Every call (the agent's heartbeat and
+        // poll among them) failed so until the token expired by this clock, up to an hour. The
+        // session is renewed now, and the call sent once more.
+        match auth::access_token_after_refusal(account, refused).await {
+            Ok(renewed) => {
+                let (status, text) = post(&account.api, Some(&renewed), query, &variables).await?;
+                return parse_response(status, &text);
+            }
+            // The sign-in service can't be reached: that, rather than a refusal, is what failed.
+            Err(e @ Error::Unreachable(_)) => return Err(e),
+            Err(e) => log::warn!("CyberBackend refused the session's token, and it couldn't be renewed: {e}"),
+        }
+    }
+    parse_response(status, &text)
 }
 
 /// The token a call goes with: the player's; none (anonymous) only when the call may run
@@ -45,10 +61,19 @@ fn token_for_call(token: Result<String>, caller: Caller) -> Result<Option<String
     }
 }
 
-/// Posts a GraphQL operation to the API at `base`, with the access token when there is one.
-/// Bounded: a backend that accepts the connection and never answers must not hang the agent
-/// loop or a UI call forever. The integration tests call a local test backend through it.
+/// Posts a GraphQL operation to the API at `base`, with the access token when there is one: the
+/// integration tests call a local test backend through it. A token the backend refuses (a 401)
+/// is that call's error: only a call for an account ([`graphql_signed_in`], [`graphql_public`])
+/// has a session to renew and try again with.
+#[cfg(test)]
 pub(crate) async fn send(base: &str, token: Option<String>, query: &str, variables: Value) -> Result<Value> {
+    let (status, text) = post(base, token.as_deref(), query, &variables).await?;
+    parse_response(status, &text)
+}
+
+/// [`send`]'s request: the answer's status and body. Bounded: a backend that accepts the
+/// connection and never answers must not hang the agent loop or a UI call forever.
+async fn post(base: &str, token: Option<&str>, query: &str, variables: &Value) -> Result<(reqwest::StatusCode, String)> {
     let mut req = crate::platform::http::api_client()?
         .post(format!("{base}/graphql"))
         .timeout(std::time::Duration::from_secs(30))
@@ -59,7 +84,7 @@ pub(crate) async fn send(base: &str, token: Option<String>, query: &str, variabl
     let res = req.send().await.map_err(|e| Error::Unreachable(format!("API unreachable: {e}")))?;
     let status = res.status();
     let text = res.text().await.map_err(|e| Error::Unreachable(format!("API response interrupted: {e}")))?;
-    parse_response(status, &text)
+    Ok((status, text))
 }
 
 /// A GraphQL response body as its `data`, or the first error message, or (for a body that
@@ -228,5 +253,58 @@ mod tests {
         let calls = backend.calls();
         assert_eq!(calls.len(), 2, "a call needing the player went out signed out");
         assert_eq!(calls[1]["query"], crate::account::api_operation::ApiOperation::Labs.document());
+    }
+
+    /// A scripted CyberBackend (also cyber-auth), and an account at it signed in with the access
+    /// token `at1`, good for an hour by this computer's clock, in a keychain of its own.
+    async fn signed_in_at(answers: Vec<(u16, serde_json::Value)>) -> (crate::testing::backend::Backend, crate::account::Context) {
+        let backend = crate::testing::backend::Backend::serve(answers).await;
+        let keychain = crate::platform::keychain::fake::Keychain::new();
+        let account = crate::account::Context { vault: crate::account::auth::Vault::in_keychain(keychain.keychain()), ..backend.account() };
+        crate::account::auth::sign_in_renewable_for_test(&account, "at1", "rt1").await;
+        (backend, account)
+    }
+
+    fn unauthorized() -> (u16, serde_json::Value) {
+        (401, json!({ "errors": [{ "message": "Unauthorized" }] }))
+    }
+
+    /// Regression (#113): a 401 was the call's error and nothing more. With this computer's clock
+    /// behind the server's, or the token revoked there, every call (the agent's heartbeat and poll
+    /// among them) failed for up to an hour, until the token expired by this clock.
+    #[tokio::test]
+    async fn a_token_the_backend_refuses_is_renewed_and_the_call_sent_once_more() {
+        let renewed = json!({ "access_token": "at2", "refresh_token": "rt2", "expires_in": 3600 });
+        let (backend, account) = signed_in_at(vec![unauthorized(), (200, renewed), (200, json!({ "data": { "me": { "id": "1" } } }))]).await;
+        let data = super::graphql_signed_in(&account, "{ me { id } }", serde_json::Value::Null).await;
+        assert_eq!(data.expect("a 401 wasn't retried with a renewed token"), json!({ "me": { "id": "1" } }));
+        let took = backend.requests();
+        let sent: Vec<_> = took.iter().map(|r| (r.path.as_str(), r.bearer.as_deref())).collect();
+        assert_eq!(sent, [("/graphql", Some("at1")), ("/oauth2/token", None), ("/graphql", Some("at2"))]);
+        assert_eq!(took[1].form()["refresh_token"], "rt1");
+        assert_eq!(took[2].json()["query"], "{ me { id } }");
+    }
+
+    /// Once: a backend that refuses the renewed token too is the call's error, as before, and the
+    /// player stays signed in. So does a session cyber-auth wouldn't renew for another reason.
+    #[tokio::test]
+    async fn a_refused_call_is_tried_again_once_and_never_signs_the_player_out() {
+        let renewed = json!({ "access_token": "at2", "refresh_token": "rt2", "expires_in": 3600 });
+        let (backend, account) = signed_in_at(vec![unauthorized(), (200, renewed), unauthorized()]).await;
+        let err = super::graphql_signed_in(&account, "{ me { id } }", serde_json::Value::Null).await.unwrap_err();
+        assert_eq!((err.code(), err.to_string()), (Code::Other, "Unauthorized".to_string()));
+        assert_eq!(backend.requests().len(), 3, "tried again once");
+        assert_eq!(crate::account::auth::access_token(&account).await.unwrap(), "at2");
+        let (backend, account) = signed_in_at(vec![unauthorized(), (400, json!({ "error": "invalid_request" }))]).await;
+        crate::testing::logs::take_warnings();
+        let err = super::graphql_public(&account, "{ me { id } }", serde_json::Value::Null).await.unwrap_err();
+        assert_eq!(err.to_string(), "Unauthorized");
+        assert!(crate::testing::logs::take_warnings().iter().any(|w| w.starts_with("CyberBackend refused the session's token, and it couldn't be renewed")));
+        assert_eq!(backend.requests().len(), 2);
+        assert_eq!(crate::account::auth::access_token(&account).await.unwrap(), "at1");
+        // An anonymous call has no session to renew: its 401 is its error.
+        let backend = crate::testing::backend::Backend::serve(vec![unauthorized()]).await;
+        let err = super::graphql_public(&backend.account(), "{ me { id } }", serde_json::Value::Null).await.unwrap_err();
+        assert_eq!(err.to_string(), "Unauthorized");
     }
 }

@@ -28,6 +28,11 @@ impl Backend {
         crate::account::Context::at(self.url())
     }
 
+    /// The requests it took so far, GraphQL calls and cyber-auth's form posts alike.
+    pub fn requests(&self) -> Vec<super::http::Request> {
+        self.0.requests()
+    }
+
     /// The calls it took so far: each one's JSON body (`query`, `variables`).
     pub fn calls(&self) -> Vec<Value> {
         self.0.requests().iter().map(super::http::Request::json).collect()

@@ -154,7 +154,7 @@ async fn refresh_in_flight() -> (tokio::task::JoinHandle<Result<String>>, tokio:
         let _ = released.await;
         Ok(renewed("renewed"))
     };
-    let refresh = tokio::spawn(async move { access_token_renewed_by(&vault(), renew).await });
+    let refresh = tokio::spawn(async move { access_token_renewed_by(&vault(), None, renew).await });
     started.await.unwrap();
     (refresh, release)
 }
@@ -175,7 +175,7 @@ async fn a_refresh_whose_caller_is_dropped_still_saves_the_renewed_session() {
     store::store(&vault(), expiring()).await.unwrap();
     let (started_tx, started) = tokio::sync::oneshot::channel();
     let (release, released) = tokio::sync::oneshot::channel::<()>();
-    let caller = tokio::spawn(renewed_whatever_the_caller(vault(), move |_| async move {
+    let caller = tokio::spawn(renewed_whatever_the_caller(vault(), None, move |_| async move {
         let _ = started_tx.send(());
         let _ = released.await;
         Ok(renewed("renewed"))
@@ -286,7 +286,7 @@ async fn an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out(
     store::store(&vault(), expiring()).await.unwrap();
     let (base, server) = testing::serve(vec![(200, r#"{"access_token":"at2","refresh_token":"r2","expires_in":3600}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "https://api.example", &refresh).await };
-    assert_eq!(access_token_renewed_by(&vault(), renew).await.unwrap(), "at2");
+    assert_eq!(access_token_renewed_by(&vault(), None, renew).await.unwrap(), "at2");
     let sent = server.requests()[0].clone();
     assert_eq!(sent.form()["grant_type"], "refresh_token");
     assert_eq!(sent.form()["refresh_token"], "r1");
@@ -299,7 +299,7 @@ async fn an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out(
     store::store(&vault(), expiring()).await.unwrap();
     let (base, _) = testing::serve(vec![(400, r#"{"error":"invalid_grant"}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "api", &refresh).await };
-    assert_eq!(access_token_renewed_by(&vault(), renew).await.unwrap_err().code(), Code::SessionExpired);
+    assert_eq!(access_token_renewed_by(&vault(), None, renew).await.unwrap_err().code(), Code::SessionExpired);
     assert!(store::read(&vault()).await.unwrap().is_none(), "a refused refresh token was kept");
     // Signed out under the app: the status says the session expired, until a sign-out on purpose.
     let status = serde_json::to_value(auth_status(&account()).await).unwrap();
@@ -313,7 +313,7 @@ async fn an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out(
     store::store(&vault(), expiring()).await.unwrap();
     let (base, _) = testing::serve(vec![(400, r#"{"error":"invalid_request","error_description":"not an invalid_grant: resource missing"}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "api", &refresh).await };
-    let err = access_token_renewed_by(&vault(), renew).await.unwrap_err();
+    let err = access_token_renewed_by(&vault(), None, renew).await.unwrap_err();
     assert_ne!(err.code(), Code::SessionExpired, "{err}");
     assert!(err.to_string().starts_with("token request rejected"), "{err}");
     assert!(store::read(&vault()).await.unwrap().is_some(), "another refusal signed the player out");
@@ -323,7 +323,7 @@ async fn an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out(
     store::store(&vault(), expiring()).await.unwrap();
     let (base, _) = testing::serve(vec![(503, "{}")]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "api", &refresh).await };
-    assert!(matches!(access_token_renewed_by(&vault(), renew).await.unwrap_err(), Error::Unreachable(_)));
+    assert!(matches!(access_token_renewed_by(&vault(), None, renew).await.unwrap_err(), Error::Unreachable(_)));
     assert!(store::read(&vault()).await.unwrap().is_some());
     auth_logout(&account()).await.unwrap();
 }
@@ -405,7 +405,7 @@ async fn an_expired_session_without_a_refresh_token_says_session_expired() {
     let _serial = ONE_AT_A_TIME.lock().await;
     store::store(&vault(), Session { refresh_token: None, expires_at: unix_secs() + 10, ..session() }).await.unwrap();
     let renew = |_: String| -> std::future::Ready<Result<TokenResponse>> { panic!("there is no refresh token to send") };
-    let err = access_token_renewed_by(&vault(), renew).await.unwrap_err();
+    let err = access_token_renewed_by(&vault(), None, renew).await.unwrap_err();
     assert_eq!(err.code(), Code::SessionExpired);
     assert!(store::read(&vault()).await.unwrap().is_some(), "the session was dropped");
     auth_logout(&account()).await.unwrap();
@@ -577,5 +577,104 @@ async fn a_refused_session_that_cant_be_removed_stays_stored_and_says_so() {
     assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("the session the server refused stays stored")));
     assert!(store::read(&account.vault).await.unwrap().is_some(), "the refused session is still stored");
     keychain.answer(Answers::Normally);
+    auth_logout(&account).await.unwrap();
+}
+
+/// Regression (#113): a renewed session the keychain refused to save was kept in memory, then
+/// dropped at the first read the keychain refused (a keyring that locked, or the minute it isn't
+/// asked again after a failure). Unlocked, the keychain held the session before, whose refresh
+/// token was spent: cyber-auth refused it, and the player was signed out as "session expired".
+#[tokio::test]
+async fn a_renewed_session_waiting_to_be_saved_outlives_a_keychain_that_cant_be_read() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let (keychain, account, server) =
+        expiring_in_a_keychain_locked_for_writes((200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)).await;
+    assert_eq!(access_token(&account).await.unwrap(), "at9");
+    keychain.answer(Answers::Locked);
+    assert_eq!(access_token(&account).await.unwrap(), "at9", "a keychain that can't be read dropped the renewed session");
+    // Not asked again for a minute (`store::Backoff`): still served.
+    keychain.answer(Answers::Normally);
+    assert!(store::read(&account.vault).await.is_err(), "the keychain is asked again at once");
+    assert_eq!(access_token(&account).await.unwrap(), "at9");
+    // Readable again: saved at last, and nothing more asked of cyber-auth (it would refuse `rt1`).
+    store::ask_keychain_again(&account.vault);
+    assert_eq!(access_token(&account).await.unwrap(), "at9");
+    assert!(unsaved().is_none());
+    assert_eq!(store::read(&account.vault).await.unwrap().unwrap().refresh_token.as_deref(), Some("rt9"));
+    assert_eq!(server.requests().len(), 1, "one refresh");
+    assert!(!expired());
+    auth_logout(&account).await.unwrap();
+}
+
+/// A session in a fake keychain, due for a refresh with the refresh token `rt1`.
+async fn expiring_in_a_keychain() -> (crate::platform::keychain::fake::Keychain, Context) {
+    let (keychain, account) = in_a_fake_keychain("http://127.0.0.1:1".into());
+    store::store(&account.vault, Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
+    (keychain, account)
+}
+
+/// Regression (#113): the write lock orders one process's refreshes. The app and its command
+/// line share the keychain, and after a sleep both sent the same refresh token: cyber-auth
+/// refused the second (refresh tokens rotate), which then deleted the session the first had just
+/// saved. Both were signed out.
+#[tokio::test]
+async fn a_refresh_refused_because_another_process_renewed_the_session_uses_theirs() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let (_keychain, account) = expiring_in_a_keychain().await;
+    let shared = account.vault.clone();
+    // The other process wins the race: its renewed session is in the keychain when cyber-auth
+    // refuses this one's refresh.
+    let renew = |refresh: String| async move {
+        assert_eq!(refresh, "rt1");
+        let theirs = Session { access_token: "theirs".into(), refresh_token: Some("rt2".into()), expires_at: unix_secs() + 3600, ..session() };
+        store::store(&shared, theirs).await.unwrap();
+        Err(Error::coded(Code::SessionExpired))
+    };
+    let token = access_token_renewed_by(&account.vault, None, renew).await;
+    assert_eq!(token.expect("the loser of the race was signed out"), "theirs");
+    assert_eq!(store::read(&account.vault).await.unwrap().unwrap().refresh_token.as_deref(), Some("rt2"), "the winner's session was deleted");
+    assert!(!expired());
+    assert_eq!(access_token(&account).await.unwrap(), "theirs");
+    auth_logout(&account).await.unwrap();
+}
+
+/// The session whose own refresh token cyber-auth refused is still forgotten: nobody renewed it.
+/// One the keychain can't say (it locked meanwhile) stays, and the call fails as the keychain does.
+#[tokio::test]
+async fn a_refresh_refused_with_nobody_else_renewing_signs_out_unless_the_keychain_cant_say() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let refused = |_: String| async { Err(Error::coded(Code::SessionExpired)) };
+    let (keychain, account) = expiring_in_a_keychain().await;
+    let locks = keychain.clone();
+    let locked_meanwhile = |_: String| async move {
+        locks.answer(Answers::Locked);
+        Err(Error::coded(Code::SessionExpired))
+    };
+    let err = access_token_renewed_by(&account.vault, None, locked_meanwhile).await.unwrap_err();
+    assert!(err.code() == Code::Other && err.to_string().contains("the keychain is locked"), "{err}");
+    assert!(!expired());
+    keychain.answer(Answers::Normally);
+    store::ask_keychain_again(&account.vault);
+    assert!(store::read(&account.vault).await.unwrap().is_some());
+    assert_eq!(access_token_renewed_by(&account.vault, None, refused).await.unwrap_err().code(), Code::SessionExpired);
+    assert!(store::read(&account.vault).await.unwrap().is_none());
+    assert!(expired());
+    auth_logout(&account).await.unwrap();
+}
+
+/// A token CyberBackend refused (`access_token_after_refusal`) is renewed though it looks good
+/// here, once: a call after it finds the renewed session and asks cyber-auth for nothing.
+#[tokio::test]
+async fn a_token_the_backend_refused_is_renewed_whatever_its_expiry_says() {
+    let _serial = ONE_AT_A_TIME.lock().await;
+    let (base, server) = testing::serve(vec![(200, r#"{"access_token":"at2","refresh_token":"rt2","expires_in":3600}"#)]).await;
+    let (_keychain, account) = in_a_fake_keychain(base);
+    store::store(&account.vault, Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 3600, ..session() }).await.unwrap();
+    assert_eq!(access_token(&account).await.unwrap(), "tok", "good by its expiry");
+    assert_eq!(access_token_after_refusal(&account, "tok").await.unwrap(), "at2");
+    assert_eq!(server.requests()[0].form()["refresh_token"], "rt1");
+    // Another call the backend refused with the old token: renewed already.
+    assert_eq!(access_token_after_refusal(&account, "tok").await.unwrap(), "at2");
+    assert_eq!(server.requests().len(), 1);
     auth_logout(&account).await.unwrap();
 }

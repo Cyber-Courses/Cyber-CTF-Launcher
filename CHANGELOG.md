@@ -37,6 +37,26 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **Listing a Proxmox server's placement uses its saved password only on that server.** After its
   address was edited in the form, the saved password or token was sent to the new address; the
   form now asks for it.
+- **A locked keychain no longer signs you out as "session expired".** A session renewed while the
+  keychain couldn't save it (a GNOME keyring that locked) was dropped at the next read the keychain
+  refused; once unlocked, the launcher signed in with the old session, which the sign-in service
+  refuses. The renewed session is now kept until the keychain takes it.
+- **The app and `cyberctf` renewing the session at the same moment no longer sign each other
+  out.** After the computer slept, both renewed the same session; the sign-in service refused the
+  second, which then deleted the session the first had just saved. The second now uses it.
+- **On Windows, a long session is never read half-saved.** A session too long for one credential
+  is kept in several; one read while it was being renewed, or after a save that failed midway,
+  mixed the old and the new and showed you as signed out. Each save now writes entries of its own,
+  and the session read is always a whole one.
+- **Renewing the session and signing out no longer make some 30 needless keychain requests**, on
+  every system.
+- **A session the website refuses is renewed at once.** With the computer's clock behind, or a
+  session revoked on the website, every request (the catalogue, your progress, launches from the
+  website) failed for up to an hour; the launcher now renews the session and asks again.
+- **Signing in through the browser survives a dropped connection.** One connection the system
+  failed to hand over ended the sign-in while the browser was still on the sign-in page.
+- **The website's check that a lab runs on this computer is read whole.** A request the network
+  delivered in two parts was refused, and the website couldn't open the lab's local address.
 
 ## [2.0.1] — 2026-12-02
 

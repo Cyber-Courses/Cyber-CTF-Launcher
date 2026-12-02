@@ -15,9 +15,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use crate::error::{Error, Result};
-#[cfg(test)]
-use crate::platform::keychain::pieces::{CHUNKS_PREFIX, WINDOWS_CHUNK_UNITS};
-use crate::platform::keychain::pieces::{MAX_CHUNKS, join as join_chunks};
 use crate::platform::keychain::{self, Keychain};
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -62,41 +59,11 @@ impl Vault {
     }
 }
 
-/// The keychain entry holding the session, or its head when it is split (see [`split_chunks_at`]).
+/// The keychain entry holding the session: whole, or on Windows the head of its pieces, kept and
+/// read by the keychain's own rule for a long value ([`Keychain::set_whole`]), so a reader in
+/// another process (the app and its command line share the keychain) finds the session before a
+/// save or the one after, never part of each.
 const SESSION: &str = "session";
-
-/// The keychain entry of the session's piece `i` (1-based).
-fn piece_name(i: usize) -> String {
-    keychain::pieces::name(SESSION, i)
-}
-
-/// What goes in the `session` entry and, for a session longer than `max_units` UTF-16 units, the
-/// pieces for `session.1`… ([`keychain::pieces`]: only Windows splits it). A session of more pieces
-/// than are read back is refused at save, never half-saved and read as signed out.
-fn split_chunks_at(raw: &str, max_units: usize) -> Result<(String, Vec<String>)> {
-    keychain::pieces::split(raw, max_units).ok_or_else(|| {
-        Error::Invalid("Your session is too large to keep in the system keychain. Sign in again; if this keeps happening, contact support.".into())
-    })
-}
-
-/// The session a keychain `head` holds: joined from its pieces (`piece(i)`, 1-based: `Ok(None)`
-/// for one that isn't there) when it was split, then parsed. None when a piece is missing or the
-/// text isn't a session (another app's entry, a save cut short): that reads as signed out, never
-/// as a keychain error, and the next sign-in writes over it. A piece the keychain couldn't read is
-/// that error: the session is there, unreadable for now.
-fn decode(head: String, mut piece: impl FnMut(usize) -> std::result::Result<Option<String>, String>) -> std::result::Result<Option<Session>, String> {
-    let mut failed = None;
-    let raw = join_chunks(head, |i| {
-        piece(i).unwrap_or_else(|why| {
-            failed.get_or_insert(why);
-            None
-        })
-    });
-    match failed {
-        Some(why) => Err(why),
-        None => Ok(raw.and_then(|raw| session_of(&raw))),
-    }
-}
 
 pub(super) fn dev_session_path() -> Option<PathBuf> {
     // Unit tests never read or replace the developer's own session, nor each other's: each test
@@ -153,17 +120,15 @@ fn load_blocking(vault: &Vault) -> std::result::Result<Option<Session>, String> 
     }
 }
 
-/// The session in `keychain`, unless it failed a moment ago (see [`Backoff`]).
+/// The session in `keychain`, unless it failed a moment ago (see [`Backoff`]). None when there is
+/// none, a piece of it is gone or the text isn't a session (another app's entry): that reads as
+/// signed out, never as a keychain error, and the next sign-in writes over it. An entry the
+/// keychain couldn't read is that error: the session is there, unreadable for now.
 fn load_keychain(keychain: &Keychain, backoff: &Backoff) -> std::result::Result<Option<Session>, String> {
     if let Some(why) = backoff.active() {
         return Err(why);
     }
-    let piece = |i: usize| keychain.get(&piece_name(i)).map_err(|e| e.to_string());
-    let read = match keychain.get(SESSION) {
-        Ok(Some(head)) => decode(head, piece),
-        Ok(None) => Ok(None),
-        Err(e) => Err(e.to_string()),
-    };
+    let read = keychain.get_whole(SESSION).map(|raw| raw.and_then(|raw| session_of(&raw))).map_err(|e| e.to_string());
     if let Err(why) = &read {
         backoff.set(Some(why.clone()));
     }
@@ -211,30 +176,21 @@ fn save_blocking(session: &Session, vault: &Vault) -> Result<()> {
     let raw = serde_json::to_string(session).map_err(|e| Error::Invalid(e.to_string()))?;
     match vault {
         Vault::File(file) => save_file(file.as_deref().ok_or_else(|| Error::Invalid("no home directory".into()))?, &raw),
-        Vault::Keychain(keychain, backoff) => save_in_keychain(keychain, backoff, &raw, keychain::pieces::UNITS),
+        Vault::Keychain(keychain, backoff) => save_in_keychain(keychain, backoff, &raw),
     }
 }
 
-/// Keeps the session text `raw` in `keychain`, in entries of at most `max_units` UTF-16 units.
-/// The pieces first, then the head naming them: a reader never sees a head whose pieces aren't
-/// there yet. Pieces left from a longer session before are removed.
-fn save_in_keychain(keychain: &Keychain, backoff: &Backoff, raw: &str, max_units: usize) -> Result<()> {
-    let (head, parts) = split_chunks_at(raw, max_units)?;
-    for (i, part) in parts.iter().enumerate() {
-        keychain.set(&piece_name(i + 1), part)?;
+/// Keeps the session text `raw` in `keychain`. A session of more pieces than are read back is
+/// refused, never half-saved and read as signed out.
+fn save_in_keychain(keychain: &Keychain, backoff: &Backoff, raw: &str) -> Result<()> {
+    if !keychain.fits(raw) {
+        return Err(Error::Invalid(
+            "Your session is too large to keep in the system keychain. Sign in again; if this keeps happening, contact support.".into(),
+        ));
     }
-    keychain.set(SESSION, &head)?;
-    // The head names how many pieces to read: one left from before is never read, only stale.
-    if let Err(e) = clear_chunks_from(keychain, parts.len() + 1) {
-        log::warn!("the session is saved, but a piece of the one before stays in the keychain: {e}");
-    }
+    keychain.set_whole(SESSION, raw)?;
     backoff.set(None);
     Ok(())
-}
-
-/// Removes the session pieces `session.<from>` and after, every one tried; the first failure.
-fn clear_chunks_from(keychain: &Keychain, from: usize) -> Result<()> {
-    (from..=MAX_CHUNKS).map(|i| keychain.delete(&piece_name(i))).fold(Ok(()), Result::and)
 }
 
 /// `save_blocking` on a blocking thread (the keychain may prompt).
@@ -246,12 +202,7 @@ pub(super) async fn store(vault: &Vault, session: Session) -> Result<()> {
 fn clear_blocking(vault: &Vault) -> Result<()> {
     match vault {
         Vault::File(file) => file.as_deref().map_or(Ok(()), remove_file),
-        Vault::Keychain(keychain, _) => {
-            // The head first: without it the pieces are never read, so the session is gone even
-            // if one of them stays.
-            keychain.delete(SESSION)?;
-            clear_chunks_from(keychain, 1)
-        }
+        Vault::Keychain(keychain, _) => keychain.delete_whole(SESSION),
     }
 }
 
@@ -271,7 +222,7 @@ pub(super) async fn clear(vault: &Vault) -> Result<()> {
 }
 
 #[cfg(test)]
-mod chunk_tests {
+mod tests {
     use super::*;
 
     #[test]
@@ -279,86 +230,6 @@ mod chunk_tests {
         // `cargo test --profile rig` (a release) has no debug assertions: the keychain, before.
         assert!(matches!(Vault::default(), Vault::File(Some(_))), "a test reaches the system keychain");
     }
-
-    #[test]
-    fn a_session_too_long_for_one_windows_credential_is_split_and_joined_back() {
-        // Windows refuses a credential over 1280 UTF-16 units: a long session was never kept.
-        let short = r#"{"access_token":"a"}"#;
-        assert_eq!(split_chunks_at(short, WINDOWS_CHUNK_UNITS).unwrap(), (short.to_string(), Vec::new()));
-        assert_eq!(join_chunks(short.into(), |_| None).as_deref(), Some(short));
-
-        let long = long_session();
-        let (head, parts) = split_chunks_at(&long, WINDOWS_CHUNK_UNITS).unwrap();
-        assert_eq!(head, format!("cyberctf-chunks:{}", parts.len()));
-        assert!(parts.len() >= 3);
-        assert!(parts.iter().all(|p| p.encode_utf16().count() <= WINDOWS_CHUNK_UNITS));
-        assert!(head.encode_utf16().count() <= WINDOWS_CHUNK_UNITS);
-        assert_eq!(join_chunks(head.clone(), |i| parts.get(i - 1).cloned()).as_deref(), Some(long.as_str()));
-        // A missing piece reads as no session, never as a cut one.
-        assert_eq!(join_chunks(head, |i| (i != 2).then(|| parts[i - 1].clone())), None);
-        assert_eq!(join_chunks("cyberctf-chunks:999".into(), |_| Some(String::new())), None);
-    }
-
-    fn long_session() -> String {
-        format!(r#"{{"access_token":"{}","name":"Zoë 🦀{}"}}"#, "x".repeat(3000), "é".repeat(700))
-    }
-
-    #[test]
-    fn only_windows_splits_a_long_session() {
-        // macOS asks once per keychain entry for a build it doesn't know: one entry, one prompt.
-        let long = long_session();
-        let (head, parts) = split_chunks_at(&long, keychain::pieces::UNITS).unwrap();
-        assert_eq!(parts.len() >= 3, cfg!(windows), "split on Windows only");
-        assert_eq!(head == long, !cfg!(windows));
-        // A session an earlier version split is still read, wherever it was split.
-        let (old_head, old_parts) = split_chunks_at(&long, WINDOWS_CHUNK_UNITS).unwrap();
-        assert_eq!(join_chunks(old_head, |i| old_parts.get(i - 1).cloned()).as_deref(), Some(long.as_str()));
-    }
-
-    #[test]
-    fn a_session_of_exactly_one_credential_is_kept_whole_and_one_unit_more_is_split() {
-        let exact = "a".repeat(WINDOWS_CHUNK_UNITS);
-        assert_eq!(split_chunks_at(&exact, WINDOWS_CHUNK_UNITS).unwrap(), (exact.clone(), Vec::new()));
-        let over = format!("{exact}b");
-        let (head, parts) = split_chunks_at(&over, WINDOWS_CHUNK_UNITS).unwrap();
-        assert_eq!(head, "cyberctf-chunks:2");
-        assert_eq!((parts[0].len(), parts[1].as_str()), (WINDOWS_CHUNK_UNITS, "b"));
-        assert_eq!(join_chunks(head, |i| parts.get(i - 1).cloned()).as_deref(), Some(over.as_str()));
-        // Counts that aren't pieces: zero, text, and a bare prefix.
-        for head in ["cyberctf-chunks:0", "cyberctf-chunks:two", "cyberctf-chunks:"] {
-            assert_eq!(join_chunks(head.into(), |_| Some("x".into())), None, "{head}");
-        }
-    }
-
-    #[test]
-    fn a_two_unit_character_never_straddles_a_piece_boundary() {
-        // 1199 units, then a character of two UTF-16 units: it moves whole to the next piece
-        // (a credential holding half a surrogate pair would not be a valid string on Windows).
-        let raw = format!("{}\u{1f980}b", "a".repeat(WINDOWS_CHUNK_UNITS - 1));
-        let (head, parts) = split_chunks_at(&raw, WINDOWS_CHUNK_UNITS).unwrap();
-        assert_eq!(parts.len(), 2);
-        assert_eq!(parts[0].encode_utf16().count(), WINDOWS_CHUNK_UNITS - 1);
-        assert!(parts[1].starts_with('\u{1f980}'));
-        assert_eq!(join_chunks(head, |i| parts.get(i - 1).cloned()).as_deref(), Some(raw.as_str()));
-    }
-
-    #[test]
-    fn a_session_with_more_pieces_than_the_read_accepts_is_refused_at_save() {
-        // `save_blocking` wrote every piece and a head naming them all, `load_blocking` refused
-        // the count and reported no session: signed out right after a sign-in that said it worked.
-        let raw = format!(r#"{{"access_token":"{}"}}"#, "x".repeat(WINDOWS_CHUNK_UNITS * MAX_CHUNKS));
-        assert!(split_chunks_at(&raw, WINDOWS_CHUNK_UNITS).unwrap_err().to_string().contains("too large"));
-        // The largest session that fits still round-trips.
-        let fits = "y".repeat(WINDOWS_CHUNK_UNITS * MAX_CHUNKS);
-        let (head, parts) = split_chunks_at(&fits, WINDOWS_CHUNK_UNITS).unwrap();
-        assert_eq!(parts.len(), MAX_CHUNKS);
-        assert_eq!(join_chunks(head, |i| parts.get(i - 1).cloned()).as_deref(), Some(fits.as_str()));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     #[test]
     fn a_dev_session_file_round_trips_and_a_bad_one_reads_as_none() {
@@ -410,28 +281,6 @@ mod tests {
     }
 
     #[test]
-    fn a_corrupt_keychain_session_reads_as_no_session_not_as_an_error() {
-        // The entry holds text that isn't a session (another app's, a save cut short), a session
-        // with a field of the wrong type, or names pieces one of which is gone: no session, so the
-        // app shows signed out without a keychain error, and a fresh sign-in replaces it.
-        // Whether a session was read, or the error.
-        let read = |r: std::result::Result<Option<Session>, String>| r.map(|s| s.is_some());
-        assert_eq!(read(decode("not json".into(), |_| Ok(None))), Ok(false));
-        assert_eq!(read(decode(r#"{"access_token":42,"expires_at":1}"#.into(), |_| Ok(None))), Ok(false));
-        let long = Session { access_token: "x".repeat(3000), refresh_token: Some("r".into()), expires_at: 42, name: None, email: None, picture: None };
-        let (head, parts) = split_chunks_at(&serde_json::to_string(&long).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
-        assert!(parts.len() >= 2);
-        assert_eq!(read(decode(head.clone(), |i| Ok((i != 2).then(|| parts[i - 1].clone())))), Ok(false), "a missing piece");
-        assert_eq!(read(decode(head.clone(), |i| Ok(parts.get(i - 1).map(|p| p.replace('x', "\""))))), Ok(false), "a garbled piece");
-        let back = decode(head.clone(), |i| Ok(parts.get(i - 1).cloned())).unwrap().unwrap();
-        assert_eq!((back.access_token.len(), back.refresh_token.as_deref(), back.expires_at), (3000, Some("r"), 42));
-        // Regression: a piece the keychain couldn't read (locked, say) read as missing, so as
-        // signed out. It is the keychain's error.
-        let locked = decode(head, |i| if i == 2 { Err("the keychain is locked".into()) } else { Ok(parts.get(i - 1).cloned()) });
-        assert_eq!(read(locked), Err("the keychain is locked".to_string()));
-    }
-
-    #[test]
     fn a_dev_session_file_that_cant_be_read_is_an_error_not_signed_out() {
         let dir = crate::testing::temp_dir("session-file");
         let path = dir.join("dev-session.json");
@@ -445,49 +294,126 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod proptests;
-
 /// The session store against a keychain: the fake one of `platform::keychain`, on the test's
 /// thread (the blocking functions are called there, not through `read`/`store`/`clear`).
 #[cfg(test)]
 mod keychain_tests {
     use super::*;
     use crate::platform::keychain::fake::{Answers, Keychain as Fake};
+    use crate::platform::keychain::pieces::{MAX_CHUNKS, WINDOWS_CHUNK_UNITS};
 
-    /// A fake keychain, and the session kept in it.
-    fn in_a_fake() -> (Fake, Vault, Keychain, Arc<Backoff>) {
+    /// A fake keychain, and the session kept in it, as this system keeps it.
+    fn in_a_fake() -> (Fake, Vault) {
         let fake = Fake::new();
         let vault = Vault::in_keychain(fake.keychain());
-        let Vault::Keychain(keychain, backoff) = vault.clone() else { unreachable!() };
-        (fake, vault, keychain, backoff)
+        (fake, vault)
+    }
+
+    /// A fake keychain, and the session kept in it as Windows keeps it: split, when long.
+    fn in_a_windows_fake() -> (Fake, Vault) {
+        let fake = Fake::new();
+        let vault = Vault::in_keychain(fake.keychain_holding(WINDOWS_CHUNK_UNITS));
+        (fake, vault)
     }
 
     fn ada() -> Session {
         Session { access_token: "at1".into(), refresh_token: Some("rt1".into()), expires_at: 1, name: Some("Ada".into()), email: None, picture: None }
     }
 
+    /// A session too long for one Windows credential, its access token `c` over and over.
+    fn long(c: &str) -> Session {
+        Session { access_token: c.repeat(3000), ..ada() }
+    }
+
     #[test]
     fn a_session_is_kept_read_and_forgotten_in_the_keychain() {
-        let (fake, vault, keychain, backoff) = in_a_fake();
+        let (fake, vault) = in_a_windows_fake();
         assert_eq!(load_blocking(&vault).map(|s| s.is_none()), Ok(true));
         save_blocking(&ada(), &vault).unwrap();
         assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token, "at1");
         // Split where an entry is small (Windows), then shorter again: the old pieces go.
-        let long = Session { access_token: "x".repeat(3000), ..ada() };
-        save_in_keychain(&keychain, &backoff, &serde_json::to_string(&long).unwrap(), WINDOWS_CHUNK_UNITS).unwrap();
+        save_blocking(&long("x"), &vault).unwrap();
         assert!(fake.entries().len() >= 4);
         assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token.len(), 3000, "joined back from its pieces");
         save_blocking(&ada(), &vault).unwrap();
         assert_eq!(fake.entries().keys().collect::<Vec<_>>(), ["session"]);
+        save_blocking(&long("x"), &vault).unwrap();
         clear_blocking(&vault).unwrap();
         assert!(fake.entries().is_empty());
         assert_eq!(load_blocking(&vault).map(|s| s.is_none()), Ok(true));
     }
 
+    /// Regression (#113): the store split the session by itself, and deleted 32 pieces that were
+    /// never there at each save and sign-out, on every system.
+    #[test]
+    fn a_save_a_read_and_a_sign_out_are_one_keychain_call_each_where_a_session_is_one_entry() {
+        let fake = Fake::new();
+        let vault = Vault::in_keychain(fake.keychain_holding(usize::MAX));
+        save_blocking(&long("x"), &vault).unwrap();
+        assert_eq!((fake.take_calls(), fake.entries().len()), (1, 1));
+        assert!(load_blocking(&vault).unwrap().is_some());
+        assert_eq!(fake.take_calls(), 1);
+        clear_blocking(&vault).unwrap();
+        assert_eq!((fake.take_calls(), fake.entries().len()), (1, 0));
+    }
+
+    /// Regression (#113), Windows: a refresh saved the renewed session's pieces over the ones
+    /// before, then the head. The app's command line reading in the middle found pieces of two
+    /// sessions, so no session: signed out. A save that failed in the middle left it so for good.
+    #[test]
+    fn a_split_session_is_read_whole_while_it_is_saved_and_after_a_save_cut_short() {
+        let (fake, vault) = in_a_windows_fake();
+        save_blocking(&long("x"), &vault).unwrap();
+        // Another process saves the renewed session while this one reads its second piece.
+        let theirs = vault.clone();
+        fake.before_read_of(".2", move || save_blocking(&long("y"), &theirs).unwrap());
+        let read = load_blocking(&vault).unwrap().expect("a session read in the middle of a save reads as signed out");
+        assert_eq!(read.access_token, "y".repeat(3000), "the renewed session, whole");
+        // A save cut short before its head: the session before is still the one kept.
+        fake.answer(Answers::HeadWritesRefused);
+        assert!(save_blocking(&long("z"), &vault).is_err());
+        fake.answer(Answers::Normally);
+        assert_eq!(load_blocking(&vault).unwrap().expect("a save cut short signed the player out").access_token, "y".repeat(3000));
+    }
+
+    #[test]
+    fn a_session_an_earlier_version_split_is_still_read() {
+        // `cyberctf-chunks:<count>` and `session.<i>`: stored by a launcher before this one.
+        let (fake, vault) = in_a_windows_fake();
+        let raw = serde_json::to_string(&long("x")).unwrap();
+        let (first, second) = raw.split_at(WINDOWS_CHUNK_UNITS);
+        for (name, value) in [("session", "cyberctf-chunks:2"), ("session.1", first), ("session.2", second)] {
+            fake.keychain().set(name, value).unwrap();
+        }
+        assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token.len(), 3000);
+        clear_blocking(&vault).unwrap();
+        assert!(fake.entries().is_empty());
+    }
+
+    #[test]
+    fn a_corrupt_keychain_session_reads_as_no_session_not_as_an_error() {
+        // The entry holds text that isn't a session (another app's, a save cut short), a session
+        // with a field of the wrong type, or names pieces one of which is gone: no session, so the
+        // app shows signed out without a keychain error, and a fresh sign-in replaces it.
+        let (fake, vault) = in_a_windows_fake();
+        let k = fake.keychain();
+        for not_a_session in ["not json", r#"{"access_token":42,"expires_at":1}"#, "cyberctf-chunks:2", "cyberctf-chunks:2:0a1b"] {
+            k.set(SESSION, not_a_session).unwrap();
+            assert_eq!(load_blocking(&vault).map(|s| s.is_some()), Ok(false), "{not_a_session}");
+        }
+        save_blocking(&long("x"), &vault).unwrap();
+        let piece = fake.entries().keys().find(|name| name.ends_with(".2")).cloned().unwrap();
+        k.set(&piece, &"\"".repeat(100)).unwrap();
+        assert_eq!(load_blocking(&vault).map(|s| s.is_some()), Ok(false), "a garbled piece");
+        k.delete(&piece).unwrap();
+        assert_eq!(load_blocking(&vault).map(|s| s.is_some()), Ok(false), "a missing piece");
+        save_blocking(&ada(), &vault).unwrap();
+        assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token, "at1", "a sign-in replaces it");
+    }
+
     #[test]
     fn a_locked_keychain_is_not_asked_again_for_a_while_unless_the_player_signs_in() {
-        let (fake, vault, keychain, backoff) = in_a_fake();
+        let (fake, vault) = in_a_windows_fake();
         save_blocking(&ada(), &vault).unwrap();
         fake.answer(Answers::Locked);
         let why = load_blocking(&vault).err().unwrap();
@@ -497,9 +423,8 @@ mod keychain_tests {
         assert_eq!(load_blocking(&vault).err(), Some(why));
         ask_keychain_again(&vault);
         assert!(load_blocking(&vault).unwrap().is_some(), "a sign-in asks again");
-        // A piece it can't read: the session is there, unreadable for now.
-        save_in_keychain(&keychain, &backoff, &serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS)
-            .unwrap();
+        // A piece it can't read: the session is there, unreadable for now, never signed out.
+        save_blocking(&long("x"), &vault).unwrap();
         fake.answer(Answers::PiecesLocked);
         assert!(load_blocking(&vault).is_err());
     }
@@ -511,20 +436,21 @@ mod keychain_tests {
 
     #[test]
     fn a_save_or_sign_out_the_keychain_refuses_says_why() {
-        let (fake, vault, keychain, backoff) = in_a_fake();
+        let (fake, vault) = in_a_fake();
         fake.answer(Answers::Locked);
         assert!(save_blocking(&ada(), &vault).is_err());
         assert!(clear_blocking(&vault).is_err());
         // Saved, but a piece of a longer session before stays: logged, the session still kept.
-        fake.answer(Answers::Normally);
-        save_in_keychain(&keychain, &backoff, &serde_json::to_string(&Session { access_token: "x".repeat(3000), ..ada() }).unwrap(), WINDOWS_CHUNK_UNITS)
-            .unwrap();
+        let (fake, vault) = in_a_windows_fake();
+        save_blocking(&long("x"), &vault).unwrap();
         fake.answer(Answers::DeletesRefused);
         crate::testing::logs::take_warnings();
         save_blocking(&ada(), &vault).unwrap();
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("a piece of the one before stays in the keychain")));
         assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token, "at1");
-        let too_long = "x".repeat(WINDOWS_CHUNK_UNITS * (keychain::pieces::MAX_CHUNKS + 1));
-        assert!(save_in_keychain(&keychain, &backoff, &too_long, WINDOWS_CHUNK_UNITS).is_err(), "never half-saved");
+        let too_long = Session { access_token: "x".repeat(WINDOWS_CHUNK_UNITS * (MAX_CHUNKS + 1)), ..ada() };
+        let refused = save_blocking(&too_long, &vault).unwrap_err().to_string();
+        assert!(refused.starts_with("Your session is too large to keep in the system keychain."), "{refused}");
+        assert_eq!(load_blocking(&vault).unwrap().unwrap().access_token, "at1", "never half-saved");
     }
 }

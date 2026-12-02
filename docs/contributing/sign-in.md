@@ -19,7 +19,12 @@ should (RFC 8252): the player never copies a token. The code is in
 3. The tokens go to the OS keychain (macOS Keychain, Secret Service on Linux, Windows Credential
    Manager), never to a file or the webview. The access token is refreshed silently a minute
    before it expires, so the session survives restarts until the refresh token is revoked.
-   **Sign out** deletes them from the keychain.
+   **Sign out** deletes them from the keychain. Refresh tokens rotate, so the renewed session is
+   never dropped: one the keychain can't take (it locked) is kept in memory until it can, and a
+   refresh cyber-auth refuses because the app's other process (the app, or `cyberctf`) renewed
+   first uses the session that one saved (`account/auth.rs`). A token CyberBackend answers with
+   a 401 (this computer's clock is behind, or the token was revoked) is renewed at once and the
+   call sent once more (`account/api.rs`).
 
 **Use a code instead** is the OAuth device authorization grant (RFC 8628): the launcher polls the
 token endpoint until the code is approved, declined or expired (at most 30 minutes). A browser

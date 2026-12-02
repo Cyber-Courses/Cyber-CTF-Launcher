@@ -4,11 +4,12 @@
 use std::future::Future;
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::error::{Code, Error, Result};
 use crate::platform::config;
+use crate::platform::loopback_http::{Accept, read_head, serve_each};
 
 /// The loopback ports a sign-in comes back to: the ones registered on the OAuth client.
 #[cfg(not(test))]
@@ -72,27 +73,6 @@ pub(super) fn outcome(url: &url::Url) -> Result<(String, String)> {
 /// speculative connections that send nothing; each is read on its own and dropped after this.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// A connection's request head (up to the blank line, at most 8 KiB), or None when it sends
-/// nothing in time.
-async fn read_request(stream: &mut TcpStream) -> Option<String> {
-    let read = async {
-        let mut buf = Vec::with_capacity(1024);
-        let mut chunk = [0u8; 1024];
-        loop {
-            let n = stream.read(&mut chunk).await.ok()?;
-            if n == 0 {
-                break;
-            }
-            buf.extend_from_slice(&chunk[..n]);
-            if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.windows(2).any(|w| w == b"\n\n") || buf.len() >= 8192 {
-                break;
-            }
-        }
-        Some(String::from_utf8_lossy(&buf).into_owned())
-    };
-    tokio::time::timeout(READ_TIMEOUT, read).await.ok().flatten().filter(|r| !r.is_empty())
-}
-
 /// Whether a callback URL belongs to this sign-in: it carries the `state` this login sent.
 pub(super) fn state_matches(url: &url::Url, state: &str) -> bool {
     url.query_pairs().any(|(k, v)| k == "state" && v == state)
@@ -102,48 +82,52 @@ pub(super) fn state_matches(url: &url::Url, state: &str) -> bool {
 /// `finish(code)` (the token exchange) before answering the browser: it is sent to the "signed
 /// in" page only once that succeeded. Each connection is read in its own task, so an idle one (a
 /// browser's preconnect) can't hold up the real redirect, and a callback with a wrong or missing
-/// state is answered and ignored.
-pub(super) async fn receive<T, F, Fut>(listener: TcpListener, state: &str, mut finish: F) -> Result<T>
+/// state is answered and ignored. A connection that couldn't be accepted (reset before it was
+/// taken, no file descriptor left for a moment) is not the redirect either: the wait goes on
+/// (`serve_each`).
+pub(super) async fn receive<L, T, F, Fut>(listener: L, state: &str, mut finish: F) -> Result<T>
 where
+    L: Accept,
     F: FnMut(String) -> Fut,
     Fut: Future<Output = Result<T>>,
 {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<(TcpStream, url::Url)>(8);
-    loop {
-        tokio::select! {
-            accepted = listener.accept() => {
-                let (mut stream, _) = accepted?;
-                let tx = tx.clone();
-                tokio::spawn(async move {
-                    let Some(url) = read_request(&mut stream).await.as_deref().and_then(request_url) else { return };
-                    if url.path() != "/callback" {
-                        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
-                        return;
-                    }
-                    let _ = tx.send((stream, url)).await;
-                });
+    let accepting = serve_each(&listener, |mut stream| {
+        let tx = tx.clone();
+        async move {
+            let Some(url) = read_head(&mut stream, READ_TIMEOUT).await.and_then(|head| request_url(&head.text)) else { return };
+            if url.path() != "/callback" {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                return;
             }
-            Some((mut stream, url)) = rx.recv() => {
-                if !state_matches(&url, state) {
-                    // Not this sign-in's redirect (an old tab, another page): keep waiting.
-                    let _ = stream.write_all(sign_in_redirect(false).as_bytes()).await;
-                    continue;
-                }
-                let result = match outcome(&url) {
-                    Ok((code, _)) => finish(code).await,
-                    Err(e) => Err(e),
-                };
-                let _ = stream.write_all(sign_in_redirect(result.is_ok()).as_bytes()).await;
-                let _ = stream.shutdown().await;
-                return result;
-            }
+            let _ = tx.send((stream, url)).await;
         }
+    });
+    tokio::pin!(accepting);
+    loop {
+        let (mut stream, url) = tokio::select! {
+            never = &mut accepting => match never {},
+            Some(callback) = rx.recv() => callback,
+        };
+        if !state_matches(&url, state) {
+            // Not this sign-in's redirect (an old tab, another page): keep waiting.
+            let _ = stream.write_all(sign_in_redirect(false).as_bytes()).await;
+            continue;
+        }
+        let result = match outcome(&url) {
+            Ok((code, _)) => finish(code).await,
+            Err(e) => Err(e),
+        };
+        let _ = stream.write_all(sign_in_redirect(result.is_ok()).as_bytes()).await;
+        let _ = stream.shutdown().await;
+        return result;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::AsyncReadExt;
 
     #[test]
     fn the_callback_gives_the_code_and_state_or_the_error() {
@@ -266,18 +250,32 @@ mod tests {
         let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (mut server, _) = listener.accept().await.unwrap();
         client.write_all(&vec![b'A'; 12_000]).await.unwrap();
-        let head = read_request(&mut server).await.unwrap();
+        let head = read_head(&mut server, READ_TIMEOUT).await.unwrap().text;
         assert!((8192..12_000).contains(&head.len()), "{}", head.len());
         assert_eq!(request_url(&head).unwrap().path(), "/");
         let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (mut server, _) = listener.accept().await.unwrap();
         client.write_all(b"\xff\xfe\n\n").await.unwrap();
-        let head = read_request(&mut server).await.unwrap();
+        let head = read_head(&mut server, READ_TIMEOUT).await.unwrap().text;
         assert_eq!(request_url(&head).unwrap().path(), "/");
         let client = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (mut server, _) = listener.accept().await.unwrap();
         drop(client);
-        assert_eq!(read_request(&mut server).await, None);
+        assert_eq!(read_head(&mut server, READ_TIMEOUT).await, None);
+    }
+
+    /// Regression (#113): the first accept that failed (`ECONNABORTED`: a connection reset before
+    /// it was taken, `EMFILE`) ended the browser sign-in with that error, the browser still on
+    /// cyber-auth's page.
+    #[tokio::test]
+    async fn an_accept_that_fails_does_not_end_the_sign_in() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let flaky = crate::platform::loopback_http::flaky::Listener::failing(listener, 2);
+        let task = tokio::spawn(async move { receive(flaky, "s1", |code| async move { Ok(code) }).await });
+        let page = send(port, "GET /callback?code=c1&state=s1 HTTP/1.1\r\n\r\n").await;
+        assert!(page.contains(SIGNED_IN), "{page}");
+        assert_eq!(task.await.unwrap().expect("an accept that failed ended the sign-in"), "c1");
     }
 
     #[tokio::test]
