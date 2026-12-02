@@ -243,7 +243,7 @@ impl LocalRunService {
         let operation = OperationId::new();
         self.admit(&operation, id, op, false)?;
         log::info!("operation {operation}: {op:?} of lab {id} started");
-        let deploying = !matches!(op, Operation::Stop | Operation::Pause | Operation::Shutdown);
+        let deploying = op.deploying();
         self.events.emit(RunEvent::Started { operation: operation.clone(), lab_id: id.to_owned(), op, machine: None, runtime, deploying, at: now_ms() });
         self.running.earlier_ended(&operation).await;
         let out = unpanicked(self.telling_steps(&operation, id, work(self.log_of(&operation, id)))).await;
@@ -379,7 +379,7 @@ fn tell(events: &EventLog, running: &Under, told: &mut HashMap<i64, (OperationId
             let Some(op) = ui_op(op) else { return };
             let (id, lab_id) = (OperationId(format!("runner-{operation}")), lab_of(&run));
             Under::insert(&mut running.ops(), &id, &lab_id, op, false);
-            let deploying = !matches!(op, Operation::Stop | Operation::Pause | Operation::Shutdown);
+            let deploying = op.deploying();
             events.emit(RunEvent::Started { operation: id.clone(), lab_id: lab_id.clone(), op, machine: None, runtime: None, deploying, at: now_ms() });
             told.insert(operation, (id, lab_id));
         }
