@@ -152,17 +152,17 @@ fn cloud_text(c: &CloudStatus) -> String {
 pub(super) async fn account(command: Account, ctx: &Context, out: &mut Output<'_>) -> Exit {
     match command {
         Account::Status => {
-            let status = crate::account::auth::auth_status().await;
+            let status = crate::account::auth::auth_status(&ctx.account).await;
             out.show(Ok(status), account_text)
         }
         Account::Signin { browser } => {
             let status = if browser {
-                crate::account::auth::auth_login(|url| {
+                crate::account::auth::auth_login(&ctx.account, |url| {
                     out.event(&json!({ "event": "signInLink", "url": url.as_str() }), Some(&format!("Open this link to sign in: {url}")));
                 })
                 .await
             } else {
-                crate::account::auth::auth_login_device(|code| {
+                crate::account::auth::auth_login_device(&ctx.account, |code| {
                     let code = serde_json::to_value(code).unwrap_or(Value::Null);
                     let text = format!(
                         "Go to {} and enter the code {}",
@@ -177,7 +177,7 @@ pub(super) async fn account(command: Account, ctx: &Context, out: &mut Output<'_
         }
         Account::Signout => {
             // The values the account's runs were launched with go with the session.
-            let done = crate::account::auth::auth_logout().await.inspect(|()| crate::runtime::launch_values::forget_all(&ctx.dirs));
+            let done = crate::account::auth::auth_logout(&ctx.account).await.inspect(|()| crate::runtime::launch_values::forget_all(&ctx.dirs));
             out.finish(done.map(|()| json!({ "signedOut": true })).map_err(Failure::from), |_| "Signed out.".to_owned())
         }
     }

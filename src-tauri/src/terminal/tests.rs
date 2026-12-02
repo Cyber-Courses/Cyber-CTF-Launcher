@@ -383,3 +383,74 @@ fn a_shell_that_ends_but_cant_be_reaped_is_logged() {
     assert!(warned.iter().any(|w| w == "couldn't reap an attack-box shell (Some(42)): no child process"), "{warned:?}");
     assert_eq!(super::reaped(Some(42), Ok(portable_pty::ExitStatus::with_exit_code(3))), Some(3));
 }
+
+/// The runner's command for a lab's box, as a test's `ShellTargets` answers it: `script` in `sh`.
+#[cfg(unix)]
+struct Scripted(&'static str);
+
+#[cfg(unix)]
+impl ShellTargets for Scripted {
+    fn command(&self, _id: &str, _runtime: crate::runtime::Runtime) -> impl Future<Output = Result<ShellCommand>> + Send {
+        std::future::ready(Ok(ShellCommand::new("sh", ["-c", self.0], std::env::temp_dir())))
+    }
+}
+
+/// The events of session `session` until its Exit (`answer`: what to type once output shows).
+#[cfg(unix)]
+fn until_exit(terms: &Terminals, window: &str, session: u32, rx: &std::sync::mpsc::Receiver<TermEvent>, answer: &[u8]) -> (String, Option<u32>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let (mut out, mut typed) = (String::new(), false);
+    loop {
+        match rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+            Ok(TermEvent::Data { data }) => {
+                out.push_str(&data);
+                if !typed && out.contains("ready") {
+                    terms.write(window, session, answer).unwrap();
+                    typed = true;
+                }
+            }
+            Ok(TermEvent::Exit { code }) => return (out, code),
+            Err(e) => panic!("no Exit within 15 s ({e}); output so far: {out:?}"),
+        }
+    }
+}
+
+/// A shell opened for a window: what the window types reaches it (another window's typing
+/// doesn't), its output streams back, and its end reaches the view with its exit code, the
+/// session closed with it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_shell_opened_for_a_window_takes_its_typing_and_reports_its_exit() {
+    let terms = Terminals::default();
+    let shell = Shell { id: "web".into(), runtime: crate::runtime::Runtime::Docker, cols: 80, rows: 24 };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let script = Scripted("printf 'ready\\n'; read line; printf 'got %s\\n' \"$line\"; exit 4");
+    let session = terms.open(&script, "shell-web", shell, move |e| tx.send(e).is_ok()).await.unwrap();
+    assert!(terms.resize("shell-web", session, 120, 40).is_ok(), "the view's size followed");
+    assert_eq!(terms.write("shell-other", session, b"x\n").unwrap_err().to_string(), "the shell has ended", "only its window types into it");
+    let (out, code) = until_exit(&terms, "shell-web", session, &rx, b"flag\n");
+    assert!(out.contains("got flag"), "{out:?}");
+    assert_eq!(code, Some(4));
+    assert!(terms.with_sessions(|s| !s.contains_key(&session)), "the ended session is closed");
+}
+
+/// A shell still open when the app exits is ended: its view hears it end.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_shells_still_open_end_with_the_app() {
+    let terms = Terminals::default();
+    let shell = Shell { id: "web".into(), runtime: crate::runtime::Runtime::Vm, cols: 80, rows: 24 };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let session = terms.open(&Scripted("printf 'ready\\n'; exec cat"), "shell-web", shell, move |e| tx.send(e).is_ok()).await.unwrap();
+    let mut out = String::new();
+    while !out.contains("ready") {
+        match rx.recv_timeout(std::time::Duration::from_secs(15)) {
+            Ok(TermEvent::Data { data }) => out.push_str(&data),
+            other => panic!("the shell didn't start: {:?}", other.map(|_| "an Exit")),
+        }
+    }
+    terms.close_all();
+    assert!(terms.with_sessions(|s| !s.contains_key(&session)), "none is left open");
+    let ended = std::iter::from_fn(|| rx.recv_timeout(std::time::Duration::from_secs(15)).ok()).any(|e| matches!(e, TermEvent::Exit { .. }));
+    assert!(ended, "its view heard it end");
+}

@@ -349,7 +349,7 @@ async fn report(ctx: &Context) -> Report {
         version: super::version(),
         data_dir: ctx.dirs.data().ok().map(|d| d.display().to_string()),
         machine: system_check(ctx.dirs.clone()).await,
-        account: crate::account::auth::auth_status().await,
+        account: crate::account::auth::auth_status(&ctx.account).await,
         servers_error: servers.as_ref().err().map(problem),
         servers: servers.ok(),
         labs_error: labs.as_ref().err().map(problem),

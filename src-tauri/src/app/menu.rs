@@ -50,3 +50,24 @@ pub fn on_event(app: &AppHandle, event: &MenuEvent) {
         log::warn!("couldn't open the Settings window: {e}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::Manager;
+    use tauri::menu::MenuId;
+
+    /// The menu's Settings item opens the Settings window; any other item opens nothing.
+    #[test]
+    fn the_settings_item_opens_the_settings_window() {
+        let t = crate::testing::test_app::TestApp::new();
+        let app = t.handle();
+        on_event(app, &MenuEvent { id: MenuId::new("about") });
+        assert!(app.get_webview_window("settings").is_none(), "another item opens nothing");
+        on_event(app, &MenuEvent { id: MenuId::new(SETTINGS) });
+        assert!(app.get_webview_window("settings").is_some());
+        // Chosen again, it is the same window, focused.
+        on_event(app, &MenuEvent { id: MenuId::new(SETTINGS) });
+        assert_eq!(app.webview_windows().keys().filter(|l| *l == "settings").count(), 1);
+    }
+}

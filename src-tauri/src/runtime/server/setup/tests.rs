@@ -135,6 +135,30 @@ async fn a_blank_password_keeps_the_stored_one_asks_for_a_missing_one_and_says_w
     assert!(err.starts_with("the secrets file") && err.contains("isn't readable"), "{err}");
 }
 
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn listing_the_placement_sends_the_saved_secret_only_to_the_saved_server() {
+    // Regression: with the password left blank, the saved host's secret was used against whatever
+    // address the form held, so editing a saved server's address sent its password to the new one.
+    let t = crate::testing::test_app::TestApp::new();
+    crate::runtime::server::secrets::use_test_file(t.data().join("secrets.json"));
+    let saved = save(&t.dirs(), proxmox(None, Some("pw"))).await.unwrap();
+    // The saved server's form, its password left blank, at `host`:`port`.
+    let edited = |host: &str, port: u16| -> HostInput {
+        serde_json::from_value(serde_json::json!({
+            "id": saved.id, "name": "P", "provider": "proxmox", "host": host, "port": port, "username": "root",
+            "datastore": null, "network": null, "node": null, "insecureTls": true, "autoStopHours": null, "password": null
+        }))
+        .unwrap()
+    };
+    let err = |r: Result<placement::Placement>| r.unwrap_err().to_string();
+    for (host, port) in [("127.0.0.2", 1), ("127.0.0.1", 2)] {
+        assert_eq!(err(placement(&t.dirs(), edited(host, port)).await), "enter the password or token secret first", "{host}:{port}");
+    }
+    // The saved server itself: its secret is used (nothing listens on port 1, so the read fails).
+    assert!(err(placement(&t.dirs(), edited("127.0.0.1", 1)).await).starts_with("Couldn't read the server's nodes, storages and bridges"));
+}
+
 #[tokio::test]
 async fn an_account_with_labs_on_it_keeps_its_place_but_not_its_credentials() {
     // Regression: the player moved an AWS account with a lab running in eu-west-3 to

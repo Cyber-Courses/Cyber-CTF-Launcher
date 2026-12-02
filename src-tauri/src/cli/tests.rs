@@ -53,7 +53,7 @@ async fn run_cyberctf(t: &TestApp, args: &[&str], tty: bool) -> Ran {
 async fn run_cyberctf_in(t: &TestApp, context: crate::runtime::Context, args: &[&str], tty: bool) -> Ran {
     let command_line = std::iter::once("cyberctf").chain(args.iter().copied()).map(std::ffi::OsString::from).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let exit = super::run(command_line, tty, Some((t.dirs(), context)), &mut out, &mut err).await;
+    let exit = super::run(command_line, tty, Some((t.dirs(), context, t.account())), &mut out, &mut err).await;
     let text = String::from_utf8(out).unwrap();
     let lines =
         if args.contains(&"--json") { text.lines().map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}"))).collect() } else { Vec::new() };
@@ -511,12 +511,11 @@ async fn the_account_is_said_signed_in_signed_out_or_unreadable_and_signs_out() 
 
 #[tokio::test]
 async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
-    let t = TestApp::new();
     let grant =
         json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
     let tokens = json!({ "access_token": "at1", "refresh_token": "rt1", "expires_in": 3600 });
     let backend = crate::testing::backend::Backend::serve(vec![(200, grant), (200, tokens)]).await;
-    crate::platform::config::set_test_auth_base(Some(backend.url().to_owned()));
+    let t = TestApp::reaching(backend.account());
     let ran = cyberctf(&t, &["account", "signin"]).await;
     assert!(ran.text.starts_with("Go to https://auth.example/device and enter the code WDJB-MJHT"), "{}", ran.text);
     assert_eq!(ran.exit, Exit::Ok, "{} {}", ran.text, ran.stderr);
@@ -529,10 +528,9 @@ async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
     });
     let browser = cyberctf(&t, &["account", "signin", "--browser", "--json"]).await;
     cancel.await.unwrap();
-    crate::platform::config::set_test_auth_base(None);
     assert_eq!(browser.lines[0]["event"]["event"], "signInLink", "{:?}", browser.lines);
     assert_ne!(browser.exit, Exit::Ok);
-    crate::account::auth::auth_logout().await.unwrap();
+    crate::account::auth::auth_logout(&t.account()).await.unwrap();
 }
 
 #[tokio::test]
@@ -593,14 +591,14 @@ async fn a_lab_that_fails_to_start_says_why_with_its_operation() {
 #[tokio::test]
 async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
     use crate::runtime::isothrum::compose_engine::{self, Containers};
-    let t = TestApp::new();
-    let engine = compose_engine::serve_for(&t.dirs());
-    let github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;
-    crate::account::auth::sign_in_for_test("ada@example.com").await;
     let commit = "0123456789abcdef0123456789abcdef01234567";
     let listed = json!({ "data": { "labs": [{ "runtime": { "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit } }] } });
     let started = json!({ "data": { "startLab": { "labId": "web", "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit, "env": [] } } });
     let backend = crate::testing::backend::Backend::serve(vec![(200, listed.clone()), (200, listed), (200, started)]).await;
+    let t = TestApp::reaching(backend.account());
+    let engine = compose_engine::serve_for(&t.dirs());
+    let github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
     // Docker installed and running here, as the launcher's checks ask it.
     let _docker = fake(FakeProcesses::model(|call| if call.program == "docker" { running_docker(&call.args.join(" ")) } else { Reply::missing() }));
     let ran = run_cyberctf_in(&t, github.context(t.context()), &["labs", "start", "web", "--json"], false).await;
@@ -645,4 +643,17 @@ fn the_verbose_log_writes_info_and_above_only() {
     super::StderrLog.log(&log::Record::builder().level(log::Level::Info).args(format_args!("said")).build());
     super::StderrLog.log(&log::Record::builder().level(log::Level::Debug).args(format_args!("not said")).build());
     super::StderrLog.flush();
+}
+
+#[test]
+fn verbose_log_lines_are_redacted_as_the_app_log_is() {
+    // Regression: `--verbose` wrote each record as is, a registered secret and a token included.
+    // An attack box's password's shape, built from pieces, so a secret scanner doesn't take it for one.
+    let password = ["k7mpq", "zrt4w", "hn8xc", "ls2vd"].join("-");
+    crate::platform::redact::register(&password);
+    let token = crate::platform::redact::samples::github_classic();
+    let message = format!("vagrant ssh -c 'echo {password}' failed; GITHUB_TOKEN={token}");
+    let line = super::log_line(&log::Record::builder().level(log::Level::Warn).args(format_args!("{message}")).build());
+    assert!(line.starts_with("[WARN] vagrant ssh -c"), "{line}");
+    assert!(!line.contains(&password) && !line.contains(&token) && line.contains("[redacted]"), "{line}");
 }

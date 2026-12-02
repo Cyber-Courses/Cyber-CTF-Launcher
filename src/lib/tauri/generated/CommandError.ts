@@ -56,7 +56,15 @@ fields: string, } } | { "code": "labRunningHere" } | { "code": "labRunningOn", "
 /**
  * The saved host's name.
  */
-host: string, } } | { "code": "inputsMissing", "args": { 
+host: string, } } | { "code": "labImportedFromAnotherFolder", "args": { 
+/**
+ * The lab's id (`local-<name>`).
+ */
+lab: string, 
+/**
+ * The folder the lab installed here was imported from.
+ */
+folder: string, } } | { "code": "inputsMissing", "args": { 
 /**
  * The inputs' names, comma-separated.
  */

@@ -203,10 +203,10 @@ pub(crate) fn load(conn: &Connection) -> Result<Settings> {
         docker_engine: lenient(conn, key::DOCKER_ENGINE)?,
         port_mode: lenient(conn, key::PORT_MODE)?,
         vm_form: lenient(conn, key::VM_FORM)?,
-        self_tests: lenient(conn, key::SELF_TESTS)?.unwrap_or_default(),
-        server_tests: lenient(conn, key::SERVER_TESTS)?.unwrap_or_default(),
-        last_runs: lenient(conn, key::LAST_RUNS)?.unwrap_or_default(),
-        last_places: lenient(conn, key::LAST_PLACES)?.unwrap_or_default(),
+        self_tests: lenient_map(conn, key::SELF_TESTS)?,
+        server_tests: lenient_map(conn, key::SERVER_TESTS)?,
+        last_runs: lenient_map(conn, key::LAST_RUNS)?,
+        last_places: lenient_map(conn, key::LAST_PLACES)?,
     })
 }
 
@@ -220,6 +220,22 @@ fn lenient<T: serde::de::DeserializeOwned>(conn: &Connection, key: &str) -> Resu
             Ok(None)
         }
     }
+}
+
+/// The map setting `key`, entry by entry: an entry that isn't a `T` (a newer build's placement,
+/// a hand edit) is left out (logged), the others read. Read whole, one such entry emptied the map.
+fn lenient_map<T: serde::de::DeserializeOwned>(conn: &Connection, key: &str) -> Result<BTreeMap<String, T>> {
+    let entries: BTreeMap<String, serde_json::Value> = lenient(conn, key)?.unwrap_or_default();
+    Ok(entries
+        .into_iter()
+        .filter_map(|(entry, value)| match serde_json::from_value(value) {
+            Ok(v) => Some((entry, v)),
+            Err(e) => {
+                log::warn!("the entry {entry} of the setting {key} isn't one this version reads, so it is left out: {e}");
+                None
+            }
+        })
+        .collect())
 }
 
 /// Applies one change in `conn`'s transaction.
@@ -253,11 +269,14 @@ fn apply(conn: &Connection, change: &Change) -> Result<()> {
     }
 }
 
-/// Sets (or, for `None`, removes) `entry` in the map kept under `key`.
-fn update_map<T: Serialize + serde::de::DeserializeOwned>(conn: &Connection, key: &str, entry: &str, value: Option<T>) -> Result<()> {
-    let mut map: BTreeMap<String, T> = lenient(conn, key)?.unwrap_or_default();
+/// Sets (or, for `None`, removes) `entry` in the map kept under `key`, every other entry kept as
+/// it is, one this version can't read included (a newer build's, read again after an update).
+/// Regression: the map was read as `T`s, so one such entry read it as empty, and the change
+/// wrote back its own entry alone.
+fn update_map<T: Serialize>(conn: &Connection, key: &str, entry: &str, value: Option<T>) -> Result<()> {
+    let mut map: BTreeMap<String, serde_json::Value> = lenient(conn, key)?.unwrap_or_default();
     match value {
-        Some(v) => map.insert(entry.to_owned(), v),
+        Some(v) => map.insert(entry.to_owned(), serde_json::to_value(v).map_err(|e| Error::Invalid(format!("the setting {key}: {e}")))?),
         None => map.remove(entry),
     };
     kv::set(conn, key, (!map.is_empty()).then_some(&map))

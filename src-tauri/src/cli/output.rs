@@ -51,6 +51,7 @@ impl Exit {
             | Code::DockerDeniedWindows { .. }
             | Code::LabRunningHere
             | Code::LabRunningOn { .. }
+            | Code::LabImportedFromAnotherFolder { .. }
             | Code::HostHasLabs { .. }
             | Code::ToolMissing { .. } => Exit::NotReady,
             _ => Exit::Failed,

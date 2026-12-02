@@ -54,7 +54,7 @@ mod tests {
         // resources behind.
         let t = crate::testing::test_app::TestApp::new();
         let busy = |id: &str| wait(busy_labs(t.dirs())).unwrap().iter().any(|l| l == id);
-        let service = LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
+        let service = LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
         for (id, op) in [("operations-test-busy-stop", Operation::Stop), ("operations-test-busy-park", Operation::Pause)] {
             assert!(!busy(id));
             let hold = service.hold(id, op);

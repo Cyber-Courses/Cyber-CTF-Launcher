@@ -141,7 +141,7 @@ async fn the_launchers_own_service_tells_an_operation_and_its_failure_by_its_id(
 #[tokio::test]
 async fn a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_ends() {
     let t = TestApp::new();
-    let service = super::LocalRunService::new(t.dirs(), crate::testing::context());
+    let service = super::LocalRunService::new(t.dirs(), crate::testing::contexts());
     let started = |id: &OperationId| RunEvent::Started {
         operation: id.clone(),
         lab_id: "web".into(),
@@ -161,7 +161,7 @@ async fn a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_e
     assert!(!service.events().since(None).iter().any(|e| matches!(&e.event, RunEvent::Started { operation, .. } if *operation == refused)), "nothing told");
     // One that panics ends all the same, as failed, its lab no longer busy.
     let t2 = TestApp::new();
-    let service = super::LocalRunService::new(t2.dirs(), crate::testing::context());
+    let service = super::LocalRunService::new(t2.dirs(), crate::testing::contexts());
     let panics = OperationId::new();
     service.begin(started(&panics), true, |_| Box::pin(async { buggy_step() })).unwrap();
     let outcome = service.events().ended(&panics).await;
@@ -174,7 +174,7 @@ async fn two_starts_of_a_lab_one_is_refused_and_a_start_during_a_stop_is_refused
     let t = TestApp::new();
     let _tools = crate::runtime::providers::testing::no_tools();
     t.lab("web", &[]);
-    let service = std::sync::Arc::new(super::LocalRunService::new(t.dirs(), crate::testing::context()));
+    let service = std::sync::Arc::new(super::LocalRunService::new(t.dirs(), crate::testing::contexts()));
     let resume = || Request::Resume { lab_id: "web".into(), runtime: Runtime::Docker };
     // A start under way (held here), and a second start of the lab: refused, never begun.
     let start = service.hold("web", Operation::Launch);
@@ -194,7 +194,7 @@ async fn a_stop_waits_for_the_operation_asked_before_it_then_runs() {
     let t = TestApp::new();
     let _tools = crate::runtime::providers::testing::no_tools();
     t.lab("web", &[]);
-    let service = super::LocalRunService::new(t.dirs(), crate::testing::context());
+    let service = super::LocalRunService::new(t.dirs(), crate::testing::contexts());
     let (release, released) = tokio::sync::oneshot::channel::<()>();
     let launch = OperationId::new();
     let started =
@@ -233,9 +233,9 @@ async fn an_operation_cut_off_with_its_process_leaves_nothing_holding_the_lab() 
     let t = TestApp::new();
     let _tools = crate::runtime::providers::testing::no_tools();
     // A process that died mid-operation: its account went with it, and no lock file stayed.
-    let dead = std::sync::Arc::new(super::LocalRunService::new(t.dirs(), crate::testing::context()));
+    let dead = std::sync::Arc::new(super::LocalRunService::new(t.dirs(), crate::testing::contexts()));
     std::mem::forget(dead.hold("web", Operation::Launch));
-    let next = super::LocalRunService::new(t.dirs(), crate::testing::context());
+    let next = super::LocalRunService::new(t.dirs(), crate::testing::contexts());
     let id = next.start(Request::Resume { lab_id: "web".into(), runtime: Runtime::Docker }).unwrap();
     let outcome = next.events().ended(&id).await;
     assert_ne!(outcome.unwrap_err().code, crate::error::Code::AlreadyInProgress, "not held by the dead one");
@@ -252,8 +252,8 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 #[tokio::test]
 async fn an_operation_run_outside_a_request_is_told_like_the_others() {
     let t = TestApp::new();
-    let service = super::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
-    assert!(std::sync::Arc::ptr_eq(&service, &super::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap()), "one per data folder");
+    let service = super::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&service, &super::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap()), "one per data folder");
     let url = service
         .observe("web", Operation::Launch, Some(Runtime::Docker), |log| async move {
             log("==> web: Starting".into());
@@ -294,7 +294,7 @@ fn buggy_step() -> crate::error::Result<()> {
 async fn a_watched_lab_has_its_status_told_at_once_then_only_when_it_changes() {
     let t = TestApp::new();
     let _tools = crate::runtime::providers::testing::no_tools();
-    let service = super::LocalRunService::new(t.dirs(), crate::testing::context());
+    let service = super::LocalRunService::new(t.dirs(), crate::testing::contexts());
     // Not installed: not running, read without touching any engine.
     service.watch(vec![("web".into(), Runtime::Docker)], Vec::new());
     let statuses = || -> Vec<(String, bool)> {

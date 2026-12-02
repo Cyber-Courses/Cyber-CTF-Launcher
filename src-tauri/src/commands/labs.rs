@@ -251,7 +251,8 @@ pub async fn lab_placement(app: AppHandle, id: String, runtime: Runtime, source:
     let (dirs, github) = (AppDirs::from(&app), github(&app));
     let Some(source) = source else {
         // A lab whose source the window doesn't know: the catalogue's.
-        let listed = labs::catalogue_source(&dirs, &id, false).await?;
+        let account = app.state::<crate::account::Context>().inner().clone();
+        let listed = labs::catalogue_source(&dirs, &account, &id, false).await?;
         return placement::for_lab(&dirs, &id, runtime, listed.source(&github), &choice).await;
     };
     placement::for_lab(&dirs, &id, runtime, source.checked(&github), &choice).await
@@ -430,7 +431,7 @@ mod tests {
         let dir = t.lab("local-t", &[("isoloom.yml", SPEC)]);
         assert!(lab_installed(app(), "local-t".into()).await.unwrap());
         // An operation acts on the lab (a start or a stop under way): refused, nothing deleted.
-        let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap().claim("local-t").unwrap();
+        let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap().claim("local-t").unwrap();
         assert_eq!(lab_remove(app(), "local-t".into()).await.unwrap_err().code(), crate::error::Code::AlreadyInProgress);
         assert!(dir.is_dir());
         // Released: the lab goes.
@@ -752,5 +753,31 @@ mod tests {
         let err = lab_launch_local(t.handle().clone(), dir.to_string_lossy().into_owned()).await;
         let _ = std::fs::remove_dir_all(&dir);
         assert!(err.is_err(), "a folder with no isoloom.yml is not a lab");
+    }
+
+    /// The lab page's reads through Tauri's IPC, as the webview calls them: the arguments read
+    /// from its message, the answer or the error as the JSON it gets. A lab not installed here
+    /// reads as not running, and the rest refuse it by name, before anything runs.
+    #[test]
+    fn the_lab_pages_reads_answer_the_webview_through_ipc() {
+        use serde_json::json;
+        let ipc = crate::commands::ipc::Ipc::new();
+        let gone = json!({ "id": "gone", "runtime": "DOCKER" });
+        let status = ipc.invoke("lab_status", gone.clone()).unwrap();
+        assert_eq!(status["running"], false, "{status}");
+        let gone_machine = json!({ "id": "gone", "runtime": "VM", "machine": "dc" });
+        for (cmd, args) in [
+            ("lab_tools", &gone),
+            ("lab_check", &gone),
+            ("attack_box_status", &gone),
+            ("attack_box_sign_in", &gone),
+            ("lab_attack_shell", &gone),
+            ("screen_open_native", &gone_machine),
+        ] {
+            let refused = ipc.invoke(cmd, args.clone()).unwrap_err();
+            assert_eq!(refused["message"], "lab `gone` is not installed", "{cmd}: {refused}");
+        }
+        assert_eq!(ipc.invoke("imported_labs", json!({})).unwrap(), json!([]));
+        assert!(ipc.invoke("run_events", json!({})).unwrap().is_array());
     }
 }

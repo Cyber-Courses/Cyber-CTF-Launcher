@@ -197,3 +197,30 @@ fn a_placement_reads_as_the_webview_writes_it() {
     let choice: Choice = serde_json::from_value(serde_json::json!({ "here": true, "perMachineVm": true, "defaultPorts": false })).unwrap();
     assert_eq!(choice, Choice { here: true, per_machine_vm: true, default_ports: Some(false), ..Choice::default() });
 }
+
+/// A placement already picked (a start the webview or the command line sent as it is) is
+/// allowed only where the rule would put it: a server where Isoloom offers it, an account where
+/// it generates for that cloud, each host as what it is; never moved elsewhere.
+#[test]
+fn a_placement_picked_already_is_allowed_only_where_the_rule_would_put_it() {
+    let allowed = |runtime: Runtime, options: &RunOptions, placement: &Placement| super::allowed(runtime, options, placement, |id| Ok(kind(id)));
+    let said = |r: Result<()>| r.unwrap_err().to_string();
+    // A VM lab on a server: Proxmox it runs on, ESXi it doesn't, an account isn't a server.
+    allowed(Runtime::Vm, &vms(), &server("pve")).unwrap();
+    assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("esx"))), "This lab doesn't run as VMware ESXi.");
+    assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("aws1"))), "this host is a cloud account, not a server");
+    // In a cloud account: one VM per machine on AWS, none on GCP; a server isn't an account.
+    allowed(Runtime::Vm, &vms(), &account("aws1", true)).unwrap();
+    assert!(said(allowed(Runtime::Vm, &vms(), &account("gcp1", true))).starts_with("This lab doesn't run as one VM per machine on"));
+    assert_eq!(said(allowed(Runtime::Vm, &vms(), &account("pve", false))), "this host is a server, not a cloud account");
+    // A container lab as one VM in an account.
+    allowed(Runtime::Docker, &dual(), &account("gcp1", false)).unwrap();
+    // A cloud-services lab runs in an account, nowhere else.
+    allowed(Runtime::Cloud, &cloud(), &account("aws1", false)).unwrap();
+    assert_eq!(allowed(Runtime::Cloud, &cloud(), &docker(None, false)).unwrap_err().code(), Code::PickCloudAccount);
+    // A host since removed is said so, not taken for another.
+    assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("gone"))), "that host is no longer set up in the launcher");
+    // Here: a VM lab's VMs on a hypervisor it runs on; never as containers.
+    allowed(Runtime::Vm, &vms(), &on(Virtualbox)).unwrap();
+    assert_eq!(allowed(Runtime::Vm, &vms(), &docker(None, false)).unwrap_err().code(), Code::NoHypervisor);
+}
