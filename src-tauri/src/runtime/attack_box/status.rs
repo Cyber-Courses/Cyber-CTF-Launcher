@@ -8,10 +8,14 @@ use serde::Serialize;
 /// The attack box beside a lab, as the lab page shows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools, reason = "what the lab page reads of the box, each its own fact: not a state machine")]
 pub struct AttackStatus {
     /// Whether the launcher reaches a run of the lab to put a box in (`attack_box::locate`):
     /// not on an ESXi host, nor beside a cloud-services lab.
     pub reachable: bool,
+    /// Whether the box is in the lab (the launcher added it), up or not: a box the runner has
+    /// stopped is started where it is, never added again.
+    pub added: bool,
     /// Whether the box is up (the runner has it running).
     pub running: bool,
     /// Its address on the network it joined (what the targets see), once running.

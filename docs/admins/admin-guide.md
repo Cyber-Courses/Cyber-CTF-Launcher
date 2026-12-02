@@ -344,7 +344,8 @@ deleting `runs/` (or the whole app data folder) leaves its machines running, and
 account, with nothing left to destroy them: stop labs first.
 
 **Keychain.** Secrets are kept in the OS credential store under the service `org.cyberctf.desktop`:
-the sign-in session (`session`, and `session.1`, `session.2`… when it is long) and one entry per
+the sign-in session (`session`, and on Windows `session.<id>.1`, `session.<id>.2`… when it is long,
+`<id>` changing at each save) and one entry per
 server or cloud account with a stored password or key (`server:<id>`), and one per attack box
 with the password of its player account (`attack-box:<lab>`, deleted when the box is taken out or
 the lab is removed; a locked keychain keeps it, and the removal lists it to delete by hand), and

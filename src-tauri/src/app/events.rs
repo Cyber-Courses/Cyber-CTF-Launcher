@@ -12,10 +12,6 @@ pub const MACHINE_SETUP_STEP: &str = "machine-setup-step";
 /// The website asks to start a lab here; its payload is the launch to confirm.
 pub const LAUNCH_CONFIRM: &str = "launch-confirm";
 
-/// A lab operation started, logged a line or ended (`run_service::RunEvent`); its payload is the
-/// event with its cursor (`run_service::Cursored`).
-pub const RUN_EVENT: &str = "run-event";
-
 /// A screen window's SSH tunnel ended on its own (its `ssh` exited); its payload is the window's
 /// label and why (`screen::TunnelClosed`).
 pub const SCREEN_TUNNEL_CLOSED: &str = "screen-tunnel-closed";
@@ -30,7 +26,8 @@ pub const ALL: [(&str, &str); 6] = [
     ("quitBlocked", QUIT_BLOCKED),
     ("machineSetupStep", MACHINE_SETUP_STEP),
     ("launchConfirm", LAUNCH_CONFIRM),
-    ("runEvent", RUN_EVENT),
+    // A lab operation started, logged a line or ended: the run service names it.
+    ("runEvent", crate::run_service::RUN_EVENT),
     ("screenTunnelClosed", SCREEN_TUNNEL_CLOSED),
     ("settingsChanged", SETTINGS_CHANGED),
 ];

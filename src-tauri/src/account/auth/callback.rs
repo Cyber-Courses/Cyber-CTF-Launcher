@@ -4,39 +4,47 @@
 use std::future::Future;
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::error::{Code, Error, Result};
 use crate::platform::config;
+use crate::platform::loopback_http::{Accept, read_head, serve_each};
 
-/// The first free loopback port registered on the OAuth client.
+/// The loopback ports a sign-in comes back to: the ones registered on the OAuth client.
+#[cfg(not(test))]
+const LOOPBACK_PORTS: [u16; 3] = config::REDIRECT_PORTS;
+
+/// In a unit test, any free one: tests running at once never compete for the registered three
+/// (no cyber-auth checks the redirect there).
+#[cfg(test)]
+const LOOPBACK_PORTS: [u16; 1] = [0];
+
+/// The first free loopback port a sign-in comes back to.
 pub(super) async fn bind_loopback() -> Result<(TcpListener, u16)> {
-    for port in config::REDIRECT_PORTS {
-        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)).await {
+    bind_first(&LOOPBACK_PORTS).await
+}
+
+/// The first of `ports` free on the loopback, bound, and its number.
+async fn bind_first(ports: &[u16]) -> Result<(TcpListener, u16)> {
+    for port in ports {
+        if let Ok(listener) = TcpListener::bind(("127.0.0.1", *port)).await {
+            let port = listener.local_addr()?.port();
             return Ok((listener, port));
         }
     }
     Err(Error::Invalid("no free login callback port (47290-47292)".into()))
 }
 
-/// The page the browser shows once Cyber Auth sends the player back. The launcher reveals its own
-/// window right after, so the page closes its tab where the browser allows it; where it can't,
-/// it shows how the sign-in went, in the launcher's look (its dark tokens, Paper when the
-/// browser is light).
-fn login_page(ok: bool) -> String {
-    const TEMPLATE: &str = include_str!("login-page.html");
-    const LOGO: &str = include_str!("../../../../public/logo-mark.svg");
-    const CHECK: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>"#;
-    const CROSS: &str = r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>"#;
-    // The SVG file starts with an XML prolog, which can't sit inside HTML.
-    let logo = LOGO.find("<svg").map_or("", |i| &LOGO[i..]);
-    let (state, icon, title, body) = if ok {
-        ("ok", CHECK, "You're signed in", "Cyber CTF is connected to your account and back in front.")
-    } else {
-        ("error", CROSS, "Sign-in didn't finish", "It was cancelled or the link expired. Back in Cyber CTF, press Sign in again.")
-    };
-    TEMPLATE.replace("__STATE__", state).replace("__LOGO__", logo).replace("__ICON__", icon).replace("__TITLE__", title).replace("__BODY__", body)
+/// The answer the browser gets once Cyber Auth sends the player back: a redirect to the
+/// website's page saying how the sign-in went, so the tab leaves the 127.0.0.1 address (and the
+/// code in it). The code is spent by then, and no referrer carries it on.
+fn sign_in_redirect(ok: bool) -> String {
+    let result = if ok { "done" } else { "failed" };
+    format!(
+        "HTTP/1.1 303 See Other\r\nLocation: {}/{result}\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        config::SIGN_IN_PAGE
+    )
 }
 
 /// The redirect's URL, from the raw request's target (`GET /callback?code=… HTTP/1.1`).
@@ -61,34 +69,9 @@ pub(super) fn outcome(url: &url::Url) -> Result<(String, String)> {
     }
 }
 
-fn html_response(page: &str) -> String {
-    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len())
-}
-
 /// How long a connection may take to send its request line and headers. A browser opens
 /// speculative connections that send nothing; each is read on its own and dropped after this.
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// A connection's request head (up to the blank line, at most 8 KiB), or None when it sends
-/// nothing in time.
-async fn read_request(stream: &mut TcpStream) -> Option<String> {
-    let read = async {
-        let mut buf = Vec::with_capacity(1024);
-        let mut chunk = [0u8; 1024];
-        loop {
-            let n = stream.read(&mut chunk).await.ok()?;
-            if n == 0 {
-                break;
-            }
-            buf.extend_from_slice(&chunk[..n]);
-            if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.windows(2).any(|w| w == b"\n\n") || buf.len() >= 8192 {
-                break;
-            }
-        }
-        Some(String::from_utf8_lossy(&buf).into_owned())
-    };
-    tokio::time::timeout(READ_TIMEOUT, read).await.ok().flatten().filter(|r| !r.is_empty())
-}
 
 /// Whether a callback URL belongs to this sign-in: it carries the `state` this login sent.
 pub(super) fn state_matches(url: &url::Url, state: &str) -> bool {
@@ -96,51 +79,55 @@ pub(super) fn state_matches(url: &url::Url, state: &str) -> bool {
 }
 
 /// Waits for the browser's redirect for this sign-in (`state`), then finishes it with
-/// `finish(code)` (the token exchange) before answering the browser: the page says "signed in"
-/// only once that succeeded. Each connection is read in its own task, so an idle one (a
+/// `finish(code)` (the token exchange) before answering the browser: it is sent to the "signed
+/// in" page only once that succeeded. Each connection is read in its own task, so an idle one (a
 /// browser's preconnect) can't hold up the real redirect, and a callback with a wrong or missing
-/// state is answered and ignored.
-pub(super) async fn receive<T, F, Fut>(listener: TcpListener, state: &str, mut finish: F) -> Result<T>
+/// state is answered and ignored. A connection that couldn't be accepted (reset before it was
+/// taken, no file descriptor left for a moment) is not the redirect either: the wait goes on
+/// (`serve_each`).
+pub(super) async fn receive<L, T, F, Fut>(listener: L, state: &str, mut finish: F) -> Result<T>
 where
+    L: Accept,
     F: FnMut(String) -> Fut,
     Fut: Future<Output = Result<T>>,
 {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<(TcpStream, url::Url)>(8);
-    loop {
-        tokio::select! {
-            accepted = listener.accept() => {
-                let (mut stream, _) = accepted?;
-                let tx = tx.clone();
-                tokio::spawn(async move {
-                    let Some(url) = read_request(&mut stream).await.as_deref().and_then(request_url) else { return };
-                    if url.path() != "/callback" {
-                        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
-                        return;
-                    }
-                    let _ = tx.send((stream, url)).await;
-                });
+    let accepting = serve_each(&listener, |mut stream| {
+        let tx = tx.clone();
+        async move {
+            let Some(url) = read_head(&mut stream, READ_TIMEOUT).await.and_then(|head| request_url(&head.text)) else { return };
+            if url.path() != "/callback" {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                return;
             }
-            Some((mut stream, url)) = rx.recv() => {
-                if !state_matches(&url, state) {
-                    // Not this sign-in's redirect (an old tab, another page): keep waiting.
-                    let _ = stream.write_all(html_response(&login_page(false)).as_bytes()).await;
-                    continue;
-                }
-                let result = match outcome(&url) {
-                    Ok((code, _)) => finish(code).await,
-                    Err(e) => Err(e),
-                };
-                let _ = stream.write_all(html_response(&login_page(result.is_ok())).as_bytes()).await;
-                let _ = stream.shutdown().await;
-                return result;
-            }
+            let _ = tx.send((stream, url)).await;
         }
+    });
+    tokio::pin!(accepting);
+    loop {
+        let (mut stream, url) = tokio::select! {
+            never = &mut accepting => match never {},
+            Some(callback) = rx.recv() => callback,
+        };
+        if !state_matches(&url, state) {
+            // Not this sign-in's redirect (an old tab, another page): keep waiting.
+            let _ = stream.write_all(sign_in_redirect(false).as_bytes()).await;
+            continue;
+        }
+        let result = match outcome(&url) {
+            Ok((code, _)) => finish(code).await,
+            Err(e) => Err(e),
+        };
+        let _ = stream.write_all(sign_in_redirect(result.is_ok()).as_bytes()).await;
+        let _ = stream.shutdown().await;
+        return result;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::AsyncReadExt;
 
     #[test]
     fn the_callback_gives_the_code_and_state_or_the_error() {
@@ -157,15 +144,16 @@ mod tests {
     }
 
     #[test]
-    fn the_login_page_says_how_it_went() {
-        let ok = login_page(true);
-        assert!(ok.contains("You're signed in") && !ok.contains("__"), "placeholders left in the page");
-        // The launcher reveals itself: the page's first move is to close its tab, and it offers no
-        // way back that would make the browser ask about opening the app.
-        assert!(ok.contains("window.close()") && !ok.contains("cyberctf://") && !ok.contains("<button"));
-        assert!(login_page(false).contains("Sign-in didn't finish"));
-        assert!(html_response("hi").ends_with("Content-Length: 2\r\nConnection: close\r\n\r\nhi"));
+    fn the_browser_is_sent_on_to_the_website_page_saying_how_it_went() {
+        let done = sign_in_redirect(true);
+        assert!(done.starts_with("HTTP/1.1 303 See Other\r\n"), "{done}");
+        assert!(done.contains("\r\nLocation: https://www.cyberctf.org/launcher/sign-in/done\r\n"), "{done}");
+        assert!(done.contains("Referrer-Policy: no-referrer") && done.ends_with("Content-Length: 0\r\nConnection: close\r\n\r\n"));
+        assert!(sign_in_redirect(false).contains("Location: https://www.cyberctf.org/launcher/sign-in/failed\r\n"));
     }
+
+    const SIGNED_IN: &str = "/launcher/sign-in/done";
+    const FAILED: &str = "/launcher/sign-in/failed";
 
     async fn send(port: u16, request: &str) -> String {
         let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -195,7 +183,7 @@ mod tests {
         let (port, task) = waiting(Ok("token")).await;
         assert!(send(port, "GET /favicon.ico HTTP/1.1\r\n\r\n").await.starts_with("HTTP/1.1 404"));
         let page = send(port, "GET /callback?code=c1&state=s1 HTTP/1.1\r\n\r\n").await;
-        assert!(page.starts_with("HTTP/1.1 200") && page.contains("You're signed in"));
+        assert!(page.starts_with("HTTP/1.1 303") && page.contains(SIGNED_IN));
         assert_eq!(task.await.unwrap().unwrap(), "token:c1");
     }
 
@@ -205,7 +193,7 @@ mod tests {
         let (port, task) = waiting(Ok("token")).await;
         let _idle = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let page = tokio::time::timeout(Duration::from_secs(3), send(port, "GET /callback?code=c1&state=s1 HTTP/1.1\r\n\r\n")).await.unwrap();
-        assert!(page.contains("You're signed in"));
+        assert!(page.contains(SIGNED_IN));
         assert!(task.await.unwrap().is_ok());
     }
 
@@ -213,10 +201,10 @@ mod tests {
     async fn a_callback_with_a_wrong_or_missing_state_is_ignored() {
         // It ended the login before the state was checked.
         let (port, task) = waiting(Ok("token")).await;
-        assert!(send(port, "GET /callback?code=evil&state=other HTTP/1.1\r\n\r\n").await.contains("Sign-in didn't finish"));
-        assert!(send(port, "GET /callback?code=evil HTTP/1.1\r\n\r\n").await.contains("Sign-in didn't finish"));
+        assert!(send(port, "GET /callback?code=evil&state=other HTTP/1.1\r\n\r\n").await.contains(FAILED));
+        assert!(send(port, "GET /callback?code=evil HTTP/1.1\r\n\r\n").await.contains(FAILED));
         assert!(!task.is_finished());
-        assert!(send(port, "GET /callback?code=c2&state=s1 HTTP/1.1\r\n\r\n").await.contains("You're signed in"));
+        assert!(send(port, "GET /callback?code=c2&state=s1 HTTP/1.1\r\n\r\n").await.contains(SIGNED_IN));
         assert_eq!(task.await.unwrap().unwrap(), "token:c2");
     }
 
@@ -225,7 +213,7 @@ mod tests {
         // "Signed in" was shown before the token exchange ran.
         let (port, task) = waiting(Err(Error::Invalid("invalid_grant".into()))).await;
         let page = send(port, "GET /callback?code=c1&state=s1 HTTP/1.1\r\n\r\n").await;
-        assert!(page.contains("Sign-in didn't finish") && !page.contains("You're signed in"));
+        assert!(page.contains(FAILED) && !page.contains(SIGNED_IN));
         assert_eq!(task.await.unwrap().unwrap_err().to_string(), "invalid_grant");
     }
 
@@ -248,7 +236,7 @@ mod tests {
         assert_eq!(request_url("GET /callback?code=c&state=s1\n").unwrap().path(), "/callback");
         let (port, task) = waiting(Ok("token")).await;
         let page = send(port, "GET /callback?code=c1&state=s1\n\n").await;
-        assert!(page.contains("You're signed in"), "{page}");
+        assert!(page.contains(SIGNED_IN), "{page}");
         assert_eq!(task.await.unwrap().unwrap(), "token:c1");
     }
 
@@ -262,25 +250,39 @@ mod tests {
         let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (mut server, _) = listener.accept().await.unwrap();
         client.write_all(&vec![b'A'; 12_000]).await.unwrap();
-        let head = read_request(&mut server).await.unwrap();
+        let head = read_head(&mut server, READ_TIMEOUT).await.unwrap().text;
         assert!((8192..12_000).contains(&head.len()), "{}", head.len());
         assert_eq!(request_url(&head).unwrap().path(), "/");
         let mut client = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (mut server, _) = listener.accept().await.unwrap();
         client.write_all(b"\xff\xfe\n\n").await.unwrap();
-        let head = read_request(&mut server).await.unwrap();
+        let head = read_head(&mut server, READ_TIMEOUT).await.unwrap().text;
         assert_eq!(request_url(&head).unwrap().path(), "/");
         let client = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let (mut server, _) = listener.accept().await.unwrap();
         drop(client);
-        assert_eq!(read_request(&mut server).await, None);
+        assert_eq!(read_head(&mut server, READ_TIMEOUT).await, None);
+    }
+
+    /// Regression (#113): the first accept that failed (`ECONNABORTED`: a connection reset before
+    /// it was taken, `EMFILE`) ended the browser sign-in with that error, the browser still on
+    /// cyber-auth's page.
+    #[tokio::test]
+    async fn an_accept_that_fails_does_not_end_the_sign_in() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let flaky = crate::platform::loopback_http::flaky::Listener::failing(listener, 2);
+        let task = tokio::spawn(async move { receive(flaky, "s1", |code| async move { Ok(code) }).await });
+        let page = send(port, "GET /callback?code=c1&state=s1 HTTP/1.1\r\n\r\n").await;
+        assert!(page.contains(SIGNED_IN), "{page}");
+        assert_eq!(task.await.unwrap().expect("an accept that failed ended the sign-in"), "c1");
     }
 
     #[tokio::test]
     async fn receive_shows_the_failure_page_on_an_error() {
         let (port, task) = waiting(Ok("token")).await;
         let page = send(port, "GET /callback?error=access_denied&state=s1 HTTP/1.1\r\n\r\n").await;
-        assert!(page.contains("Sign-in didn't finish"));
+        assert!(page.contains(FAILED));
         assert!(task.await.unwrap().is_err());
     }
 
@@ -298,13 +300,16 @@ mod tests {
                 held.push(listener);
             }
         }
-        let err = bind_loopback().await.unwrap_err();
+        let err = bind_first(&config::REDIRECT_PORTS).await.unwrap_err();
         assert!(matches!(err, Error::Invalid(_)), "{err:?}");
         assert_eq!(err.to_string(), "no free login callback port (47290-47292)");
         drop(held);
-        let (listener, port) = bind_loopback().await.unwrap();
+        let (listener, port) = bind_first(&config::REDIRECT_PORTS).await.unwrap();
         assert!(config::REDIRECT_PORTS.contains(&port));
         assert_eq!(listener.local_addr().unwrap().port(), port);
+        // A test's sign-in comes back to any free port, never one of the registered three.
+        let (any, port) = bind_loopback().await.unwrap();
+        assert_eq!(any.local_addr().unwrap().port(), port);
     }
 }
 

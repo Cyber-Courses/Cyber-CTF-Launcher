@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { describeError } from "@/lib/errors";
 import { screenTunnelClosed, type TunnelClosed } from "@/lib/tauri/events";
@@ -84,7 +84,13 @@ function follow(v: Viewer, w: Watch): () => void {
  *  core for it, then draws a VNC screen into `host` through the window's bridge, or says how to
  *  open a Remote Desktop. Disconnects when the window goes or tries again. */
 export function useScreen(host: RefObject<HTMLDivElement | null>, attempt: number, setState: (s: ScreenState) => void) {
+  // The words in the language now, read through a ref: a language change must not connect the
+  // live screen again.
   const t = useT();
+  const tNow = useRef(t);
+  useEffect(() => {
+    tNow.current = t;
+  });
   useEffect(() => {
     let viewer: Viewer | null = null;
     let gone = false;
@@ -96,7 +102,7 @@ export function useScreen(host: RefObject<HTMLDivElement | null>, attempt: numbe
       try {
         connection = await screenConnect();
       } catch (e) {
-        if (!ended()) setState({ kind: "unavailable", message: describeError(e, t) });
+        if (!ended()) setState({ kind: "unavailable", message: describeError(e, tNow.current) });
         return;
       }
       if (ended()) return;
@@ -106,30 +112,39 @@ export function useScreen(host: RefObject<HTMLDivElement | null>, attempt: numbe
       }
       const target = host.current;
       if (!target || !connection.url) {
-        setState({ kind: "failed", message: t("shell.vmScreen.noViewer") });
+        setState({ kind: "failed", message: tNow.current("shell.vmScreen.noViewer") });
         return;
       }
       const Viewer = await loadViewer();
       if (ended()) return;
       const password = connection.password ?? "";
       // Why the screen never showed: where it didn't answer, when the core said where it is.
-      const noAnswer = connection.address ? t("shell.vmScreen.noAnswer", { address: connection.address }) : t("shell.vmScreen.noAnswerAnywhere");
+      const noAnswer = connection.address
+        ? tNow.current("shell.vmScreen.noAnswer", { address: connection.address })
+        : tNow.current("shell.vmScreen.noAnswerAnywhere");
       const v = new Viewer(target, connection.url, { credentials: { password }, wsProtocols: ["binary"] });
       viewer = v;
       v.scaleViewport = true;
       v.resizeSession = false;
       v.focusOnClick = true;
-      stopWaiting = follow(v, { setState, ended, password, noAnswer, lost: t("shell.vmScreen.lost"), refused: t("shell.vmScreen.securityFailure") });
+      stopWaiting = follow(v, {
+        setState,
+        ended,
+        password,
+        noAnswer,
+        lost: tNow.current("shell.vmScreen.lost"),
+        refused: tNow.current("shell.vmScreen.securityFailure"),
+      });
     };
     start().catch((e: unknown) => {
-      if (!ended()) setState({ kind: "failed", message: describeError(e, t) });
+      if (!ended()) setState({ kind: "failed", message: describeError(e, tNow.current) });
     });
     return () => {
       gone = true;
       stopWaiting();
       viewer?.disconnect();
     };
-  }, [host, attempt, setState, t]);
+  }, [host, attempt, setState]);
 }
 
 /** This window's label; none where no Tauri window hosts the page (the browser's dev mock). */

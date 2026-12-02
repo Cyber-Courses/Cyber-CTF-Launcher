@@ -290,7 +290,8 @@ fn named(kind: &Kind, step: Step) -> (&'static str, &'static str) {
         Step::Address => ("uplink", "The lab's router gets an address on the uplink"),
         Step::Ssh => ("ssh", "Reach the test VM over SSH"),
         Step::Exec => ("command", "Run a command inside the test VM"),
-        _ => ("cleanup", "Remove everything the test created"),
+        Step::Down => ("cleanup", "Remove everything the test created"),
+        _ => super::selftest_report::UNKNOWN_STEP,
     }
 }
 

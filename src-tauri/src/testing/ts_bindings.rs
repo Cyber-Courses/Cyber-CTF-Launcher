@@ -375,7 +375,7 @@ const SELFTEST_STEPS: &str = "SelfTestSteps";
 /// under ([`runtime::deploy_log`]), and of the runner's step ids, which the page's steps read (not
 /// a type: imported by its path, not from the index).
 fn write_deploy_log(dir: &Path) {
-    use runtime::deploy_log::{DONE_MARK, FAILED_CODE, FAILED_MARK, FETCH, PREPARE};
+    use runtime::deploy_log::{ADDING_ATTACK_BOX, ATTACK_BOX_NOT_ADDED, DONE_MARK, FAILED_CODE, FAILED_MARK, FETCH, PREPARE};
     let listed = |starts: &[&str]| starts.iter().map(|s| serde_json::to_string(s).unwrap()).collect::<Vec<_>>().join(", ");
     let doc_fetch = "/** How the launcher's lines start while it fetches and places the lab: the \"Download the lab\" step (Rust's `deploy_log::FETCH`). */";
     let doc_prepare = "/** How the launcher's lines start while it readies this machine for a lab's VMs: the \"Prepare this machine\" step when one\n *  comes first (Rust's `deploy_log::PREPARE`). */";
@@ -386,10 +386,15 @@ fn write_deploy_log(dir: &Path) {
         serde_json::to_string(FAILED_CODE.1).unwrap(),
         serde_json::to_string(DONE_MARK).unwrap(),
     );
+    let attack_box = format!(
+        "/** The line said when a lab just up gets its attack box in the same operation: what follows is the \"Add the attack box\"\n *  step (Rust's `deploy_log::ADDING_ATTACK_BOX`). */\nexport const ADDING_ATTACK_BOX = {};\n\n/** How the line starts when that box couldn't be added (Rust's `deploy_log::ATTACK_BOX_NOT_ADDED`). */\nexport const ATTACK_BOX_NOT_ADDED = {};\n",
+        serde_json::to_string(ADDING_ATTACK_BOX).unwrap(),
+        serde_json::to_string(ATTACK_BOX_NOT_ADDED).unwrap(),
+    );
     let doc_steps =
         "/** Every step id the runner says, in the order a format goes through its own (Rust's `deploy_log::step_ids`): the lab\n *  page names each. */";
     let text = format!(
-        "{HEADER}\n{marks}\n{doc_fetch}\nexport const FETCH_LINES: readonly string[] = [{}];\n\n{doc_prepare}\nexport const PREPARE_LINES: readonly string[] = [{}];\n\n{doc_steps}\nexport const STEP_IDS = [{}] as const;\n",
+        "{HEADER}\n{marks}\n{doc_fetch}\nexport const FETCH_LINES: readonly string[] = [{}];\n\n{doc_prepare}\nexport const PREPARE_LINES: readonly string[] = [{}];\n\n{attack_box}\n{doc_steps}\nexport const STEP_IDS = [{}] as const;\n",
         listed(&FETCH),
         listed(&PREPARE),
         listed(&runtime::deploy_log::step_ids()),

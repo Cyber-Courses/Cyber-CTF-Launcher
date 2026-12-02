@@ -51,9 +51,9 @@ fn a_failed_change_leaves_the_store_as_it_was() {
     let data = Data::new("rollback");
     let store = data.store();
     let w = Wire { code: Code::Other, message: "x".into() };
-    store.write(|tx| autostop::replace(tx, &[("a".into(), "m".into(), w.clone())])).unwrap();
+    store.write(|tx| autostop::replace(tx, &[("a".into(), "m".into(), w.clone())], &[])).unwrap();
     let failed = store.write(|tx| -> crate::error::Result<()> {
-        autostop::replace(tx, &[("b".into(), "m".into(), w.clone())])?;
+        autostop::replace(tx, &[("b".into(), "m".into(), w.clone())], &[])?;
         Err(Error::Invalid("no".into()))
     });
     assert!(failed.is_err());

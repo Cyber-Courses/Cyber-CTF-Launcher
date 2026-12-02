@@ -113,3 +113,33 @@ describe("Markdown: inline edges", () => {
     expect(openUrl).toHaveBeenCalledWith("https://example.com/docs");
   });
 });
+
+describe("Markdown: tables", () => {
+  const cellsOf = (c: HTMLElement, sel: string) => [...c.querySelectorAll(sel)].map((e) => e.textContent);
+
+  it("renders a GFM table with inline code in its cells, right after a heading", () => {
+    // Regression: a brief's accounts table showed as one paragraph of pipes.
+    const c = md(
+      "## Your accounts\n\n| Service | Username | Password |\n| --- | --- | --- |\n| Gitea | `alice` | `alice` |\n| Jenkins | `admin` | `admin` |\n\nafter",
+    );
+    expect(cellsOf(c, "th")).toEqual(["Service", "Username", "Password"]);
+    expect(cellsOf(c, "tbody tr:first-child td")).toEqual(["Gitea", "alice", "alice"]);
+    expect(c.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(c.querySelector("td code")?.textContent).toBe("alice");
+    expect(c.querySelector("p")?.textContent).toBe("after");
+  });
+
+  it("interrupts a paragraph, reads alignment and escaped pipes, and pads or trims a row to the header", () => {
+    const c = md("Intro line\nA | B\n:-- | --:\nx \\| y | 1 | extra\nonly");
+    expect(c.querySelector("p")?.textContent).toBe("Intro line");
+    expect(cellsOf(c, "tbody tr:first-child td")).toEqual(["x | y", "1"]);
+    expect(cellsOf(c, "tbody tr:last-child td")).toEqual(["only", ""]);
+    expect((c.querySelector("th:last-child") as HTMLElement).style.textAlign).toBe("right");
+  });
+
+  it("leaves pipes without a delimiter row as text, and a header whose columns don't match the delimiter's", () => {
+    expect(md("a | b\nc | d").querySelector("table")).toBeNull();
+    expect(md("| a | b |\n| --- |").querySelector("table")).toBeNull();
+    expect(md("text\n---").querySelector("table")).toBeNull();
+  });
+});

@@ -20,7 +20,8 @@ pub struct TestResult {
     /// is only exercised by Vagrant itself).
     pub(super) authenticated: Option<bool>,
     pub(super) latency_ms: Option<u64>,
-    pub(super) message: String,
+    /// What the test found, in a sentence.
+    pub(crate) message: String,
     /// The individual pre-flight checks (cloud accounts only; empty for servers). The UI shows
     /// these as a checklist so a failure points at the exact thing to fix.
     #[serde(default)]

@@ -21,10 +21,11 @@ pub(crate) fn of(app: &AppHandle) -> Arc<dyn RunService> {
     if let Some(service) = app.try_state::<Arc<dyn RunService>>() {
         return Arc::clone(&service);
     }
-    let made: Arc<dyn RunService> = match LocalRunService::of(&crate::platform::AppDirs::from(app)) {
+    let contexts = || (app.state::<crate::runtime::Context>().inner().clone(), app.state::<crate::account::Context>().inner().clone());
+    let made: Arc<dyn RunService> = match LocalRunService::of_with(&crate::platform::AppDirs::from(app), contexts) {
         Ok(service) => service,
         // No data folder: a service of its own, whose operations fail on the folder they need.
-        Err(_) => Arc::new(LocalRunService::new(crate::platform::AppDirs::from(app))),
+        Err(_) => Arc::new(LocalRunService::new(crate::platform::AppDirs::from(app), contexts())),
     };
     app.manage(made);
     Arc::clone(&app.state::<Arc<dyn RunService>>())
@@ -42,12 +43,14 @@ pub(crate) async fn run(app: &AppHandle, request: Request) -> Result<()> {
     service.events().ended(&id).await.map_err(Error::from)
 }
 
-/// Connects the app's run service to the webview (every event, as [`RUN_EVENT`]) and picks up the
-/// operations an earlier run of the app left running.
+/// Connects the app's run service to the webview (every event, as [`RUN_EVENT`]) and to the
+/// screens ([`crate::screen::on_run_event`]), and picks up the operations an earlier run of the
+/// app left running.
 pub(crate) fn start(app: &AppHandle) {
     let service = of(app);
     let to = app.clone();
     service.events().listen(Box::new(move |e| crate::app::events::emit(&to, RUN_EVENT, e.clone())));
+    service.events().listen(Box::new(crate::screen::on_run_event));
     // What another process asks of the runner service (an earlier run of the app, the command
     // line), told as it happens; followed again whenever the service's stream ends.
     let following = Arc::clone(&service);

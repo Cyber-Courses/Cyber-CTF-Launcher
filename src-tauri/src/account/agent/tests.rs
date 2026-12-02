@@ -6,7 +6,13 @@ use super::*;
 /// in `prompts`, and a no-op notification (a system notification has nothing to show here).
 pub(super) fn test_deps(t: &crate::testing::test_app::TestApp, prompts: Arc<Mutex<Vec<LaunchRequest>>>) -> Deps {
     let prompt = move |request: &LaunchRequest| prompts.lock().unwrap().push(request.clone());
-    Deps::new(t.dirs(), Arc::new(prompt), Arc::new(|_: &str, _: &str| {}), Arc::new(|_: &str| Box::pin(async {}) as _))
+    Deps::new(
+        t.dirs(),
+        (crate::testing::context(), crate::testing::account()),
+        Arc::new(prompt),
+        Arc::new(|_: &str, _: &str| {}),
+        Arc::new(|_: &str| Box::pin(async {}) as _),
+    )
 }
 
 #[test]
@@ -54,9 +60,12 @@ async fn a_launch_runs_on_its_picked_host_else_as_the_saved_preference_says() {
     t.lab("web", &[("isoloom.yml", spec), (crate::runtime::lab::COMMIT_MARKER, COMMIT)]);
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     let on_aws = Claim { target: Some(aws), ..claim_of("web") };
-    assert_eq!(launch_place(&t.dirs(), &on_aws).await.unwrap(), Placement::Cloud { account: "aws1".into(), per_machine: false });
+    assert_eq!(
+        launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
+        Placement::Cloud { account: "aws1".into(), per_machine: false }
+    );
     let here = Placement::Docker { engine: None, default_ports: false };
-    assert_eq!(launch_place(&t.dirs(), &claim_of("web")).await.unwrap(), here, "here, on free ports");
+    assert_eq!(launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(), here, "here, on free ports");
 }
 
 #[tokio::test]
@@ -157,7 +166,7 @@ async fn the_agents_failures_with_the_website_are_logged_not_dropped() {
     let t = crate::testing::test_app::TestApp::new();
     crate::testing::logs::take_warnings();
     Box::pin(poll_once(&test_deps(&t, Arc::default()), "agent-1")).await;
-    report_failed("s-1".into(), "it broke".into()).await;
+    report_failed(&crate::testing::account(), "s-1".into(), "it broke".into()).await;
     assert_eq!(control_url("web", Err(Error::Invalid("no free port".into()))), None);
     assert_eq!(control_url("web", Ok(47100)).as_deref(), Some("http://127.0.0.1:47100"));
     let logged = crate::testing::logs::take_warnings();
@@ -191,4 +200,144 @@ async fn a_failed_claim_is_reported_and_the_next_one_still_runs() {
     claim_each(ids, claim, fail).await;
     assert_eq!(*claimed.lock().unwrap(), ["s-1", "s-2", "s-3"]);
     assert_eq!(*failed.lock().unwrap(), [("s-2".to_string(), "Web wasn't approved on this machine, so it didn't start on AWS.".to_string())]);
+}
+
+/// Approves (or refuses) the launch of session `sid` here as soon as it is asked.
+fn answer(sid: &'static str, approve: bool) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        while !confirm_launch(sid, approve) {
+            tokio::task::yield_now().await;
+        }
+    })
+}
+
+/// A test app with lab `id` installed at the claimed commit (nothing to download).
+fn app_with_lab(id: &str) -> crate::testing::test_app::TestApp {
+    let t = crate::testing::test_app::TestApp::new();
+    let spec = format!(
+        "version: 1\nname: {id}\nnetworks: {{ lab: {{ cidr: 10.70.0.0/24 }} }}\nmachines:\n  web: {{ networks: {{ lab: 10 }}, app: {{ image: nginx:1.27 }} }}\n"
+    );
+    t.lab(id, &[("isoloom.yml", spec.as_str()), (crate::runtime::lab::COMMIT_MARKER, COMMIT)]);
+    t
+}
+
+/// The `updateLabSession` answer the website gives.
+fn updated() -> Value {
+    json!({ "data": { "updateLabSession": { "id": "s-1" } } })
+}
+
+#[tokio::test]
+async fn a_website_launch_is_claimed_approved_started_and_reported_running_here() {
+    use crate::testing::backend::Backend;
+    let t = app_with_lab("web");
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    let claim = json!({ "data": { "claimLaunch": claim_json("web") } });
+    let backend = Backend::serve(vec![(200, claim), (200, updated()), (200, updated())]).await;
+    let notified = Arc::new(Mutex::new(Vec::new()));
+    let seen = notified.clone();
+    let notify = move |title: &str, body: &str| seen.lock().unwrap().push(format!("{title}: {body}"));
+    let deps = Deps::new(
+        t.dirs(),
+        (crate::testing::context(), backend.account()),
+        Arc::new(|_: &LaunchRequest| {}),
+        Arc::new(notify),
+        Arc::new(|_: &str| Box::pin(async {}) as _),
+    );
+    let approved = answer("s-1", true);
+    let started = Arc::new(Mutex::new(None));
+    let start = |launch: labs::Launch, place: Placement, present: bool| {
+        *started.lock().unwrap() = Some((launch.lab_id, place, present));
+        async { Ok(Some("http://127.0.0.1:8080".to_string())) }
+    };
+    claim_and_start(&deps, "s-1", start).await.unwrap();
+    approved.await.unwrap();
+    assert_eq!(*started.lock().unwrap(), Some(("web".into(), Placement::Docker { engine: None, default_ports: false }, false)));
+    let calls = backend.calls();
+    assert_eq!(calls[0]["variables"]["id"], "s-1");
+    assert_eq!((&calls[1]["variables"]["s"], &calls[1]["variables"]["m"]), (&json!("PULLING"), &json!("Waiting for approval on your machine")));
+    let running = &calls[2]["variables"];
+    assert_eq!((&running["s"], &running["u"], &running["m"]), (&json!("RUNNING"), &json!("http://127.0.0.1:8080"), &json!("Running on your machine")));
+    assert!(running["c"].as_str().unwrap().starts_with("http://127.0.0.1:"), "the co-location check's address");
+    assert_eq!(notified.lock().unwrap().len(), 1);
+    assert!(notified.lock().unwrap()[0].starts_with("Lab running: A lab launched from the website is now running on "));
+}
+
+#[tokio::test]
+async fn a_lab_that_ran_but_couldnt_be_reported_is_stopped_and_a_failed_start_too() {
+    use crate::testing::backend::Backend;
+    let t = app_with_lab("web");
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    let claim = || (200, json!({ "data": { "claimLaunch": claim_json("web") } }));
+    let refused = (200, json!({ "errors": [{ "message": "session gone" }] }));
+    let backend = Backend::serve(vec![claim(), (200, updated()), refused, claim(), (200, updated())]).await;
+    let deps = test_deps(&t, Arc::default()).reaching(backend.account());
+    crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
+    let approved = answer("s-1", true);
+    let ran = |_: labs::Launch, _: Placement, _: bool| async { Ok(None) };
+    let err = claim_and_start(&deps, "s-1", ran).await.unwrap_err();
+    approved.await.unwrap();
+    assert!(err.to_string().contains("session gone"), "{err}");
+    let approved = answer("s-1", true);
+    let failed = |_: labs::Launch, _: Placement, _: bool| async { Err(Error::Invalid("one service is unhealthy".into())) };
+    let err = claim_and_start(&deps, "s-1", failed).await.unwrap_err();
+    approved.await.unwrap();
+    assert!(err.to_string().starts_with("one service is unhealthy"), "{err}");
+    assert_eq!(backend.calls().len(), 5);
+}
+
+#[tokio::test]
+async fn a_pending_launch_that_fails_is_marked_failed_on_the_website() {
+    use crate::testing::backend::Backend;
+    let t = crate::testing::test_app::TestApp::new();
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    crate::testing::logs::take_warnings();
+    let pending = json!({ "data": { "myPendingLaunches": [{ "id": "s-1" }, { "id": "s-2" }] } });
+    let no_claim = || (200, json!({ "errors": [{ "message": "already claimed" }] }));
+    let not_marked = json!({ "errors": [{ "message": "no such session" }] });
+    let backend = Backend::serve(vec![(200, pending), no_claim(), (200, not_marked), no_claim(), (200, updated())]).await;
+    Box::pin(poll_once(&test_deps(&t, Arc::default()).reaching(backend.account()), "agent-1")).await;
+    let calls = backend.calls();
+    assert_eq!((&calls[2]["variables"]["s"], &calls[2]["variables"]["m"]), (&json!("FAILED"), &json!("already claimed")));
+    let logged = crate::testing::logs::take_warnings();
+    assert!(logged.iter().any(|w| w.contains("lab session s-1 couldn't be marked failed on the website: no such session")), "{logged:?}");
+    assert_eq!(calls[4]["variables"]["id"], "s-2", "the next one still ran, and was marked failed");
+}
+
+#[tokio::test]
+async fn a_claimed_start_that_fails_at_once_has_nothing_to_undo_and_a_failed_undo_is_said() {
+    let t = crate::testing::test_app::TestApp::new();
+    let deps = test_deps(&t, Arc::default());
+    // A claim naming a lab id that isn't one: refused before anything is downloaded or started.
+    let mut bad = claim_of("web").launch;
+    bad.lab_id = "../web".into();
+    let err = run_claimed(&deps, &bad, &Placement::Docker { engine: None, default_ports: false }, false).await.unwrap_err();
+    assert!(!err.to_string().contains("Stopping what it had started failed"), "{err}");
+    // A lab whose stop fails (its host is gone): the failure says it may still run.
+    let id = "agent-undo";
+    t.lab(id, &[]);
+    crate::runtime::test_support::record_run(t.data(), id, Some("gone-host"), "proxmox", "ready");
+    crate::testing::logs::take_warnings();
+    let err = undo_start(&deps, id, Runtime::Docker, false, Error::Invalid("unhealthy.".into())).await;
+    assert!(err.to_string().starts_with("unhealthy. Stopping what it had started failed too ("), "{err}");
+    assert!(crate::testing::logs::take_warnings().iter().any(|w| w.starts_with("stopping what a failed launch of agent-undo started: ")));
+}
+
+#[tokio::test]
+async fn a_website_launch_brings_its_lab_up_here_and_reports_where_it_is() {
+    use crate::runtime::isothrum::compose_engine::{self, Containers};
+    use crate::testing::backend::Backend;
+    let t = crate::testing::test_app::TestApp::new();
+    let spec = "version: 1\nname: web\nnetworks: { lab: { cidr: 10.30.0.0/24 } }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
+    t.lab("web", &[("isoloom.yml", spec), (crate::runtime::lab::COMMIT_MARKER, COMMIT)]);
+    let engine = compose_engine::serve_for(&t.dirs());
+    crate::account::auth::sign_in_for_test("ada@example.com").await;
+    let claim = json!({ "data": { "claimLaunch": claim_json("web") } });
+    let backend = Backend::serve(vec![(200, claim), (200, updated()), (200, updated())]).await;
+    let approved = answer("s-1", true);
+    Box::pin(claim_and_run(&test_deps(&t, Arc::default()).reaching(backend.account()), "s-1")).await.unwrap();
+    approved.await.unwrap();
+    assert_eq!(engine.lock().unwrap().containers, Containers::Up);
+    let running = &backend.calls()[2]["variables"];
+    assert_eq!(running["s"], "RUNNING");
+    assert!(running["u"].as_str().is_some_and(|u| u.starts_with("http://127.0.0.1:")), "{running}");
 }

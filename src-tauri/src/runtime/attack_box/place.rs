@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 use crate::platform::AppDirs;
 use crate::runtime::host::{self, Failed, Host};
 use crate::runtime::providers::Provider;
-use crate::runtime::{Runtime, lab};
+use crate::runtime::{Context, Runtime, lab};
 use isothrum_machine::{Arch, HostOs};
 
 /// The lab the box joins: its run (`host`, [`crate::runtime::host`]), its folder, the Isoloom
@@ -61,22 +61,32 @@ pub(crate) struct Pick<'a> {
     pub(crate) image: &'a str,
     /// A VM box gets Kali's desktop.
     pub(crate) desktop: bool,
+    /// The lab network the box joins (else the seat the lab declares, else its first network).
+    pub(crate) network: Option<&'a str>,
 }
 
 impl Placed {
-    /// Adds the box onto `network` (else the lab's first machine's), from `image` beside
-    /// containers, then brings the run up to date with it.
+    /// Adds the box onto the picked network (else the lab's first machine's), from the picked
+    /// image beside containers, set up with `ctx`'s scripts, then brings the run up to date with it.
     ///
     /// A failure before the run could have changed puts the lab back as it was (the box out of
     /// its spec, its files regenerated): the box's spec or the lab's files couldn't be written,
     /// the run's place couldn't be reached, or the runner refused before acting (the run isn't
     /// up, another operation holds it). A failure while the runner changed the run keeps the box
     /// in the lab, so the learner's Stop retires whatever of it the run already has.
-    pub(crate) async fn add(&self, dirs: &AppDirs, pick: Pick<'_>, network: Option<&str>, log: &mut impl FnMut(String)) -> Result<()> {
+    ///
+    /// A box in the lab already (one the run has stopped, or one whose add failed while the run
+    /// changed) isn't added again: the run is brought up to date with the lab as it is, which
+    /// starts it where it was, with its password and seat; `pick` is the first add's.
+    pub(crate) async fn add(&self, ctx: &Context, dirs: &AppDirs, pick: Pick<'_>, log: &mut (impl FnMut(String) + Send)) -> Result<()> {
+        if super::added(&self.dir)? {
+            lab::prepare(&self.dir, self.target)?;
+            return self.host.update(dirs, log).await.map_err(|f| f.error);
+        }
         let kind = if self.vm { Kind::Vm { desktop: pick.desktop } } else { Kind::Container { image: pick.image } };
         let shared = self.shared_folder(dirs, log).await?;
-        let scripts = super::scripts::fetch(dirs, log).await?;
-        let written = super::add(&self.dir, kind, self.cpu(), network, Inside { scripts: &scripts, shared: shared.as_ref() })
+        let scripts = ctx.scripts.scripts(dirs, log).await?;
+        let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref() })
             .and_then(|()| lab::prepare(&self.dir, self.target).map(drop));
         let failed = match written {
             Err(error) => Failed { error, run_changed: false },
@@ -126,7 +136,7 @@ impl Placed {
                 status_of(&status, &name, network.as_deref(), declared.as_deref(), self.vm)
             }
         };
-        Ok(AttackStatus { reachable: true, networks: pickable, default_network: default, ..seen })
+        Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, ..seen })
     }
 
     /// The command that opens a shell into the box, as the player's account ([`super::PLAYER`]).
@@ -319,7 +329,10 @@ mod tests {
         };
         let placed = Placed { host: Host { run, conn: Some(conn) }, dir: dir.to_path_buf(), target, vm: false };
         let dirs = AppDirs::new(Some(home), None);
-        let err = placed.add(&dirs, Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap_err();
+        let err = placed
+            .add(&crate::testing::context(), &dirs, Pick { image: "kalilinux/kali-rolling", desktop: false, network: None }, &mut |_| {})
+            .await
+            .unwrap_err();
         assert!(err.to_string().starts_with("Your sign-in to AWS has expired"), "{err}");
         assert!(!super::super::added(&dir).unwrap(), "the box is out of the lab's spec again");
         assert!(!dir.join(lab::overlay::FILE).exists(), "and the launcher's layer gone");

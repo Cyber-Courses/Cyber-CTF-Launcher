@@ -197,6 +197,18 @@ fn the_failures_people_hit_are_said_with_what_to_do() {
     assert!(said(&esxi, Failure::NoSsh(report("refused"))).contains("at its address on port group Test Net"));
     assert_eq!(said(&pve, Failure::Unreachable("10.0.0.5:8006".into())), "no answer on 10.0.0.5:8006");
     assert_eq!(said(&pve, Failure::Command { exit: 1, output: "nope\n".into() }), "the command inside the test VM failed: nope");
+    assert_eq!(
+        said(&esxi, Failure::NoBox(report("  could not resolve app.vagrantup.com\n"))),
+        "Vagrant couldn't get the test VM's box for VMware (it needs internet). Details: could not resolve app.vagrantup.com"
+    );
+    let power = said(&esxi, Failure::PowerOn(report("Failed to power on: insufficient memory")));
+    assert!(
+        power.starts_with("The ESXi host couldn't power on the test VM (not enough free memory")
+            && power.ends_with("Details: Failed to power on: insufficient memory"),
+        "{power}"
+    );
+    // The runner's other failures: through the app's mapping of its codes, its words kept.
+    assert!(said(&pve, Failure::Runner(report("terraform apply failed"))).contains("terraform apply failed"));
     // An earlier test's VM that couldn't be removed: where its state is kept.
     let left = said(&pve, Failure::Leftover(report("the VM is locked")));
     assert!(left.contains("the VM is locked; the test VM couldn't be removed from the host. Its state is kept in /data/selftest/server/ab12"), "{left}");

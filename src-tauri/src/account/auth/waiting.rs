@@ -69,6 +69,12 @@ pub(super) fn begin() -> Waiting {
 }
 
 /// Ends the sign-in waiting now, if any, as cancelled.
+/// Whether a sign-in waits now (for its browser, a link or a code's approval).
+#[cfg(test)]
+pub(super) fn is_waiting() -> bool {
+    waiting().is_some()
+}
+
 pub(super) fn cancel() {
     if let Some((_, waiting)) = waiting().take() {
         let _ = waiting.send(());

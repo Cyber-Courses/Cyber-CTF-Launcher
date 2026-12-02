@@ -45,7 +45,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: ./.github/actions/setup-node-pnpm
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-machete@0.9.2,cargo-deny@0.20.2
       - uses: ./.github/actions/lint-tools
@@ -71,7 +71,7 @@ jobs:
         with:
           components: clippy
       - uses: ./.github/actions/setup-node-pnpm
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-nextest
       # The Rust contract tests run Isoloom's own example labs (spec_run.rs), from its dev: cloned
@@ -117,18 +117,24 @@ jobs:
           path: coverage/coverage-summary.json
           if-no-files-found: ignore
 
-  # The Rust core's line coverage, held to the check's floor.
-  coverage-rust:
-    runs-on: ubuntu-22.04
+  # The Rust core's line coverage on each system, each its own platform code: each writes its
+  # report as LCOV (no floor of its own here), and coverage-rust merges them.
+  coverage-rust-os:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/apt-deps
+      - if: startsWith(matrix.os, 'ubuntu')
+        uses: ./.github/actions/apt-deps
       - uses: ./.github/actions/setup-rust
         with:
           components: llvm-tools-preview
       - uses: ./.github/actions/setup-node-pnpm
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-llvm-cov,cargo-nextest
       # The Rust contract tests run Isoloom's own example labs (spec_run.rs), from its dev: cloned
@@ -138,6 +144,59 @@ jobs:
         env:
           ONLY: prereqs install coverage-rust
           CYBERCTF_TEST_ISOLOOM_DIR: ${{ runner.temp }}/isoloom
+          RUST_LINES_FLOOR: "0"
+          RUST_LCOV: ${{ runner.temp }}/rust.lcov
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-lcov-${{ matrix.os }}
+          path: ${{ runner.temp }}/rust.lcov
+          retention-days: 14
+
+  # The Rust lines only the real app runs (its startup, windows, menus): the desktop end-to-end's
+  # specs a runner can meet (the shell group: no VM nor account; but labs, whose lab start on an
+  # instrumented debug build outlasts its wait here, which the rig runs) on an app built with
+  # coverage instrumentation, under Xvfb (no window manager: its maximize and minimize checks skip,
+  # as openbox made a maximize click fail here) (scripts/release/e2e-coverage.sh).
+  # coverage-rust merges its report.
+  coverage-e2e:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/apt-deps
+        with:
+          extra-packages: xvfb dbus-x11
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: llvm-tools-preview
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: cargo-llvm-cov
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/release/e2e-coverage.sh "$RUNNER_TEMP/rust.lcov" --group shell
+        env:
+          SKIP: labs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-lcov-e2e-linux
+          path: ${{ runner.temp }}/rust.lcov
+          retention-days: 14
+
+  # The Rust core's line coverage across the systems and the desktop end-to-end, held to a floor: a
+  # line counts as covered when a test runs it on any of them (scripts/release/coverage-merge.ts).
+  coverage-rust:
+    needs: [coverage-rust-os, coverage-e2e]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-lcov-*
+          path: ${{ runner.temp }}/lcov
+      - run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/coverage-merge.ts --floor 94.8 "$RUNNER_TEMP"/lcov/*/rust.lcov
 
   # The real frontend in Chromium, every screen and locale, the commands answered by the dev mock.
   e2e-mock:

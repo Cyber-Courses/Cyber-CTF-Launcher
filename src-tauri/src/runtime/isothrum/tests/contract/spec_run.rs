@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::super::*;
 use crate::runtime::LabStatus;
+use crate::runtime::isothrum::compose_engine::{compose_asked, listed_state};
 
 /// Isoloom's examples these tests run, as containers and as VMs: a web page and a cache (a message
 /// naming the page's URL), an API on a fixed host port with launch inputs, a DNS server published

@@ -4,6 +4,7 @@
 
 use isothrum_runner::{EventKind, Format, Status, StepState, WarningCode};
 
+use super::compose_engine::{Containers, Engine, answer, compose_verb};
 use super::test_lab::prelude::*;
 use super::*;
 use crate::error::Error;
@@ -14,31 +15,6 @@ use isothrum_runner::HostPort;
 mod contract;
 
 const SPEC: &str = "version: 1\nname: t\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\ninputs: { CTF_LAUNCH_TOKEN: { default: dev-launch-token } }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http, publish: 8080 } }\n    files: [{ path: /run/lab/token, input: CTF_LAUNCH_TOKEN }]\n    app: { image: nginx:1.27 }\nchecks:\n  - { http: \"http://web/\" }\nmessage: |\n  Open http://localhost:{{ machines.web.ports.web.published }}/\n";
-
-/// Where the fake project's containers are, and the host port its web port got.
-#[derive(Debug, Default)]
-struct Engine {
-    containers: Containers,
-    host_port: u16,
-    /// `compose up` fails (Compose's own error) from now on.
-    failing_up: bool,
-    /// `compose pull` fails (the registry's refusal) from now on.
-    failing_pull: bool,
-    /// `compose up` is told here as it begins, then runs until it is cut short (a long download).
-    held_up: Option<std::sync::Arc<tokio::sync::Notify>>,
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum Containers {
-    #[default]
-    None,
-    Up,
-    Stopped,
-    /// Frozen by `compose pause`: there, and listed without `--all`.
-    Paused,
-    /// Running, web's health check failing: a lab not up yet.
-    Unhealthy,
-}
 
 /// An installed lab (`<labs>/web`) with its files generated, a runner home, and the fake engine.
 type Fixture = Scripted<Engine>;
@@ -65,86 +41,6 @@ impl Fixture {
     }
 }
 
-/// The fake Compose engine's answer to `call`.
-fn answer(engine: &Mutex<Engine>, call: &Call) -> Reply {
-    let mut e = locked(engine);
-    let (verb, rest) = match compose_asked(call, e.containers) {
-        Ok(asked) => asked,
-        Err(answered) => return answered,
-    };
-    let has = |flag: &str| rest.iter().any(|a| a == flag);
-    match verb {
-        "ps" => Reply::ok(&ps(e.containers, has("--all"), e.host_port)),
-        // The services the project declares (the runner reads a service its listing lacks as gone).
-        "config" if has("--services") => Reply::ok("web\n"),
-        "config" => Reply::ok(
-            r#"{"services":{"web":{"ports":[{"target":80,"host_ip":"127.0.0.1","published":"","protocol":"tcp"}]}},"networks":{"lab":{"name":"cyberctf-web_lab"}}}"#,
-        ),
-        // Compose pulls what it lacks inside its `up`.
-        "up" if e.failing_pull && !has("--no-recreate") => {
-            Reply::fail(18, "Error response from daemon: toomanyrequests: You have reached your pull rate limit")
-        }
-        // A resume: what exists is started as it is.
-        "up" if has("--no-recreate") => {
-            if e.containers == Containers::Stopped {
-                e.containers = Containers::Up;
-            }
-            Reply::ok("")
-        }
-        "up" if e.failing_up => Reply::fail(1, "Error response from daemon: pull access denied"),
-        "up" if e.held_up.is_some() => {
-            e.held_up.iter().for_each(|began| began.notify_one());
-            let mut held = Reply::ok("");
-            held.delay = std::time::Duration::from_secs(3600);
-            held
-        }
-        "up" => {
-            e.containers = Containers::Up;
-            e.host_port = if call.env("ISOLOOM_PUBLISH_FIXED").is_some() { 8080 } else { 41873 };
-            Reply::ok(" Container cyberctf-web-web-1  Started")
-        }
-        "run" if rest.iter().any(|a| a == "isoloom-check") => Reply::ok("isoloom-check: PASS http://web/\nisoloom-check: END 1 passed, 0 failed"),
-        "stop" => {
-            if e.containers == Containers::Up {
-                e.containers = Containers::Stopped;
-            }
-            Reply::ok("")
-        }
-        "pause" => {
-            if e.containers == Containers::Up {
-                e.containers = Containers::Paused;
-            }
-            Reply::ok("")
-        }
-        "unpause" => {
-            if e.containers == Containers::Paused {
-                e.containers = Containers::Up;
-            }
-            Reply::ok("")
-        }
-        "down" => {
-            e.containers = Containers::None;
-            Reply::ok("")
-        }
-        _ => Reply::ok(""),
-    }
-}
-
-/// The Compose verb of `call` and its arguments, past the project's `-p`, `-f` and `--profile`
-/// options; none for a call that isn't `docker compose`.
-fn compose_verb(call: &Call) -> Option<(&str, &[String])> {
-    // A run pinned to an engine names its context first (`docker --context <it> compose …`).
-    let start = if call.args.first().is_some_and(|a| a == "--context") { 2 } else { 0 };
-    if call.program != "docker" || call.args.get(start).map(String::as_str) != Some("compose") {
-        return None;
-    }
-    let mut i = start + 1;
-    while matches!(call.args.get(i).map(String::as_str), Some("-p" | "-f" | "--profile")) {
-        i += 2;
-    }
-    call.args.get(i).map(|verb| (verb.as_str(), &call.args[i + 1..]))
-}
-
 /// Whether `call` is `docker compose … <verb>` with `flag` among its arguments (none: any).
 fn is_compose(call: &Call, verb: &str, flag: Option<&str>) -> bool {
     compose_verb(call).is_some_and(|(v, rest)| v == verb && flag.is_none_or(|f| rest.iter().any(|a| a == f)))
@@ -153,42 +49,6 @@ fn is_compose(call: &Call, verb: &str, flag: Option<&str>) -> bool {
 /// The last `docker compose … <verb>` call (with `flag`, when given).
 fn last_compose(f: &Fixture, verb: &str, flag: Option<&str>) -> Option<Call> {
     f.fake.calls().into_iter().rev().find(|c| is_compose(c, verb, flag))
-}
-
-/// The Compose verb `call` asks and its arguments ([`compose_verb`]); else its answer: `docker ps
-/// -aq …` (whether any container of the project is there) answered from `containers`, nothing for
-/// any other call.
-fn compose_asked(call: &Call, containers: Containers) -> std::result::Result<(&str, &[String]), Reply> {
-    if call.program == "docker" && call.args.first().is_some_and(|a| a == "ps") && call.args.iter().any(|a| a == "-aq") {
-        return Err(Reply::ok(if containers == Containers::None { "" } else { "c1" }));
-    }
-    compose_verb(call).ok_or_else(|| Reply::ok(""))
-}
-
-/// The state `compose ps` lists the project's containers in (`--all`: stopped ones too); none
-/// when it lists none.
-fn listed_state(containers: Containers, all: bool) -> Option<&'static str> {
-    match containers {
-        Containers::None => None,
-        Containers::Stopped if !all => None,
-        Containers::Up | Containers::Unhealthy => Some("running"),
-        Containers::Stopped => Some("exited"),
-        Containers::Paused => Some("paused"),
-    }
-}
-
-/// `compose ps --format json` for the lab's web machine and Isoloom's probe.
-fn ps(containers: Containers, all: bool, host_port: u16) -> String {
-    let Some(state) = listed_state(containers, all) else { return String::new() };
-    let publisher = format!(r#"{{"URL":"127.0.0.1","PublishedPort":{host_port},"TargetPort":80,"Protocol":"tcp"}}"#);
-    let health = if containers == Containers::Unhealthy { "unhealthy" } else { "" };
-    [("web", health, publisher.as_str()), ("isoloom-probe", "", "")]
-        .iter()
-        .map(|(service, health, publishers)| {
-            format!(r#"{{"Service":"{service}","State":"{state}","Health":"{health}","ExitCode":0,"Publishers":[{publishers}]}}"#)
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn launch_env() -> Vec<(String, String)> {
@@ -611,14 +471,20 @@ fn placed_box(f: &Fixture) -> crate::runtime::attack_box::Placed {
     Placed { host: Host::here(f.run()), dir: f.home.dir.clone(), target: lab::Target::Docker, vm: false }
 }
 
+/// The box added to `placed`'s lab as the learner's Start attack box does, from the bare Kali
+/// image, set up with a unit test's stand-in scripts.
+async fn add_kali(placed: &crate::runtime::attack_box::Placed, dirs: &crate::platform::AppDirs) -> crate::error::Result<()> {
+    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    placed.add(&crate::testing::context(), dirs, pick, &mut |_| {}).await
+}
+
 #[tokio::test]
 async fn an_attack_box_refused_by_a_lab_that_is_not_up_leaves_the_lab_as_published() {
     let f = Fixture::new();
     let _tools = no_tools();
     let dirs = crate::platform::AppDirs::new(Some(f.home.root.clone()), None);
     let compose = std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
-    let err =
-        placed_box(&f).add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap_err();
+    let err = add_kali(&placed_box(&f), &dirs).await.unwrap_err();
     assert!(matches!(&err, crate::error::Error::RefusedBeforeActing(m) if m == "This lab isn't running. Start it first."), "{err}");
     assert!(!crate::runtime::attack_box::added(&f.home.dir).unwrap(), "the box is out of the lab's spec again");
     assert_eq!(std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap(), compose, "and its files as they were");
@@ -632,7 +498,7 @@ async fn an_attack_box_whose_start_failed_in_the_run_stays_in_the_lab_for_stop_t
     f.up().await;
     f.model().failing_up = true;
     let placed = placed_box(&f);
-    assert!(placed.add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.is_err());
+    assert!(add_kali(&placed, &dirs).await.is_err());
     assert!(crate::runtime::attack_box::added(&f.home.dir).unwrap(), "the run may hold some of it: kept, for a stop to retire");
     // The run failed: the runner brings it up to date with nothing until it is started again or
     // stopped (a failed run takes only those), so the box stays in the lab for a stop to take out.
@@ -652,8 +518,7 @@ async fn an_attack_box_whose_image_cant_be_downloaded_says_so_after_its_pull() {
     f.model().failing_pull = true;
     let ups = || f.fake.calls().iter().filter(|c| is_compose(c, "up", None)).count();
     let before = ups();
-    let err =
-        placed_box(&f).add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap_err();
+    let err = add_kali(&placed_box(&f), &dirs).await.unwrap_err();
     assert_eq!(
         err.code(),
         crate::error::Code::DownloadFailed {
@@ -664,21 +529,35 @@ async fn an_attack_box_whose_image_cant_be_downloaded_says_so_after_its_pull() {
     assert_eq!(ups(), before + 1, "the one update, cut short by its pull");
 }
 
+/// `f`'s lab up here, with the app's folders and where its attack box goes.
+async fn up_with_its_box(f: &Fixture) -> (crate::platform::AppDirs, crate::runtime::attack_box::Placed) {
+    f.up().await;
+    (crate::platform::AppDirs::new(Some(f.home.root.clone()), None), placed_box(f))
+}
+
 #[tokio::test]
 async fn an_attack_box_goes_in_and_out_of_the_run_with_the_labs_files() {
     let f = Fixture::new();
     let _tools = no_tools();
-    let dirs = crate::platform::AppDirs::new(Some(f.home.root.clone()), None);
-    f.up().await;
-    let placed = placed_box(&f);
+    let (dirs, placed) = up_with_its_box(&f).await;
     let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
     let updates = || f.fake.calls().iter().filter(|c| is_compose(c, "up", None)).count();
     let before = updates();
-    placed.add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap();
+    add_kali(&placed, &dirs).await.unwrap();
     // The lab's files regenerated with the box, then the run brought up to date with them.
     assert!(compose().contains("attackbox") && compose().contains("kalilinux/kali-rolling"));
     let added = updates();
     assert!(added > before, "the run brought up to date");
+    // Regression: Start on a box the run had stopped added a second box, at the next address
+    // down with a new password. The box in the lab is started where it is: the run brought up to
+    // date with the lab as it is.
+    let (first, password) = (compose(), crate::runtime::attack_box::sign_in(&f.home.dir, None).unwrap().map(|s| s.password));
+    assert!(placed.status().await.unwrap().added);
+    add_kali(&placed, &dirs).await.unwrap();
+    assert_eq!(compose(), first, "the same box, at the same seat");
+    assert_eq!(crate::runtime::attack_box::sign_in(&f.home.dir, None).unwrap().map(|s| s.password), password, "with the same password");
+    let added = updates();
+    assert!(added > before + 1, "the run brought up to date again, which starts the box");
     placed.remove(&dirs, &mut |_| {}).await.unwrap();
     // Out of the files, and the run brought up to date again (Compose drops the orphan).
     assert!(!compose().contains("attackbox"));
@@ -842,4 +721,42 @@ async fn a_running_lab_whose_whole_folder_is_gone_says_what_is_left() {
     let err = run.down(&mut |_| {}).await.unwrap_err().to_string();
     assert!(err.starts_with("This lab's files are gone (") && err.contains("cyberctf-web"), "{err}");
     assert!(last_compose(&f, "down", Some("--volumes")).is_none(), "nothing could be run on it");
+}
+
+/// A launch's values can be its token or a flag: a start's inputs print their names, never them.
+#[test]
+fn a_starts_inputs_print_their_names_never_their_values() {
+    let values = [("CTF_LAUNCH_TOKEN".to_owned(), "secret-launch-token".to_owned()), ("CTF_FLAG_MAIN".to_owned(), "CTF{secret-flag}".to_owned())];
+    let plain = ["CTF_API_URL".to_owned()];
+    let inputs = Inputs { values: &values, plain: &plain, default_ports: true, docker_context: Some("orbstack") };
+    let printed = format!("{inputs:?}");
+    assert!(printed.contains("\"CTF_LAUNCH_TOKEN\"") && printed.contains("\"CTF_FLAG_MAIN\"") && printed.contains("orbstack"), "{printed}");
+    assert!(!printed.contains("secret-launch-token") && !printed.contains("CTF{secret-flag}"), "{printed}");
+}
+
+/// With folder sharing on, a container box here binds the shared folder; one that can't be made
+/// any more is said on the add's log, and the box goes in without it rather than not at all.
+#[tokio::test]
+async fn an_attack_box_here_mounts_the_shared_folder_or_says_why_not() {
+    let f = Fixture::new();
+    let _tools = no_tools();
+    let (dirs, placed) = up_with_its_box(&f).await;
+    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
+    let shared = f.home.root.join("shared");
+    // Bound by its path (the box's spec mounts it at `MOUNT_POINT`).
+    let bind = format!("{}}}", shared.display());
+    crate::shared_folder::shared_folder_set(&dirs, true, &shared.to_string_lossy()).unwrap();
+    // The folder replaced by a file since it was chosen: it can't be made again.
+    std::fs::remove_dir(&shared).unwrap();
+    std::fs::write(&shared, b"not a folder").unwrap();
+    let mut said = Vec::new();
+    placed.add(&crate::testing::context(), &dirs, pick, &mut |l| said.push(l)).await.unwrap();
+    assert!(said.iter().any(|l| l.starts_with("The shared folder isn't mounted in the attack box: couldn't create")), "{said:?}");
+    assert!(compose().contains("attackbox") && !compose().contains(&bind), "the box, without the folder");
+    placed.remove(&dirs, &mut |_| {}).await.unwrap();
+    std::fs::remove_file(&shared).unwrap();
+    placed.add(&crate::testing::context(), &dirs, pick, &mut |_| {}).await.unwrap();
+    assert!(compose().contains(&bind) && compose().contains(&format!("target: {}", crate::shared_folder::MOUNT_POINT)), "bound in the box");
+    placed.remove(&dirs, &mut |_| {}).await.unwrap();
 }

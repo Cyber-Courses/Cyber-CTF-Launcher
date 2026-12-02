@@ -2,6 +2,7 @@
 //! quitting, and the log file.
 
 pub mod events;
+pub mod links;
 pub mod logging;
 pub mod menu;
 pub mod operations;
@@ -31,7 +32,7 @@ impl From<&AppHandle> for platform::AppDirs {
 
 /// Opens folder `path` in the system's file manager (through the opener plugin).
 pub fn open_folder(path: &std::path::Path) -> crate::error::Result<()> {
-    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| crate::error::Error::Invalid(format!("couldn't open {}: {e}", path.display())))
+    links::open_path(path).map_err(|e| crate::error::Error::Invalid(format!("couldn't open {}: {e}", path.display())))
 }
 
 /// Records this process's tools from now on in the runner's ledger in the app's data folder,
@@ -85,7 +86,7 @@ pub fn run() -> tauri::Result<()> {
 fn start(only: platform::sys::SingleThreaded) -> Started {
     // `<exe> serve --home <home>`: this process is the runner service of that home (see
     // `run_service::host`), nothing of the app starts.
-    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args()) {
+    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args_os()) {
         std::process::exit(code);
     }
     crate::runtime::server::connection_test::mark_started();
@@ -108,15 +109,16 @@ fn start(only: platform::sys::SingleThreaded) -> Started {
 }
 
 /// The app's services, made once here and reached through the app's state: the app and a unit
-/// test's app (`testing::test_app`) are put together alike.
-pub(crate) fn services(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntime> {
-    builder.manage(terminal::Terminals::default())
+/// test's app (`testing::test_app`) are put together alike, each with its runtime's `context` and
+/// its account's (the player's, or a test's fakes).
+pub(crate) fn services(builder: tauri::Builder<AppRuntime>, context: crate::runtime::Context, account: account::Context) -> tauri::Builder<AppRuntime> {
+    builder.manage(terminal::Terminals::default()).manage(context).manage(account)
 }
 
 /// The app: its plugins, window and menu events, and setup (`proxy_note`: what startup found of
 /// the system proxy, for the log).
 fn app_builder(proxy_note: Option<String>) -> tauri::Builder<AppRuntime> {
-    let mut builder = services(tauri::Builder::<AppRuntime>::new());
+    let mut builder = services(tauri::Builder::<AppRuntime>::new(), crate::runtime::Context::default(), account::Context::default());
     // First: a cyberctf:// link opened while the app runs goes to that window (Windows/Linux would
     // otherwise start a second instance). Off during a GUI e2e run (TAURI_WEBDRIVER_PORT set), so a
     // test instance runs beside an installed app and parallel runs don't collide.
@@ -320,7 +322,8 @@ fn setup(app: &mut App) {
     // folder and the two effects it reaches the player through (the launch prompt, a system
     // notification).
     let dirs = platform::AppDirs::from(app.handle());
-    let agent = account::agent::Deps::new(dirs.clone(), agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
+    let contexts = (app.state::<runtime::Context>().inner().clone(), app.state::<account::Context>().inner().clone());
+    let agent = account::agent::Deps::new(dirs.clone(), contexts, agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
     tauri::async_runtime::spawn(account::agent::run(agent));
     spawn_reaper(app.handle().clone());
 }

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { EVENTS } from "@/lib/tauri/generated/Events";
 import type { CommandError, Cursored, DeployStep, Operation, OperationId, Runtime } from "@/lib/tauri/generated";
 import { registerReset } from "@/lib/module-state";
+import { ignore } from "@/lib/failure-log";
 
 // The one store of the lab operations, fed by the core's run events (`run_service`): each
 // operation's start, its log lines, its steps and its end. Nothing here polls: a window subscribes to the
@@ -56,12 +57,16 @@ const EMPTY: RunEventsState = { cursor: 0, operations: new Map() };
 let state: RunEventsState = EMPTY;
 const listeners = new Set<() => void>();
 let connected: Promise<void> | null = null;
+/** The operations an action follows (`awaitOperation`) and hasn't seen end yet: kept when another
+ *  operation of their lab ends, until it has. */
+const followed = new Set<OperationId>();
 
 /** Forgets every operation and the subscription: a window with no events yet (the module's
  *  reset, and a mock core starting over). */
 export function forgetRunEvents() {
   state = EMPTY;
   connected = null;
+  followed.clear();
   for (const l of listeners) l();
 }
 registerReset(forgetRunEvents);
@@ -79,8 +84,9 @@ function owned(runs: Map<OperationId, OperationRun>, run: OperationRun, copied: 
 
 /** `run` with the frame's event applied (the operation it is of, as it now stands). */
 function applied(runs: Map<OperationId, OperationRun>, { event }: Cursored, at: number, copied: Set<OperationId>) {
-  // A lab's state, not an operation's: for the readers of `onLabEvent`.
-  if (event.kind === "status" || event.kind === "running") return;
+  // A lab's state, not an operation's: for the readers of `onLabEvent`; a run that left its
+  // standing state is the core's screens' to hear.
+  if (event.kind === "status" || event.kind === "running" || event.kind === "left") return;
   const run = runs.get(event.operation);
   switch (event.kind) {
     case "started":
@@ -112,8 +118,9 @@ function applied(runs: Map<OperationId, OperationRun>, { event }: Cursored, at: 
     case "ended":
       if (!run) return;
       runs.set(event.operation, { ...run, ended: true, error: event.error });
-      // A lab keeps its last ended operation only: the one before it is forgotten.
-      for (const [id, other] of runs) if (id !== event.operation && other.labId === run.labId && other.ended) runs.delete(id);
+      // A lab keeps its last ended operation only: the one before it is forgotten, unless an action
+      // follows it and hasn't seen it end yet (it would wait for an end it can no longer read).
+      for (const [id, other] of runs) if (id !== event.operation && other.labId === run.labId && other.ended && !followed.has(id)) runs.delete(id);
   }
 }
 
@@ -143,21 +150,36 @@ export function onLabEvent(cb: (e: LabEvent) => void) {
 }
 
 /** Subscribes this window to the run events, once: the live ones are held while the missed ones
- *  are replayed, then taken in after them, so none is lost or taken twice. */
+ *  are replayed, then taken in after them, so none is lost or taken twice. A subscription that
+ *  failed is forgotten (its listener with it), so the next caller tries again rather than every
+ *  later one failing on it. */
 export function connectRunEvents(): Promise<void> {
-  connected ??= (async () => {
+  if (connected) return connected;
+  const attempt = (async () => {
     let replayed = false;
     const held: Cursored[] = [];
-    await listen<Cursored>(EVENTS.runEvent, (e) => {
+    const unlisten = await listen<Cursored>(EVENTS.runEvent, (e) => {
       if (replayed) takeIn([e.payload]);
       else held.push(e.payload);
     });
-    const missed = (await invoke<Cursored[] | null>("run_events", { after: state.cursor || null })) ?? [];
+    let missed: Cursored[];
+    try {
+      missed = (await invoke<Cursored[] | null>("run_events", { after: state.cursor || null })) ?? [];
+    } catch (e) {
+      // Not replayed, the listener would hold every live event from now on, and never take one in.
+      // (Tauri's unlisten answers a promise, though its type says void: chained, so it's caught.)
+      void Promise.resolve().then(unlisten).catch(ignore("the next subscription listens again"));
+      throw e;
+    }
     replayed = true;
     takeIn(missed);
     takeIn(held);
   })();
-  return connected;
+  connected = attempt;
+  attempt.catch(() => {
+    if (connected === attempt) connected = null;
+  });
+  return attempt;
 }
 
 /** The operation a failure is of, when it is an operation's (what a player quotes when asking for
@@ -206,7 +228,18 @@ export function onFollowedStep(cb: (labId: string, step: DeployStep) => void) {
  * the code and message the rest of the webview reads).
  */
 export async function awaitOperation(operation: OperationId, onLog: (line: string) => void): Promise<void> {
-  await connectRunEvents();
+  // Followed from now on: another operation of its lab ending first mustn't take its end away.
+  followed.add(operation);
+  try {
+    await connectRunEvents();
+    await followToEnd(operation, onLog);
+  } finally {
+    followed.delete(operation);
+  }
+}
+
+/** `awaitOperation`'s following, once the window takes the events in. */
+function followToEnd(operation: OperationId, onLog: (line: string) => void): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let sent = 0;
     let told = 0;

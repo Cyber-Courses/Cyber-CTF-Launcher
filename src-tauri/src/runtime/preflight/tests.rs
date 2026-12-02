@@ -32,7 +32,7 @@ fn installed(t: &TestApp, id: &str, spec: &str) {
 
 /// What a launch of `id`, declared `runtime`, at `placement` finds wrong.
 async fn checked(t: &TestApp, id: &str, runtime: Runtime, placement: &Placement) -> Result<()> {
-    let source = lab::Source { repository: "CyberCTF/lab", commit: SHA, check: |_, _| Ok(()) };
+    let source = lab::Source { repository: "CyberCTF/lab", commit: SHA, check: |_, _| Ok(()), github: &crate::platform::config::GitHub::REAL };
     Box::pin(check(&t.dirs(), id, runtime, source, placement)).await
 }
 
@@ -195,4 +195,21 @@ fn the_mapper_says_nothing_one_problem_or_each_of_several() {
     let several = verdict(vec![Error::coded(Code::NoHypervisor), Error::Refused("one more".into())]).unwrap_err();
     assert!(several.is_refusal());
     assert!(several.to_string().ends_with("\n• one more"), "{several}");
+}
+
+/// Vagrant here but not the hypervisor picked: said as that hypervisor not ready, with the
+/// reason the machine check gives (the Machine page sets it up), not as Vagrant missing.
+#[tokio::test]
+async fn a_hypervisor_not_ready_beside_vagrant_says_why() {
+    let t = TestApp::new();
+    installed(&t, "ad", &vms());
+    let _tools = fake(FakeProcesses::model(|c: &Call| match (c.program.as_str(), c.args.first().map(String::as_str)) {
+        ("vagrant", Some("--version")) => Reply::ok("Vagrant 2.4.3\n"),
+        ("vagrant", Some("plugin")) => Reply::ok(""),
+        _ => Reply::missing(),
+    }));
+    let err = checked(&t, "ad", Runtime::Vm, &Placement::Vms { provider: Provider::Virtualbox }).await.unwrap_err();
+    let said = err.to_string();
+    assert!(said.contains("VirtualBox isn't ready on this machine: "), "{said}");
+    assert!(!said.contains("Vagrant"), "Vagrant is there: {said}");
 }

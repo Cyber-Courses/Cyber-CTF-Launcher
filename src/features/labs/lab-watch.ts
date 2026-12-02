@@ -46,7 +46,11 @@ function tell() {
   const key = JSON.stringify([labs, pages]);
   if (key === told) return;
   told = key;
-  labsWatch(labs, pages).catch(ignore("watched again with the next change"));
+  labsWatch(labs, pages).catch((e: unknown) => {
+    // Not told after all: the same set is told again with the next call, not taken as known.
+    if (told === key) told = "";
+    ignore("watched again with the next change")(e);
+  });
 }
 
 /** Keeps the statuses of `labs` current while a screen shows them (see the module). */

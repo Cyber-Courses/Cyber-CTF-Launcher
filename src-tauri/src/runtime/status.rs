@@ -12,6 +12,14 @@ use super::recorded::Recorded;
 use super::{LabStatus, Login, Place, Runtime, attack_box, isothrum, server};
 use crate::error::Result;
 
+/// What lab `id`, declared `runtime`, looks like right now in the app whose folders are `dirs`
+/// ([`status`]); not running when it isn't installed (never started here, or a launch that
+/// failed before its install), rather than an error (`commands::labs::lab_status` says why).
+pub(crate) async fn status_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<LabStatus> {
+    let Some(dir) = super::paths::installed_lab_dir(dirs, id)? else { return Ok(LabStatus::default()) };
+    status(dirs, &dir, id, runtime).await
+}
+
 /// The status of lab `id`, installed in `dir` and declared `runtime`, wherever it runs and in the
 /// form it was started in; not running when its last launch or resume failed, whatever machines
 /// it left up ([`LabStatus::unless_launch_failed`]).

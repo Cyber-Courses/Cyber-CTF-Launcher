@@ -20,14 +20,59 @@ fn setting_in(runtime_overrides: bool, name: &str, build_time: Option<&'static s
     from_env.filter(|v| !v.is_empty()).unwrap_or_else(|| build_time.unwrap_or(default).to_string())
 }
 
-/// Better Auth base, e.g. <https://www.cyberauth.co/api/auth>
+/// Better Auth base, e.g. <https://www.cyberauth.co/api/auth>: the player's, which the account's
+/// context (`account::Context`) starts from.
 pub fn auth_base() -> String {
     setting("CYBERCTF_AUTH_BASE", option_env!("CYBERCTF_AUTH_BASE"), "https://www.cyberauth.co/api/auth")
 }
 
-/// CyberBackend origin; also the OAuth `resource` (token audience).
+/// CyberBackend origin; also the OAuth `resource` (token audience): the player's, which the
+/// account's context (`account::Context`) starts from.
 pub fn api_url() -> String {
     setting("CYBERBACKEND_URL", option_env!("CYBERBACKEND_URL"), "https://cyberbackend.com")
+}
+
+/// Where the labs' files are downloaded from: GitHub, or a server standing in for it (a unit
+/// test's, `testing::github`), which serves a tarball at `/archive/<repository>/<commit>` and a
+/// file at `/raw/<repository>/<commit>/<path>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitHub {
+    /// The base URL of the server standing in for GitHub; none for GitHub itself.
+    stand_in: Option<String>,
+}
+
+impl Default for GitHub {
+    fn default() -> Self {
+        GitHub::REAL
+    }
+}
+
+impl GitHub {
+    /// GitHub itself.
+    pub const REAL: GitHub = GitHub { stand_in: None };
+
+    /// A server at `base` standing in for GitHub.
+    #[cfg(test)]
+    pub fn at(base: impl Into<String>) -> GitHub {
+        GitHub { stand_in: Some(base.into()) }
+    }
+
+    /// Where `repository`'s tarball at `commit` is downloaded from.
+    pub fn archive_url(&self, repository: &str, commit: &str) -> String {
+        match &self.stand_in {
+            Some(base) => format!("{base}/archive/{repository}/{commit}"),
+            None => format!("https://codeload.github.com/{repository}/tar.gz/{commit}"),
+        }
+    }
+
+    /// Where the file at `path` in `repository` at `commit` is read from (a lab's `isoloom.yml`
+    /// before it is installed).
+    pub fn file_url(&self, repository: &str, commit: &str, path: &str) -> String {
+        match &self.stand_in {
+            Some(base) => format!("{base}/raw/{repository}/{commit}/{path}"),
+            None => format!("https://raw.githubusercontent.com/{repository}/{commit}/{path}"),
+        }
+    }
 }
 
 /// Public OAuth client registered in cyber-auth for the launcher (PKCE, no secret).
@@ -38,6 +83,11 @@ pub fn client_id() -> String {
 /// Loopback redirect ports, all registered on the OAuth client as
 /// `http://127.0.0.1:<port>/callback` (cyber-auth matches redirect URIs exactly).
 pub const REDIRECT_PORTS: [u16; 3] = [47290, 47291, 47292];
+
+/// The website's pages the loopback redirect sends the browser on to (`/done` or `/failed`), so
+/// the tab ends on cyberctf.org rather than on the 127.0.0.1 address. Without a language: the
+/// website picks the browser's.
+pub const SIGN_IN_PAGE: &str = "https://www.cyberctf.org/launcher/sign-in";
 
 /// Whether sign-in comes back as a `cyberctf://auth/callback` link instead of to a loopback
 /// page (`CYBERCTF_REDIRECT=scheme`; `loopback` otherwise). The OAuth client in cyber-auth must
@@ -73,9 +123,19 @@ mod tests {
     }
 
     #[test]
+    fn a_labs_files_come_from_github_or_the_server_standing_in_for_it() {
+        let (real, stand_in) = (GitHub::default(), GitHub::at("http://127.0.0.1:8080"));
+        assert_eq!(real.archive_url("CyberCTF/web", "c0ffee"), "https://codeload.github.com/CyberCTF/web/tar.gz/c0ffee");
+        assert_eq!(real.file_url("CyberCTF/web", "c0ffee", "isoloom.yml"), "https://raw.githubusercontent.com/CyberCTF/web/c0ffee/isoloom.yml");
+        assert_eq!(stand_in.archive_url("CyberCTF/web", "c0ffee"), "http://127.0.0.1:8080/archive/CyberCTF/web/c0ffee");
+        assert_eq!(stand_in.file_url("CyberCTF/web", "c0ffee", "cloud/lab.yml"), "http://127.0.0.1:8080/raw/CyberCTF/web/c0ffee/cloud/lab.yml");
+    }
+
+    #[test]
     fn the_endpoints_have_values() {
         assert!(auth_base().starts_with("http"));
         assert!(api_url().starts_with("http"));
         assert_ne!(client_id(), "");
+        assert!(!scheme_redirect(), "sign-in comes back to a loopback page until cyber-auth lists the link");
     }
 }

@@ -30,7 +30,6 @@
   "brief": {
     "title": "Briefing",
     "loading": "Cargando el briefing…",
-    "empty": "Este lab aún no tiene briefing. Inícialo y ponte manos a la obra.",
     "readFailed": "No se pudo leer el briefing ({why})."
   },
   "health": {
@@ -239,7 +238,7 @@
     "attaching": "Iniciando la máquina de ataque…",
     "removing": "Eliminando la máquina de ataque…",
     "credentials": "Credenciales",
-    "credentialsHint": "Inicia sesión como {user} con esta contraseña donde la box pida una: su pantalla, su, SSH. sudo no pide ninguna.",
+    "credentialsHint": "Inicia sesión como {user} con esta contraseña donde la box pida una: su pantalla, su, SSH. root la acepta también (su -), y sudo no pide ninguna.",
     "showPassword": "Mostrar contraseña",
     "hidePassword": "Ocultar contraseña",
     "copyPassword": "Copiar contraseña"

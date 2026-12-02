@@ -11,6 +11,11 @@ export type AttackStatus = {
  */
 reachable: boolean, 
 /**
+ * Whether the box is in the lab (the launcher added it), up or not: a box the runner has
+ * stopped is started where it is, never added again.
+ */
+added: boolean, 
+/**
  * Whether the box is up (the runner has it running).
  */
 running: boolean, 

@@ -24,19 +24,26 @@ pub struct TestApp {
 
 impl TestApp {
     pub fn new() -> TestApp {
-        TestApp::built(None)
+        TestApp::built(None, super::context(), super::account())
     }
 
-    /// A mock app of its own identifier, its folders under `root` when one is given (Tauri's
+    /// [`TestApp::new`]'s, its account reaching CyberBackend and cyber-auth through `account` (a
+    /// test's scripted backend: `testing::backend::Backend::account`).
+    pub(crate) fn reaching(account: crate::account::Context) -> TestApp {
+        TestApp::built(None, super::context(), account)
+    }
+
+    /// A mock app of its own identifier, reaching out through `runtime` (`runtime::Context`) and
+    /// `account` (`account::Context`), its folders under `root` when one is given (Tauri's
     /// directories override), else where Tauri puts them; its data folder made.
-    fn built(root: Option<PathBuf>) -> TestApp {
+    fn built(root: Option<PathBuf>, runtime: crate::runtime::Context, account: crate::account::Context) -> TestApp {
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         let identifier = format!("com.cyberctf.unit-test.{}-{}", std::process::id(), rand::random::<u64>());
         if let Some(root) = root {
             context.config_mut().app.app_directories_override = Some(tauri::utils::config::AppDirectoriesOverride::Root(root.join(&identifier)));
         }
         context.config_mut().identifier = identifier;
-        let app = crate::app::services(tauri::test::mock_builder()).build(context).expect("mock app");
+        let app = crate::app::services(tauri::test::mock_builder(), runtime, account).build(context).expect("mock app");
         let data = app.path().app_data_dir().expect("app data dir");
         std::fs::create_dir_all(&data).unwrap();
         TestApp { app, data }
@@ -53,18 +60,30 @@ impl TestApp {
         // A scenario runs this machine's real tools: the app's runner, not a unit test's empty one
         // (`platform::exec` and detection run through the test machine).
         crate::runtime::providers::testing::read_this_machine();
-        TestApp::in_root(root_of(std::env::var_os(SCENARIO_ROOT)))
+        // The player's context too: the scenario's attack box is set up with the pinned scripts.
+        TestApp::built(root_of(std::env::var_os(SCENARIO_ROOT)), crate::runtime::Context::default(), crate::account::Context::default())
     }
 
     /// An app whose folders are all in `<root>/<identifier>` (its data, config and local data
     /// folder; its cache in `caches/`, its logs in `logs/`), removed when it drops; without a
     /// root, [`TestApp::new`]'s.
     fn in_root(root: Option<PathBuf>) -> TestApp {
-        TestApp::built(root)
+        TestApp::built(root, super::context(), super::account())
     }
 
     pub fn handle(&self) -> &AppHandle {
         self.app.handle()
+    }
+
+    /// What the app's runtime reaches out through (`runtime::Context`): a unit test's fakes, a
+    /// scenario's real ones.
+    pub fn context(&self) -> crate::runtime::Context {
+        self.app.state::<crate::runtime::Context>().inner().clone()
+    }
+
+    /// What the app's account reaches CyberBackend and cyber-auth through (`account::Context`).
+    pub(crate) fn account(&self) -> crate::account::Context {
+        self.app.state::<crate::account::Context>().inner().clone()
     }
 
     /// The app data folder.

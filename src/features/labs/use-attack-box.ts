@@ -123,7 +123,7 @@ export function useAttackBox(labId: string, { running, holding = false, runtime 
         await attackBoxDetach(labId, runtime, l);
         // It's gone now: show it immediately (a later poll confirms), so the button flips on
         // the first click instead of waiting on the next status read.
-        setStatus((s) => (s ? { ...s, running: false, ip: "" } : s));
+        setStatus((s) => (s ? { ...s, added: false, running: false, ip: "" } : s));
       }, translate("labs.attackBox.removing")),
     [run, labId, runtime, setStatus],
   );

@@ -39,7 +39,7 @@ use crate::runtime::{isothrum, lab, lifecycle};
 /// The box added to the running lab, reaching `target` from a shell in it, its player account
 /// signing in with the password the launcher keeps, then taken out; with the shared folder on
 /// (Settings, as [`shared_folder`] turns it on), that folder seen both ways from inside the box.
-pub(super) async fn exercise(placed: &Placed, dirs: &AppDirs, target: &str, l: &mut impl FnMut(String), f: &mut Vec<String>) {
+pub(super) async fn exercise(placed: &Placed, dirs: &AppDirs, target: &str, l: &mut (impl FnMut(String) + Send), f: &mut Vec<String>) {
     add_box(placed, dirs, attack_box::default_image(), l, f).await;
     box_reaches(placed, target, "once added", f).await;
     password_works(placed, "once added", f).await;

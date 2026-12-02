@@ -5,7 +5,8 @@
 //! (`runtime::server::secrets`: the OS keychain, a 0600 file in a dev build), under the lab's
 //! name, and registers it with the log redaction ([`crate::platform::redact`]) wherever it holds
 //! it. The box gets only its SHA-512 crypt hash, in a root-only file its set-up hands to
-//! `chpasswd -e` on its standard input ([`HASH_FILE`]): the password itself is never in the box,
+//! `chpasswd -e` on its standard input ([`HASH_FILE`]), for the player's account and root's (so
+//! `su -` takes it too): the password itself is never in the box,
 //! the lab's files, the run's or a command line. The lab page and the box's screen window show it
 //! ([`SignIn`]); `sudo` still asks for none.
 

@@ -25,8 +25,8 @@ describe("the setup window follows the core's plan", () => {
     expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "wsl" });
     cleanup();
     render(<PlanStep step="virtualization" report={setupShape("windowsWslWaitsForRestart")} />);
-    expect(text()).toContain("Restart Windows to finish turning it on.");
-    expect(button(/restart now/i)).toBeTruthy();
+    expect(text()).toContain("Restart your computer to finish the install.");
+    expect(button(/restart computer/i)).toBeTruthy();
   });
 
   it("installs the engine the plan installs, starts the one it starts, switches to the one it switches to", async () => {
@@ -79,8 +79,8 @@ describe("the setup window follows the core's plan", () => {
     cleanup();
     render(<PlanStep step="vm" report={setupShape("windowsHypervWaitsForRestart")} />);
     await user.click(radioWith("Hyper-V"));
-    expect(text()).toContain("Hyper-V is turned on. Restart Windows to finish turning it on.");
-    await user.click(button(/restart now/i));
+    expect(text()).toContain("Hyper-V is turned on. Restart your computer to finish the install.");
+    await user.click(button(/restart computer/i));
     await flush();
     // Asked in the system's own dialog first, as WSL 2's restart is.
     expect(dialogsAsked(calls)[0]?.message).toContain("open apps close without saving");
@@ -92,7 +92,7 @@ describe("the setup window follows the core's plan", () => {
     const user = userEvent.setup();
     render(<PlanStep step="vm" report={setupShape("windowsHypervWaitsForRestart")} />);
     await user.click(radioWith("Hyper-V"));
-    await user.click(button(/restart now/i));
+    await user.click(button(/restart computer/i));
     await flush();
     expect(dialogsAsked(calls)).toHaveLength(1);
     expect(commands(calls)).not.toContain("machine_restart");
@@ -149,7 +149,7 @@ describe("the setup window follows the core's plan", () => {
 /** What the VM step offers for the hypervisor `label` right now. */
 function offered(label: string): string {
   if (screen.queryByRole("button", { name: new RegExp(`^install ${label}$`, "i") })) return "install";
-  if (text().includes("Restart Windows to finish turning it on.")) return "restart";
+  if (text().includes("Restart your computer to finish the install.")) return "restart";
   if (text().includes(`install ${label} yourself`)) return "distribution";
   if (text().includes(`Install ${label}, then re-check.`) || text().includes(`offers ${label} only on its own page`)) return "vendor";
   if (text().includes("log out and back in (or restart) for it to apply")) return "relogin";

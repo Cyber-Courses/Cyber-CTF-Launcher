@@ -30,7 +30,6 @@
   "brief": {
     "title": "Brief",
     "loading": "Loading the brief…",
-    "empty": "No briefing for this lab yet. Start it and dig in.",
     "readFailed": "Couldn't read the brief ({why})."
   },
   "health": {
@@ -239,7 +238,7 @@
     "attaching": "Starting the attack box…",
     "removing": "Removing the attack box…",
     "credentials": "Credentials",
-    "credentialsHint": "Sign in as {user} with this password wherever the box asks for one: its screen, su, SSH. sudo asks for none.",
+    "credentialsHint": "Sign in as {user} with this password wherever the box asks for one: its screen, su, SSH. Root takes it too (su -), and sudo asks for none.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "copyPassword": "Copy password"

@@ -17,6 +17,9 @@ const listeners = new Set<() => void>();
 /** The changes sent and not answered yet: until they are, another window's event isn't taken
  *  over them (it would undo this window's change for a moment). */
 let pending = 0;
+/** Another window's change came while this one's were pending, and wasn't taken: read once they
+ *  are answered. */
+let missed = false;
 /** The latest change sent: only its answer replaces the copy (an earlier answer is older). */
 let sent = 0;
 /** Bumped when the copy is put back to its first value (between tests): an answer to a request
@@ -87,8 +90,23 @@ export function changeSettings(...changes: Change[]) {
     })
     .catch(warn("saving a setting"))
     .finally(() => {
-      if (at === epoch) pending--;
+      if (at !== epoch) return;
+      pending--;
+      if (pending === 0 && missed) rereadMissed();
     });
+}
+
+/** Reads the settings again for another window's change not taken meanwhile; a change sent
+ *  after the read was asked answers newer, so it isn't replaced. */
+function rereadMissed() {
+  missed = false;
+  const asked = sent;
+  const at = epoch;
+  settingsGet()
+    .then((settings) => {
+      if (at === epoch && asked === sent && pending === 0) replace(settings);
+    })
+    .catch(warn("reading the settings another window changed"));
 }
 
 /** Fills this window's copy, once, and follows other windows' changes from then on. The copy
@@ -97,7 +115,9 @@ export function loadSettings(): Promise<void> {
   const at = epoch;
   loading ??= (async () => {
     listen<Settings>(EVENTS.settingsChanged, (e) => {
-      if (pending === 0 && at === epoch) replace(e.payload);
+      if (at !== epoch) return;
+      if (pending === 0) replace(e.payload);
+      else missed = true;
     }).catch(ignore("no events outside the app"));
     const settings = await settingsGet();
     if (at === epoch) replace(settings);
@@ -109,6 +129,7 @@ registerReset(() => {
   current = SETTINGS_DEFAULTS;
   listeners.clear();
   pending = 0;
+  missed = false;
   sent = 0;
   epoch++;
   loading = null;

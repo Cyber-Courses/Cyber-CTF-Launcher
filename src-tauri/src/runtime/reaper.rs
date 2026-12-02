@@ -12,10 +12,9 @@
 //! deleted API key) would otherwise leave the lab billing unnoticed.
 
 use std::collections::BTreeSet;
-
-use super::{isothrum, server};
 use std::path::Path;
 
+use super::{isothrum, server};
 use crate::error::{Code, Error, Result, Wire};
 use crate::platform::AppDirs;
 
@@ -34,21 +33,15 @@ pub async fn reap_expired_labs(dirs: &AppDirs, report: &Report) {
 /// lab destroyed (or no longer expired) has its record cleared.
 async fn reap_runner_clouds(dirs: &AppDirs, report: &Report) {
     let Ok(home) = super::paths::runner_home(dirs) else { return };
-    // A connection that can't be read (the keychain refused, a server removed) leaves the lab
-    // for a later sweep, said: silent, auto-stop would look as if it never ran.
-    let account = |host: &str| match server::connection(dirs, host) {
-        Ok(c) => Some(c.tf_env),
-        Err(e) => {
-            log::warn!("auto-stop: no account for the labs on {host}, left for a later sweep: {e}");
-            None
-        }
-    };
+    // A connection that can't be read (the keychain refused, an account removed) is the lab's
+    // failure, kept and notified: silent, auto-stop would look as if it never ran.
+    let account = |host: &str| server::connection(dirs, host).map(|c| c.tf_env);
     // A lab an operation of this process acts on (a Stop, an install) is left for a later sweep;
     // the runner service refuses the destroy itself while another process's runs on the run.
     let service = crate::run_service::LocalRunService::of(dirs).ok();
     let busy = |id: &str| service.as_ref().is_some_and(|s| s.is_busy(id));
-    let failures = match sweep(&home, account, busy).await {
-        Ok(failures) => failures,
+    let swept = match sweep(&home, account, busy).await {
+        Ok(swept) => swept,
         Err(e) => {
             // No sweep happened: said once, as the runner's, not as a lab that couldn't be destroyed.
             let message = format!("Auto-stop couldn't list the labs: {e}");
@@ -57,21 +50,32 @@ async fn reap_runner_clouds(dirs: &AppDirs, report: &Report) {
             return;
         }
     };
-    keep_failures(dirs, failures, report);
+    keep_failures(dirs, swept, report);
+}
+
+/// What a sweep did not destroy: the runs it couldn't, with why, and the labs it left for a later
+/// sweep without trying (an operation acts on them), whose last failure stands.
+#[derive(Debug, Default)]
+struct Swept {
+    /// The runs it couldn't destroy, with why.
+    failed: Vec<(String, Error)>,
+    /// The labs it left for a later sweep.
+    skipped: Vec<String>,
 }
 
 /// Destroys every cloud run the runner service lists as past its expiry, with the account's
 /// credentials resolved by `account` (a recorded account id to its Terraform environment), but
-/// those of a lab `busy` says an operation of this process acts on. Returns the runs it couldn't
-/// destroy, with why; a run whose account can't be resolved, whose lab is busy, or whose destroy
-/// the runner service refuses because another operation holds the run, is left for a later
-/// sweep. `Err` when the runs can't even be listed: no sweep happened.
-async fn sweep<F, B>(home: &Path, account: F, busy: B) -> Result<Vec<(String, Error)>>
+/// those of a lab `busy` says an operation of this process acts on. A run whose account can't be
+/// resolved (removed, or the keychain locked) is a failure: the lab bills on, so it is said; one
+/// whose lab is busy, or whose destroy the runner service refuses because another operation holds
+/// the run, is skipped, left for a later sweep. `Err` when the runs can't even be listed: no
+/// sweep happened.
+async fn sweep<F, B>(home: &Path, account: F, busy: B) -> Result<Swept>
 where
-    F: Fn(&str) -> Option<Vec<(String, String)>>,
+    F: Fn(&str) -> Result<Vec<(String, String)>>,
     B: Fn(&str) -> bool,
 {
-    let mut failed = Vec::new();
+    let mut swept = Swept::default();
     for record in isothrum::expired_clouds(home).await? {
         let name = record.name.to_string();
         let id = super::docker::lab_of_project(&name).unwrap_or(&name).to_owned();
@@ -79,23 +83,31 @@ where
         // destroyed under it (not a failure).
         if busy(&id) {
             log::debug!("auto-stop: {name} is busy (an operation acts on its lab); left for a later sweep");
+            swept.skipped.push(id);
             continue;
         }
         let Some(host) = record.host_label.as_deref() else {
-            failed.push((name, Error::coded(Code::ReapNoHost)));
+            swept.failed.push((name, Error::coded(Code::ReapNoHost)));
             continue;
         };
-        // The account removed or unreadable: left for a later sweep (it may come back), said.
-        let Some(tf_env) = account(host) else {
-            log::warn!("auto-stop: {name} is past its stop time, but its account {host} can't be used now; left for a later sweep");
-            continue;
+        // The account removed or unreadable: tried again at the next sweep (it may come back),
+        // and said meanwhile.
+        let tf_env = match account(host) {
+            Ok(tf_env) => tf_env,
+            Err(e) => {
+                swept.failed.push((name, Error::Invalid(format!("its account {host} can't be used now ({e})"))));
+                continue;
+            }
         };
         if let Err(e) = super::paths::lab_dir_in(home, &id) {
             log::warn!("auto-stop: {name}'s lab isn't installed any more ({e}); destroying it with the module its run kept");
         }
         match isothrum::destroy_expired(home, &record, &tf_env).await {
-            Err(e) if e.code() == Code::AlreadyInProgress => log::debug!("auto-stop: {name} is busy in the runner service; left for a later sweep"),
-            Err(e) => failed.push((name, e)),
+            Err(e) if e.code() == Code::AlreadyInProgress => {
+                log::debug!("auto-stop: {name} is busy in the runner service; left for a later sweep");
+                swept.skipped.push(id);
+            }
+            Err(e) => swept.failed.push((name, e)),
             // Gone: so are the values it was launched with, if any were kept.
             Ok(()) => {
                 if let Err(e) = super::launch_values::forget(&name) {
@@ -104,12 +116,14 @@ where
             }
         }
     }
-    Ok(failed)
+    Ok(swept)
 }
 
-/// Keeps `failures` (run, why) for the labs' pages, replacing the last sweep's, and notifies each
-/// lab that newly failed.
-fn keep_failures(dirs: &AppDirs, failures: Vec<(String, Error)>, report: &Report) {
+/// Keeps the sweep's failures (run, why) for the labs' pages, in place of the last sweep's, and
+/// notifies each lab that newly failed. A lab the sweep skipped keeps its last failure: its page
+/// still says it, and it isn't notified again when it next fails the same way.
+fn keep_failures(dirs: &AppDirs, swept: Swept, report: &Report) {
+    let Swept { failed: failures, skipped } = swept;
     // The labs that failed last time, read before replacing them: a lab that fails again isn't
     // re-notified, and a lab destroyed this time (no new failure) has its record go.
     let store = match crate::store::open(dirs) {
@@ -133,7 +147,7 @@ fn keep_failures(dirs: &AppDirs, failures: Vec<(String, Error)>, report: &Report
         }
     }
     // Not replaced, a destroyed lab's record would go on saying it couldn't be.
-    if let Err(e) = store.write(|tx| crate::store::autostop::replace(tx, &kept)) {
+    if let Err(e) = store.write(|tx| crate::store::autostop::replace(tx, &kept, &skipped)) {
         log::warn!("auto-stop: couldn't keep this sweep's failures: {e}");
     }
 }

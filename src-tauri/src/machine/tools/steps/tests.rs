@@ -148,3 +148,52 @@ fn a_vendors_agreement_is_said_as_the_players_to_accept_in_its_window() {
         "Docker Desktop shows the Docker Subscription Service Agreement when it first starts: accept it there to use it (https://www.docker.com/legal/docker-subscription-service-agreement/). Cyber CTF never accepts it for you."
     );
 }
+
+/// Every reason winget's codes give has words of its own: none reads as the generic error, nor
+/// as another's.
+#[test]
+fn every_known_failure_has_words_of_its_own() {
+    let known = [Known::Cancelled, Known::AnotherInstall, Known::NoDiskSpace, Known::NoInternet, Known::RestartFirst, Known::Policy, Known::AgreementToAccept];
+    let generic = known_said(Known::InstallerError, false);
+    assert!(generic.contains("details are in the log above"), "{generic}");
+    let mut seen = std::collections::BTreeSet::new();
+    for k in known {
+        let words = known_said(k, false);
+        assert_ne!(words, generic, "{k:?}");
+        assert!(seen.insert(words), "{k:?} reads as another reason: {words}");
+    }
+    assert!(known_said(Known::NoInternet, false).contains("internet connection"));
+    assert!(known_said(Known::RestartFirst, false).starts_with("Restart Windows"));
+    assert!(known_said(Known::Policy, false).contains("Ask your administrator"));
+    assert!(known_said(Known::AnotherInstall, false).contains("already running"));
+    // Only a cancel reads differently for a removal.
+    assert_eq!(known_said(Known::Policy, true), known_said(Known::Policy, false));
+}
+
+/// The notes of a Mac's slower or odder steps say what the player waits for, and a removal says
+/// who asks for the password.
+#[test]
+fn a_long_or_unusual_steps_note_says_what_it_does() {
+    use isothrum_machine::install::Dependency as Machine;
+    let source = said(Note::BuildsFromSource(Machine::Qemu));
+    assert!(source.starts_with("Installing QEMU with Homebrew") && source.contains("a quarter of an hour"), "{source}");
+    assert!(said(Note::TrustingAzureTap).starts_with("Trusting the azure/azure-cli tap"));
+    assert!(said(Note::AzureCliCask).contains("prebuilt Azure CLI cask"));
+    assert_eq!(said(Note::Removing(Machine::Virtualbox)), "Running VirtualBox's own uninstaller (macOS asks for your password)…");
+    let utility = said(Note::Removing(Machine::VmwareUtility));
+    if isothrum_runner::this_host() == isothrum_machine::HostOs::Windows {
+        assert!(utility.contains("administrator's approval"), "{utility}");
+    } else {
+        assert_eq!(utility, "Removing the Vagrant VMware Utility (macOS asks for your password)…");
+    }
+}
+
+/// A vendor's own window and a system extension to allow are said as what the player does there.
+#[test]
+fn a_vendors_window_and_its_system_extension_are_the_players_to_finish() {
+    use isothrum_machine::install::Interaction;
+    assert_eq!(asks_said(&Interaction::VendorWindow { app: "VirtualBox" }), "VirtualBox opens a window of its own: finish there.");
+    let extension = asks_said(&Interaction::AllowSystemExtension { vendor: "Oracle America, Inc." });
+    assert_eq!(extension, "Then allow Oracle America, Inc.'s system extension in System Settings > Privacy & Security.");
+    assert_eq!(asks_said(&Interaction::Relogin), "Sign out and back in once it is done.");
+}

@@ -63,9 +63,8 @@ pub fn linger_quit(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Bounded: a wedged operation (a hung VBoxManage) must not keep an invisible app alive
         // for good. Past the cap it exits anyway; the runner service's operations go on without it.
-        let deadline = Instant::now() + LINGER_CAP;
-        while busy(&app) > 0 && Instant::now() < deadline && phase() == Phase::Lingering {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+        if let Some(service) = service(&app) {
+            let _ = tokio::time::timeout(LINGER_CAP, service.idle()).await;
         }
         // Relaunched meanwhile (the windows are back): stay open. A quit forced meanwhile, or
         // before, still exits: the windows are hidden, and nothing would end the app otherwise.
@@ -104,16 +103,18 @@ fn should_prompt(visible: bool, prompted_at: Option<Instant>) -> bool {
     visible && !insisting
 }
 
+/// This process's run service, whose operations a quit would cut off; none when it can't be had
+/// (the quit then goes on).
+fn service(app: &AppHandle) -> Option<std::sync::Arc<crate::run_service::LocalRunService>> {
+    crate::run_service::LocalRunService::of(&crate::platform::AppDirs::from(app))
+        .inspect_err(|e| log::warn!("the operations under way can't be told ({e}): the quit goes on"))
+        .ok()
+}
+
 /// The labs with an operation of this process under way (its run service's: a stop as much as a
 /// start), counted.
 fn busy(app: &AppHandle) -> usize {
-    match crate::run_service::LocalRunService::of(&crate::platform::AppDirs::from(app)) {
-        Ok(service) => service.busy_labs().len(),
-        Err(e) => {
-            log::warn!("the operations under way can't be told ({e}): the quit goes on");
-            0
-        }
-    }
+    service(app).map_or(0, |s| s.busy_labs().len())
 }
 
 /// If a lab operation runs in this process ([`busy`], a stop as much as a start) and
@@ -155,12 +156,12 @@ mod tests {
         }
     }
 
-    /// One test for both: they share the process-wide quit state.
+    /// One test for the three: they share the process-wide quit state.
     #[test]
-    fn a_background_finish_stays_open_once_relaunched_and_a_forced_quit_exits_at_once() {
+    fn a_background_finish_stays_open_once_relaunched_a_quit_is_held_to_ask_and_a_forced_one_exits() {
         let t = crate::testing::test_app::TestApp::new();
-        // A deploy in flight holds the background finish (it looks again every 2 s).
-        let service = crate::run_service::LocalRunService::of(&t.dirs()).unwrap();
+        // A deploy in flight holds the background finish until it ends.
+        let service = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
         let deploy = service.hold("quit-test-linger", crate::runtime::Operation::Launch);
         linger_quit(t.handle().clone());
         assert_eq!(phase(), Phase::Lingering);
@@ -168,8 +169,25 @@ mod tests {
         stop_lingering();
         assert_eq!(phase(), Phase::Open);
         drop(deploy);
-        std::thread::sleep(Duration::from_millis(2500));
+        // The background finish ends as the deploy does: given a moment to.
+        std::thread::sleep(Duration::from_millis(300));
         assert_ne!(phase(), Phase::Forced, "a relaunched app doesn't exit");
+
+        // A quit while a deploy runs, with the main window there to ask in: held, the window told
+        // how many labs are busy. A second quit right after is the user insisting: let through.
+        let window = tauri::WebviewWindowBuilder::new(t.handle(), crate::app::window::MAIN, tauri::WebviewUrl::default()).build().unwrap();
+        let deploy = service.hold("quit-test-prompt", crate::runtime::Operation::Launch);
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = std::sync::Arc::clone(&told);
+        tauri::Listener::listen(t.handle(), crate::app::events::QUIT_BLOCKED, move |e| heard.lock().unwrap().push(e.payload().to_owned()));
+        assert!(intercept(t.handle()), "held, to ask");
+        assert_eq!(*told.lock().unwrap(), ["1"]);
+        assert!(!intercept(t.handle()), "insisting");
+        assert_eq!(phase(), Phase::Forced);
+        drop(deploy);
+        window.close().unwrap();
+        state().phase = Phase::Open;
+        state().prompted_at = None;
 
         // Quit anyway: the quit guard lets go and the runtime is asked to exit (Tauri's mock
         // runtime has no exit to request: it panics there).

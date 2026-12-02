@@ -2,7 +2,7 @@ import type { T } from "@/lib/i18n";
 import { machineLabel } from "@/lib/format";
 import type { DeployStep, StepCount } from "@/lib/tauri/generated";
 import type { SaidStep } from "@/lib/tauri/run-events";
-import { FETCH_LINES, PREPARE_LINES, STEP_IDS } from "@/lib/tauri";
+import { ADDING_ATTACK_BOX, ATTACK_BOX_NOT_ADDED, FETCH_LINES, PREPARE_LINES, STEP_IDS } from "@/lib/tauri";
 
 /**
  * A lab's start-up log as named steps, built from the steps the runner says (its `step` run
@@ -11,7 +11,9 @@ import { FETCH_LINES, PREPARE_LINES, STEP_IDS } from "@/lib/tauri";
  *  - Vagrant: get the boxes, then one step per machine (dc01, ws01, …), started then set up.
  *  - Terraform: set up Terraform, create the infrastructure, then install and start the lab.
  * Before the runner's first step, the launcher's own: the lab's download, and the preparation of
- * this machine. Each log line goes to the step running when it came.
+ * this machine. Each log line goes to the step running when it came. Once the lab is up, an attack
+ * box added in the same operation is one row of its own, "Add the attack box": the runner's steps
+ * of its add (its image's download, its container) go there, not back to the lab's rows.
  */
 
 /** A log line and when it arrived (ms). */
@@ -73,6 +75,39 @@ function ownStep(t: T, line: string, last: Step | undefined): { id: string; labe
   return { id: "prepare", label: isPrepLine(line) ? t("labs.deploy.steps.prepareMachine") : t("labs.deploy.steps.preparing") };
 }
 
+/** The attack box's row: running while any step of its add runs (that step and how far it is, as
+ *  its detail), failed once one fails or the box isn't added, done once its steps are. */
+type BoxRow = { row: Step; steps: Map<string, SaidState> };
+
+function boxStarted(t: T, at: number): BoxRow {
+  return {
+    row: { id: "attackBox", label: t("labs.deploy.steps.attackBox"), rows: [], said: { state: "running", from: at, to: null, detail: null } },
+    steps: new Map(),
+  };
+}
+
+/** `box` as step mark `mark` of its add leaves it. */
+function boxMarked(t: T, box: BoxRow, { step, at }: SaidStep): void {
+  const said = box.row.said;
+  if (!said || said.state === "fail") return;
+  box.steps.set(step.step, SAID[step.state]);
+  const states = [...box.steps.values()];
+  const name = isStepId(step.step) ? t(`labs.deploy.phases.${step.step}`) : step.step;
+  if (states.includes("fail")) box.row.said = { ...said, state: "fail", to: at, detail: name };
+  else if (states.includes("running")) {
+    const now = step.state === "started" ? [name, counted(step.count)].filter(Boolean).join(" ") : said.detail;
+    box.row.said = { ...said, state: "running", to: null, detail: now };
+  } else box.row.said = { ...said, state: "ok", to: at, detail: null };
+}
+
+/** Line `row` of the attack box's add: kept in its row, which fails on the line saying the box
+ *  isn't added. */
+function boxLine(box: BoxRow, row: Timed): void {
+  box.row.rows.push(row);
+  const said = box.row.said;
+  if (said && row.line.startsWith(ATTACK_BOX_NOT_ADDED)) box.row.said = { ...said, state: "fail", to: row.at };
+}
+
 /** Builds the ordered step list from the timed log and the steps the runner said in it. */
 export function deriveSteps(t: T, timed: Timed[], marks: readonly SaidStep[] = []): Step[] {
   const steps: Step[] = [];
@@ -90,9 +125,8 @@ export function deriveSteps(t: T, timed: Timed[], marks: readonly SaidStep[] = [
     if (row.said?.state === "running") running.push(id);
     current = id;
   };
-  let next = 0;
-  for (const [i, row] of timed.entries()) {
-    while (next < marks.length && marks[next].line <= i) take(marks[next++]);
+  /** A line of the lab's own start: to the runner's step running, else the launcher's own. */
+  const labLine = (row: Timed) => {
     const id = running.at(-1) ?? current;
     let s = id ? steps.find((x) => x.id === id) : undefined;
     if (!s) {
@@ -104,7 +138,26 @@ export function deriveSteps(t: T, timed: Timed[], marks: readonly SaidStep[] = [
       }
     }
     s.rows.push(row);
+  };
+  // Once the lab is up and its attack box is added: its row, where the rest goes.
+  let box: BoxRow | null = null;
+  const takeAny = (mark: SaidStep) => {
+    if (box) boxMarked(t, box, mark);
+    else take(mark);
+  };
+  let next = 0;
+  for (const [i, row] of timed.entries()) {
+    while (next < marks.length && marks[next].line <= i) takeAny(marks[next++]);
+    if (!box && row.line === ADDING_ATTACK_BOX) {
+      box = boxStarted(t, row.at);
+      steps.push(box.row);
+    }
+    if (box) {
+      boxLine(box, row);
+      continue;
+    }
+    labLine(row);
   }
-  while (next < marks.length) take(marks[next++]);
+  while (next < marks.length) takeAny(marks[next++]);
   return steps;
 }

@@ -18,11 +18,11 @@ mod status;
 #[cfg(test)]
 pub(crate) use place::Placed;
 pub(crate) use place::{Pick, locate, reachable};
-pub(crate) use scripts::Scripts;
+#[cfg(test)]
+pub(crate) use scripts::Fetching;
 #[cfg(test)]
 pub(crate) use scripts::for_tests as test_scripts;
-#[cfg(test)]
-pub(crate) use scripts::use_the_real_scripts;
+pub(crate) use scripts::{Pinned, Scripts, ScriptsSource};
 pub use sign_in::SignIn;
 pub(crate) use status::AttackStatus;
 
@@ -38,10 +38,11 @@ pub(crate) const NAME: &str = "attackbox";
 
 /// The account the player works as in the box, whatever its form: its shell opens as it, in its
 /// home, with sudo that asks no password, and a password of its box's own ([`mod@sign_in`]) where
-/// something else asks (the screen locker, a login, `su`, SSH). The box makes it with the attack
-/// box repository's `player-account.sh` ([`Scripts::player_account`]); the attack box image has it
-/// already, under this name (that repository's contract, which its smoke test checks), without a
-/// password.
+/// something else asks (the screen locker, a login, `su`, SSH), which root takes too (`su -`). The
+/// box makes it with the attack box repository's `player-account.sh` ([`Scripts::player_account`]),
+/// which also installs sudo where the image has none (the bare `kalilinux/kali-rolling`); the attack
+/// box image has the account already, under this name (that repository's contract, which its smoke
+/// test checks), without a password.
 pub(crate) const PLAYER: &str = "player";
 
 /// The learner's shared folder as the box gets it: the folder of this computer, and whether its
@@ -285,8 +286,13 @@ pub(crate) fn networks(dir: &Path) -> Result<Networks> {
 /// Adds the box to the lab in `dir` as `kind`, with what goes inside it (`inside`: its set-up's
 /// scripts and the learner's shared folder), at its seat ([`seat`]; `network` is the player's
 /// pick when the lab declares none), with a new password for its player account ([`mod@sign_in`]):
-/// kept by the launcher, its hash placed in the box for its set-up.
+/// kept by the launcher, its hash placed in the box for its set-up. Refused when the lab has the
+/// box already: a second one would take the next seat down (or a second `attackbox` beside the
+/// access machine the first replaced), with a password of its own.
 pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, inside: Inside<'_>) -> Result<()> {
+    if added(dir)? {
+        return Err(Error::Invalid("the attack box is in this lab already".into()));
+    }
     let Inside { scripts, shared } = inside;
     let Seat { name, networks, replaces } = seat(&lab::load(dir)?, network)?;
     let networks = networks.iter().map(|(n, o)| format!("{}: {o}", yaml_string(n))).collect::<Vec<_>>().join(", ");

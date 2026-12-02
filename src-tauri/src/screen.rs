@@ -7,7 +7,7 @@
 pub(crate) mod bridge;
 pub(crate) mod native;
 pub(crate) mod rdp;
-mod ws;
+pub(crate) mod ws;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -16,6 +16,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::run_service::{Cursored, RunEvent};
 use crate::runtime::Runtime;
 
 /// The machine a screen window shows.
@@ -78,8 +79,18 @@ impl Reached {
         held: isothrum_client::HeldConsole,
         trust: crate::runtime::server::tls_pin::Trust,
     ) -> Result<(Reached, Option<isothrum_client::HeldConsole>)> {
+        let mut reached = Reached::to(&held.console, trust)?;
+        if reached.tunnelled {
+            return Ok((reached, Some(held)));
+        }
+        reached.keep = Some(Box::new(held));
+        Ok((reached, None))
+    }
+
+    /// How the window reaches `console`: its protocol, where it answers (the bridge's target), and
+    /// how to sign in; nothing kept yet. `trust`: as in [`Reached::of`].
+    fn to(console: &isothrum_client::proto::ReachedConsole, trust: crate::runtime::server::tls_pin::Trust) -> Result<Reached> {
         use isothrum_client::proto::ConsoleEndpoint;
-        let console = &held.console;
         let protocol = match crate::runtime::isothrum::protocol_word(console.protocol) {
             "vnc" => Protocol::Vnc,
             "rdp" => Protocol::Rdp,
@@ -94,14 +105,8 @@ impl Reached {
             },
             _ => return Err(Error::Invalid("the runner reached the screen where this launcher can't show it".into())),
         };
-        let tunnelled = console.tunnelled;
-        let mut reached =
-            Reached { protocol, at, user: console.user.clone(), password: console.password.clone(), note: console.note.clone(), tunnelled, keep: None };
-        if tunnelled {
-            return Ok((reached, Some(held)));
-        }
-        reached.keep = Some(Box::new(held));
-        Ok((reached, None))
+        let (user, password, note) = (console.user.clone(), console.password.clone(), console.note.clone());
+        Ok(Reached { protocol, at, user, password, note, tunnelled: console.tunnelled, keep: None })
     }
 
     /// Keeps `guard` (what owns the console's tunnel) for as long as the console is kept: the
@@ -332,6 +337,14 @@ pub(crate) fn close_lab(id: &str) {
     }
 }
 
+/// Hears a run event: a lab whose run left its standing state ([`RunEvent::Left`]) has its
+/// windows' sessions end ([`close_lab`]).
+pub(crate) fn on_run_event(e: &Cursored) {
+    if let RunEvent::Left { lab_id } = &e.event {
+        close_lab(lab_id);
+    }
+}
+
 /// Ends every window's session, as the app quits: their bridges, tunnels and `.rdp` files go
 /// with it, rather than outliving the app.
 pub(crate) fn close_all() {
@@ -394,6 +407,24 @@ mod tests {
         assert!(vnc.url.unwrap().starts_with(&format!("ws://127.0.0.1:{port}/")), "the first session's bridge serves the window");
         close(label);
         assert!(!has_session(label));
+    }
+
+    #[tokio::test]
+    async fn a_lab_whose_run_left_its_standing_state_has_its_screens_end() {
+        // Labs of their own: the sessions are the process's, shared with the other tests.
+        let of = |id: &str, machine: &str| Which { id: id.into(), runtime: Runtime::Vm, machine: machine.into() };
+        let (dc01, dc02, other) = ("screen-leftlab:dc01", "screen-leftlab:dc02", "screen-stayinglab:dc01");
+        for (label, which) in [(dc01, of("leftlab", "dc01")), (dc02, of("leftlab", "dc02")), (other, of("stayinglab", "dc01"))] {
+            start(label, which).await.unwrap().expect("a new session");
+        }
+        let events = crate::run_service::EventLog::default();
+        events.listen(Box::new(on_run_event));
+        events.emit(RunEvent::Running { lab_ids: vec![] });
+        assert!(has_session(dc01) && has_session(dc02), "another event ends nothing");
+        events.emit(RunEvent::Left { lab_id: "leftlab".into() });
+        assert!(!has_session(dc01) && !has_session(dc02), "the lab's screens ended");
+        assert!(has_session(other), "another lab's screen stays");
+        close(other);
     }
 
     #[tokio::test]
@@ -466,5 +497,33 @@ mod tests {
         }
         close(label);
         assert!(gone, "the client that closed was left a zombie");
+    }
+
+    /// A console as the runner's service sends it, `endpoint` its wire form.
+    fn console(protocol: &str, endpoint: &serde_json::Value) -> isothrum_client::proto::ReachedConsole {
+        serde_json::from_value(
+            serde_json::json!({ "machine": "web", "protocol": protocol, "endpoint": endpoint, "user": "kali", "password": "pw", "tunnelled": true }),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_console_is_reached_on_the_loopback_or_through_proxmox_as_the_runner_says() {
+        use crate::runtime::server::tls_pin::{Fingerprint, Trust, tests::FINGERPRINT_A};
+        let pinned = || Trust::Pinned(Some(Fingerprint::parse(FINGERPRINT_A).unwrap()));
+        let loopback = serde_json::json!({ "at": "loopback", "address": "127.0.0.1:5901" });
+        let vnc = Reached::to(&console("vnc", &loopback), pinned()).unwrap();
+        assert_eq!((vnc.protocol, vnc.user.as_deref(), vnc.password.as_deref(), vnc.tunnelled), (Protocol::Vnc, Some("kali"), Some("pw"), true));
+        assert!(matches!(vnc.at, bridge::Target::Tcp(at) if at.port() == 5901));
+        assert_eq!(Reached::to(&console("rdp", &loopback), pinned()).unwrap().protocol, Protocol::Rdp);
+        let proxmox = |insecure: bool| serde_json::json!({ "at": "proxmox_vnc", "websocket": "wss://pve:8006/x", "port": 5900, "ticket": "t", "header": "Authorization", "authorization": "PVEAPIToken=a", "insecure": insecure });
+        // A self-signed Proxmox is trusted by its confirmed fingerprint; one with a real certificate by the system.
+        let trusted = |insecure| match Reached::to(&console("vnc", &proxmox(insecure)), pinned()).unwrap().at {
+            bridge::Target::WebSocket { trust, .. } => trust,
+            bridge::Target::Tcp(_) => panic!("Proxmox's console is a websocket"),
+        };
+        assert_eq!((trusted(true), trusted(false)), (pinned(), Trust::System));
+        let err = Reached::to(&console("none", &loopback), pinned()).err().unwrap();
+        assert_eq!(err.to_string(), "web has no screen");
     }
 }

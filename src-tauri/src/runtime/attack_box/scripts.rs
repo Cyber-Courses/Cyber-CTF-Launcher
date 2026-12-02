@@ -45,40 +45,47 @@ fn pin() -> Result<Pin> {
     serde_json::from_str(PIN).map_err(|e| Error::Invalid(format!("the attack box's pin (attack-box.json) doesn't read: {e}")))
 }
 
-/// Whether the launcher's tests set up an attack box with the real scripts: the real-lab scenarios
-/// do ([`use_the_real_scripts`]), so their box is the player's; unit tests get [`for_tests`] and
-/// download nothing. For the whole test process: the scenarios run in a process of their own.
-#[cfg(test)]
-static REAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Where the box's set-up scripts come from: [`Pinned`] for the player, the attack box
+/// repository at the commit the launcher pins; a test's [`Context`](crate::runtime::Context)
+/// hands in its own, which downloads nothing.
+pub(crate) trait ScriptsSource: Send + Sync {
+    /// The scripts, `log` saying when a download starts.
+    fn scripts<'a>(&'a self, dirs: &'a AppDirs, log: &'a mut (dyn FnMut(String) + Send)) -> Fetching<'a>;
+}
 
-/// Has the attack box set up with the pinned scripts from here on, in this test process.
-#[cfg(test)]
-pub(crate) fn use_the_real_scripts() {
-    REAL.store(true, std::sync::atomic::Ordering::Relaxed);
+/// The scripts on their way ([`ScriptsSource::scripts`]).
+pub(crate) type Fetching<'a> = std::pin::Pin<Box<dyn Future<Output = Result<Scripts>> + Send + 'a>>;
+
+/// The scripts at the pinned commit ([`fetch`]).
+pub(crate) struct Pinned;
+
+impl ScriptsSource for Pinned {
+    fn scripts<'a>(&'a self, dirs: &'a AppDirs, log: &'a mut (dyn FnMut(String) + Send)) -> Fetching<'a> {
+        Box::pin(fetch(dirs, log))
+    }
 }
 
 /// The scripts at the pinned commit: from the cache (`<cache>/attack-box/<sha256>`) when there,
 /// else downloaded, checked and kept there (only checked, when the app's cache folder is unknown).
-/// `log` says when a download starts. In the launcher's tests, `for_tests` unless the real ones
-/// are asked for (`use_the_real_scripts`): both are test-only, so not links in the docs.
-pub(crate) async fn fetch(dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<Scripts> {
-    #[cfg(test)]
-    if !REAL.load(std::sync::atomic::Ordering::Relaxed) {
-        return Ok(for_tests());
-    }
-    let pin = pin()?;
+/// `log` says when a download starts.
+async fn fetch(dirs: &AppDirs, log: &mut (dyn FnMut(String) + Send)) -> Result<Scripts> {
     let cache = dirs.cache().ok().map(|c| c.join("attack-box"));
+    fetch_from(REPOSITORY, &pin()?, cache.as_deref(), &mut |l| log(l)).await
+}
+
+/// [`fetch`] from `repository`'s files at the `pin`'s commit, kept in `cache` when there is one.
+async fn fetch_from(repository: &str, pin: &Pin, cache: Option<&Path>, log: &mut impl FnMut(String)) -> Result<Scripts> {
     let mut read = async |name: &str| -> Result<String> {
         let want = pin.files.get(name).ok_or_else(|| Error::Invalid(format!("the attack box's pin names no {name}")))?;
-        if let Some(text) = cache.as_deref().and_then(|c| cached(c, want)) {
+        if let Some(text) = cache.and_then(|c| cached(c, want)) {
             return Ok(text);
         }
         log(format!("Downloading the attack box's {name} (CyberCTF/attack-box at {})", short(&pin.commit)));
-        let bytes = download(&format!("{REPOSITORY}/{}/{name}", pin.commit)).await.map_err(|e| {
+        let bytes = download(&format!("{repository}/{}/{name}", pin.commit)).await.map_err(|e| {
             Error::Invalid(format!("The attack box's set-up couldn't be downloaded from GitHub ({e}). Check this computer's connection, then try again."))
         })?;
         let text = checked(name, &bytes, want)?;
-        if let Some(cache) = &cache {
+        if let Some(cache) = cache {
             keep(cache, want, &bytes);
         }
         Ok(text)
@@ -135,7 +142,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Scripts for the launcher's own tests: what each part of the box's set-up is, by its name,
-/// without the attack box repository's text (its own checks test that).
+/// without the attack box repository's text (its own checks test that). A test's context hands
+/// them in (`testing::context`).
 #[cfg(test)]
 pub(crate) fn for_tests() -> Scripts {
     Scripts {
@@ -149,6 +157,7 @@ pub(crate) fn for_tests() -> Scripts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::http::{Http, Reply, Routes};
 
     #[test]
     fn the_pin_names_a_commit_and_every_script_with_its_sha256() {
@@ -165,6 +174,57 @@ mod tests {
         assert_eq!(checked("x.sh", b"echo ok\n", &want).unwrap(), "echo ok\n");
         let err = checked("x.sh", b"echo evil\n", &want).unwrap_err().to_string();
         assert!(err.contains("isn't the one this launcher pins") && err.contains("nothing was run"), "{err}");
+    }
+
+    /// The four scripts, as a repository serves them at commit `c0ffee…`.
+    const FILES: [(&str, &str); 4] =
+        [("player-account.sh", "echo account\n"), ("vm/kali.sh", "echo kali\n"), ("vm/toolset.sh", "echo toolset\n"), ("vm/desktop.sh", "echo desktop\n")];
+
+    /// A pin of [`FILES`], `changed` pinning another text for the toolset.
+    fn pin_of(changed: bool) -> Pin {
+        let files = FILES.iter().map(|(n, t)| ((*n).to_owned(), hex(if changed && *n == "vm/toolset.sh" { b"echo other\n" } else { t.as_bytes() }))).collect();
+        Pin { commit: "c0ffee0123456789abcdef0123456789abcdef01".into(), files }
+    }
+
+    /// Serves [`FILES`] under `/<commit>/`, anything else as a 404; it keeps the paths asked.
+    async fn repository() -> Http {
+        let routes = FILES
+            .iter()
+            .fold(Routes::new(), |routes, (name, text)| routes.at(&format!("/c0ffee0123456789abcdef0123456789abcdef01/{name}"), Reply::new(200, *text)));
+        Http::serve(routes).await
+    }
+
+    #[tokio::test]
+    async fn the_scripts_are_downloaded_once_at_the_pinned_commit_then_read_from_the_cache() {
+        let repository = repository().await;
+        let url = repository.url();
+        let cache = crate::testing::temp_dir("attack-box-fetch");
+        let mut said = Vec::new();
+        let scripts = fetch_from(url, &pin_of(false), Some(&cache), &mut |l| said.push(l)).await.unwrap();
+        assert_eq!((scripts.player_account.as_str(), scripts.kali.as_str()), ("echo account\n", "echo kali\n"));
+        assert_eq!((scripts.toolset.as_str(), scripts.desktop.as_str()), ("echo toolset\n", "echo desktop\n"));
+        assert_eq!(said.len(), 4, "{said:?}");
+        assert_eq!(said[1], "Downloading the attack box's vm/kali.sh (CyberCTF/attack-box at c0ffee012345)");
+        assert_eq!(repository.requests().len(), 4);
+        said.clear();
+        let again = fetch_from(url, &pin_of(false), Some(&cache), &mut |l| said.push(l)).await.unwrap();
+        assert_eq!((again, said.len(), repository.requests().len()), (scripts, 0, 4), "read from the cache, nothing downloaded");
+    }
+
+    #[tokio::test]
+    async fn a_script_that_isnt_the_pinned_one_or_isnt_there_stops_the_set_up() {
+        let repository = repository().await;
+        let url = repository.url();
+        let changed = fetch_from(url, &pin_of(true), None, &mut |_| ()).await.unwrap_err().to_string();
+        assert!(changed.contains("vm/toolset.sh from GitHub isn't the one this launcher pins"), "{changed}");
+        let mut pin = pin_of(false);
+        pin.commit = "0000000000000000000000000000000000000000".into();
+        let missing = fetch_from(url, &pin, None, &mut |_| ()).await.unwrap_err().to_string();
+        assert!(missing.starts_with("The attack box's set-up couldn't be downloaded from GitHub (") && missing.contains("404"), "{missing}");
+        let mut unpinned = pin_of(false);
+        unpinned.files.remove("vm/kali.sh");
+        let named = fetch_from(url, &unpinned, None, &mut |_| ()).await.unwrap_err().to_string();
+        assert_eq!(named, "the attack box's pin names no vm/kali.sh");
     }
 
     #[test]

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ScreenConnection } from "@/lib/tauri";
 import { deferred } from "@/test/deferred";
 import { commands, installTauri, rejectWith } from "@/test/tauri";
 import { flush } from "@/test/ui";
+import { setLocalePreference } from "@/lib/i18n";
 
 // A lab machine's screen window in each of its states: connecting, showing (VNC), a Remote
 // Desktop, not available (and why), and a connection that fails or is lost.
@@ -201,5 +202,24 @@ describe("the screen window", () => {
     await flush();
     expect(screen.getByText(/No Remote Desktop app is installed/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Open in/ })).toBeNull();
+  });
+  // Regression: the translator was in the connection's dependencies, so a language change
+  // disconnected the live screen and connected it again.
+  it("keeps its connection when the language changes", async () => {
+    made.length = 0;
+    const calls = installTauri({ screen_connect: () => VNC });
+    render(<ScreenWindow />);
+    await flush();
+    fire(made[0], "connect");
+    act(() => {
+      setLocalePreference("fr");
+    });
+    await flush();
+    act(() => {
+      setLocalePreference("en");
+    });
+    expect(commands(calls).filter((c) => c === "screen_connect")).toHaveLength(1);
+    expect(made).toHaveLength(1);
+    expect(made[0].disconnected).toBe(false);
   });
 });

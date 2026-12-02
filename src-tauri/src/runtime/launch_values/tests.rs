@@ -59,3 +59,18 @@ fn a_sign_out_forgets_every_installed_labs_values_and_nothing_else() {
     }
     assert!(get_named("attack-box:one").unwrap().is_some(), "the attack box's password is the lab's, not the account's");
 }
+
+/// Regression: a write the store refused left the previous launch's values there, and a resume
+/// after a restart was given its token and flags. They go: the lab's defaults, as for none kept.
+#[test]
+fn a_start_whose_values_the_store_refuses_leaves_none_of_the_previous_launchs() {
+    keep("cyberctf-a", &values(&[("CTF_LAUNCH_TOKEN", "old")]));
+    crate::testing::logs::take_warnings();
+    keep_in("cyberctf-a", &values(&[("CTF_LAUNCH_TOKEN", "new")]), |_, _| Err(crate::error::Error::Invalid("the keychain is locked".into())));
+    assert_eq!(kept("cyberctf-a"), values(&[("CTF_LAUNCH_TOKEN", "new")]), "this process goes on with the new ones");
+    restart();
+    assert_eq!(kept("cyberctf-a"), Vec::new(), "after a restart: none, never the previous launch's");
+    assert_eq!(get_named("launch-values:cyberctf-a").unwrap(), None);
+    let warned = crate::testing::logs::take_warnings();
+    assert!(warned.iter().all(|w| !w.contains("new") && !w.contains("old")), "never the values: {warned:?}");
+}

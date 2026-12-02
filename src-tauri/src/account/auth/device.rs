@@ -153,13 +153,13 @@ mod tests {
 
     #[tokio::test]
     async fn the_code_request_asks_for_the_launchers_scopes_and_shows_the_code_only() {
-        let (base, requests) = serve(vec![(200, GRANT)]).await;
+        let (base, server) = serve(vec![(200, GRANT)]).await;
         let grant = request(&base, "client", "https://api.example").await.unwrap();
-        let request = requests.lock().unwrap()[0].clone();
+        let request = server.requests()[0].clone();
         assert_eq!(request.path, "/device/code");
-        assert_eq!(request.form["client_id"], "client");
-        assert_eq!(request.form["scope"], SCOPES);
-        assert_eq!(request.form["resource"], "https://api.example");
+        assert_eq!(request.form()["client_id"], "client");
+        assert_eq!(request.form()["scope"], SCOPES);
+        assert_eq!(request.form()["resource"], "https://api.example");
         let shown = serde_json::to_value(grant.shown()).unwrap();
         assert_eq!(
             shown,
@@ -188,19 +188,19 @@ mod tests {
 
     #[tokio::test]
     async fn polling_waits_out_pending_and_slows_down_when_told() {
-        let (base, requests) = serve(vec![PENDING, (400, r#"{"error":"slow_down"}"#), PENDING, TOKENS]).await;
+        let (base, server) = serve(vec![PENDING, (400, r#"{"error":"slow_down"}"#), PENDING, TOKENS]).await;
         let (sleep, waits) = recorded();
         let tokens = poll(&base, "client", "api", &grant(Some(2)), sleep).await.unwrap();
         assert_eq!(tokens.access_token, "at");
         assert_eq!(tokens.refresh_token.as_deref(), Some("rt"));
         assert_eq!(*waits.lock().unwrap(), [2, 2, 7, 7]);
-        let requests = requests.lock().unwrap();
+        let requests = server.requests();
         assert_eq!(requests.len(), 4);
         assert_eq!(requests[0].path, "/oauth2/token");
-        assert_eq!(requests[0].form["grant_type"], DEVICE_GRANT);
-        assert_eq!(requests[0].form["device_code"], "dev-1");
-        assert_eq!(requests[0].form["client_id"], "client");
-        assert_eq!(requests[0].form["resource"], "api");
+        assert_eq!(requests[0].form()["grant_type"], DEVICE_GRANT);
+        assert_eq!(requests[0].form()["device_code"], "dev-1");
+        assert_eq!(requests[0].form()["client_id"], "client");
+        assert_eq!(requests[0].form()["resource"], "api");
     }
 
     #[tokio::test]

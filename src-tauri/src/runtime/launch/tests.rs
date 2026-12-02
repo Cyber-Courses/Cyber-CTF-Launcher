@@ -399,3 +399,70 @@ fn only_the_values_the_spec_marks_sensitive_are_masked_in_the_logs() {
     assert!(!line.contains("t0ken-masked-7f3a") && !line.contains("flag{masked-7f3a}"), "{line}");
     assert!(line.contains("https://api.shown-7f3a.example"), "a plain value stays readable: {line}");
 }
+
+/// A start of lab `id` (installed from `spec`) on saved host `host`, its runner home served on
+/// tools that answer with nothing but the runner's key, which `ssh-keygen` writes: the
+/// launcher's side runs to the end, whatever the runner then makes of the silent tools. The
+/// lines it logged.
+async fn start_served(t: &TestApp, id: &str, spec: &str, runtime: Runtime, host: &str) -> (crate::error::Result<()>, Vec<String>) {
+    use isothrum_runner::fake::{FakeProcesses, Reply};
+    t.lab(id, &[("isoloom.yml", spec), ("setup.sh", "true\n")]);
+    let mut config = isothrum_runner::RunnerConfig::new(crate::runtime::paths::runner_home(&t.dirs()).unwrap());
+    config.processes = std::sync::Arc::new(FakeProcesses::model(|call| {
+        if call.program == "ssh-keygen"
+            && let Some(at) = call.args.iter().position(|a| a == "-f")
+        {
+            let key = &call.args[at + 1];
+            std::fs::write(key, "private").unwrap();
+            std::fs::write(format!("{key}.pub"), "ssh-ed25519 AAAA runner").unwrap();
+        }
+        Reply::ok("")
+    }));
+    crate::testing::service::serve_home(config);
+    start_on(t, id, runtime, host).await
+}
+
+#[tokio::test]
+async fn a_lab_on_a_cloud_account_says_where_it_is_billed_and_goes_to_the_runner() {
+    let t = TestApp::new();
+    t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
+    let (_, log) = start_served(&t, "cl", CONTAINERS, Runtime::Docker, "aws1").await;
+    assert!(log.iter().any(|l| l.contains("This lab runs in your AWS account and is billed there until you stop it.")), "{log:?}");
+    assert!(t.data().join("labs/cl/.isoloom/cloud-docker/aws").is_dir(), "the account's module was generated");
+}
+
+#[tokio::test]
+async fn a_lab_on_another_cloud_is_not_budget_checked() {
+    let t = TestApp::new();
+    t.host("az1", "azure", serde_json::json!({ "useCliCreds": true }));
+    let (_, log) = start_served(&t, "az", CONTAINERS, Runtime::Docker, "az1").await;
+    assert!(log.iter().any(|l| l.contains("This lab runs in your Azure account")), "{log:?}");
+    assert!(!log.iter().any(|l| l.contains("budget")), "{log:?}");
+}
+
+#[tokio::test]
+async fn a_lab_on_a_proxmox_server_goes_to_the_runner_with_its_node() {
+    let t = TestApp::new();
+    // At a closed local port: the bridge check (Proxmox's API) fails at once, never on the network.
+    t.host("pve1", "proxmox", serde_json::json!({ "node": "pve", "host": "127.0.0.1", "port": 1 }));
+    crate::runtime::server::secrets::set_secret("pve1", "pw").unwrap();
+    // The launcher's own key, made before (its token setup's snippet upload signs in with it).
+    let key = t.data().join("ssh").join("id_ed25519");
+    std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+    std::fs::write(&key, "private").unwrap();
+    std::fs::write(key.with_extension("pub"), "ssh-ed25519 AAAA launcher").unwrap();
+    let (r, log) = start_served(&t, "pv", VM_LAB, Runtime::Vm, "pve1").await;
+    assert!(log.iter().any(|l| l.contains("Host pve1")), "the run names its host from the start: {log:?}");
+    let err = r.unwrap_err().to_string();
+    assert!(err.starts_with("Couldn't check how this machine reaches the Proxmox lab network"), "{err}");
+}
+
+#[tokio::test]
+async fn a_lab_on_an_esxi_server_goes_to_the_runner_through_vagrant() {
+    let t = TestApp::new();
+    t.host("esx1", "vmware_esxi", serde_json::json!({}));
+    crate::runtime::server::secrets::set_secret("esx1", "pw").unwrap();
+    let (_, log) = start_served(&t, "es", VM_LAB, Runtime::Vm, "esx1").await;
+    assert!(log.iter().any(|l| l.contains("Host esx1")), "{log:?}");
+    assert!(crate::runtime::lab::vagrant_dir(&t.data().join("labs/es")).join("Vagrantfile").is_file());
+}

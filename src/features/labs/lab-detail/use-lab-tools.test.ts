@@ -21,4 +21,20 @@ describe("useLabTools", () => {
     await flush();
     expect(calls.some((c) => c.cmd === "lab_tools")).toBe(false);
   });
+  it("never shows another lab's tools, and keeps a lab's across a stop and a start", async () => {
+    const tool = (name: string) => ({ name, image: null, addresses: [], publish: null });
+    let slow = false;
+    installTauri({ lab_tools: (a) => (slow ? new Promise(() => {}) : [tool(String(a?.id))]) });
+    const { result, rerender } = renderHook(({ id, running }) => useLabTools(id, running, "DOCKER"), { initialProps: { id: "a", running: true } });
+    await flush();
+    expect(result.current).toEqual([tool("a")]);
+    slow = true;
+    rerender({ id: "b", running: true });
+    await flush();
+    expect(result.current).toEqual([]);
+    rerender({ id: "a", running: false });
+    rerender({ id: "a", running: true });
+    await flush();
+    expect(result.current).toEqual([tool("a")]);
+  });
 });

@@ -10,6 +10,8 @@ import { useTauriEvent } from "@/lib/use-tauri-event";
 import { usePoll } from "@/lib/use-poll";
 import { structurallyEqual } from "@/lib/equal";
 import { toast } from "@/lib/toast";
+import { useLatest } from "@/lib/use-latest";
+import { useRereadOnFocus } from "@/lib/focus-reread";
 import { translate } from "@/lib/i18n";
 
 const SIGNED_IN_POLL_MS = 30_000;
@@ -28,15 +30,9 @@ export function readSessionOnce(set: (status: AuthStatus) => void): void {
     );
 }
 
-/**
- * The player's session, as this window knows it (null until first read).
- *
- * The session can disappear under the app (signed out elsewhere, a refresh token revoked, the
- * keychain locked or cleared). It is read again when an action says so, when the window comes
- * back, and now and then while signed in, so the sidebar and Start buttons don't claim a session
- * that's gone.
- */
-export function useAuthSession() {
+/** The session as this window knows it, and `keep`, which takes a read's answer: an answer equal
+ *  to the session known keeps it as is, and one finding it expired under the app says so. */
+function useKnownSession() {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   // The session as last rendered, to notice it going away under the app (a re-read that comes
   // back signed out with the session expired, after one signed in).
@@ -51,41 +47,89 @@ export function useAuthSession() {
     if (last.current?.loggedIn && !s.loggedIn && s.sessionExpired) toast(translate("account.sessionExpiredTitle"), translate("account.sessionExpired"), "warn");
     setAuth((prev) => (structurallyEqual(prev, s) ? prev : s));
   }, []);
+  return { auth, setAuth, keep };
+}
 
+/**
+ * The player's session, as this window knows it (null until first read).
+ *
+ * The session can disappear under the app (signed out elsewhere, a refresh token revoked, the
+ * keychain locked or cleared). It is read again when an action says so, when the window comes
+ * back, and now and then while signed in, so the sidebar and Start buttons don't claim a session
+ * that's gone.
+ */
+export function useAuthSession() {
+  const { auth, setAuth, keep } = useKnownSession();
+
+  // The reads (focus, the poll, another window's change, a sign-out action) and the changes made
+  // here are ordered: only the newest one's answer is kept, so an older read answering signed out
+  // after a sign-in here can't leave the window signed out (the poll is off then, nothing would
+  // read it again).
+  const begin = useLatest();
+  /** The session, or null when a newer read or change came since it was asked. */
+  const readLatest = useCallback(async () => {
+    const isLatest = begin();
+    const status = await authStatus();
+    return isLatest() ? status : null;
+  }, [begin]);
+  const keepLatest = useCallback(
+    (s: AuthStatus | null) => {
+      if (s) keep(s);
+    },
+    [keep],
+  );
   /** Reads the session again; a failure keeps the last one known. */
-  const reread = useCallback(() => void authStatus().then(keep).catch(ignore("read again on the next sign-out event or launch")), [keep]);
+  const reread = useCallback(
+    () => void readLatest().then(keepLatest).catch(ignore("read again on the next sign-out event or launch")),
+    [readLatest, keepLatest],
+  );
 
   const loggedIn = !!auth?.loggedIn;
   useEffect(() => {
     window.addEventListener(SIGNED_OUT_EVENT, reread);
-    window.addEventListener("focus", reread);
     return () => {
       window.removeEventListener(SIGNED_OUT_EVENT, reread);
-      window.removeEventListener("focus", reread);
     };
   }, [reread]);
+  useRereadOnFocus(reread);
   // Now and then while signed in (not at once: the session was just read), paused while the
   // window is hidden and read again when it shows.
-  usePoll(authStatus, SIGNED_IN_POLL_MS, {
+  usePoll(readLatest, SIGNED_IN_POLL_MS, {
     enabled: loggedIn,
     leading: false,
-    onValue: keep,
+    onValue: keepLatest,
     onError: ignore("read again on the next sign-out event or launch"),
   });
   // Signing in or out in the Settings window: `focus` doesn't fire reliably when moving between
   // the app's own windows, so the other windows hear it as an app event.
   useTauriEvent(authChanged, reread);
 
+  /** The session as this window now knows it (a sign-in or out here): a read asked before it
+   *  doesn't replace it. */
+  const set = useCallback(
+    (status: AuthStatus) => {
+      begin();
+      setAuth(status);
+    },
+    [begin, setAuth],
+  );
+
   /** Signed in or out here: the other windows (Settings, if open) hear it too. */
-  const changed = useCallback((status: AuthStatus) => {
-    setAuth(status);
-    send(authChanged).catch(warn("Couldn't tell the other windows about the sign-in"));
-  }, []);
+  const changed = useCallback(
+    (status: AuthStatus) => {
+      set(status);
+      send(authChanged).catch(warn("Couldn't tell the other windows about the sign-in"));
+    },
+    [set],
+  );
 
-  /** The first read (see [`readSessionOnce`]). */
+  /** The first read (see [`readSessionOnce`]), unless a newer read or change came meanwhile. */
   const init = useCallback(() => {
-    readSessionOnce(setAuth);
-  }, []);
+    const isLatest = begin();
+    readSessionOnce((s) => {
+      if (isLatest()) setAuth(s);
+    });
+  }, [begin, setAuth]);
 
-  return { auth, setAuth, changed, init, reread };
+  return { auth, setAuth: set, changed, init, reread };
 }

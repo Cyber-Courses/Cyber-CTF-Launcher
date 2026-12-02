@@ -72,3 +72,29 @@ pub async fn gcp_billing_accounts() -> Vec<GcpBillingAccount> {
 pub async fn gcp_organizations() -> Vec<GcpOrganization> {
     cloud_cli::gcp_organizations().await
 }
+
+#[cfg(test)]
+mod tests {
+    use isothrum_runner::fake::{FakeProcesses, Reply};
+
+    use super::*;
+    use crate::testing::test_app::Sink;
+
+    #[tokio::test]
+    async fn each_cloud_command_answers_through_its_cli_and_none_answering_reads_as_nothing() {
+        // Every CLI refuses: the sign-ins fail saying why, the reads find nothing.
+        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "not signed in")));
+        let logs = Sink::default();
+        assert!(cloud_login(Cloud::Azure, logs.channel()).await.is_err());
+        assert!(aws_login(Some("dev".into()), logs.channel()).await.is_err());
+        cloud_login_cancel();
+        assert_eq!(aws_cli_identity(None).await, None);
+        assert_eq!(aws_month_to_date_cost(None).await, None);
+        assert_eq!(aws_profiles().await, Vec::<String>::new());
+        assert!(azure_subscriptions().await.is_empty());
+        assert_eq!(gcp_account().await, None);
+        assert!(gcp_billing_accounts().await.is_empty());
+        assert!(gcp_organizations().await.is_empty());
+        let _ = oci_config().await;
+    }
+}

@@ -6,6 +6,105 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] — 2026-12-02
+
+### Fixed
+
+- **Windows: a winget that is there is no longer offered as missing.** winget's first answer in a
+  session can take longer than the machine check waits (Windows starts its App Installer), and
+  the setup then showed "Get" for a winget already installed. One that started but didn't answer
+  in time now counts as installed.
+- **Windows: WSL 2 without the Virtual Machine Platform is reported as missing it**, as Docker
+  Desktop does, instead of "WSL 2 is on. Restart Windows" when another restart was pending.
+- **Starting a stopped attack box starts it, rather than adding a second one.** Start on a box the
+  lab had stopped added another box at the next address down with a new password, or, in a lab
+  with an access machine, a second `attackbox` that kept the access machine hidden after Stop. The
+  box in the lab is now started where it is, and Stop takes it out.
+- **A lab on a server or in a cloud account keeps its launch's values.** Adding the attack box,
+  setting a machine up again or stopping a lab on Proxmox, ESXi or a cloud account ran with the
+  lab's default flags and token instead of the launch's, which could rewrite the player's flags or
+  fail on an input with no default. They are kept for every run, as for one on this computer.
+- **An auto-stop that can't use a cloud account says so.** A cloud lab past its stop time whose
+  account couldn't be read (a locked keychain, an account removed) was only logged, and billed on
+  unnoticed; it is now reported as the lab's auto-stop failure. A lab a sweep skipped (another
+  operation on it) keeps its last failure on its page instead of losing it.
+- **Quitting doesn't wait on the command line's lab operations.** While `cyberctf` started or
+  stopped a lab, quitting the app said a lab operation was still running, and finishing in the
+  background waited up to an hour for an operation the app can't cut off.
+- **Importing another folder's lab of the same name no longer replaces the first.** Two folders
+  whose labs have the same name got the same id, and importing the second threw the first lab's
+  copy and records away without a word. The import is now refused, saying which folder the lab
+  installed here came from: remove that lab first, or rename this one in its `isoloom.yml`.
+- **A failed import leaves no staging folder behind** in the app's labs folder.
+- **`cyberctf --verbose` redacts its log**, as the app's log file does: an attack box's password,
+  a launch's flag or a token in a failing tool's command line no longer reach the terminal.
+- **`cyberctf` no longer crashes on an argument that isn't UTF-8**, such as a lab folder's path.
+- **One unreadable entry no longer wipes a remembered list.** A last place, self-test or server
+  test this version can't read (one a newer version wrote) emptied the whole list at the next
+  change; it is now left out, and kept for a version that reads it.
+- **Listing a Proxmox server's placement uses its saved password only on that server.** After its
+  address was edited in the form, the saved password or token was sent to the new address; the
+  form now asks for it.
+- **A locked keychain no longer signs you out as "session expired".** A session renewed while the
+  keychain couldn't save it (a GNOME keyring that locked) was dropped at the next read the keychain
+  refused; once unlocked, the launcher signed in with the old session, which the sign-in service
+  refuses. The renewed session is now kept until the keychain takes it.
+- **The app and `cyberctf` renewing the session at the same moment no longer sign each other
+  out.** After the computer slept, both renewed the same session; the sign-in service refused the
+  second, which then deleted the session the first had just saved. The second now uses it.
+- **On Windows, a long session is never read half-saved.** A session too long for one credential
+  is kept in several; one read while it was being renewed, or after a save that failed midway,
+  mixed the old and the new and showed you as signed out. Each save now writes entries of its own,
+  and the session read is always a whole one.
+- **Renewing the session and signing out no longer make some 30 needless keychain requests**, on
+  every system.
+- **A session the website refuses is renewed at once.** With the computer's clock behind, or a
+  session revoked on the website, every request (the catalogue, your progress, launches from the
+  website) failed for up to an hour; the launcher now renews the session and asks again.
+- **Signing in through the browser survives a dropped connection.** One connection the system
+  failed to hand over ended the sign-in while the browser was still on the sign-in page.
+- **The website's check that a lab runs on this computer is read whole.** A request the network
+  delivered in two parts was refused, and the website couldn't open the lab's local address.
+- **Restart computer does something during the first setup.** On Windows, the button that
+  finishes turning WSL 2 on did nothing at all during the first-run setup: its confirmation had no
+  dialog to show in, so it was a no at once. Every confirmation asked there was silently a no too.
+- **Docker installed from the app is found without a restart.** After Docker Desktop was installed
+  from the Machine page, every lab failed with "`docker` is not installed or not on PATH" (the
+  runner service kept the PATH it started with), and the guided setup offered "Use Docker Desktop"
+  for the engine already in use (the app's own PATH was set at startup). Each tool the app or the
+  runner service starts now has the tool folders that exist at that moment on its PATH.
+- **The Kali attack box has root again.** With `kalilinux/kali-rolling` as the attack box, `sudo`
+  was missing and root's password locked; root now takes the player's password (`su -`) and sudo
+  is installed where the image lacks it.
+- **An error status from the account API is an error.** A non-success HTTP status whose JSON body
+  had no GraphQL errors read as an empty answer; it is now said as the error it is.
+- **The self-test shows every step it runs.** A step a run reported outside the test's plan was
+  dropped from the checklist; it now shows after the planned ones.
+- **A lab brief's tables render.** A Markdown table in a brief showed as one line of pipes.
+- **Vagrant installed by the setup is found at once on a Mac.** On a Mac with Apple silicon,
+  `/usr/local/bin` doesn't exist until Vagrant's installer makes it, so the check right after the
+  install still said Vagrant was missing and its plugin couldn't be installed until a restart.
+  Isothrum 3.0.2 looks there before the folder exists.
+- **An install button says where it is.** After Installing…, it reads Checking… while the
+  machine is checked again, and Check again if the check still misses what was installed.
+- **Sign-in ends on cyberctf.org.** The browser tab goes on to the website's "You're signed in"
+  page instead of staying on the 127.0.0.1 address.
+- **A VM self-test's box download shows a clean progress line**, without stray `ESC[K` or a 0 B/s
+  rate.
+- **A running lab's step in the sidebar changes at most once a second.**
+- **A setting too wide to sit beside its text wraps below it.**
+- **Quitting while a lab operation runs ends as soon as it does**, instead of checking every 2 s.
+- **The command line keeps its own output out of the tools it starts**, and refuses an unknown tool
+  or a plugin's removal before asking anything.
+
+### Changed
+
+- **The brief comes before the objectives on a lab's page, and a lab without one has no Brief
+  panel.**
+- **The restart after turning on WSL 2 or Hyper-V says it restarts the computer** (Restart
+  computer), not Windows or WSL.
+- **The attack box added with a lab is a step of its own** in the lab's start.
+
 ## [2.0.0] — 2026-11-23
 
 ### Added

@@ -63,7 +63,11 @@ areas:
             - src-tauri/src/account/auth/tests.rs > an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out
             - src-tauri/src/account/auth/tests.rs > an_expired_session_without_a_refresh_token_says_session_expired
             - src-tauri/src/account/auth/tests.rs > a_corrupt_stored_session_reads_as_signed_out_without_an_error
-            - src-tauri/src/account/auth/store.rs > a_session_too_long_for_one_windows_credential_is_split_and_joined_back
+            - src-tauri/src/account/auth/tests.rs > a_renewed_session_waiting_to_be_saved_outlives_a_keychain_that_cant_be_read
+            - src-tauri/src/account/auth/tests.rs > a_refresh_refused_because_another_process_renewed_the_session_uses_theirs
+            - src-tauri/src/account/auth/store.rs > a_split_session_is_read_whole_while_it_is_saved_and_after_a_save_cut_short
+            - src-tauri/src/platform/keychain.rs > a_value_too_long_for_one_windows_credential_is_split_and_joined_back
+            - src-tauri/src/account/api.rs > a_token_the_backend_refuses_is_renewed_and_the_call_sent_once_more
             - src/components/shell-behavior.test.tsx > says once, as a toast, when a re-read finds the session expired under the app
             - src/features/settings/settings-rows.test.tsx > shows the signed-in player and this machine's agent
           web:
@@ -138,18 +142,16 @@ areas:
             - src-tauri/src/account/api.rs > only_a_missing_session_makes_a_call_anonymous
             - src-tauri/src/account/api.rs > a_refused_call_is_invalid_and_an_outage_is_unreachable
             - src-tauri/src/account/api.rs > an_operation_is_posted_with_the_token_and_its_data_read_back
+            - src-tauri/src/account/api.rs > signed_out_a_public_query_is_anonymous_and_a_players_one_is_refused
             - src-tauri/src/account/api_operation.rs > a_graphql_document_or_an_unknown_name_is_refused
             - src-tauri/src/commands/account.rs > a_webview_can_run_named_operations_only
           desktop:
             - labs/list
             - fail-offline
-          integration:
-            - src-tauri/src/account/api.rs > queries_the_api_anonymously
         rig:
           - desktop-e2e
         gaps:
           web: api_query is answered by the dev mock; only its failure is forced (failures.spec)
-          integration: "the real-backend test is #[ignore] (network) and in no runner or rig suite"
         note: The command behind every catalogue read; the catalogue features list what the player sees of it.
 
   - id: website
@@ -1054,7 +1056,7 @@ areas:
         host: true
         tests:
           unit:
-            - src-tauri/src/app/quit.rs > a_background_finish_stays_open_once_relaunched_and_a_forced_quit_exits_at_once
+            - src-tauri/src/app/quit.rs > a_background_finish_stays_open_once_relaunched_a_quit_is_held_to_ask_and_a_forced_one_exits
             - src-tauri/src/run_service/tests.rs > an_operation_runs_end_to_end_through_a_fake_service_and_a_reloaded_window_replays_it
             - src-tauri/src/run_service/tests.rs > a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_ends
             - src/features/labs/lab-detail/lab-state.test.ts > recovers a deploy the backend still runs after a reload
@@ -1474,7 +1476,7 @@ areas:
           unit:
             - src-tauri/src/runtime/reaper/tests.rs > a_recorded_reap_failure_is_read_back_for_the_lab_page
             - src-tauri/src/runtime/reaper/tests.rs > an_expired_cloud_run_is_destroyed_through_the_service_with_its_accounts_credentials
-            - src-tauri/src/runtime/reaper/tests.rs > a_sweep_skips_a_gone_account_and_a_busy_lab_and_reports_a_run_with_no_account
+            - src-tauri/src/runtime/reaper/tests.rs > a_sweep_reports_an_account_it_cant_use_and_a_run_with_no_account_and_skips_a_busy_lab
             - src/features/labs/lab-detail/lab-detail.cloud.test.tsx > says why the auto-stop failed in the player
             - src/features/failure-states.test.tsx > counts from when the operation was first seen
           web:
@@ -1947,7 +1949,7 @@ areas:
             - src/features/machine/machine-status.test.ts
             - src/features/machine/use-machine-report.test.tsx
             - src/features/machine/machine-screen.test.tsx > warns about low disk space and counts what needs setup
-            - src/features/machine/machine-screen.test.tsx > re-reads the machine when the window regains focus
+            - src/components/shell-behavior.test.tsx > reports the check, or why it failed, and re-checks on focus at most every 15 s
           web:
             - resilience.spec.ts > is said where the report is needed, and Try again recovers
             - persistence.spec.ts > a fresh Windows machine lists what to set up

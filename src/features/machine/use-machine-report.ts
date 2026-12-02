@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { systemCheck, type SystemReport } from "@/lib/tauri";
 import { usePoll } from "@/lib/use-poll";
 import { machineCheckInterval } from "@/features/machine/check-cadence";
 import { describeError } from "@/lib/errors";
 import { warn } from "@/lib/failure";
 import { useLatest } from "@/lib/use-latest";
+import { useRereadOnFocus } from "@/lib/focus-reread";
 
 /** At most one re-check per this long when the app shell's window comes back. */
 const FOCUS_RECHECK_MS = 15_000;
@@ -76,14 +77,11 @@ export function useShellMachineReport() {
       },
     );
   }, [begin, answered, failed]);
-  useEffect(() => {
-    const onFocus = () => {
-      if (Date.now() - lastCheck.current > FOCUS_RECHECK_MS) void check();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [check]);
+  useRereadOnFocus(
+    () => {
+      void check();
+    },
+    { ms: FOCUS_RECHECK_MS, last: () => lastCheck.current },
+  );
   return { report, checkError, check };
 }

@@ -11,12 +11,12 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 use crate::error::{Error, Result};
-use crate::platform::loopback_http::{ct_eq, header};
+use crate::platform::loopback_http::{ct_eq, header, read_head, serve_each};
 
 /// Site origins allowed to read the probe. Loopback origins are allowed too, in dev builds only
 /// (the site's dev server): in a release any local web page could otherwise read it.
@@ -152,12 +152,13 @@ impl Probe {
     }
 }
 
-/// Answers one connection's request, each way within `io`.
-async fn answer(socket: &mut tokio::net::TcpStream, probe: &Probe, io: Duration) {
-    let mut buf = [0u8; 2048];
-    let Ok(Ok(n)) = tokio::time::timeout(io, socket.read(&mut buf)).await else { return };
-    let req = String::from_utf8_lossy(&buf[..n]);
-    let resp = probe.reply_to(&req);
+/// Answers one connection's request, each way within `io`. The request is read to the blank
+/// line that ends its head, however many TCP segments it came in (`read_head`): one read took
+/// the first segment for the whole request, and refused a request the network had split. A
+/// connection that sends no whole head is dropped unanswered.
+async fn answer<S: AsyncRead + AsyncWrite + Unpin>(socket: &mut S, probe: &Probe, io: Duration) {
+    let Some(head) = read_head(socket, io).await.filter(|head| head.whole) else { return };
+    let resp = probe.reply_to(&head.text);
     let _ = tokio::time::timeout(io, async {
         let _ = socket.write_all(resp.as_bytes()).await;
         let _ = socket.shutdown().await;
@@ -167,19 +168,12 @@ async fn answer(socket: &mut tokio::net::TcpStream, probe: &Probe, io: Duration)
 
 /// Accepts connections for `probe` until its token is spent or `limits`' time passes.
 async fn accept_until_spent(listener: TcpListener, probe: Arc<Probe>, limits: Limits) {
-    let accepting = async {
-        loop {
-            let Ok((mut socket, _)) = listener.accept().await else {
-                // A persistent accept error (e.g. fd exhaustion) must not become a hot spin loop.
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                continue;
-            };
-            let probe = probe.clone();
-            tokio::spawn(async move { answer(&mut socket, &probe, limits.io).await });
-        }
-    };
+    let accepting = serve_each(&listener, |mut socket| {
+        let probe = probe.clone();
+        async move { answer(&mut socket, &probe, limits.io).await }
+    });
     tokio::select! {
-        () = accepting => {}
+        never = accepting => match never {},
         () = probe.spent.notified() => {}
         () = tokio::time::sleep(limits.ttl) => {}
     }

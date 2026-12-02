@@ -20,6 +20,7 @@ mod registration;
 use std::sync::Arc;
 
 use crate::platform::AppDirs;
+use crate::platform::config::GitHub;
 use serde_json::{Value, json};
 
 pub use confirm::{LaunchRequest, PromptLaunch, confirm_launch};
@@ -27,8 +28,8 @@ use confirm::{confirm_here, launch_request};
 use identity::random_hex;
 pub use registration::{AgentInfo, agent_info, run};
 
-use crate::account::api;
 use crate::account::colocation;
+use crate::account::{self, api};
 use crate::error::{Error, Result};
 use crate::labs;
 use crate::runtime::placement::{self, Placement};
@@ -50,20 +51,50 @@ pub type EndOperations = dyn Fn(&str) -> std::pin::Pin<Box<dyn Future<Output = (
 #[derive(Clone)]
 pub struct Deps {
     dirs: AppDirs,
+    runtime: runtime::Context,
+    account: account::Context,
     prompt_launch: Arc<PromptLaunch>,
     notify: Arc<Notify>,
     end_operations: Arc<EndOperations>,
 }
 
 impl Deps {
-    /// The agent's dependencies: the data folder, the launch prompt, the notification, and the
-    /// ending of a lab's operations in the runner service.
-    pub fn new(dirs: AppDirs, prompt_launch: Arc<PromptLaunch>, notify: Arc<Notify>, end_operations: Arc<EndOperations>) -> Deps {
-        Deps { dirs, prompt_launch, notify, end_operations }
+    /// The agent's dependencies: the data folder, what the runtime and the account reach beyond
+    /// it through (in that order), the launch prompt, the notification, and the ending of a lab's operations in
+    /// the runner service.
+    pub(crate) fn new(
+        dirs: AppDirs,
+        (runtime, account): (runtime::Context, account::Context),
+        prompt_launch: Arc<PromptLaunch>,
+        notify: Arc<Notify>,
+        end_operations: Arc<EndOperations>,
+    ) -> Deps {
+        Deps { dirs, runtime, account, prompt_launch, notify, end_operations }
     }
 
     fn dirs(&self) -> &AppDirs {
         &self.dirs
+    }
+
+    /// The same, reaching CyberBackend and cyber-auth through `account` (a test's).
+    #[cfg(test)]
+    pub(crate) fn reaching(self, account: account::Context) -> Deps {
+        Deps { account, ..self }
+    }
+
+    /// What the account reaches CyberBackend and cyber-auth through.
+    fn account(&self) -> &account::Context {
+        &self.account
+    }
+
+    /// Where the labs' files are downloaded from.
+    fn github(&self) -> &GitHub {
+        &self.runtime.github
+    }
+
+    /// The app's run service, its operations told on the lab's page.
+    fn service(&self) -> Result<Arc<crate::run_service::LocalRunService>> {
+        crate::run_service::LocalRunService::of_with(&self.dirs, || (self.runtime.clone(), self.account.clone()))
     }
 }
 
@@ -76,8 +107,9 @@ struct Progress<'a> {
     message: Option<&'a str>,
 }
 
-async fn update_state(session_id: &str, state: &str, p: Progress<'_>) -> Result<()> {
+async fn update_state(account: &account::Context, session_id: &str, state: &str, p: Progress<'_>) -> Result<()> {
     api::graphql_signed_in(
+        account,
         "mutation ($id: ID!, $s: LabSessionState!, $u: String, $c: String, $t: String, $n: String, $m: String) { updateLabSession(sessionId: $id, state: $s, localUrl: $u, controlUrl: $c, localToken: $t, coLocationNonce: $n, message: $m) { id } }",
         update_vars(session_id, state, &p),
     )
@@ -109,11 +141,11 @@ fn parse_claim(data: &Value) -> Result<Claim> {
 /// on the website (one of this launcher's hosts or cloud accounts), else the player's saved
 /// preference among what the lab's spec allows and is ready here. A cloud lab never runs on an
 /// account it wasn't sent to (it costs money): no target, no launch (`pickCloudAccount`).
-async fn launch_place(dirs: &AppDirs, claim: &Claim) -> Result<Placement> {
+async fn launch_place(dirs: &AppDirs, github: &GitHub, claim: &Claim) -> Result<Placement> {
     let host = picked_target(claim.target.as_deref(), |target| server::host_name(dirs, target))?;
     let l = &claim.launch;
     let choice = placement::Choice { host, ..placement::Choice::default() };
-    placement::for_lab(dirs, &l.lab_id, l.runtime, labs::source(&l.repository, &l.commit), &choice).await
+    placement::for_lab(dirs, &l.lab_id, l.runtime, labs::source(github, &l.repository, &l.commit), &choice).await
 }
 
 /// The target picked on the website, given how to name a host (`None` when it isn't set up):
@@ -135,10 +167,8 @@ async fn tear_down(deps: &Deps, lab_id: &str, runtime: Runtime) -> Result<()> {
         Box::pin(labs::stop_lab_retiring_colocation(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
     };
     // Told as an operation of the lab, so its page shows it stopping.
-    match crate::run_service::LocalRunService::of(dirs) {
-        Ok(service) => Box::pin(service.observe(lab_id, crate::runtime::Operation::Stop, Some(runtime), stop)).await,
-        Err(_) => stop(std::sync::Arc::new(|_| {})).await,
-    }
+    let service = deps.service()?;
+    Box::pin(service.observe(lab_id, crate::runtime::Operation::Stop, Some(runtime), stop)).await
 }
 
 /// `failure`, after tearing down what the failed start brought up, when it must be (see
@@ -174,13 +204,10 @@ async fn run_claimed(deps: &Deps, launch: &labs::Launch, place: &Placement, pres
     let docker_context = labs::pinned_context(place).await?;
     let to = runtime::Destination { placement: place, docker_context: docker_context.as_deref() };
     // Boxed: the launch's future is large, and the operation around it adds to it.
-    let run = |log: crate::run_service::local::Log| Box::pin(labs::run(deps.dirs(), launch.clone(), to, move |l| log(l)));
+    let run = |log: crate::run_service::local::Log| Box::pin(labs::run(deps.dirs(), deps.github(), launch.clone(), to, move |l| log(l)));
     // Told as an operation of the lab, so its page shows it starting, with its log.
-    let ran = match crate::run_service::LocalRunService::of(deps.dirs()) {
-        Ok(service) => Box::pin(service.observe(&launch.lab_id, crate::runtime::Operation::Launch, Some(launch.runtime), run)).await,
-        Err(_) => run(std::sync::Arc::new(|_| {})).await,
-    };
-    match ran {
+    let service = deps.service()?;
+    match Box::pin(service.observe(&launch.lab_id, crate::runtime::Operation::Launch, Some(launch.runtime), run)).await {
         Ok(url) => Ok(url),
         Err(e) => Err(undo_start(deps, &launch.lab_id, launch.runtime, present_before, e).await),
     }
@@ -189,15 +216,16 @@ async fn run_claimed(deps: &Deps, launch: &labs::Launch, place: &Placement, pres
 /// Tells the backend the lab runs: where its target is reachable, plus a loopback control
 /// endpoint + one-time token/nonce so the website can verify co-location before trusting the
 /// 127.0.0.1 URL (the endpoint ends once it answered, when the lab stops, or after a while).
-async fn report_running(dirs: &AppDirs, session_id: &str, lab_id: &str, host: Option<&str>, url: Option<&str>) -> Result<()> {
+async fn report_running(deps: &Deps, session_id: &str, lab_id: &str, host: Option<&str>, url: Option<&str>) -> Result<()> {
     // On a host: its name, else (no longer saved, or the saved hosts unreadable) its id, never
     // "this machine".
+    let dirs = deps.dirs();
     let running_on = running_message(host.map(|h| server::host_name(dirs, h).ok().flatten().unwrap_or_else(|| h.to_string())));
     let token = random_hex();
     let nonce = random_hex();
     let control_url = control_url(lab_id, colocation::serve(lab_id, token.clone(), nonce.clone()).await);
     let progress = Progress { local_url: url, control_url: control_url.as_deref(), token: Some(&token), nonce: Some(&nonce), message: Some(&running_on) };
-    update_state(session_id, "RUNNING", progress).await
+    update_state(deps.account(), session_id, "RUNNING", progress).await
 }
 
 /// The co-location server's address, from the port it was `served` on. Without one the website
@@ -213,26 +241,38 @@ fn running_message(host_name: Option<String>) -> String {
 
 /// Claims one pending session and runs its lab on this machine.
 async fn claim_and_run(deps: &Deps, session_id: &str) -> Result<()> {
+    let start = |launch: labs::Launch, place: Placement, present: bool| async move { Box::pin(run_claimed(deps, &launch, &place, present)).await };
+    claim_and_start(deps, session_id, start).await
+}
+
+/// [`claim_and_run`], the claimed lab started by `start` (the launch, where, and whether
+/// something of it was there before): where it is reachable here, once running.
+async fn claim_and_start<S, F>(deps: &Deps, session_id: &str, start: S) -> Result<()>
+where
+    S: FnOnce(labs::Launch, Placement, bool) -> F,
+    F: Future<Output = Result<Option<String>>>,
+{
     let data = api::graphql_signed_in(
+        deps.account(),
         "mutation ($id: ID!) { claimLaunch(sessionId: $id) { labId runtime repository commit target env { name value } } }",
         json!({ "id": session_id }),
     )
     .await?;
     let claim = parse_claim(&data)?;
-    let place = launch_place(deps.dirs(), &claim).await?;
+    let place = launch_place(deps.dirs(), deps.github(), &claim).await?;
     let host = place.host().map(str::to_owned);
-    let request = launch_request(deps.dirs(), session_id, &claim.launch, host.as_deref()).await?;
-    update_state(session_id, "PULLING", Progress { message: Some("Waiting for approval on your machine"), ..Default::default() }).await?;
+    let request = launch_request(deps.dirs(), deps.github(), session_id, &claim.launch, host.as_deref()).await?;
+    update_state(deps.account(), session_id, "PULLING", Progress { message: Some("Waiting for approval on your machine"), ..Default::default() }).await?;
     confirm_here(deps, &request).await?;
     let launch = &claim.launch;
     // Anything this start brought up before failing (one unhealthy service, say) is torn down, or
     // it would keep running under a FAILED session and every later launch of it would be refused.
     let present = crate::runtime::lab_present(deps.dirs(), &launch.lab_id).await;
-    let url = run_claimed(deps, launch, &place, present).await?;
+    let url = start(launch.clone(), place, present).await?;
     // The lab is actually running now. If reporting back to the backend fails, tear down what
     // this start brought up before returning the error, so we don't leave infra running under a
     // session the poller will mark FAILED.
-    if let Err(e) = report_running(deps.dirs(), session_id, &launch.lab_id, host.as_deref(), url.as_deref()).await {
+    if let Err(e) = report_running(deps, session_id, &launch.lab_id, host.as_deref(), url.as_deref()).await {
         return Err(undo_start(deps, &launch.lab_id, launch.runtime, present, e).await);
     }
     // A lab launched from the website just started: let the player know on this machine.
@@ -248,8 +288,11 @@ fn running_notice(request: &LaunchRequest) -> String {
 /// Picks up and runs every pending launch aimed at this agent. A failed read of them is logged;
 /// the next poll asks again.
 pub(super) async fn poll_once(deps: &Deps, agent_id: &str) {
-    match api::graphql_signed_in("query ($a: ID) { myPendingLaunches(agentId: $a) { id } }", json!({ "a": agent_id })).await {
-        Ok(data) => claim_each(pending_ids(&data), |sid| async move { Box::pin(claim_and_run(deps, &sid)).await }, report_failed).await,
+    match api::graphql_signed_in(deps.account(), "query ($a: ID) { myPendingLaunches(agentId: $a) { id } }", json!({ "a": agent_id })).await {
+        Ok(data) => {
+            let fail = |sid, why| report_failed(deps.account(), sid, why);
+            claim_each(pending_ids(&data), |sid| async move { Box::pin(claim_and_run(deps, &sid)).await }, fail).await;
+        }
         Err(e) => log::warn!("myPendingLaunches failed: {e}"),
     }
 }
@@ -278,8 +321,8 @@ where
 }
 
 /// Marks a session FAILED on the backend, with the reason shown on the website.
-async fn report_failed(session_id: String, why: String) {
-    if let Err(e) = update_state(&session_id, "FAILED", Progress { message: Some(&why), ..Default::default() }).await {
+async fn report_failed(account: &account::Context, session_id: String, why: String) {
+    if let Err(e) = update_state(account, &session_id, "FAILED", Progress { message: Some(&why), ..Default::default() }).await {
         log::warn!("lab session {session_id} couldn't be marked failed on the website: {e}");
     }
 }

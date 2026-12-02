@@ -10,13 +10,28 @@ use isothrum_runner::{Desired, RunName, RunRecord, RunState, Runner, RunnerConfi
 /// Terraform as a run of an empty module sees it: its version, no resources, no outputs, and
 /// every other command answered with nothing.
 pub fn empty_terraform() -> isothrum_runner::fake::FakeProcesses {
+    isothrum_runner::fake::FakeProcesses::model(empty_module)
+}
+
+/// [`empty_terraform`], but its `on` command (`destroy`, `apply`…) fails, saying `said` on stderr
+/// as Terraform would: a run whose module is fine until that one step.
+pub fn terraform_failing(on: &'static str, said: &'static str) -> isothrum_runner::fake::FakeProcesses {
     use isothrum_runner::fake::{FakeProcesses, Reply};
-    FakeProcesses::model(|call| match call.args.first().map(String::as_str) {
+    FakeProcesses::model(move |call| match call.args.first() {
+        Some(command) if command == on => Reply::fail(1, said),
+        _ => empty_module(call),
+    })
+}
+
+/// How [`empty_terraform`] answers `call`.
+fn empty_module(call: &isothrum_runner::fake::Call) -> isothrum_runner::fake::Reply {
+    use isothrum_runner::fake::Reply;
+    match call.args.first().map(String::as_str) {
         Some("version") => Reply::ok(r#"{"terraform_version":"1.10.5"}"#),
         Some("show") => Reply::ok(r#"{"values":{"root_module":{"resources":[]}}}"#),
         Some("output") => Reply::ok("{}"),
         _ => Reply::ok(""),
-    })
+    }
 }
 
 /// Saves `record` (a run record, as the runner's JSON) in the store of the runner whose home is
