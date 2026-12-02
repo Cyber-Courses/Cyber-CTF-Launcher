@@ -102,7 +102,7 @@ pub fn main() -> std::process::ExitCode {
     // runs (after ring is in, as in the app). Regression: it read `serve` as an unknown command, so
     // every operation without the app open waited out the client's start (10 s), then ran in this
     // process.
-    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args()) {
+    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args_os()) {
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
     {
@@ -192,7 +192,8 @@ fn log_to_stderr() {
     }
 }
 
-/// A logger writing each record of info and above as one line on stderr.
+/// A logger writing each record of info and above as one line on stderr, redacted as the app's
+/// log file is.
 struct StderrLog;
 
 impl log::Log for StderrLog {
@@ -201,10 +202,18 @@ impl log::Log for StderrLog {
     }
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
-            eprintln!("[{}] {}", record.level(), record.args());
+            eprintln!("{}", log_line(record));
         }
     }
     fn flush(&self) {}
+}
+
+/// `record` as `--verbose` writes it: its level and message, the whole line redacted
+/// (`platform::redact`), as the app's log file is. Regression: written as is, a registered secret
+/// (an attack box's password, a launch's flag) or a token in a failing tool's command line reached
+/// stderr, and a CI job's log with it.
+fn log_line(record: &log::Record<'_>) -> String {
+    crate::platform::redact::redact(&format!("[{}] {}", record.level(), record.args())).into_owned()
 }
 
 /// Runs `command`.

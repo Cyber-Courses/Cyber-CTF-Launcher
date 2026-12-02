@@ -644,3 +644,16 @@ fn the_verbose_log_writes_info_and_above_only() {
     super::StderrLog.log(&log::Record::builder().level(log::Level::Debug).args(format_args!("not said")).build());
     super::StderrLog.flush();
 }
+
+#[test]
+fn verbose_log_lines_are_redacted_as_the_app_log_is() {
+    // Regression: `--verbose` wrote each record as is, a registered secret and a token included.
+    // An attack box's password's shape, built from pieces, so a secret scanner doesn't take it for one.
+    let password = ["k7mpq", "zrt4w", "hn8xc", "ls2vd"].join("-");
+    crate::platform::redact::register(&password);
+    let token = crate::platform::redact::samples::github_classic();
+    let message = format!("vagrant ssh -c 'echo {password}' failed; GITHUB_TOKEN={token}");
+    let line = super::log_line(&log::Record::builder().level(log::Level::Warn).args(format_args!("{message}")).build());
+    assert!(line.starts_with("[WARN] vagrant ssh -c"), "{line}");
+    assert!(!line.contains(&password) && !line.contains(&token) && line.contains("[redacted]"), "{line}");
+}

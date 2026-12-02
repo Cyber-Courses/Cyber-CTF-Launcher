@@ -113,16 +113,13 @@ async fn install_with(dirs: &AppDirs, release: Release<'_>, log: &impl Fn(String
         runtime::lab::ensure_instance(&slot.labs, &slot.dir, &slot.in_use)?;
         return Ok(slot.dir);
     }
-    // A new version of a lab that is up, here or elsewhere: swapping the folder would pull the
-    // files its run reads (its manifest, what its containers bind-mount) out from under it. Stop
-    // it first. One taken down outside the app is forgotten first.
-    runtime::forget_gone(dirs, lab_id, &mut |l| log(l)).await?;
-    runtime::refuse_replace(dirs, &slot.dir, lab_id).await?;
-    log(runtime::deploy_log::downloading(repository, &commit[..12]));
-    let bytes = fetch().await?;
-    let (labs, into, id, sha) = (slot.labs.clone(), slot.dir.clone(), lab_id.to_owned(), commit.to_owned());
-    let staged = move || stage(&labs, &into, &bytes, &id, &sha);
-    install_into(dirs, &slot, (lab_id, declared), log, staged).await?;
+    let (into, sha) = (slot.dir.clone(), commit.to_owned());
+    install_into(dirs, &slot, (lab_id, declared), log, async move || {
+        log(runtime::deploy_log::downloading(repository, &commit[..12]));
+        let bytes = fetch().await?;
+        Ok(move |staging: &Path| fill_staging(staging, &into, &bytes, &sha))
+    })
+    .await?;
     log(runtime::deploy_log::INSTALLED.into());
     Ok(slot.dir)
 }
@@ -145,22 +142,36 @@ impl Slot {
     }
 }
 
-/// The steps every install shares, once the caller has refused a replacement of a lab that is up:
-/// a parked copy of the lab (`id`, declared `runtime`) is taken down, the folder `fill` stages
-/// (seconds of file work, on a blocking thread) swapped in all or nothing, and the lab given its
-/// own room on this machine (networks, names), so it runs beside the other labs.
-async fn install_into(
+/// The steps every install shares, a new version and a re-import alike. One that is up, here or
+/// elsewhere, is refused: swapping the folder would pull the files its run reads (its manifest,
+/// what its containers bind-mount) out from under it (one taken down outside the app is forgotten
+/// first). Then `prepare` says what goes in (a download, a folder to copy) as `fill`, which fills
+/// the lab's staging folder; a parked copy of the lab (`id`, declared `runtime`) is taken down,
+/// the folder staged (seconds of file work, on a blocking thread) and swapped in all or nothing,
+/// and the lab given its own room on this machine (networks, names), so it runs beside the other
+/// labs. A staging folder that isn't swapped in goes with the failure.
+async fn install_into<F>(
     dirs: &AppDirs,
     slot: &Slot,
     (id, runtime): (&str, Runtime),
     log: &impl Fn(String),
-    fill: impl FnOnce() -> Result<PathBuf> + Send + 'static,
-) -> Result<()> {
+    prepare: impl AsyncFnOnce() -> Result<F>,
+) -> Result<()>
+where
+    F: FnOnce(&Path) -> Result<()> + Send + 'static,
+{
+    runtime::forget_gone(dirs, id, &mut |l| log(l)).await?;
+    runtime::refuse_replace(dirs, &slot.dir, id).await?;
+    let fill = prepare().await?;
     // A parked copy of the previous version would be orphaned once its folder (and the runner's
     // record of it) is gone: take it down first, before its markers are carried over.
     clear_parked(dirs, runtime::LabRef { dir: &slot.dir, id, runtime }, log).await?;
-    let into = slot.dir.clone();
-    blocking(move || swap_in(&fill()?, &into)).await?;
+    let (labs, into, id) = (slot.labs.clone(), slot.dir.clone(), id.to_owned());
+    blocking(move || {
+        let staging = stage(&labs, &id, fill)?;
+        swap_in(&staging, &into).inspect_err(|_| clear_leftover(&staging))
+    })
+    .await?;
     runtime::lab::ensure_instance(&slot.labs, &slot.dir, &slot.in_use)?;
     Ok(())
 }
@@ -179,25 +190,24 @@ fn staging_dir(labs: &Path, lab_id: &str) -> PathBuf {
     labs.join(format!(".{lab_id}.staging"))
 }
 
-/// Extracts the downloaded lab `lab_id` at `commit` into its staging folder, with its commit
-/// marker and the installed copy (`dir`)'s instance number, which stays the installed lab's.
-/// Nothing of where the old copy ran comes along: the install refused a lab still up and took a
-/// parked one down first, so such a marker could only be stale. Returns the staging folder.
-fn stage(labs: &Path, dir: &Path, tarball: &[u8], lab_id: &str, commit: &str) -> Result<PathBuf> {
+/// Lab `lab_id`'s staging folder under `labs`, filled by `fill` (an archive extracted, a folder
+/// copied). Returns the staging folder.
+fn stage(labs: &Path, lab_id: &str, fill: impl FnOnce(&Path) -> Result<()>) -> Result<PathBuf> {
     let staging = staging_dir(labs, lab_id);
     clear_leftover(&staging);
-    std::fs::create_dir_all(&staging)?;
-    // A staging that can't be filled (a refused archive) goes at once, not at the next install:
-    // left, `labs/.<id>.staging` stays until then.
-    if let Err(e) = fill_staging(&staging, dir, tarball, commit) {
+    // A staging that can't be filled (a refused archive, a copy that failed) goes at once, not at
+    // the next install: left, `labs/.<id>.staging` stays until then.
+    if let Err(e) = std::fs::create_dir_all(&staging).map_err(Error::from).and_then(|()| fill(&staging)) {
         clear_leftover(&staging);
         return Err(e);
     }
     Ok(staging)
 }
 
-/// The staging folder's contents: the archive extracted, the commit marker, the installed
-/// copy's instance marker when it has one.
+/// A download's staging folder (`staging`): the archive extracted, the commit marker, and the
+/// installed copy (`dir`)'s instance marker when it has one, which stays the installed lab's.
+/// Nothing of where the old copy ran comes along: the install refused a lab still up and took a
+/// parked one down first, so such a marker could only be stale.
 fn fill_staging(staging: &Path, dir: &Path, tarball: &[u8], commit: &str) -> Result<()> {
     extract(tarball, staging)?;
     std::fs::write(staging.join(runtime::lab::COMMIT_MARKER), commit)?;
@@ -512,26 +522,29 @@ pub(crate) fn local_id(src: &Path) -> Result<String> {
 }
 
 /// Installs the lab from the local directory `src` into `<app data>/labs/<lab id>/` by copying it
-/// (no download): an imported lab. The rest is the ordinary install — its own instance room, any
-/// parked copy cleared first — so the lifecycle commands then drive it like any installed lab.
+/// (no download): an imported lab, its copy marked with the folder it came from. The rest is the
+/// ordinary install ([`install_into`]: its own instance room, any parked copy cleared first), so
+/// the lifecycle commands then drive it like any installed lab. A lab of the same name imported
+/// from another folder is refused ([`imported::refuse_another_folder`]).
 async fn install_local(dirs: &AppDirs, lab_id: &str, src: &Path, log: &impl Fn(String)) -> Result<PathBuf> {
     runtime::validate_id(lab_id)?;
     // The folder is read again here: the operation that runs this may start well after the import
     // was asked for (`local_id`), and the folder may have changed since.
     runtime::lab::load(src).map_err(|e| Error::Invalid(format!("not a lab folder ({}): {e}", src.display())))?;
+    let source = imported::source(src)?;
     let slot = Slot::of(dirs, lab_id).await?;
-    // Re-importing while the previous copy is up would pull its files out from under it, as an
-    // update would. Stop it first. One taken down outside the app is forgotten first.
-    runtime::forget_gone(dirs, lab_id, &mut |l| log(l)).await?;
-    runtime::refuse_replace(dirs, &slot.dir, lab_id).await?;
-    log(runtime::deploy_log::importing(lab_id, src));
-    let (from, staging) = (src.to_path_buf(), staging_dir(&slot.labs, lab_id));
-    let copied = move || {
-        clear_leftover(&staging);
-        runtime::lab::copy_tree(&from, &staging)?;
-        Ok(staging)
-    };
-    install_into(dirs, &slot, (lab_id, Runtime::Docker), log, copied).await?;
+    // Another folder's lab of the same name is installed under this id: refused, not replaced.
+    imported::refuse_another_folder(&slot.dir, lab_id, &source)?;
+    install_into(dirs, &slot, (lab_id, Runtime::Docker), log, async move || {
+        log(runtime::deploy_log::importing(lab_id, src));
+        let from = src.to_path_buf();
+        Ok(move |staging: &Path| {
+            runtime::lab::copy_tree(&from, staging)?;
+            std::fs::write(staging.join(imported::SOURCE_MARKER), source)?;
+            Ok(())
+        })
+    })
+    .await?;
     log(runtime::deploy_log::IMPORTED.into());
     Ok(slot.dir)
 }
@@ -657,7 +670,7 @@ mod tests {
         let labs = root.join("labs");
         let dir = labs.join("invoice");
         std::fs::create_dir_all(&dir).unwrap();
-        let err = stage(&labs, &dir, b"not a tarball", "invoice", "0123456").unwrap_err();
+        let err = stage(&labs, "invoice", |s| fill_staging(s, &dir, b"not a tarball", "0123456")).unwrap_err();
         assert!(!staging_dir(&labs, "invoice").exists(), "the staging went with the failure: {err}");
     }
 
@@ -672,7 +685,7 @@ mod tests {
         // Nothing is installed at that commit yet.
         assert!(!runtime::lab::installed_at(&dir, sha));
 
-        let staging = stage(&labs, &dir, &tarball(&[("lab-abc/isoloom.yml", b"name: invoice")]), "invoice", sha).unwrap();
+        let staging = stage(&labs, "invoice", |s| fill_staging(s, &dir, &tarball(&[("lab-abc/isoloom.yml", b"name: invoice")]), sha)).unwrap();
         assert_eq!(staging, labs.join(".invoice.staging"));
         assert_eq!(std::fs::read_to_string(staging.join("isoloom.yml")).unwrap(), "name: invoice");
         assert_eq!(std::fs::read_to_string(staging.join(runtime::lab::INSTANCE_MARKER)).unwrap(), "3", "the installed lab's room stays");
@@ -915,6 +928,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_lab_of_the_same_name_from_another_folder_is_refused_not_swapped_in() {
+        // Regression: both folders' labs got the id `local-invoice`, and importing the second
+        // threw the first away, its copy and its records with it, without a word.
+        use crate::runtime::providers::testing::no_tools;
+        let t = crate::testing::test_app::TestApp::new();
+        crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
+        let (a, b) = (crate::testing::temp_dir("import-a"), crate::testing::temp_dir("import-b"));
+        for src in [&a, &b] {
+            std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
+        }
+        assert_eq!(local_id(&a).unwrap(), local_id(&b).unwrap());
+        let _tools = no_tools();
+        let log = |_: String| {};
+        let dir = install_local(&t.dirs(), "local-invoice", &a, &log).await.unwrap();
+        std::fs::write(dir.join("mine"), "kept").unwrap();
+
+        let err = install_local(&t.dirs(), "local-invoice", &b, &log).await.unwrap_err();
+        let from = imported::source(&a).unwrap();
+        assert_eq!(err.code(), crate::error::Code::LabImportedFromAnotherFolder { lab: "local-invoice".into(), folder: from.clone() });
+        assert!(err.is_refusal() && err.to_string().contains(&from), "{err}");
+        assert!(dir.join("mine").is_file(), "the first folder's copy is untouched");
+        // The same folder again, by another spelling of its path: imported again, as before.
+        install_local(&t.dirs(), "local-invoice", &a.join("."), &log).await.unwrap();
+        assert!(!dir.join("mine").exists());
+        // A copy imported before the launcher kept its folder: replaced, now marked with the new one.
+        std::fs::remove_file(dir.join(imported::SOURCE_MARKER)).unwrap();
+        install_local(&t.dirs(), "local-invoice", &b, &log).await.unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join(imported::SOURCE_MARKER)).unwrap(), imported::source(&b).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_import_whose_copy_fails_leaves_no_staging_folder() {
+        // Regression: unlike a download's, the import's staging stayed in `labs/` when the copy of
+        // the folder failed.
+        use std::os::unix::fs::PermissionsExt as _;
+        let t = crate::testing::test_app::TestApp::new();
+        crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
+        let src = crate::testing::temp_dir("import-unreadable");
+        std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
+        let locked = src.join("secret");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::write(locked.join("key"), "x").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable = std::fs::read_dir(&locked).is_ok();
+        let _tools = crate::runtime::providers::testing::no_tools();
+        let result = install_local(&t.dirs(), "local-invoice", &src, &|_| {}).await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if readable {
+            return; // Run as root: nothing is unreadable, so the copy can't fail.
+        }
+        let err = result.unwrap_err();
+        let labs = crate::runtime::paths::labs_root(&t.dirs()).unwrap();
+        assert!(!staging_dir(&labs, "local-invoice").exists(), "the staging went with the failure: {err}");
+        assert!(!labs.join("local-invoice").exists(), "nothing installed");
+    }
+
+    #[tokio::test]
     async fn an_archive_download_is_limited_and_says_why_it_failed() {
         use crate::platform::http::tests::serve_once;
         let gz = tarball(&[("lab-abc/isoloom.yml", b"name: x")]);
@@ -960,7 +1031,7 @@ mod tests {
         let staging = labs.join(".lab.staging");
         std::fs::create_dir_all(staging.join("old")).unwrap();
         std::fs::write(staging.join("old/file"), "from a crashed install").unwrap();
-        let staged = stage(&labs, &dir, &tarball(&[("lab-abc/isoloom.yml", b"name: lab")]), "lab", SHA).unwrap();
+        let staged = stage(&labs, "lab", |s| fill_staging(s, &dir, &tarball(&[("lab-abc/isoloom.yml", b"name: lab")]), SHA)).unwrap();
         assert_eq!(staged, staging);
         assert!(!staging.join("old").exists(), "the crashed install's files are gone");
         // The commit marker reads back with surrounding whitespace or CRLF (a hand edit).

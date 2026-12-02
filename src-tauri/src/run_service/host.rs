@@ -6,6 +6,7 @@
 //! left by a partial update is replaced (or, still busy, said so). One service per home, whatever
 //! starts it.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,19 +29,23 @@ pub(crate) struct Serve {
 
 /// The `serve` request in `args` (the program's arguments, its name first): none when the
 /// program isn't run as the service; an error when it is but names no home (it never guesses one).
-pub(crate) fn request(args: impl IntoIterator<Item = String>) -> Option<std::result::Result<Serve, String>> {
-    let args: Vec<String> = args.into_iter().skip(1).collect();
-    if args.first().map(String::as_str) != Some("serve") {
+/// Read as the OS gives them: an argument that isn't UTF-8 (a lab folder's path given to the
+/// command line) is no reason to panic, and a home that isn't is still a path.
+pub(crate) fn request(args: impl IntoIterator<Item = OsString>) -> Option<std::result::Result<Serve, String>> {
+    let args: Vec<OsString> = args.into_iter().skip(1).collect();
+    if args.first().is_none_or(|a| a != "serve") {
         return None;
     }
     let mut home = None;
     let mut detach = false;
     let mut rest = args.iter().skip(1);
     while let Some(arg) = rest.next() {
-        match arg.as_str() {
-            "--home" => home = rest.next().map(PathBuf::from),
-            "--detach" => detach = true,
-            other => return Some(Err(format!("serve: unknown argument `{other}`"))),
+        if arg == "--home" {
+            home = rest.next().map(PathBuf::from);
+        } else if arg == "--detach" {
+            detach = true;
+        } else {
+            return Some(Err(format!("serve: unknown argument `{}`", arg.to_string_lossy())));
         }
     }
     Some(match home {
@@ -54,7 +59,7 @@ pub(crate) fn request(args: impl IntoIterator<Item = String>) -> Option<std::res
 /// ask for it (`serve`, see [`request`]): served until it ends, or 2 when the request is wrong (said
 /// on stderr). None when the program isn't run as the service. Both executables answer it: each
 /// client starts its own executable as the service (`Client::connect_exact`).
-pub(crate) fn serve_if_asked(args: impl IntoIterator<Item = String>) -> Option<i32> {
+pub(crate) fn serve_if_asked(args: impl IntoIterator<Item = OsString>) -> Option<i32> {
     Some(match request(args)? {
         Ok(serve) => main(serve),
         Err(why) => {
@@ -119,10 +124,11 @@ async fn run(serve: Serve) -> std::result::Result<(), Box<dyn std::error::Error>
 #[cfg(test)]
 mod tests {
     use super::{Serve, request};
+    use std::ffi::OsString;
     use std::path::PathBuf;
 
-    fn args(list: &[&str]) -> Vec<String> {
-        std::iter::once("cyberctf-desktop").chain(list.iter().copied()).map(str::to_owned).collect()
+    fn args(list: &[&str]) -> Vec<OsString> {
+        std::iter::once("cyberctf-desktop").chain(list.iter().copied()).map(OsString::from).collect()
     }
 
     #[test]
@@ -136,5 +142,23 @@ mod tests {
         assert!(request(args(&["serve"])).unwrap().unwrap_err().contains("--home <home> is required"));
         assert!(request(args(&["serve", "--home", "relative"])).unwrap().unwrap_err().contains("absolute"));
         assert!(request(args(&["serve", "--home", home, "--port", "1"])).unwrap().unwrap_err().contains("unknown argument `--port`"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_argument_that_isnt_utf8_is_read_not_a_panic() {
+        // Regression: the arguments were read as Strings before clap ran, and `cyberctf labs
+        // install <folder>` panicked on a folder whose name isn't UTF-8.
+        use std::os::unix::ffi::OsStringExt as _;
+        let odd = |path: &[u8]| OsString::from_vec(path.to_vec());
+        let mut install = args(&["labs", "install"]);
+        install.push(odd(b"/labs/caf\xe9"));
+        assert_eq!(request(install), None, "not the service: left to clap");
+        let mut serve = args(&["serve", "--home"]);
+        serve.push(odd(b"/data/caf\xe9"));
+        assert_eq!(request(serve), Some(Ok(Serve { home: PathBuf::from(odd(b"/data/caf\xe9")), detach: false })));
+        let mut unknown = args(&["serve"]);
+        unknown.push(odd(b"--h\xe9"));
+        assert!(request(unknown).unwrap().unwrap_err().contains("unknown argument `--h\u{fffd}`"));
     }
 }
