@@ -72,7 +72,12 @@ try {
     const text = await b.$("body").getText();
     if (!/Settings/.test(text)) throw new Error("its bar doesn't say Settings");
   });
-  await (await control(b, "Close")).click();
+  // The window closes while the embedded server answers the click, so the click's own request can
+  // fail (the Gate's Ubuntu run: "Unsupported result type", the window gone all the same). Whether
+  // the window is gone is the verdict, just below.
+  await (await control(b, "Close")).click().catch((e) => {
+    console.log(`the Settings window's Close click didn't answer (${e.message}): judged by whether the window is gone`);
+  });
   await b.switchToWindow("main");
   const closed = await b
     .waitUntil(async () => !(await b.getWindowHandles()).includes("settings"), { timeout: 15000, interval: 500 })
