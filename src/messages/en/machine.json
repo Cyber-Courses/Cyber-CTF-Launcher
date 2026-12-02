@@ -321,6 +321,7 @@
     "finishOther": "Finish installing {engine}, start it, then press Re-check.",
     "windowsReboot": "A reboot may be needed after enabling WSL. If Docker says virtualization is off, go back a step.",
     "linuxPostInstall": "After Docker Engine installs, let your user run it and start the service:",
+    "linuxDesktopKvm": "Docker Desktop runs in a virtual machine: on Linux, your user needs access to KVM first:",
     "linuxRelog": "Then log out and back in.",
     "trademarks": "Docker and the Docker logo are trademarks of Docker, Inc. Other engine names belong to their respective owners. Cyber CTF isn't affiliated with any of them."
   },

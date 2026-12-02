@@ -321,6 +321,7 @@
     "finishOther": "{engine} のインストールを完了させて起動してから、「再確認」を押してください。",
     "windowsReboot": "WSL を有効にした後、再起動が必要な場合があります。Docker から仮想化がオフだと表示された場合は、前のステップに戻ってください。",
     "linuxPostInstall": "Docker Engine のインストール後、ユーザーが実行できるようにしてサービスを起動します：",
+    "linuxDesktopKvm": "Docker Desktop は仮想マシン上で動作します。Linux では、まずユーザーに KVM へのアクセス権が必要です：",
     "linuxRelog": "その後、一度ログアウトしてから再ログインしてください。",
     "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。"
   },

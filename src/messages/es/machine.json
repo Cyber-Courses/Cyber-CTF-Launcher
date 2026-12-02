@@ -321,6 +321,7 @@
     "finishOther": "Termina de instalar {engine}, inícialo y pulsa Volver a comprobar.",
     "windowsReboot": "Puede que haga falta reiniciar tras activar WSL. Si Docker dice que la virtualización está desactivada, vuelve un paso atrás.",
     "linuxPostInstall": "Cuando se instale Docker Engine, permite que tu usuario lo ejecute e inicia el servicio:",
+    "linuxDesktopKvm": "Docker Desktop se ejecuta en una máquina virtual: en Linux, tu usuario necesita primero acceso a KVM:",
     "linuxRelog": "Luego cierra sesión y vuelve a entrar.",
     "trademarks": "Docker y el logotipo de Docker son marcas comerciales de Docker, Inc. Los demás nombres de motores pertenecen a sus respectivos propietarios. Cyber CTF no está afiliado a ninguno de ellos."
   },
