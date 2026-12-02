@@ -190,7 +190,7 @@ impl Keychain {
 ///
 /// A split value is a head entry, `cyberctf-chunks:<count>:<generation>`, and its pieces,
 /// `name.<generation>.1`…: each save writes a generation of its own, so the pieces a head names
-/// are never written again (see [`super::Keychain::set_whole`]). An earlier version wrote
+/// are never written again (see `Keychain::set_whole`). An earlier version wrote
 /// `cyberctf-chunks:<count>` and `name.1`…, over the pieces before: still read.
 pub mod pieces {
     /// The most a Windows keychain entry holds here, in UTF-16 units (under the 1280 it takes).

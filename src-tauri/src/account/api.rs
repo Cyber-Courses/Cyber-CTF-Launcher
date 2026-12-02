@@ -71,7 +71,7 @@ pub(crate) async fn send(base: &str, token: Option<String>, query: &str, variabl
     parse_response(status, &text)
 }
 
-/// [`send`]'s request: the answer's status and body. Bounded: a backend that accepts the
+/// `graphql`'s request: the answer's status and body. Bounded: a backend that accepts the
 /// connection and never answers must not hang the agent loop or a UI call forever.
 async fn post(base: &str, token: Option<&str>, query: &str, variables: &Value) -> Result<(reqwest::StatusCode, String)> {
     let mut req = crate::platform::http::api_client()?
