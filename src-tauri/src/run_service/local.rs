@@ -151,18 +151,21 @@ impl LocalRunService {
 
     /// The labs with an operation of any kind under way in this process (a start, a resume, a
     /// provisioning run, a stop, a park, the attack box), each once: what a quit would cut off
-    /// (the launcher's own steps; the run's operations go on in the runner service).
+    /// (the launcher's own steps; the run's operations go on in the runner service). Another
+    /// process's operation, told here as it runs (the command line's), isn't one: this process
+    /// can't cut it off, nor wait for it to end.
     pub(crate) fn busy_labs(&self) -> Vec<String> {
         let running = self.running.ops();
-        let mut labs: Vec<String> = running.values().map(|r| r.lab_id.clone()).collect();
+        let mut labs: Vec<String> = running.values().filter(|r| r.here).map(|r| r.lab_id.clone()).collect();
         labs.sort();
         labs.dedup();
         labs
     }
 
-    /// Returns once no operation of this process is under way.
+    /// Returns once no operation of this process is under way (another process's isn't waited
+    /// for: [`LocalRunService::busy_labs`]).
     pub(crate) async fn idle(&self) {
-        self.running.until(HashMap::is_empty).await;
+        self.running.until(|ops| !ops.values().any(|r| r.here)).await;
     }
 
     /// Marks lab `id` as under operation `op` until the hold drops (a test's stand-in for an
@@ -246,7 +249,7 @@ impl LocalRunService {
         let operation = OperationId::new();
         self.admit(&operation, id, op, false)?;
         log::info!("operation {operation}: {op:?} of lab {id} started");
-        let deploying = !matches!(op, Operation::Stop | Operation::Pause | Operation::Shutdown);
+        let deploying = op.deploying();
         self.events.emit(RunEvent::Started { operation: operation.clone(), lab_id: id.to_owned(), op, machine: None, runtime, deploying, at: now_ms() });
         self.running.earlier_ended(&operation).await;
         let out = unpanicked(self.telling_steps(&operation, id, work(self.log_of(&operation, id)))).await;
@@ -383,7 +386,7 @@ fn tell(events: &EventLog, running: &Under, told: &mut HashMap<i64, (OperationId
             let Some(op) = ui_op(op) else { return };
             let (id, lab_id) = (OperationId(format!("runner-{operation}")), lab_of(&run));
             Under::insert(&mut running.ops(), &id, &lab_id, op, false);
-            let deploying = !matches!(op, Operation::Stop | Operation::Pause | Operation::Shutdown);
+            let deploying = op.deploying();
             events.emit(RunEvent::Started { operation: id.clone(), lab_id: lab_id.clone(), op, machine: None, runtime: None, deploying, at: now_ms() });
             told.insert(operation, (id, lab_id));
         }
@@ -510,8 +513,9 @@ async fn with_attack_box(env: Env<'_>, id: &str, runtime: Runtime, log: Log) {
 
 /// The attack box added to a lab just up, as `settings` say: only with "start it with each lab"
 /// on, only where the launcher reaches a run to put it in (`status`: not on an ESXi host, nor
-/// beside a cloud-services lab) and the box isn't there already, from the saved image and with
-/// the saved desktop choice (`attach`). The lab stays up and usable whatever happens to its box:
+/// beside a cloud-services lab) and the box isn't in the lab already (one that is came up with
+/// the lab's own start; added again, it would be a second box), from the saved image and with the
+/// saved desktop choice (`attach`). The lab stays up and usable whatever happens to its box:
 /// a box that can't be added is said in the log, never a failed launch.
 async fn auto_attack_box(
     settings: &crate::settings::Settings,
@@ -523,7 +527,7 @@ async fn auto_attack_box(
         return;
     }
     let added = match status().await {
-        Ok(s) if !s.reachable || s.running => return,
+        Ok(s) if !s.reachable || s.added => return,
         Ok(_) => {
             log(crate::runtime::deploy_log::ADDING_ATTACK_BOX.to_owned());
             attach(AttachPick { network: None, image: settings.attack_image.clone(), desktop: settings.attack_desktop }).await
@@ -618,8 +622,16 @@ mod attack_box_tests {
         assert_eq!(after_launch(off, Ok(reachable()), Ok(())).await, (None, Vec::new()));
         // On an ESXi host or beside cloud services: no run the launcher reaches.
         assert_eq!(after_launch(on(), Ok(attack_box::AttackStatus::default()), Ok(())).await, (None, Vec::new()));
-        let running = attack_box::AttackStatus { running: true, ..reachable() };
+        let running = attack_box::AttackStatus { added: true, running: true, ..reachable() };
         assert_eq!(after_launch(on(), Ok(running), Ok(())).await, (None, Vec::new()));
+    }
+
+    /// Regression: a box in the lab but stopped read as no box (`running` false), and the start
+    /// added a second one, at the next address down with a new password.
+    #[tokio::test]
+    async fn a_box_in_the_lab_but_stopped_is_never_added_again() {
+        let stopped = attack_box::AttackStatus { added: true, running: false, ..reachable() };
+        assert_eq!(after_launch(on(), Ok(stopped), Ok(())).await, (None, Vec::new()));
     }
 }
 
@@ -741,5 +753,25 @@ mod idle_tests {
         assert!(!waiting.is_finished(), "db's stop is still under way");
         drop(db);
         waiting.await.unwrap();
+    }
+
+    /// Regression: while the command line ran a lab's `up`, quitting the app said "a lab
+    /// operation is still running", and a quit that finished in the background waited up to an
+    /// hour for an operation it couldn't cut off. Another process's operation is told, not this
+    /// process's: a second one on the lab is still refused.
+    #[tokio::test]
+    async fn another_processs_operation_neither_holds_a_quit_nor_is_waited_for() {
+        let t = crate::testing::test_app::TestApp::new();
+        let service = LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
+        let mut told = HashMap::new();
+        tell(&service.events, &service.running, &mut told, Others::Began { operation: 3, run: "cyberctf-web".into(), op: isothrum_runner::Op::Up });
+        assert!(service.busy_labs().is_empty(), "the command line's up");
+        tokio::time::timeout(std::time::Duration::from_secs(5), service.idle()).await.expect("idle: nothing of this process under way");
+        assert!(service.is_busy("web"), "still read busy");
+        assert_eq!(service.claim("web").err().map(|e| e.code()), Some(Code::AlreadyInProgress), "and a second operation refused");
+        let mine = service.hold("db", Operation::Stop);
+        assert_eq!(service.busy_labs(), ["db"]);
+        drop(mine);
+        tell(&service.events, &service.running, &mut told, Others::Ended { operation: 3, error: None });
     }
 }

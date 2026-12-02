@@ -51,8 +51,25 @@ fn unreachable(home: &Path, e: &ClientError) -> Error {
     Error::coded(Code::RunnerUnreachable { detail: e.to_string() })
 }
 
-/// The service operations this process queued (its own, told by its run service already), by id.
-static OURS: LazyLock<std::sync::Mutex<std::collections::HashSet<i64>>> = LazyLock::new(Default::default);
+/// The service operations this process queued last (its own, told by its run service already),
+/// by id, oldest first: the last [`OURS_KEPT`], not one more per operation for the life of the
+/// process.
+static OURS: LazyLock<std::sync::Mutex<std::collections::VecDeque<i64>>> = LazyLock::new(Default::default);
+
+/// How many of this process's operations [`OURS`] keeps. Not dropped when its operation returns:
+/// the following of the service's stream ([`follow_others`]) can read an operation's last events
+/// after its queuer has, and would tell one no longer ours as another process's. It is never this
+/// many operations behind.
+const OURS_KEPT: usize = 256;
+
+/// Records the service's operation `id` as one this process queued.
+fn queued(id: i64) {
+    let mut ours = OURS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if ours.len() == OURS_KEPT {
+        ours.pop_front();
+    }
+    ours.push_back(id);
+}
 
 /// Whether the service's operation `id` is one this process queued.
 fn ours(id: isothrum_client::v1::OperationId) -> bool {
@@ -223,7 +240,7 @@ impl Served {
         // Queued on a connection that answers: one found dead first is made again, and one that
         // ended before the service answered is followed again, not queued twice.
         let mut followed = follow(&self.home, command(act, self.target(), opts)).await?;
-        OURS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(followed.accepted.operation.0);
+        queued(followed.accepted.operation.0);
         let mut outcome = None;
         while let Some(event) = followed.next().await {
             let event = event.map_err(Failure::of_client)?;

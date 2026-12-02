@@ -1472,7 +1472,7 @@ areas:
           unit:
             - src-tauri/src/runtime/reaper/tests.rs > a_recorded_reap_failure_is_read_back_for_the_lab_page
             - src-tauri/src/runtime/reaper/tests.rs > an_expired_cloud_run_is_destroyed_through_the_service_with_its_accounts_credentials
-            - src-tauri/src/runtime/reaper/tests.rs > a_sweep_skips_a_gone_account_and_a_busy_lab_and_reports_a_run_with_no_account
+            - src-tauri/src/runtime/reaper/tests.rs > a_sweep_reports_an_account_it_cant_use_and_a_run_with_no_account_and_skips_a_busy_lab
             - src/features/labs/lab-detail/lab-detail.cloud.test.tsx > says why the auto-stop failed in the player
             - src/features/failure-states.test.tsx > counts from when the operation was first seen
           web:

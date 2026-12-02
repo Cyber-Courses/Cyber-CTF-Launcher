@@ -409,6 +409,22 @@ async fn a_vm_lab_runs_on_an_esxi_host_through_the_runner() {
     }
 }
 
+/// Regression: a lab on ESXi was set up again with the flag's default: the values it was launched
+/// with were kept for a run here only.
+#[tokio::test]
+async fn an_esxi_lab_set_up_again_after_a_restart_gets_the_values_it_was_launched_with() {
+    let f = Fixture::new();
+    let run = f.esxi_run(EsxiPlace::from_env("esxi-lab", "ESXi lab", &esxi_env()));
+    run.up(Inputs::values(&[("CTF_FLAG_MAIN".into(), "flag{v}".into())]), Some("vmware_esxi"), &mut |_| {}).await.unwrap();
+    crate::runtime::launch_values::restart();
+    run.provision(Some("web"), &mut |_| {}).await.unwrap();
+    let again = f.fake.last("vagrant up --provider vmware_esxi --provision web").expect("web set up again");
+    assert_eq!(again.env("CTF_FLAG_MAIN"), Some("flag{v}"), "{}", again.line());
+    assert_eq!(again.env("ESXI_PASSWORD"), Some("pw"));
+    run.down(&mut |_| {}).await.unwrap();
+    assert_eq!(crate::runtime::launch_values::kept("cyberctf-web"), Vec::new(), "down: none outlives its run");
+}
+
 #[tokio::test]
 async fn an_esxi_labs_status_reads_sign_in_with_its_password() {
     let f = Fixture::new();

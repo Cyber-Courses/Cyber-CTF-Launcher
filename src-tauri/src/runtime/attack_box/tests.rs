@@ -52,6 +52,32 @@ fn a_lab_that_declares_where_the_player_sits_gets_the_box_there_in_place_of_its_
     assert!(lab::load(&dir).unwrap().machines["user"].access, "the lab's own access machine is back");
 }
 
+/// Regression: a box added again (the learner's Start on a box the run had stopped) took the
+/// next address down with a new password, or, in a lab with an access machine, became a second
+/// `attackbox` beside the first, which then never gave the access machine back.
+#[test]
+fn a_box_already_in_the_lab_is_never_added_a_second_time() {
+    let dir = web_lab();
+    add_at(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None).unwrap();
+    let password = sign_in(&dir, None).unwrap().expect("a password kept for the box").password;
+    let err = add_at(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None).unwrap_err();
+    assert_eq!(err.to_string(), "the attack box is in this lab already");
+    let spec = lab::load(&dir).unwrap();
+    assert_eq!(spec.machines[NAME].networks.get("lan"), Some(&249), "at its seat still");
+    assert_eq!(spec.machines.len(), 2, "one box: {:?}", spec.machines.keys().collect::<Vec<_>>());
+    assert_eq!(sign_in(&dir, None).unwrap().map(|s| s.password), Some(password), "with its password");
+    remove(&dir).unwrap();
+
+    let dir = crate::runtime::test_support::write_lab(
+        "version: 1\nname: t\nnetworks: { lan: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { os: debian@12, networks: { lan: 10 } }\n  user: { access: true, networks: { lan: 20 } }\n",
+    );
+    add_at(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None).unwrap();
+    assert!(add_at(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None).is_err());
+    assert!(!lab::load(&dir).unwrap().machines.contains_key(NAME), "no second box beside the one in the access machine's seat");
+    remove(&dir).unwrap();
+    assert!(lab::load(&dir).unwrap().machines["user"].access, "the lab's own access machine is back");
+}
+
 #[test]
 fn beside_containers_the_box_runs_the_picked_image_on_the_picked_network() {
     let dir = crate::runtime::test_support::write_lab(

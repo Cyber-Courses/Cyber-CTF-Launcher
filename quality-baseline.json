@@ -52,6 +52,9 @@
     "src-tauri/src/runtime.rs": {
       "#[cfg_attr(feature = \"cloud-services\", allow(dead_code, reason = \"said only without the feature\"))]": 1
     },
+    "src-tauri/src/runtime/attack_box/status.rs": {
+      "#[allow(clippy::struct_excessive_bools, reason = \"what the lab page reads of the box, each its own fact: not a state machine\")]": 1
+    },
     "src-tauri/src/runtime/deploy_log.rs": {
       "#[cfg_attr(not(test), allow(dead_code, reason = \"the webview's DeployLog.ts carries it, written by ts_bindings\"))]": 3
     },

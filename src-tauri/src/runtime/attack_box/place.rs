@@ -74,7 +74,15 @@ impl Placed {
     /// the run's place couldn't be reached, or the runner refused before acting (the run isn't
     /// up, another operation holds it). A failure while the runner changed the run keeps the box
     /// in the lab, so the learner's Stop retires whatever of it the run already has.
+    ///
+    /// A box in the lab already (one the run has stopped, or one whose add failed while the run
+    /// changed) isn't added again: the run is brought up to date with the lab as it is, which
+    /// starts it where it was, with its password and seat; `pick` is the first add's.
     pub(crate) async fn add(&self, ctx: &Context, dirs: &AppDirs, pick: Pick<'_>, log: &mut (impl FnMut(String) + Send)) -> Result<()> {
+        if super::added(&self.dir)? {
+            lab::prepare(&self.dir, self.target)?;
+            return self.host.update(dirs, log).await.map_err(|f| f.error);
+        }
         let kind = if self.vm { Kind::Vm { desktop: pick.desktop } } else { Kind::Container { image: pick.image } };
         let shared = self.shared_folder(dirs, log).await?;
         let scripts = ctx.scripts.scripts(dirs, log).await?;
@@ -128,7 +136,7 @@ impl Placed {
                 status_of(&status, &name, network.as_deref(), declared.as_deref(), self.vm)
             }
         };
-        Ok(AttackStatus { reachable: true, networks: pickable, default_network: default, ..seen })
+        Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, ..seen })
     }
 
     /// The command that opens a shell into the box, as the player's account ([`super::PLAYER`]).

@@ -25,14 +25,18 @@ pub(crate) fn last(conn: &Connection, id: &str) -> Result<Option<Wire>> {
     Ok(text.map(|t| super::from_json(&t)).transpose()?)
 }
 
-/// Replaces the sweep's failures with `failures` (lab id, message, error): a lab destroyed this
-/// time has its row go.
+/// Replaces the sweep's failures with `failures` (lab id, message, error), the rows of the labs
+/// in `carried` (those the sweep left for a later one: busy, or held by another operation) kept
+/// as they are: a lab destroyed this time has its row go, one the sweep didn't try keeps its own.
 ///
 /// # Errors
 ///
 /// The store can't be written.
-pub(crate) fn replace(conn: &Connection, failures: &[(String, String, Wire)]) -> Result<()> {
-    conn.execute("DELETE FROM autostop_failures", [])?;
+pub(crate) fn replace(conn: &Connection, failures: &[(String, String, Wire)], carried: &[String]) -> Result<()> {
+    let mut gone = conn.prepare("DELETE FROM autostop_failures WHERE lab_id = ?1")?;
+    for id in failed(conn)?.iter().filter(|id| !carried.contains(id)) {
+        gone.execute([id])?;
+    }
     let mut insert = conn.prepare("INSERT OR REPLACE INTO autostop_failures (lab_id, message, error, at) VALUES (?1, ?2, ?3, ?4)")?;
     for (id, message, error) in failures {
         insert.execute((id, message, super::to_json(error)?, super::now()))?;
