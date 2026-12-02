@@ -45,6 +45,10 @@ pub struct SystemReport {
     /// one or answers), each with its own state: the Machine page lists them all, not only
     /// the one the CLI uses.
     pub docker_engines: Vec<docker::EngineStatus>,
+    /// The engines installed here, running or not: those with a context, and Docker Desktop
+    /// stopped without one, from its install's files (read when the machine is checked). Only
+    /// they are offered a start.
+    pub docker_engines_installed: Vec<docker::Engine>,
     /// Docker Compose (`docker compose`).
     pub docker_compose: Tool,
     /// Vagrant.
@@ -98,6 +102,7 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
         docker_denied_hint: docker_denied.then(|| docker_denied_error().to_wire()),
         docker_engine: found.daemon.engine,
         docker_engines_running: isothrum_machine::docker::running_of(&found.engines),
+        docker_engines_installed: isothrum_machine::docker::installed_of(&found.engines, &host.devices),
         docker_engines: found.engines,
         docker_compose: found.compose,
         vagrant: found.vagrant,

@@ -97,6 +97,8 @@ fn docker_desktop_is_started_only_once_wsl_is_ready() {
     // Installed, WSL still to turn on: Docker Desktop can't start before the restart.
     let mut r = shapes::bare_windows();
     r.docker = Tool { installed: true, version: Some("Docker version 28.4.0".into()) };
+    r.docker_engines = shapes::windows_docker_stopped().docker_engines;
+    r.docker_engines_installed = shapes::windows_docker_stopped().docker_engines_installed;
     r.setup = options(&r, false);
     assert_eq!(steps(&plan_of(&r, &wanted(&[SetupPath::Docker], &[]))), ["wsl: install wsl"]);
     // After the restart: started.

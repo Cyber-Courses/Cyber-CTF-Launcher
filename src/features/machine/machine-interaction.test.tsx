@@ -31,7 +31,15 @@ function Step({ step, report: machine, onRefresh = () => {} }: { step: MachineSt
 }
 
 /** A Mac whose Docker CLI is installed but no engine runs. */
-const stoppedMac = (): SystemReport => ({ ...readyReport(), os: "macos", dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] });
+// Docker Desktop and Colima installed, both stopped: either can be started.
+const stoppedMac = (): SystemReport => ({
+  ...readyReport(),
+  os: "macos",
+  dockerRunning: false,
+  dockerEngine: null,
+  dockerEnginesRunning: [],
+  dockerEnginesInstalled: ["docker-desktop", "colima"],
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -92,6 +100,17 @@ describe("engine step: switching and starting", () => {
     await user.click(button(/start colima/i));
     await flush();
     expect(calls.find((c) => c.cmd === "docker_start_engine")?.args).toMatchObject({ engine: "colima" });
+  });
+
+  // Regression: every engine card offered Start once any Docker was installed but stopped, so an
+  // engine not installed here (OrbStack, with only Docker Desktop installed) failed to start.
+  it("offers an engine not installed its site, not a start", async () => {
+    installTauri();
+    const user = userEvent.setup();
+    render(<Step step="docker" report={{ ...stoppedMac(), dockerEnginesInstalled: ["docker-desktop"] }} />);
+    await user.click(radioWith("OrbStack"));
+    expect(screen.queryByRole("button", { name: /start orbstack/i })).toBeNull();
+    expect(button(/get orbstack/i)).toBeTruthy();
   });
 
   // Regression: one start error served the whole step: after Docker Desktop failed to start, picking

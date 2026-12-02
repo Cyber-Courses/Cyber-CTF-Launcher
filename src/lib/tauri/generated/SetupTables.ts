@@ -33,6 +33,8 @@ export const OWN_INSTALL_URLS: Partial<Record<Dependency, string>> = {
   "virtualbox": "https://www.virtualbox.org/wiki/Linux_Downloads",
   "qemu": "https://www.qemu.org/download/",
   "libvirt": "https://libvirt.org/",
+  "azurecli": "https://learn.microsoft.com/cli/azure/install-azure-cli-linux",
+  "gcloud": "https://cloud.google.com/sdk/docs/install",
   "vmware-utility": "https://developer.hashicorp.com/vagrant/install/vmware",
 };
 
@@ -53,6 +55,20 @@ export const INSTALL_ASKS: Record<string, Partial<Record<Dependency, Interaction
   "linux/x86_64/dnf": { "docker": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "vagrant": [{"kind":"adminPassword","via":"pkexec"}], "terraform": [{"kind":"adminPassword","via":"pkexec"}], "virtualbox": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "qemu": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "libvirt": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "awscli": [{"kind":"adminPassword","via":"pkexec"}], "azurecli": [{"kind":"adminPassword","via":"pkexec"}], "gcloud": [{"kind":"adminPassword","via":"pkexec"}], "vmware-utility": [{"kind":"adminPassword","via":"pkexec"}], },
   "linux/aarch64/apt": { "docker": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "vagrant": [{"kind":"adminPassword","via":"pkexec"}], "terraform": [{"kind":"adminPassword","via":"pkexec"}], "virtualbox": [{"kind":"adminPassword","via":"pkexec"}], "qemu": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "libvirt": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "awscli": [{"kind":"adminPassword","via":"pkexec"}], "azurecli": [{"kind":"adminPassword","via":"pkexec"}], "gcloud": [{"kind":"adminPassword","via":"pkexec"}], "vmware-utility": [{"kind":"adminPassword","via":"pkexec"}], },
   "linux/aarch64/dnf": { "docker": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "vagrant": [{"kind":"adminPassword","via":"pkexec"}], "terraform": [{"kind":"adminPassword","via":"pkexec"}], "virtualbox": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "qemu": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "libvirt": [{"kind":"adminPassword","via":"pkexec"},{"kind":"relogin"}], "awscli": [{"kind":"adminPassword","via":"pkexec"}], "azurecli": [{"kind":"adminPassword","via":"pkexec"}], "gcloud": [{"kind":"adminPassword","via":"pkexec"}], "vmware-utility": [{"kind":"adminPassword","via":"pkexec"}], },
+};
+
+/** The tools the setup leaves to the player here, by `os/cpu`, and on Linux `/package manager` (`none`: none it installs through) (Rust's `setup::Options::own_installs`). */
+export const OWN_INSTALLS: Record<string, Dependency[]> = {
+  "macos/x86_64": [],
+  "macos/aarch64": [],
+  "windows/x86_64": [],
+  "windows/aarch64": ["gcloud"],
+  "linux/x86_64/apt": [],
+  "linux/x86_64/dnf": ["azurecli", "gcloud", "vmware-utility"],
+  "linux/x86_64/none": ["docker", "vagrant", "terraform", "virtualbox", "qemu", "libvirt", "awscli", "azurecli", "gcloud", "vmware-utility"],
+  "linux/aarch64/apt": ["vagrant"],
+  "linux/aarch64/dnf": ["vagrant", "azurecli", "gcloud", "vmware-utility"],
+  "linux/aarch64/none": ["docker", "vagrant", "terraform", "virtualbox", "qemu", "libvirt", "awscli", "azurecli", "gcloud", "vmware-utility"],
 };
 
 /** What letting VirtualBox share the CPU's virtualization with KVM asks of the player. */

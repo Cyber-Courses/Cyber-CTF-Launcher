@@ -64,6 +64,7 @@ fn machine(r: &SystemReport) -> Machine {
             denied: r.docker_denied,
             engine: r.docker_engine,
             engines_running: r.docker_engines_running.clone(),
+            engines_installed: r.docker_engines_installed.clone(),
         },
         wsl: r.wsl.as_ref().map(|w| w.state),
         providers: r.vm_providers.clone(),

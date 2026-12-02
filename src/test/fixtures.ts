@@ -50,6 +50,7 @@ export function freshReport(os: Os = "macos"): SystemReport {
     dockerEngine: null,
     dockerEnginesRunning: [],
     dockerEngines: [],
+    dockerEnginesInstalled: [],
     dockerCompose: missing,
     vagrant: missing,
     terraform: missing,
@@ -74,6 +75,7 @@ export function stoppedDockerReport(): SystemReport {
     dockerEnginesRunning: [],
     // The native daemon's context, which refuses this account.
     dockerEngines: [{ engine: "docker-engine", context: "default", running: false, current: true }],
+    dockerEnginesInstalled: ["docker-engine"],
     dockerDenied: true,
     dockerDeniedHint: {
       code: "dockerDenied",
