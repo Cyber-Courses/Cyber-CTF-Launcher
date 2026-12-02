@@ -6,6 +6,23 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Importing another folder's lab of the same name no longer replaces the first.** Two folders
+  whose labs have the same name got the same id, and importing the second threw the first lab's
+  copy and records away without a word. The import is now refused, saying which folder the lab
+  installed here came from: remove that lab first, or rename this one in its `isoloom.yml`.
+- **A failed import leaves no staging folder behind** in the app's labs folder.
+- **`cyberctf --verbose` redacts its log**, as the app's log file does: an attack box's password,
+  a launch's flag or a token in a failing tool's command line no longer reach the terminal.
+- **`cyberctf` no longer crashes on an argument that isn't UTF-8**, such as a lab folder's path.
+- **One unreadable entry no longer wipes a remembered list.** A last place, self-test or server
+  test this version can't read (one a newer version wrote) emptied the whole list at the next
+  change; it is now left out, and kept for a version that reads it.
+- **Listing a Proxmox server's placement uses its saved password only on that server.** After its
+  address was edited in the form, the saved password or token was sent to the new address; the
+  form now asks for it.
+
 ## [2.0.1] — 2026-12-02
 
 ### Fixed
