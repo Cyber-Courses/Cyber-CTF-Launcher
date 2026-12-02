@@ -6,3 +6,6 @@ pub mod api;
 pub mod api_operation;
 pub mod auth;
 pub mod colocation;
+mod context;
+
+pub(crate) use context::Context;

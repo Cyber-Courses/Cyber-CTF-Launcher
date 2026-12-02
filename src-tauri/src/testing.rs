@@ -28,6 +28,18 @@ pub fn context() -> crate::runtime::Context {
     crate::runtime::Context { scripts: Arc::new(GivenScripts(crate::runtime::attack_box::test_scripts())), github: crate::platform::config::GitHub::REAL }
 }
 
+/// A unit test's account's [`Context`](crate::account::Context): the session in this test
+/// thread's file, CyberBackend and cyber-auth at an address nothing answers on, so a test never
+/// reaches the real ones (one that needs them serves its own: `backend::Backend::account`).
+pub(crate) fn account() -> crate::account::Context {
+    crate::account::Context::at("http://127.0.0.1:1")
+}
+
+/// A unit test's [`context`] and [`account`]: what a run service a test makes reaches out through.
+pub(crate) fn contexts() -> (crate::runtime::Context, crate::account::Context) {
+    (context(), account())
+}
+
 /// Scripts handed in as they are ([`context`]).
 struct GivenScripts(crate::runtime::attack_box::Scripts);
 

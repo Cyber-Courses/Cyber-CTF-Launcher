@@ -213,7 +213,7 @@ mod tests {
     /// never goes through. (A command whose arguments are all optional would run: not called.)
     #[test]
     fn every_command_reads_its_arguments_from_the_webviews_call() {
-        let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context()))
+        let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context(), crate::testing::account()))
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().unwrap();

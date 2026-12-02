@@ -251,7 +251,8 @@ pub async fn lab_placement(app: AppHandle, id: String, runtime: Runtime, source:
     let (dirs, github) = (AppDirs::from(&app), github(&app));
     let Some(source) = source else {
         // A lab whose source the window doesn't know: the catalogue's.
-        let listed = labs::catalogue_source(&dirs, &id, false).await?;
+        let account = app.state::<crate::account::Context>().inner().clone();
+        let listed = labs::catalogue_source(&dirs, &account, &id, false).await?;
         return placement::for_lab(&dirs, &id, runtime, listed.source(&github), &choice).await;
     };
     placement::for_lab(&dirs, &id, runtime, source.checked(&github), &choice).await
@@ -430,7 +431,7 @@ mod tests {
         let dir = t.lab("local-t", &[("isoloom.yml", SPEC)]);
         assert!(lab_installed(app(), "local-t".into()).await.unwrap());
         // An operation acts on the lab (a start or a stop under way): refused, nothing deleted.
-        let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap().claim("local-t").unwrap();
+        let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap().claim("local-t").unwrap();
         assert_eq!(lab_remove(app(), "local-t".into()).await.unwrap_err().code(), crate::error::Code::AlreadyInProgress);
         assert!(dir.is_dir());
         // Released: the lab goes.

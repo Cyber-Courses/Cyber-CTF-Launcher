@@ -4,9 +4,8 @@
 use serde_json::{Value, json};
 
 use crate::account::api_operation::ApiOperation;
-use crate::account::auth;
+use crate::account::{Context, auth};
 use crate::error::{Error, Result};
-use crate::platform::config;
 
 /// Who a GraphQL call may run as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,21 +16,21 @@ enum Caller {
     PlayerOrAnonymous,
 }
 
-/// Runs a GraphQL operation as the signed-in player; signed out is an error. Returns `data`, or
-/// the first error message.
-pub async fn graphql_signed_in(query: &str, variables: Value) -> Result<Value> {
-    graphql(query, variables, Caller::Player).await
+/// Runs a GraphQL operation at `account`'s CyberBackend as the signed-in player; signed out is an
+/// error. Returns `data`, or the first error message.
+pub(crate) async fn graphql_signed_in(account: &Context, query: &str, variables: Value) -> Result<Value> {
+    graphql(account, query, variables, Caller::Player).await
 }
 
-/// Runs a GraphQL operation as the signed-in player, or anonymously when signed out. Returns
-/// `data`, or the first error message.
-pub async fn graphql_public(query: &str, variables: Value) -> Result<Value> {
-    graphql(query, variables, Caller::PlayerOrAnonymous).await
+/// Runs a GraphQL operation at `account`'s CyberBackend as the signed-in player, or anonymously
+/// when signed out. Returns `data`, or the first error message.
+pub(crate) async fn graphql_public(account: &Context, query: &str, variables: Value) -> Result<Value> {
+    graphql(account, query, variables, Caller::PlayerOrAnonymous).await
 }
 
-async fn graphql(query: &str, variables: Value, caller: Caller) -> Result<Value> {
-    let token = token_for_call(auth::access_token().await, caller)?;
-    send(&config::api_url(), token, query, variables).await
+async fn graphql(account: &Context, query: &str, variables: Value, caller: Caller) -> Result<Value> {
+    let token = token_for_call(auth::access_token(account).await, caller)?;
+    send(&account.api, token, query, variables).await
 }
 
 /// The token a call goes with: the player's; none (anonymous) only when the call may run
@@ -91,8 +90,8 @@ fn parse_response(status: reqwest::StatusCode, text: &str) -> Result<Value> {
 }
 
 /// Runs one of the allowed CyberBackend operations for the webview (see [`ApiOperation`]).
-pub async fn api_query(operation: ApiOperation, variables: Option<Value>) -> Result<Value> {
-    graphql_public(&operation.document(), variables.unwrap_or(Value::Null)).await
+pub(crate) async fn api_query(account: &Context, operation: ApiOperation, variables: Option<Value>) -> Result<Value> {
+    graphql_public(account, &operation.document(), variables.unwrap_or(Value::Null)).await
 }
 
 #[cfg(test)]
@@ -219,11 +218,12 @@ mod tests {
     async fn signed_out_a_public_query_is_anonymous_and_a_players_one_is_refused() {
         let catalogue = json!({ "data": { "challenges": [], "me": null } });
         let backend = crate::testing::backend::Backend::serve(vec![(200, catalogue.clone()), (200, catalogue)]).await;
-        let data = super::graphql_public("{ challenges { id } me { authId } }", serde_json::Value::Null).await.unwrap();
+        let account = backend.account();
+        let data = super::graphql_public(&account, "{ challenges { id } me { authId } }", serde_json::Value::Null).await.unwrap();
         assert!(data["challenges"].is_array() && data["me"].is_null());
-        let data = super::api_query(crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
+        let data = super::api_query(&account, crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
         assert!(data["challenges"].is_array());
-        let err = super::graphql_signed_in("mutation { startLab(labId: \"x\") { labId } }", serde_json::Value::Null).await.unwrap_err();
+        let err = super::graphql_signed_in(&account, "mutation { startLab(labId: \"x\") { labId } }", serde_json::Value::Null).await.unwrap_err();
         assert_eq!(err.code(), Code::SignedOut);
         let calls = backend.calls();
         assert_eq!(calls.len(), 2, "a call needing the player went out signed out");

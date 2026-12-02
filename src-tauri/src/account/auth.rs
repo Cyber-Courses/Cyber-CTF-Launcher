@@ -22,11 +22,13 @@ use std::future::Future;
 
 use serde::Serialize;
 
+use crate::account::Context;
 use crate::error::{Code, Error, Result};
 use crate::platform::clock::unix_secs;
 use crate::platform::config;
 use store::Session;
-use tokens::{TokenResponse, code_challenge, random_b64, refresh_request_at, session_from, token_request};
+pub(crate) use store::Vault;
+use tokens::{TokenResponse, code_challenge, random_b64, refresh_request_at, session_from, token_request_at};
 use writes::{SessionWrite, unsaved};
 
 const SCOPES: &str = "openid profile email offline_access";
@@ -98,10 +100,10 @@ fn set_expired(expired: bool) {
     write(&EXPIRED);
 }
 
-/// The session, or the error a call needing the account returns: signed out, or why the
-/// keychain couldn't be read.
-async fn session_or_signed_out() -> Result<Session> {
-    session_from_read(store::read().await)
+/// The session kept in `vault`, or the error a call needing the account returns: signed out, or
+/// why the keychain couldn't be read.
+async fn session_or_signed_out(vault: &Vault) -> Result<Session> {
+    session_from_read(store::read(vault).await)
 }
 
 /// A session read as the session, or the error a call needing the account returns.
@@ -113,7 +115,8 @@ fn session_from_read(read: std::result::Result<Option<Session>, String>) -> Resu
     }
 }
 
-/// Signs this test thread in as `email`, with an access token good for an hour.
+/// Signs this test thread in as `email` (in the session store of [`Context::default`]), with an
+/// access token good for an hour.
 #[cfg(test)]
 pub(crate) async fn sign_in_for_test(email: &str) {
     sign_in_for_test_until(email, 3600).await;
@@ -125,7 +128,7 @@ pub(crate) async fn sign_in_for_test(email: &str) {
 pub(crate) async fn sign_in_for_test_until(email: &str, secs: u64) {
     let email = Some(email.to_string());
     let session = Session { access_token: "test-token".into(), refresh_token: None, expires_at: unix_secs() + secs, name: None, email, picture: None };
-    store::store(session).await.unwrap();
+    store::store(&Vault::default(), session).await.unwrap();
 }
 
 /// Makes this test thread's session unreadable, as a locked keychain leaves it.
@@ -140,9 +143,12 @@ fn fresh(session: &Session) -> bool {
     session.expires_at > unix_secs() + REFRESH_MARGIN_SECS
 }
 
-/// A valid access token for CyberBackend, refreshed if it expires within a minute.
-pub async fn access_token() -> Result<String> {
-    renewed_whatever_the_caller(refresh_tokens).await
+/// A valid access token for `account`'s CyberBackend, refreshed at its cyber-auth if it expires
+/// within a minute.
+pub(crate) async fn access_token(account: &Context) -> Result<String> {
+    let (base, api) = (account.auth_base.clone(), account.api.clone());
+    let refresh = move |refresh: String| async move { refresh_tokens_at(&base, &config::client_id(), &api, &refresh).await };
+    renewed_whatever_the_caller(account.vault.clone(), refresh).await
 }
 
 /// [`access_token_renewed_by`] on a task of its own, which runs to its end even when the caller
@@ -150,38 +156,34 @@ pub async fn access_token() -> Result<String> {
 /// a refresh cut off after cyber-auth answered (or while it did) lost the only valid refresh
 /// token with the renewed session that was never saved, and the player was signed out at the
 /// next call.
-async fn renewed_whatever_the_caller<F, Fut>(renew: F) -> Result<String>
+async fn renewed_whatever_the_caller<F, Fut>(vault: Vault, renew: F) -> Result<String>
 where
     F: FnOnce(String) -> Fut + Send + 'static,
     Fut: Future<Output = Result<TokenResponse>> + Send + 'static,
 {
-    tokio::spawn(access_token_renewed_by(renew)).await.map_err(|e| Error::Invalid(format!("renewing the session: {e}")))?
+    tokio::spawn(async move { access_token_renewed_by(&vault, renew).await }).await.map_err(|e| Error::Invalid(format!("renewing the session: {e}")))?
 }
 
-/// Exchanges a refresh token at cyber-auth.
-async fn refresh_tokens(refresh: String) -> Result<TokenResponse> {
-    refresh_tokens_at(&config::auth_base(), &config::client_id(), &config::api_url(), &refresh).await
-}
-
-/// [`refresh_tokens`] at the cyber-auth at `base`.
+/// Exchanges a refresh token at the cyber-auth at `base`, for the API `api`.
 async fn refresh_tokens_at(base: &str, client_id: &str, api: &str, refresh: &str) -> Result<TokenResponse> {
     refresh_request_at(base, &[("grant_type", "refresh_token"), ("refresh_token", refresh), ("client_id", client_id), ("resource", api)]).await
 }
 
-/// [`access_token`], an expired session renewed by `renew` (given its refresh token).
-async fn access_token_renewed_by<F, Fut>(renew: F) -> Result<String>
+/// [`access_token`] of the session in `vault`, an expired one renewed by `renew` (given its
+/// refresh token).
+async fn access_token_renewed_by<F, Fut>(vault: &Vault, renew: F) -> Result<String>
 where
     F: FnOnce(String) -> Fut,
     Fut: Future<Output = Result<TokenResponse>>,
 {
     // The common case reads only: a fresh stored session and nothing waiting to be saved.
     if unsaved().is_none() {
-        let session = session_or_signed_out().await?;
+        let session = session_or_signed_out(vault).await?;
         if fresh(&session) {
             return Ok(session.access_token);
         }
     }
-    let write = SessionWrite::lock().await;
+    let write = SessionWrite::lock(vault).await;
     let session = write.current_session().await?;
     if fresh(&session) {
         return Ok(session.access_token);
@@ -217,17 +219,17 @@ where
 /// Who is signed in, to tell accounts apart: the access token's `sub`, else the email. None
 /// when signed out; an error when the session is there but can't be read (the keychain locked),
 /// which must not read as signed out.
-pub async fn signed_in_user() -> Result<Option<String>> {
-    store::read().await.map(|s| s.map(|s| user_of(&s))).map_err(Error::Invalid)
+pub(crate) async fn signed_in_user(account: &Context) -> Result<Option<String>> {
+    store::read(&account.vault).await.map(|s| s.map(|s| user_of(&s))).map_err(Error::Invalid)
 }
 
 fn user_of(session: &Session) -> String {
     tokens::jwt_claim(&session.access_token, "sub").or_else(|| session.email.clone()).unwrap_or_default()
 }
 
-/// The authorize URL the browser opens.
-fn authorize_url(client_id: &str, redirect_uri: &str, state: &str, verifier: &str, api: &str) -> Result<url::Url> {
-    let mut authorize = url::Url::parse(&format!("{}/oauth2/authorize", config::auth_base())).map_err(|e| Error::Invalid(e.to_string()))?;
+/// The authorize URL the browser opens, at `account`'s cyber-auth, for its API.
+fn authorize_url(account: &Context, client_id: &str, redirect_uri: &str, state: &str, verifier: &str) -> Result<url::Url> {
+    let mut authorize = url::Url::parse(&format!("{}/oauth2/authorize", account.auth_base)).map_err(|e| Error::Invalid(e.to_string()))?;
     authorize
         .query_pairs_mut()
         .append_pair("response_type", "code")
@@ -240,7 +242,7 @@ fn authorize_url(client_id: &str, redirect_uri: &str, state: &str, verifier: &st
         // The system browser may already be signed in, possibly as someone else: let the player
         // confirm the account or pick another instead of signing in silently.
         .append_pair("prompt", "select_account")
-        .append_pair("resource", api);
+        .append_pair("resource", &account.api);
     Ok(authorize)
 }
 
@@ -249,12 +251,12 @@ fn authorize_url(client_id: &str, redirect_uri: &str, state: &str, verifier: &st
 /// browser that takes the link and shows nothing can't be detected, so the app offers the link
 /// to copy into one. `auth_login_cancel` (or another sign-in) ends the wait with
 /// [`Error::Cancelled`].
-pub async fn auth_login(show: impl FnOnce(&url::Url)) -> Result<AuthStatus> {
+pub(crate) async fn auth_login(account: &Context, show: impl FnOnce(&url::Url)) -> Result<AuthStatus> {
     let open = |url: &url::Url| {
         show(url);
         Ok(())
     };
-    if config::scheme_redirect() { login_by_link(open).await } else { login_by_loopback(open).await }
+    if config::scheme_redirect() { login_by_link(account, open).await } else { login_by_loopback(account, open).await }
 }
 
 /// Whether a sign-in waits now: a test's cue to cancel it.
@@ -269,48 +271,49 @@ pub fn auth_login_cancel() {
 }
 
 /// Sign-in that comes back to a loopback server on one of the registered ports.
-async fn login_by_loopback(open: impl FnOnce(&url::Url) -> Result<()>) -> Result<AuthStatus> {
+async fn login_by_loopback(account: &Context, open: impl FnOnce(&url::Url) -> Result<()>) -> Result<AuthStatus> {
     let (listener, port) = callback::bind_loopback().await?;
     let wait = waiting::begin();
     let disarm = wait.disarm();
     let redirect_uri = format!("http://127.0.0.1:{port}/callback");
     let verifier = random_b64(32);
     let state = random_b64(16);
-    let (client_id, api) = (config::client_id(), config::api_url());
+    let client_id = config::client_id();
 
-    open(&authorize_url(&client_id, &redirect_uri, &state, &verifier, &api)?)?;
+    open(&authorize_url(account, &client_id, &redirect_uri, &state, &verifier)?)?;
 
     // Only the redirect carrying this login's `state` is taken, and the browser hears
     // "signed in" only once the code was exchanged and the session kept.
     let finish = |code: String| {
         disarm.now();
-        finish_login(code, &redirect_uri, &client_id, &verifier, &api)
+        finish_login(account, code, &redirect_uri, &client_id, &verifier)
     };
     wait.run(callback::receive(listener, &state, finish)).await
 }
 
 /// Sign-in that comes back as a `cyberctf://auth/callback` link (see `scheme`): the browser asks
 /// to open Cyber CTF, which takes the code and exchanges it.
-async fn login_by_link(open: impl FnOnce(&url::Url) -> Result<()>) -> Result<AuthStatus> {
+async fn login_by_link(account: &Context, open: impl FnOnce(&url::Url) -> Result<()>) -> Result<AuthStatus> {
     let wait = waiting::begin();
     let disarm = wait.disarm();
     let verifier = random_b64(32);
     let state = random_b64(16);
-    let (client_id, api) = (config::client_id(), config::api_url());
+    let client_id = config::client_id();
     let link = scheme::expect(&state);
-    open(&authorize_url(&client_id, scheme::REDIRECT_URI, &state, &verifier, &api)?)?;
+    open(&authorize_url(account, &client_id, scheme::REDIRECT_URI, &state, &verifier)?)?;
     wait.run(async {
         let url = link.await.map_err(|_| Error::Cancelled)?;
         let (code, _) = callback::outcome(&url)?;
         disarm.now();
-        finish_login(code, scheme::REDIRECT_URI, &client_id, &verifier, &api).await
+        finish_login(account, code, scheme::REDIRECT_URI, &client_id, &verifier).await
     })
     .await
 }
 
-/// Exchanges the redirect's code for tokens and keeps the session.
-async fn finish_login(code: String, redirect_uri: &str, client_id: &str, verifier: &str, api: &str) -> Result<AuthStatus> {
-    keep_tokens(token_request(&code_exchange_form(&code, redirect_uri, client_id, verifier, api)).await?).await
+/// Exchanges the redirect's code for tokens at `account`'s cyber-auth and keeps the session.
+async fn finish_login(account: &Context, code: String, redirect_uri: &str, client_id: &str, verifier: &str) -> Result<AuthStatus> {
+    let form = code_exchange_form(&code, redirect_uri, client_id, verifier, &account.api);
+    keep_tokens(&account.vault, token_request_at(&account.auth_base, &form).await?).await
 }
 
 /// The token request that exchanges an authorization code (RFC 6749 §4.1.3, with the PKCE
@@ -329,12 +332,12 @@ fn code_exchange_form<'a>(code: &'a str, redirect_uri: &'a str, client_id: &'a s
 /// Signs in with a code: `show` gets the code and where to enter it, then the player approves
 /// it on cyberauth.co from any device. `auth_login_cancel` (or another sign-in) ends the wait
 /// with [`Error::Cancelled`].
-pub async fn auth_login_device(show: impl FnOnce(DeviceCode)) -> Result<AuthStatus> {
-    login_by_device_at(&config::auth_base(), show, tokio::time::sleep).await
+pub(crate) async fn auth_login_device(account: &Context, show: impl FnOnce(DeviceCode)) -> Result<AuthStatus> {
+    login_by_device(account, show, tokio::time::sleep).await
 }
 
-/// [`auth_login_device`] at the cyber-auth at `base`, waiting between polls with `sleep`.
-async fn login_by_device_at<S, F>(base: &str, show: impl FnOnce(DeviceCode), sleep: S) -> Result<AuthStatus>
+/// [`auth_login_device`], waiting between polls with `sleep`.
+async fn login_by_device<S, F>(account: &Context, show: impl FnOnce(DeviceCode), sleep: S) -> Result<AuthStatus>
 where
     S: Fn(std::time::Duration) -> F,
     F: Future<Output = ()>,
@@ -342,25 +345,25 @@ where
     // Begun before the request, so a browser sign-in still waiting ends now: one sign-in at a time.
     let wait = waiting::begin();
     let disarm = wait.disarm();
-    let (client_id, api) = (config::client_id(), config::api_url());
-    let grant = device::request(base, &client_id, &api).await?;
+    let (base, client_id, api) = (account.auth_base.as_str(), config::client_id(), account.api.as_str());
+    let grant = device::request(base, &client_id, api).await?;
     show(grant.shown());
     wait.run_within(grant.lifetime(), async {
-        let tokens = device::poll(base, &client_id, &api, &grant, sleep).await?;
+        let tokens = device::poll(base, &client_id, api, &grant, sleep).await?;
         disarm.now();
-        keep_tokens(tokens).await
+        keep_tokens(&account.vault, tokens).await
     })
     .await
 }
 
-/// Keeps a new sign-in's tokens as the session.
-async fn keep_tokens(tokens: TokenResponse) -> Result<AuthStatus> {
+/// Keeps a new sign-in's tokens as the session, in `vault`.
+async fn keep_tokens(vault: &Vault, tokens: TokenResponse) -> Result<AuthStatus> {
     let session = session_from(tokens, None);
     let (name, email, picture) = (session.name.clone(), session.email.clone(), session.picture.clone());
-    store::ask_keychain_again();
+    store::ask_keychain_again(vault);
     // Signed in at cyber-auth, but the session can't be kept: say so, so the app doesn't look
     // like the login was never accepted.
-    keep_signed_in(session).await.map_err(|e| Error::Invalid(format!("You signed in, but the session wasn't saved. {e}")))?;
+    keep_signed_in(vault, session).await.map_err(|e| Error::Invalid(format!("You signed in, but the session wasn't saved. {e}")))?;
     set_expired(false);
     Ok(AuthStatus { logged_in: true, name, email, picture, keychain_error: None, session_expired: None })
 }
@@ -368,16 +371,16 @@ async fn keep_tokens(tokens: TokenResponse) -> Result<AuthStatus> {
 /// Keeps a new sign-in's session, after any refresh in flight (whose renewed session, maybe
 /// another account's, would otherwise land over it). A renewed session still waiting to be saved
 /// belongs to the session this one replaces: it is dropped.
-async fn keep_signed_in(session: Session) -> Result<()> {
-    let write = SessionWrite::lock().await;
+async fn keep_signed_in(vault: &Vault, session: Session) -> Result<()> {
+    let write = SessionWrite::lock(vault).await;
     write.set_unsaved(None);
     write.store(session).await
 }
 
 /// Async so the keychain is read off the UI thread: a locked GNOME keyring shows its unlock
 /// prompt and waits, which froze the window while this ran on the main thread.
-pub async fn auth_status() -> AuthStatus {
-    status_from_read(store::read().await, expired())
+pub(crate) async fn auth_status(account: &Context) -> AuthStatus {
+    status_from_read(store::read(&account.vault).await, expired())
 }
 
 /// What the app shows for a session read: signed in as someone, signed out (and whether the
@@ -396,10 +399,10 @@ fn status_from_read(read: std::result::Result<Option<Session>, String>, expired:
 ///
 /// When the keychain (the session file, in a dev build) still holds the session: the player
 /// isn't signed out, and is told so rather than signed in again at the next start.
-pub async fn auth_logout() -> Result<()> {
+pub(crate) async fn auth_logout(account: &Context) -> Result<()> {
     // After a refresh in flight: it would otherwise store its renewed session right after this
     // clear, and the player would be back in at the next call.
-    let write = SessionWrite::lock().await;
+    let write = SessionWrite::lock(&account.vault).await;
     write.set_unsaved(None);
     // Signed out on purpose: not an expiry to explain.
     set_expired(false);
