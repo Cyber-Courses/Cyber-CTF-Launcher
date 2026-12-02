@@ -3,33 +3,23 @@
 //! repository and commit. The test thread's lab downloads go to it while it is kept.
 
 use std::io::Write as _;
-use std::sync::Arc;
 
-use tokio::io::AsyncWriteExt;
-
+use super::http::{Http, Reply, Routes};
 use crate::platform::config;
 
 /// A scripted GitHub: the test thread's while kept.
-pub struct Github;
+pub struct Github {
+    _http: Http,
+}
 
 impl Github {
     /// Serves the lab made of `files` (path, content) and points this test thread's downloads at it.
     pub async fn serve(files: &[(&str, &str)]) -> Self {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        config::set_test_github(Some(format!("http://{}", listener.local_addr().unwrap())));
         let spec = files.iter().find(|(p, _)| *p == "isoloom.yml").map(|(_, c)| (*c).to_owned()).unwrap_or_default();
-        let tarball = Arc::new(tarball(files));
-        tokio::spawn(async move {
-            while let Ok((mut stream, _)) = listener.accept().await {
-                let (path, _) = super::backend::read_request(&mut stream).await;
-                let body: Vec<u8> = if path.starts_with("/raw/") { spec.clone().into_bytes() } else { tarball.to_vec() };
-                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-                let _ = stream.write_all(head.as_bytes()).await;
-                let _ = stream.write_all(&body).await;
-                let _ = stream.shutdown().await;
-            }
-        });
-        Github
+        let routes = Routes::new().under("/raw/", Reply::new(200, spec)).under("/", Reply::new(200, tarball(files)));
+        let http = Http::serve(routes).await;
+        config::set_test_github(Some(http.url().to_owned()));
+        Github { _http: http }
     }
 }
 

@@ -233,21 +233,21 @@ fn ada_tokens() -> &'static str {
 
 #[tokio::test]
 async fn the_code_exchange_sends_the_pkce_verifier_and_reads_who_signed_in() {
-    let (base, requests) = testing::serve(vec![(200, ada_tokens())]).await;
+    let (base, server) = testing::serve(vec![(200, ada_tokens())]).await;
     let form = code_exchange_form("code-1", "http://127.0.0.1:47290/callback", "client", "verifier", "https://api.example");
     let session = session_from(token_request_at(&base, &form).await.unwrap(), None);
     assert_eq!((session.access_token.as_str(), session.refresh_token.as_deref()), ("at1", Some("rt1")));
     assert_eq!((session.name.as_deref(), session.email.as_deref()), (Some("Ada"), Some("ada@example.com")));
     assert!(session.expires_at > unix_secs() + 3500);
-    let sent = &requests.lock().unwrap()[0];
+    let sent = &server.requests()[0];
     assert_eq!(sent.path, "/oauth2/token");
-    assert_eq!(sent.form["grant_type"], "authorization_code");
-    assert_eq!(sent.form["code"], "code-1");
-    assert_eq!(sent.form["code_verifier"], "verifier");
-    assert_eq!(sent.form["redirect_uri"], "http://127.0.0.1:47290/callback");
-    assert_eq!(sent.form["client_id"], "client");
-    assert_eq!(sent.form["resource"], "https://api.example");
-    assert!(!sent.form.contains_key("client_secret"), "the launcher is a public client");
+    assert_eq!(sent.form()["grant_type"], "authorization_code");
+    assert_eq!(sent.form()["code"], "code-1");
+    assert_eq!(sent.form()["code_verifier"], "verifier");
+    assert_eq!(sent.form()["redirect_uri"], "http://127.0.0.1:47290/callback");
+    assert_eq!(sent.form()["client_id"], "client");
+    assert_eq!(sent.form()["resource"], "https://api.example");
+    assert!(!sent.form().contains_key("client_secret"), "the launcher is a public client");
 }
 
 /// An expired access token is renewed with the refresh token, and the rotated refresh token
@@ -257,13 +257,13 @@ async fn the_code_exchange_sends_the_pkce_verifier_and_reads_who_signed_in() {
 async fn an_expired_token_is_refreshed_silently_and_a_refused_refresh_signs_out() {
     let _serial = ONE_AT_A_TIME.lock().await;
     store::store(expiring()).await.unwrap();
-    let (base, requests) = testing::serve(vec![(200, r#"{"access_token":"at2","refresh_token":"r2","expires_in":3600}"#)]).await;
+    let (base, server) = testing::serve(vec![(200, r#"{"access_token":"at2","refresh_token":"r2","expires_in":3600}"#)]).await;
     let renew = |refresh: String| async move { refresh_tokens_at(&base, "client", "https://api.example", &refresh).await };
     assert_eq!(access_token_renewed_by(renew).await.unwrap(), "at2");
-    let sent = requests.lock().unwrap()[0].clone();
-    assert_eq!(sent.form["grant_type"], "refresh_token");
-    assert_eq!(sent.form["refresh_token"], "r1");
-    assert_eq!(sent.form["resource"], "https://api.example");
+    let sent = server.requests()[0].clone();
+    assert_eq!(sent.form()["grant_type"], "refresh_token");
+    assert_eq!(sent.form()["refresh_token"], "r1");
+    assert_eq!(sent.form()["resource"], "https://api.example");
     let kept = store::read().await.unwrap().unwrap();
     assert_eq!(kept.refresh_token.as_deref(), Some("r2"));
     // The profile carries over a refresh without an ID token.
@@ -430,7 +430,7 @@ fn query(url: &url::Url) -> std::collections::HashMap<String, String> {
 async fn signing_in_through_the_browser_keeps_the_session_and_ends_on_the_website() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
-    let (base, requests) = testing::serve(vec![(200, ada_tokens())]).await;
+    let (base, server) = testing::serve(vec![(200, ada_tokens())]).await;
     config::set_test_auth_base(Some(base));
     let (tx, rx) = tokio::sync::oneshot::channel();
     let browser = async {
@@ -445,8 +445,8 @@ async fn signing_in_through_the_browser_keeps_the_session_and_ends_on_the_websit
     config::set_test_auth_base(None);
     assert_eq!(serde_json::to_value(status.unwrap()).unwrap()["email"], "ada@example.com");
     assert_eq!(page.headers()["location"], format!("{}/done", config::SIGN_IN_PAGE));
-    let sent = requests.lock().unwrap()[0].clone();
-    assert_eq!((sent.form["grant_type"].as_str(), sent.form["code"].as_str()), ("authorization_code", "code-1"));
+    let sent = server.requests()[0].clone();
+    assert_eq!((sent.form()["grant_type"].as_str(), sent.form()["code"].as_str()), ("authorization_code", "code-1"));
     assert_eq!(signed_in_user().await.unwrap().as_deref(), Some("ada@example.com"), "the access token has no sub: the email tells accounts apart");
     auth_logout().await.unwrap();
 }
@@ -492,13 +492,13 @@ async fn a_cancelled_sign_in_ends_without_a_session() {
 async fn a_token_near_expiry_is_renewed_at_cyber_auth() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
-    let (base, requests) = testing::serve(vec![(200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)]).await;
+    let (base, server) = testing::serve(vec![(200, r#"{"access_token":"at9","refresh_token":"rt9","expires_in":3600}"#)]).await;
     config::set_test_auth_base(Some(base));
     store::store(Session { refresh_token: Some("rt1".into()), expires_at: unix_secs() + 10, ..session() }).await.unwrap();
     let token = access_token().await;
     config::set_test_auth_base(None);
     assert_eq!(token.unwrap(), "at9");
-    assert_eq!(requests.lock().unwrap()[0].form["refresh_token"], "rt1");
+    assert_eq!(server.requests()[0].form()["refresh_token"], "rt1");
     auth_logout().await.unwrap();
 }
 
