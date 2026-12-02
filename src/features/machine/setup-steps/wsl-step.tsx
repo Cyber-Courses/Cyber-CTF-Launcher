@@ -54,7 +54,7 @@ export function WslStep({ report, setup }: { report: SystemReport; setup: Machin
   );
 }
 
-/** WSL 2 is on and waits for a restart: Restart now (asked first). */
+/** WSL 2 is installed and waits for the computer to restart: Restart computer (asked first). */
 function RestartNotice({ setup, onAsk }: { setup: MachineSetupState; onAsk: () => void }) {
   const t = useT();
   return (
