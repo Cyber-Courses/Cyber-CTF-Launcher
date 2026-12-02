@@ -78,12 +78,15 @@ export function AppShell() {
   // The launch confirmation is the same one, at the same place, during the onboarding and after
   // it: a cloud launch asked from the website while the onboarding is up must be shown (the
   // website takes the silence for a no), and still be there once the onboarding ends.
-  // With its own Toaster: `tell()` shows errors as toasts while the window has focus.
+  // With its own Toaster: `tell()` shows errors as toasts while the window has focus. And its own
+  // dialogs: a question asked with none mounted is a no at once, so the setup's Restart computer
+  // (after Turn on WSL 2) did nothing at all.
   if (!mount.onboarded)
     return (
       <>
         <LaunchConfirm />
         <Onboarding onComplete={completeOnboarding} />
+        <DialogPrompts />
         <Toaster />
       </>
     );

@@ -24,6 +24,7 @@ import { emitSettled, must, toastsShown } from "@/components/test-support";
 import { resetUpdater, updater } from "@/components/updater-double";
 import { UNMANAGED } from "@/lib/dev-mock/sample";
 import { translate } from "@/lib/i18n";
+import { confirmDestructive } from "@/lib/confirm";
 
 vi.mock("@tauri-apps/plugin-updater", () => import("@/components/updater-double"));
 
@@ -344,6 +345,26 @@ describe("AppShell", () => {
     render(<AppShell />);
     await flush(50);
     expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  // Regression: the onboarding mounted no confirmation dialog, so a question asked there (Restart
+  // computer, after Turn on WSL 2) was answered "no" at once: the button did nothing at all.
+  it("asks a destructive question during the onboarding in the app's own dialog", async () => {
+    localStorage.removeItem("cyberctf.onboarded");
+    installTauri();
+    render(<AppShell />);
+    await flush(50);
+    let answer: boolean | undefined;
+    act(() => {
+      void confirmDestructive({ title: "Restart your computer now?", message: "Save your work first.", confirm: "Restart computer" }).then((a) => {
+        answer = a;
+      });
+    });
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Restart your computer now?");
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Restart computer" }));
+    await flush(10);
+    expect(answer).toBe(true);
   });
 
   it("opens the palette with Ctrl+K, and closes it with Escape", async () => {
