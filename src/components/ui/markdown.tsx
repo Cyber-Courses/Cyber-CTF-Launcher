@@ -2,6 +2,7 @@
 
 import type { JSX, ReactNode } from "react";
 import { openExternal } from "@/lib/failure";
+import { startsTable, Table } from "@/components/ui/markdown-table";
 
 /**
  * Minimal, dependency-free Markdown renderer that emits React elements (never
@@ -167,15 +168,27 @@ function list(marker: RegExp, kind: "ul" | "ol"): BlockReader {
   };
 }
 
+/** A GFM table: its header, delimiter and the rows up to a blank line or another block. */
+const table: BlockReader = (lines, i, key) => {
+  if (!startsTable(lines, i)) return null;
+  const { buf, next } = takeLines(lines, i + 2, (l) => l.trim() !== "" && !HEADING.test(l) && !l.startsWith("```") && !l.startsWith(">"));
+  return { node: <Table key={key} header={lines[i]} delimiter={lines[i + 1]} rows={buf} inline={(text, k) => inline(text, `${key}-${k}`)} />, next };
+};
+
 /** The lines up to the next blank line or other block. A heading ends the paragraph; any other
  *  line starting with "#" (`#hashtag`) is its text. Refusing them all left such a line in no
  *  block, and the parser spun forever. */
 const paragraph = (lines: string[], i: number, key: string): Block => {
-  const { buf, next } = takeLines(
-    lines,
-    i,
-    (l) => l.trim() !== "" && !HEADING.test(l) && !l.startsWith("```") && !l.startsWith(">") && !BULLET.test(l) && !NUMBERED.test(l),
-  );
+  // A table interrupts a paragraph, as in GFM. The first line always belongs to it, so the
+  // parser always moves on.
+  const buf = [lines[i]];
+  let next = i + 1;
+  while (next < lines.length) {
+    const l = lines[next];
+    if (l.trim() === "" || HEADING.test(l) || l.startsWith("```") || l.startsWith(">") || BULLET.test(l) || NUMBERED.test(l) || startsTable(lines, next)) break;
+    buf.push(l);
+    next++;
+  }
   return {
     node: (
       <p key={key} className="leading-relaxed">
@@ -187,7 +200,7 @@ const paragraph = (lines: string[], i: number, key: string): Block => {
 };
 
 /** The block readers, tried in order; a line none of them takes starts a paragraph. */
-const READERS: BlockReader[] = [fence, heading, rule, quote, list(BULLET, "ul"), list(NUMBERED, "ol")];
+const READERS: BlockReader[] = [fence, heading, table, rule, quote, list(BULLET, "ul"), list(NUMBERED, "ol")];
 
 export function Markdown({ content, className }: { content: string; className?: string }) {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
