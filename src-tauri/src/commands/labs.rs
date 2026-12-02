@@ -754,4 +754,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(err.is_err(), "a folder with no isoloom.yml is not a lab");
     }
+
+    /// The lab page's reads through Tauri's IPC, as the webview calls them: the arguments read
+    /// from its message, the answer or the error as the JSON it gets. A lab not installed here
+    /// reads as not running, and the rest refuse it by name, before anything runs.
+    #[test]
+    fn the_lab_pages_reads_answer_the_webview_through_ipc() {
+        use serde_json::json;
+        let ipc = crate::commands::ipc::Ipc::new();
+        let gone = json!({ "id": "gone", "runtime": "DOCKER" });
+        let status = ipc.invoke("lab_status", gone.clone()).unwrap();
+        assert_eq!(status["running"], false, "{status}");
+        let gone_machine = json!({ "id": "gone", "runtime": "VM", "machine": "dc" });
+        for (cmd, args) in [
+            ("lab_tools", &gone),
+            ("lab_check", &gone),
+            ("attack_box_status", &gone),
+            ("attack_box_sign_in", &gone),
+            ("lab_attack_shell", &gone),
+            ("screen_open_native", &gone_machine),
+        ] {
+            let refused = ipc.invoke(cmd, args.clone()).unwrap_err();
+            assert_eq!(refused["message"], "lab `gone` is not installed", "{cmd}: {refused}");
+        }
+        assert_eq!(ipc.invoke("imported_labs", json!({})).unwrap(), json!([]));
+        assert!(ipc.invoke("run_events", json!({})).unwrap().is_array());
+    }
 }

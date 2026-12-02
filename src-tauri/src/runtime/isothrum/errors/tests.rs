@@ -297,3 +297,26 @@ fn a_server_refusing_the_credentials_is_named_as_servers_names_it() {
     let other = on_server(coded(&report("not_running", None, None)), "Home lab");
     assert!(!other.to_string().contains("sign in"), "{other}");
 }
+
+/// A tool too old for the lab is named as the player knows it: Docker's two by their names, any
+/// other as its command.
+#[test]
+fn a_tool_too_old_is_named_as_the_player_knows_it() {
+    table(vec![
+        (
+            report("tool_too_old", None, Some(json!({ "kind": "tool_too_old", "tool": "docker", "found": "20.10.0", "required": "24.0" }))),
+            Code::ToolTooOld { tool: "Docker".into(), found: "20.10.0".into(), required: "24.0".into() },
+            None,
+        ),
+        (
+            report("tool_too_old", None, Some(json!({ "kind": "tool_too_old", "tool": "docker-compose", "found": "1.29", "required": "2.20" }))),
+            Code::ToolTooOld { tool: "Docker Compose".into(), found: "1.29".into(), required: "2.20".into() },
+            None,
+        ),
+        (
+            report("tool_too_old", None, Some(json!({ "kind": "tool_too_old", "tool": "terraform", "found": "1.2.0", "required": "1.5.0" }))),
+            Code::ToolTooOld { tool: "`terraform`".into(), found: "1.2.0".into(), required: "1.5.0".into() },
+            Some("This lab needs `terraform` 1.5.0 or later, and this computer has 1.2.0. Update it, then start the lab again."),
+        ),
+    ]);
+}

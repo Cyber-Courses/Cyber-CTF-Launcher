@@ -529,13 +529,17 @@ async fn an_attack_box_whose_image_cant_be_downloaded_says_so_after_its_pull() {
     assert_eq!(ups(), before + 1, "the one update, cut short by its pull");
 }
 
+/// `f`'s lab up here, with the app's folders and where its attack box goes.
+async fn up_with_its_box(f: &Fixture) -> (crate::platform::AppDirs, crate::runtime::attack_box::Placed) {
+    f.up().await;
+    (crate::platform::AppDirs::new(Some(f.home.root.clone()), None), placed_box(f))
+}
+
 #[tokio::test]
 async fn an_attack_box_goes_in_and_out_of_the_run_with_the_labs_files() {
     let f = Fixture::new();
     let _tools = no_tools();
-    let dirs = crate::platform::AppDirs::new(Some(f.home.root.clone()), None);
-    f.up().await;
-    let placed = placed_box(&f);
+    let (dirs, placed) = up_with_its_box(&f).await;
     let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
     let updates = || f.fake.calls().iter().filter(|c| is_compose(c, "up", None)).count();
     let before = updates();
@@ -707,4 +711,42 @@ async fn a_running_lab_whose_whole_folder_is_gone_says_what_is_left() {
     let err = run.down(&mut |_| {}).await.unwrap_err().to_string();
     assert!(err.starts_with("This lab's files are gone (") && err.contains("cyberctf-web"), "{err}");
     assert!(last_compose(&f, "down", Some("--volumes")).is_none(), "nothing could be run on it");
+}
+
+/// A launch's values can be its token or a flag: a start's inputs print their names, never them.
+#[test]
+fn a_starts_inputs_print_their_names_never_their_values() {
+    let values = [("CTF_LAUNCH_TOKEN".to_owned(), "secret-launch-token".to_owned()), ("CTF_FLAG_MAIN".to_owned(), "CTF{secret-flag}".to_owned())];
+    let plain = ["CTF_API_URL".to_owned()];
+    let inputs = Inputs { values: &values, plain: &plain, default_ports: true, docker_context: Some("orbstack") };
+    let printed = format!("{inputs:?}");
+    assert!(printed.contains("\"CTF_LAUNCH_TOKEN\"") && printed.contains("\"CTF_FLAG_MAIN\"") && printed.contains("orbstack"), "{printed}");
+    assert!(!printed.contains("secret-launch-token") && !printed.contains("CTF{secret-flag}"), "{printed}");
+}
+
+/// With folder sharing on, a container box here binds the shared folder; one that can't be made
+/// any more is said on the add's log, and the box goes in without it rather than not at all.
+#[tokio::test]
+async fn an_attack_box_here_mounts_the_shared_folder_or_says_why_not() {
+    let f = Fixture::new();
+    let _tools = no_tools();
+    let (dirs, placed) = up_with_its_box(&f).await;
+    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
+    let shared = f.home.root.join("shared");
+    // Bound by its path (the box's spec mounts it at `MOUNT_POINT`).
+    let bind = format!("{}}}", shared.display());
+    crate::shared_folder::shared_folder_set(&dirs, true, &shared.to_string_lossy()).unwrap();
+    // The folder replaced by a file since it was chosen: it can't be made again.
+    std::fs::remove_dir(&shared).unwrap();
+    std::fs::write(&shared, b"not a folder").unwrap();
+    let mut said = Vec::new();
+    placed.add(&crate::testing::context(), &dirs, pick, &mut |l| said.push(l)).await.unwrap();
+    assert!(said.iter().any(|l| l.starts_with("The shared folder isn't mounted in the attack box: couldn't create")), "{said:?}");
+    assert!(compose().contains("attackbox") && !compose().contains(&bind), "the box, without the folder");
+    placed.remove(&dirs, &mut |_| {}).await.unwrap();
+    std::fs::remove_file(&shared).unwrap();
+    placed.add(&crate::testing::context(), &dirs, pick, &mut |_| {}).await.unwrap();
+    assert!(compose().contains(&bind) && compose().contains(&format!("target: {}", crate::shared_folder::MOUNT_POINT)), "bound in the box");
+    placed.remove(&dirs, &mut |_| {}).await.unwrap();
 }
