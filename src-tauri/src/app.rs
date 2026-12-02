@@ -86,7 +86,7 @@ pub fn run() -> tauri::Result<()> {
 fn start(only: platform::sys::SingleThreaded) -> Started {
     // `<exe> serve --home <home>`: this process is the runner service of that home (see
     // `run_service::host`), nothing of the app starts.
-    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args()) {
+    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args_os()) {
         std::process::exit(code);
     }
     crate::runtime::server::connection_test::mark_started();

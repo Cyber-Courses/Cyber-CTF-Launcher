@@ -100,7 +100,7 @@ pub fn main() -> std::process::ExitCode {
     // runs (after ring is in, as in the app). Regression: it read `serve` as an unknown command, so
     // every operation without the app open waited out the client's start (10 s), then ran in this
     // process.
-    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args()) {
+    if let Some(code) = crate::run_service::host::serve_if_asked(std::env::args_os()) {
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
     {
