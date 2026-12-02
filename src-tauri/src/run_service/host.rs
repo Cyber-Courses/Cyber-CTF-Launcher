@@ -150,6 +150,7 @@ mod tests {
     use isothrum_runner::ProcessSpec;
     use std::path::PathBuf;
 
+    #[cfg(not(windows))]
     fn path_of(spec: &ProcessSpec) -> Vec<PathBuf> {
         let (_, path) = spec.env.iter().find(|(k, _)| k == "PATH").expect("a PATH");
         std::env::split_paths(path).collect()
