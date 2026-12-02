@@ -33,6 +33,19 @@ const PLAN: Record<"docker" | "vm", { step: string; label: MessageKey }[]> = {
   ],
 };
 
+/** The checklist's rows: the planned steps (shown up front), then each step the run reported
+ *  outside the plan, in the order it arrived, under the backend's own label. Regression (#84): the
+ *  VM test's `leftover` and `networks` clean-ups, and a newer Isothrum's step (`other`), were
+ *  never shown, so a failure in one failed the test with no failed step on the list. */
+function checklist(kind: "docker" | "vm", events: Partial<Record<string, SelfTestEvent>>, t: (key: MessageKey) => string) {
+  const planned = PLAN[kind].map(({ step, label }) => ({ step, label: t(label) }));
+  const known = new Set(planned.map(({ step }) => step));
+  const extra = Object.values(events)
+    .filter((e): e is SelfTestEvent => e !== undefined && !known.has(e.step))
+    .map((e) => ({ step: e.step, label: e.label }));
+  return [...planned, ...extra];
+}
+
 /** A runnable setup self-test with a live checklist, of what labs use or of one `target` engine
  *  or hypervisor. Runs on mount when `auto`, unless a run of this kind and target is already
  *  going (it then shows that one). */
@@ -51,8 +64,10 @@ export function SelfTest({
   onResult?: (r: SelfTestResult) => void;
   target?: SelfTestTarget;
 }) {
+  const t = useT();
   const { events, result, run, times, now, runTest } = useSelfTest(kind, auto, onResult, target);
-  const passed = PLAN[kind].filter(({ step }) => events[step]?.state === "ok").length;
+  const rows = checklist(kind, events, t);
+  const passed = rows.filter(({ step }) => events[step]?.state === "ok").length;
   return (
     // data-selftest-result: the run's state for the desktop specs, which can't read it from the
     // status (its words share their element with the elapsed time).
@@ -63,12 +78,12 @@ export function SelfTest({
           <p className="text-[0.75rem] text-muted-foreground">{description}</p>
         </div>
         <span className="ml-auto shrink-0">
-          <SelfTestStatus result={result} passed={passed} total={PLAN[kind].length} run={run} now={now} onRun={runTest} />
+          <SelfTestStatus result={result} passed={passed} total={rows.length} run={run} now={now} onRun={runTest} />
         </span>
       </div>
       {result !== "idle" && (
         <ul className="py-1.5">
-          {PLAN[kind].map(({ step, label }) => (
+          {rows.map(({ step, label }) => (
             <li key={step}>
               <SelfTestStep label={label} event={events[step]} time={times[step]} result={result} run={run} now={now} />
             </li>
@@ -149,7 +164,7 @@ function SelfTestStep({
   run,
   now,
 }: {
-  label: MessageKey;
+  label: string;
   event: SelfTestEvent | undefined;
   time: Span | undefined;
   result: SelfTestResult;
@@ -161,7 +176,7 @@ function SelfTestStep({
   return (
     <StepRow
       state={state === "ok" ? "done" : state === "running" ? "run" : state}
-      label={t(label)}
+      label={label}
       detail={e?.detail}
       detailTone={state === "fail" ? "fail" : undefined}
       meta={

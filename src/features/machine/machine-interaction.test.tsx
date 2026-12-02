@@ -190,6 +190,31 @@ describe("SelfTest: states and re-runs", () => {
     warned.mockRestore();
   });
 
+  // Regression (#84): steps outside the plan (the VM test's clean-ups of an earlier run, a newer
+  // Isothrum's step) were never shown, so a failure in one failed the test with no failed step.
+  it("shows a reported step outside the plan after the planned ones, a failure with its detail", async () => {
+    installTauri({
+      machine_selftest: (a) => {
+        stream(
+          a,
+          ev("vagrant", "ok"),
+          { step: "other", label: "Another check", state: "ok", detail: null },
+          { step: "networks", label: "Remove the networks the test made", state: "fail", detail: "network vagrant-libvirt is in use" },
+        );
+        rejectWith("networks failed");
+      },
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(<SelfTest kind="vm" title="VM lab test" description="d" auto />);
+    await flush();
+    const rows = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows).toHaveLength(10);
+    expect(rows[8]).toContain("Another check");
+    expect(rows[9]).toContain("Remove the networks the test made");
+    expect(rows[9]).toContain("network vagrant-libvirt is in use");
+    expect(text()).toContain("Failed");
+  });
+
   it("lists every planned step as pending as soon as it starts", async () => {
     installTauri({ machine_selftest: () => new Promise(() => {}) });
     render(<SelfTest kind="vm" title="VM lab test" description="d" auto />);
