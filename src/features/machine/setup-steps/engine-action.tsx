@@ -185,7 +185,8 @@ function RecheckButton({ setup }: { setup: MachineSetupState }) {
 }
 
 /** While Docker isn't ready: Docker Desktop's licence before it is installed, finish the
- *  installer, reboot on Windows, the Linux post-install steps. */
+ *  installer, reboot on Windows, the Linux post-install steps (Docker Engine's service and group,
+ *  Docker Desktop's access to KVM). */
 export function EngineHints({ report, choice, installerOpened }: { report: SystemReport; choice: Engine; installerOpened: boolean }) {
   const t = useT();
   const isWin = report.os === "windows";
@@ -206,6 +207,13 @@ export function EngineHints({ report, choice, installerOpened }: { report: Syste
           <p>{t("machine.engine.linuxPostInstall")}</p>
           <CmdRow cmd="sudo usermod -aG docker $USER" />
           <CmdRow cmd="sudo systemctl enable --now docker" />
+          <p>{t("machine.engine.linuxRelog")}</p>
+        </div>
+      )}
+      {!isMac && !isWin && choice.id === "docker-desktop" && (
+        <div className="space-y-2 rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)] p-3 text-left text-[0.75rem] text-muted-foreground">
+          <p>{t("machine.engine.linuxDesktopKvm")}</p>
+          <CmdRow cmd="sudo usermod -aG kvm $USER" />
           <p>{t("machine.engine.linuxRelog")}</p>
         </div>
       )}

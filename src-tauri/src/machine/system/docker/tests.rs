@@ -119,9 +119,10 @@ async fn a_daemon_this_account_cannot_use_is_reported_without_waiting() {
 #[tokio::test]
 async fn an_engine_that_cannot_be_started_here_is_refused() {
     let tools = fake(FakeProcesses::model(|_| Reply::fail(1, DOWN)));
-    for engine in ["some-engine", "podman"] {
+    // Named as the player reads it, not by its id.
+    for (engine, name) in [("some-engine", "some-engine"), ("podman", "Podman")] {
         let err = docker_start_engine(engine.into()).await.unwrap_err();
-        assert!(err.to_string().contains(&format!("can't start {engine} here")), "{err}");
+        assert!(err.to_string().contains(&format!("can't start {name} here")), "{err}");
     }
     assert_eq!(tools.calls().len(), 0, "nothing run");
 }
@@ -135,4 +136,50 @@ fn docker_desktop_waiting_for_its_agreement_asks_the_player_to_accept_it_in_its_
     assert!(said.contains("waiting for you to accept its Subscription Service Agreement in its window"), "{said}");
     let said = start_failed("docker-desktop", StartFailed::WaitingForUser(engine)).to_string();
     assert!(said.contains("waiting for you in its window"), "{said}");
+}
+
+/// Docker Desktop on Linux: `systemctl --user start docker-desktop` brings its daemon up, and
+/// its context shows.
+fn desktop_on_linux() -> (Faked, Switch) {
+    let up = Switch::default();
+    let running = up.clone();
+    let tools = fake(FakeProcesses::model(move |call| {
+        let up = running.is_on();
+        // `info` may follow `--context <name>`.
+        let asks = |word: &str| call.args.iter().any(|a| a == word);
+        match call.program.as_str() {
+            "systemctl" => {
+                running.turn_on();
+                Reply::ok("")
+            }
+            _ if asks("info") && !up => Reply::fail(1, DOWN),
+            _ if asks("info") => Reply::ok("Docker Desktop"),
+            _ if asks("ls") => Reply::ok(if up { "default *\ndesktop-linux\n" } else { "default *\n" }),
+            _ => Reply::ok(""),
+        }
+    }));
+    (tools, up)
+}
+
+#[tokio::test]
+async fn docker_desktop_on_linux_is_started_as_its_users_service() {
+    let (tools, up) = desktop_on_linux();
+    start_desktop_on_linux(&machine(), false).await.unwrap();
+    assert!(up.is_on());
+    let calls = tools.calls();
+    let start = calls.iter().find(|c| c.program == "systemctl").expect("its service started");
+    assert_eq!(start.args, ["--user", "start", "docker-desktop"]);
+    assert!(calls.iter().any(|c| c.args == ["context", "use", "desktop-linux"]), "Docker pointed at it");
+    // Running already: only pointed at, nothing started again.
+    let before = tools.calls().iter().filter(|c| c.program == "systemctl").count();
+    start_desktop_on_linux(&machine(), false).await.unwrap();
+    assert_eq!(tools.calls().iter().filter(|c| c.program == "systemctl").count(), before);
+}
+
+#[tokio::test]
+async fn an_account_kvm_refuses_is_told_how_to_join_its_group_and_nothing_is_started() {
+    let (tools, up) = desktop_on_linux();
+    let said = start_desktop_on_linux(&machine(), true).await.unwrap_err().to_string();
+    assert!(said.contains("sudo usermod -aG kvm $USER") && said.contains("log out and back in"), "{said}");
+    assert!(!up.is_on() && !tools.calls().iter().any(|c| c.program == "systemctl"));
 }
