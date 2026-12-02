@@ -33,6 +33,7 @@ pub async fn reap_expired_labs(dirs: &AppDirs, report: &Report) {
 /// lab destroyed (or no longer expired) has its record cleared.
 async fn reap_runner_clouds(dirs: &AppDirs, report: &Report) {
     let Ok(home) = super::paths::runner_home(dirs) else { return };
+    let Ok(labs) = super::paths::labs_root(dirs) else { return };
     // A connection that can't be read (the keychain refused, an account removed) is the lab's
     // failure, kept and notified: silent, auto-stop would look as if it never ran.
     let account = |host: &str| server::connection(dirs, host).map(|c| c.tf_env);
@@ -40,7 +41,7 @@ async fn reap_runner_clouds(dirs: &AppDirs, report: &Report) {
     // the runner service refuses the destroy itself while another process's runs on the run.
     let service = crate::run_service::LocalRunService::of(dirs).ok();
     let busy = |id: &str| service.as_ref().is_some_and(|s| s.is_busy(id));
-    let swept = match sweep(&home, account, busy).await {
+    let swept = match sweep(&home, &labs, account, busy).await {
         Ok(swept) => swept,
         Err(e) => {
             // No sweep happened: said once, as the runner's, not as a lab that couldn't be destroyed.
@@ -68,9 +69,10 @@ struct Swept {
 /// those of a lab `busy` says an operation of this process acts on. A run whose account can't be
 /// resolved (removed, or the keychain locked) is a failure: the lab bills on, so it is said; one
 /// whose lab is busy, or whose destroy the runner service refuses because another operation holds
-/// the run, is skipped, left for a later sweep. `Err` when the runs can't even be listed: no
-/// sweep happened.
-async fn sweep<F, B>(home: &Path, account: F, busy: B) -> Result<Swept>
+/// the run, is skipped, left for a later sweep. A lab destroyed loses what a Stop takes out of its
+/// folder (under `labs`, where the installed labs live): the attack box added to it. `Err` when
+/// the runs can't even be listed: no sweep happened.
+async fn sweep<F, B>(home: &Path, labs: &Path, account: F, busy: B) -> Result<Swept>
 where
     F: Fn(&str) -> Result<Vec<(String, String)>>,
     B: Fn(&str) -> bool,
@@ -99,8 +101,9 @@ where
                 continue;
             }
         };
-        if let Err(e) = super::paths::lab_dir_in(home, &id) {
-            log::warn!("auto-stop: {name}'s lab isn't installed any more ({e}); destroying it with the module its run kept");
+        let dir = Some(labs.join(&id)).filter(|dir| super::is_lab_id(&id) && dir.is_dir());
+        if dir.is_none() {
+            log::warn!("auto-stop: {name}'s lab isn't installed any more; destroying it with the module its run kept");
         }
         match isothrum::destroy_expired(home, &record, &tf_env).await {
             Err(e) if e.code() == Code::AlreadyInProgress => {
@@ -108,15 +111,26 @@ where
                 swept.skipped.push(id);
             }
             Err(e) => swept.failed.push((name, e)),
-            // Gone: so are the values it was launched with, if any were kept.
-            Ok(()) => {
-                if let Err(e) = super::launch_values::forget(&name) {
-                    log::warn!("auto-stop: {name} is destroyed, but the values it was launched with stay in the keychain: {e}");
-                }
-            }
+            // Gone: so are the values it was launched with, if any were kept, and the attack
+            // box in its folder, as after a Stop (the next start is the lab as published, not
+            // one more billed machine).
+            Ok(()) => forget_destroyed(&name, dir.as_deref()),
         }
     }
     Ok(swept)
+}
+
+/// What goes with a destroyed run `name` of the lab in `dir` (none: not installed any more): the
+/// values it was launched with, and the attack box in its folder. What can't go is logged.
+fn forget_destroyed(name: &str, dir: Option<&Path>) {
+    if let Err(e) = super::launch_values::forget(name) {
+        log::warn!("auto-stop: {name} is destroyed, but the values it was launched with stay in the keychain: {e}");
+    }
+    if let Some(dir) = dir
+        && let Err(e) = super::attack_box::remove(dir)
+    {
+        log::warn!("auto-stop: {name} is destroyed, but its attack box stays in the lab: {e}");
+    }
 }
 
 /// Keeps the sweep's failures (run, why) for the labs' pages, in place of the last sweep's, and
