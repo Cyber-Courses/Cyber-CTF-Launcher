@@ -114,7 +114,7 @@ describe("WSL step", () => {
     await turnOnWsl(user);
     expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "wsl" });
     expect(text()).toContain("Enabling feature");
-    expect(screen.getByRole("status").textContent).toContain("Restart Windows to finish");
+    expect(screen.getByRole("status").textContent).toContain("Restart your computer to finish");
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
@@ -149,7 +149,7 @@ describe("WSL step, from the machine check", () => {
     installTauri();
     render(<SetupAtWsl report={windows("ready")} />);
     expect(text()).toContain("On and running");
-    expect(screen.queryByRole("button", { name: /turn on wsl 2|restart now|done this/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /turn on wsl 2|restart computer|done this/i })).toBeNull();
     expect(button(/^continue$/i)).toBeTruthy();
   });
 
@@ -160,7 +160,7 @@ describe("WSL step, from the machine check", () => {
       installTauri();
       const report = withSetup({ ...windows(state), docker: { ...windows(state).docker, installed: true }, dockerRunning: true });
       render(<SetupAtWsl report={report} />);
-      expect(screen.queryByRole("button", { name: /turn on wsl 2|restart now|done this/i })).toBeNull();
+      expect(screen.queryByRole("button", { name: /turn on wsl 2|restart computer|done this/i })).toBeNull();
       expect(button(/^continue$/i)).toBeTruthy();
       expect(wslState(report)).toBe("ready");
       cleanup();
@@ -170,8 +170,8 @@ describe("WSL step, from the machine check", () => {
   it("offers a restart when WSL 2 waits for one, with a way to restart later", () => {
     installTauri();
     render(<SetupAtWsl report={windows("needsReboot")} />);
-    expect(screen.getByRole("status").textContent).toContain("Restart Windows to finish");
-    expect(button(/restart now/i)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Restart your computer to finish");
+    expect(button(/restart computer/i)).toBeTruthy();
     expect(button(/restart later/i).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: /turn on wsl 2|done this/i })).toBeNull();
     // The manual way stays.
@@ -184,7 +184,7 @@ describe("WSL step, from the machine check", () => {
     const onRefresh = vi.fn();
     render(<Step step="virtualization" report={windows("missing")} onRefresh={onRefresh} />);
     expect(button(/turn on wsl 2/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /restart now/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /restart computer/i })).toBeNull();
     expect(text()).not.toContain("couldn’t tell");
     await user.click(button(/re-check/i));
     expect(onRefresh).toHaveBeenCalledOnce();
@@ -207,7 +207,7 @@ describe("WSL step, from the machine check", () => {
     const user = userEvent.setup();
     render(<SetupAtWsl report={windows("missing")} />);
     await turnOnWsl(user);
-    expect(button(/restart now/i)).toBeTruthy();
+    expect(button(/restart computer/i)).toBeTruthy();
     expect(button(/restart later/i)).toBeTruthy();
     expect(text()).toContain("The requested operation is successful.");
   });
@@ -221,7 +221,7 @@ describe("WSL step, from the machine check", () => {
     const user = userEvent.setup();
     render(<SetupAtWsl report={windows("missing")} />);
     await turnOnWsl(user);
-    expect(screen.queryByRole("button", { name: /restart now/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /restart computer/i })).toBeNull();
   });
 
   it("restarts only after the player confirms in the system dialog, saying what happens", async () => {
@@ -229,7 +229,7 @@ describe("WSL step, from the machine check", () => {
     const calls = installTauri({ "plugin:dialog|message": (a) => answersDialog(yes)(a) });
     const user = userEvent.setup();
     render(<Step step="virtualization" report={windows("needsReboot")} />);
-    await user.click(button(/restart now/i));
+    await user.click(button(/restart computer/i));
     await flush();
     const [asked] = dialogsAsked(calls);
     expect(asked.message).toContain("open apps close without saving");
@@ -237,11 +237,11 @@ describe("WSL step, from the machine check", () => {
     // Cancel keeps everything.
     expect(commands(calls)).not.toContain("machine_restart");
     yes = true;
-    await user.click(button(/restart now/i));
+    await user.click(button(/restart computer/i));
     await flush();
     expect(calls.find((c) => c.cmd === "machine_restart")?.args).toEqual({ reason: "Cyber CTF: restarting to finish turning on WSL 2.", feature: "wsl" });
-    expect(screen.getByRole("status").textContent).toContain("Restarting in a few seconds");
-    expect(button(/restart now/i).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain("Your computer restarts in a few seconds");
+    expect(button(/restart computer/i).hasAttribute("disabled")).toBe(true);
   });
 
   it("says to reopen Cyber CTF by hand when it can't reopen itself, and shows a failed restart", async () => {
@@ -252,11 +252,11 @@ describe("WSL step, from the machine check", () => {
     });
     const user = userEvent.setup();
     render(<Step step="virtualization" report={windows("needsReboot", false)} />);
-    await user.click(button(/restart now/i));
+    await user.click(button(/restart computer/i));
     await flush();
     expect(dialogsAsked(calls)[0].message).toContain("open Cyber CTF again");
     // The button comes back, to try again.
-    expect(button(/restart now/i).hasAttribute("disabled")).toBe(false);
+    expect(button(/restart computer/i).hasAttribute("disabled")).toBe(false);
     expect(screen.getByRole("status").textContent).not.toContain("Restarting");
   });
 });
@@ -273,11 +273,11 @@ describe("WSL step, restarting once", () => {
     const user = userEvent.setup();
     const report = windows("needsReboot");
     const r = render(<Remounting round={1} report={report} />);
-    await user.click(button(/restart now/i));
+    await user.click(button(/restart computer/i));
     await flush();
     r.rerender(<Remounting round={2} report={report} />);
-    expect(screen.getByRole("status").textContent).toContain("Restarting in a few seconds");
-    expect(button(/restart now/i).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain("Your computer restarts in a few seconds");
+    expect(button(/restart computer/i).hasAttribute("disabled")).toBe(true);
     expect(commands(calls).filter((c) => c === "machine_restart")).toHaveLength(1);
   });
 
@@ -286,7 +286,7 @@ describe("WSL step, restarting once", () => {
     render(<SetupAtWsl report={windows("unknown", true, true)} />);
     expect(screen.getByRole("status").textContent).toContain("Virtualization is probably off in your PC’s firmware");
     expect(text()).not.toContain("couldn’t tell");
-    expect(screen.queryByRole("button", { name: /restart now/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /restart computer/i })).toBeNull();
     expect(button(/i’ve done this/i)).toBeTruthy();
   });
 });
