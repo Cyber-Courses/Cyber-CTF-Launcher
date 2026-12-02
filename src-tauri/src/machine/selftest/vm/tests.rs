@@ -174,3 +174,10 @@ async fn a_wait_on_another_download_says_its_lines_then_its_failure() {
     assert_eq!(heard, [WAITING, lines[0], lines[1]]);
     assert_eq!(was_there.unwrap_err().to_string(), Error::Invalid("the box server said 503".to_owned()).to_string());
 }
+
+#[test]
+fn an_earlier_tests_leftovers_and_a_fetched_box_are_said_as_such() {
+    assert_eq!(named(Step::Leftover), ("leftover", "Remove the VM an earlier test left"));
+    assert_eq!(detail(Found::Box { name: "generic/alpine319", held: false }).as_deref(), Some("generic/alpine319"), "a box fetched for the test");
+    assert_eq!(detail(Found::NetworksRemoved(vec!["vboxnet0".into(), "vboxnet1".into()])).as_deref(), Some("vboxnet0, vboxnet1"));
+}

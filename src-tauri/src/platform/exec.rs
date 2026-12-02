@@ -85,21 +85,36 @@ pub async fn run_env_timed(program: &'static str, args: &[&str], cwd: Option<&Pa
 }
 
 async fn run_inner(program: &'static str, args: &[&str], cwd: Option<&Path>, env: &[(String, String)], timeout: Option<Duration>) -> Result<String> {
+    run_on(runner().as_ref(), program, &spec(program, args, cwd, env), timeout).await
+}
+
+/// What the runner starts for `program args`: in `cwd` when given, with `env` added.
+fn spec(program: &'static str, args: &[&str], cwd: Option<&Path>, env: &[(String, String)]) -> isothrum_runner::ProcessSpec {
     let mut spec = isothrum_runner::ProcessSpec::new(program, args.iter().copied());
     spec.cwd = cwd.map(Path::to_path_buf);
     spec.env = env.to_vec();
-    let runner = runner();
+    spec
+}
+
+/// `run_inner` of `spec` (which starts `program`) through `runner`.
+async fn run_on(
+    runner: &dyn isothrum_runner::ProcessRunner,
+    program: &'static str,
+    spec: &isothrum_runner::ProcessSpec,
+    timeout: Option<Duration>,
+) -> Result<String> {
+    let args: Vec<&str> = spec.args.iter().map(String::as_str).collect();
     // The plain `run`/`run_env` path names no timeout, but it is what teardown runs through while
     // its operation holds the lab: a generous default ([`DEFAULT_TIMEOUT`]) bounds a wedged daemon so it
     // can't hang the lab for good. A read/CLI caller's own, shorter, limit is used as given. Given
     // up on, the call's future is dropped, and the runner ends the tool's whole tree.
     let limit = timeout.unwrap_or(DEFAULT_TIMEOUT);
-    let captured = tokio::time::timeout(limit, isothrum_runner::capture(runner.as_ref(), &spec))
+    let captured = tokio::time::timeout(limit, isothrum_runner::capture(runner, spec))
         .await
-        .map_err(|_| failed(program, args, timed_out_after(limit)))?
+        .map_err(|_| failed(program, &args, timed_out_after(limit)))?
         .map_err(|e| not_run(program, e))?;
     if !captured.success() {
-        return Err(failed(program, args, captured.stderr_tail.join("\n").trim().to_owned()));
+        return Err(failed(program, &args, captured.stderr_tail.join("\n").trim().to_owned()));
     }
     Ok(captured.stdout.join("\n"))
 }
@@ -124,3 +139,6 @@ fn not_run(program: &'static str, e: isothrum_runner::ProcessError) -> Error {
         other => Error::Invalid(other.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -110,4 +110,21 @@ mod tests {
         assert!(!http.ok && http.reachable);
         assert!(http.message.contains("doesn't answer as SSH"));
     }
+
+    /// A server the launcher drives over plain TCP (not ESXi's SSH, nor Proxmox's API): reachable
+    /// when its port takes a connection, with how long that took; a closed port says where.
+    #[tokio::test]
+    async fn a_plain_server_is_reachable_when_its_port_takes_a_connection() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let t = crate::testing::test_app::TestApp::new();
+        let h = HostProfile { host: "127.0.0.1".into(), port, ..profile(Provider::Libvirt) };
+        let open = test_host(&t.dirs(), &h, "").await;
+        assert!(open.ok && open.reachable && open.latency_ms.is_some(), "{}", open.message);
+        assert_eq!(open.message, "Reachable");
+        drop(listener);
+        let closed = test_host(&t.dirs(), &HostProfile { port: 0, ..h }, "").await;
+        assert!(!closed.ok && !closed.reachable);
+        assert!(closed.message.starts_with("Can't reach 127.0.0.1:0"), "{}", closed.message);
+    }
 }

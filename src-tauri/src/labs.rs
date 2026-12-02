@@ -615,6 +615,34 @@ mod tests {
         assert!(err.starts_with("invalid launch spec: "), "{err}");
     }
 
+    /// A lab folder whose rename is refused (a file in it held open, on Windows) says what to
+    /// close; any other failure keeps the system's own reason.
+    #[test]
+    fn a_lab_folder_held_open_says_what_to_close() {
+        let dir = Path::new("/labs/web");
+        let held = in_use(std::io::Error::from(std::io::ErrorKind::PermissionDenied), dir).to_string();
+        assert!(held.contains(&format!("a file in {} is open in another program", dir.display())) && held.ends_with("Close it and try again."), "{held}");
+        let other = in_use(std::io::Error::from(std::io::ErrorKind::NotFound), dir);
+        assert!(matches!(&other, Error::Io(e) if e.kind() == std::io::ErrorKind::NotFound), "{other:?}");
+    }
+
+    /// A launch's values carry its token: its debug print (a log line, a failed assertion) names
+    /// the lab and where it comes from, never them.
+    #[test]
+    fn a_launchs_debug_print_never_shows_its_values() {
+        let l = parse_launch(serde_json::json!({
+            "labId": "invoice", "runtime": "DOCKER", "repository": "CyberCTF/invoice", "commit": "abc123",
+            "env": [{"name": "CTF_LAUNCH_TOKEN", "value": "secret-launch-token"}]
+        }))
+        .unwrap();
+        let printed = format!("{l:?}");
+        assert!(
+            printed.starts_with("Launch {") && printed.contains("\"invoice\"") && printed.contains("CyberCTF/invoice") && printed.contains("abc123"),
+            "{printed}"
+        );
+        assert!(printed.contains("env: <redacted>") && !printed.contains("secret-launch-token"), "{printed}");
+    }
+
     /// An archive that can't be extracted leaves no staging folder behind.
     #[test]
     fn a_refused_archive_leaves_no_staging_folder() {

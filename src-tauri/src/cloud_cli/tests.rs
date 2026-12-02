@@ -195,3 +195,15 @@ async fn a_profile_reaches_the_cli_however_it_is_spelled() {
     assert!(aws_cli_identity(Some("my profile".into())).await.is_some());
     assert_eq!(tools.last("sts get-caller-identity").as_ref().and_then(|c| c.env("AWS_PROFILE")), Some("my profile"));
 }
+
+/// A CLI that isn't installed offers nothing, unremarked; any other failure offers nothing too,
+/// but is logged, so a setup showing nothing can be explained.
+#[test]
+fn a_cli_that_failed_offers_nothing_and_only_a_missing_one_goes_unremarked() {
+    crate::testing::logs::take_warnings();
+    assert_eq!(answered("the AWS profiles", Ok::<_, Error>(vec!["default"])), Some(vec!["default"]));
+    assert_eq!(answered::<(), _>("the AWS profiles", Err(Error::ToolMissing { tool: "aws" })), None);
+    assert!(crate::testing::logs::take_warnings().is_empty(), "a CLI not installed is the expected case");
+    assert_eq!(answered::<(), _>("the AWS profiles", Err(Error::Invalid("the token has expired".into()))), None);
+    assert_eq!(crate::testing::logs::take_warnings(), ["couldn't read the AWS profiles, so none is offered: the token has expired"]);
+}
