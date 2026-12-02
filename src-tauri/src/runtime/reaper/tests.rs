@@ -179,13 +179,7 @@ fn a_sweeps_failures_are_kept_per_lab_and_only_a_new_one_is_notified() {
 /// run stays recorded for the next sweep.
 #[tokio::test]
 async fn a_destroy_terraform_fails_is_the_runs_failure_and_the_run_stays() {
-    use isothrum_runner::fake::{FakeProcesses, Reply};
-    let terraform = FakeProcesses::model(|call| match call.args.first().map(String::as_str) {
-        Some("version") => Reply::ok(r#"{"terraform_version":"1.10.5"}"#),
-        Some("show") => Reply::ok(r#"{"values":{"root_module":{"resources":[]}}}"#),
-        _ if call.args.iter().any(|a| a == "destroy" || a == "-destroy") => Reply::fail(1, "Error: the security token included in the request is expired"),
-        _ => Reply::ok(""),
-    });
+    let terraform = crate::testing::runner::terraform_failing("destroy", "Error: the security token included in the request is expired");
     let x = Expired::on(&[("web", Some("aws1"))], terraform);
     let account = |_: &str| Some(vec![("AWS_ACCESS_KEY_ID".to_owned(), "AKIA".to_owned())]);
     let failed = sweep(&x.home, account, |_| false).await.unwrap();
