@@ -91,8 +91,9 @@ pub async fn authorize(host: &str, key: &SshKeySignIn, known_hosts: &Path, publi
     bootstrap::authorize(&ssh::machine(), &target(host, key, known_hosts), public).await.map_err(Failure::from)
 }
 
-/// The token made on the node, and whether the launcher's key was added (or there already).
-#[derive(Debug, PartialEq, Eq)]
+/// The token made on the node, and whether the launcher's key was added (or there already). Its
+/// `Debug` leaves the secret out.
+#[derive(PartialEq, Eq)]
 pub struct Made {
     /// The token's id, `user@realm!name`.
     pub token_id: String,
@@ -100,6 +101,12 @@ pub struct Made {
     pub secret: String,
     /// Whether the launcher's SSH key is let in on the node (added now, or there already).
     pub key_added: bool,
+}
+
+impl std::fmt::Debug for Made {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Made").field("token_id", &self.token_id).field("secret", &"<redacted>").field("key_added", &self.key_added).finish()
+    }
 }
 
 /// Sets the node up with the player's key: lets the launcher's key in (first: it also proves SSH
@@ -152,6 +159,8 @@ mod tests {
         let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::ok("added\n")), ("pveum user token", Reply::ok(ANSWER))]));
         let made = bootstrap("10.0.0.50", &sign_in(), Path::new("/data/ssh/nodes_known_hosts"), PUBLIC).await.unwrap();
         assert_eq!(made, Made { token_id: "root@pam!cyberctf-0a1b2c3d".into(), secret: "6f1d2c3b-aaaa-bbbb-cccc-0123456789ab".into(), key_added: true });
+        // Its Debug, which a log or a failed assertion would print, leaves the secret out.
+        assert_eq!(format!("{made:?}"), r#"Made { token_id: "root@pam!cyberctf-0a1b2c3d", secret: "<redacted>", key_added: true }"#);
         let (calls, lines) = (tools.calls(), tools.lines());
         assert_eq!(calls.len(), 2, "only the two node commands run: {lines:?}");
         assert!(
