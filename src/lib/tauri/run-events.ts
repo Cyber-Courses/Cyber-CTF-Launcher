@@ -79,8 +79,9 @@ function owned(runs: Map<OperationId, OperationRun>, run: OperationRun, copied: 
 
 /** `run` with the frame's event applied (the operation it is of, as it now stands). */
 function applied(runs: Map<OperationId, OperationRun>, { event }: Cursored, at: number, copied: Set<OperationId>) {
-  // A lab's state, not an operation's: for the readers of `onLabEvent`.
-  if (event.kind === "status" || event.kind === "running") return;
+  // A lab's state, not an operation's: for the readers of `onLabEvent`; a run that left its
+  // standing state is the core's screens' to hear.
+  if (event.kind === "status" || event.kind === "running" || event.kind === "left") return;
   const run = runs.get(event.operation);
   switch (event.kind) {
     case "started":

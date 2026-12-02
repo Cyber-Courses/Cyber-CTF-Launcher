@@ -93,4 +93,8 @@ error: CommandError | null, } | { "kind": "running",
 /**
  * The labs seen up.
  */
-labIds: Array<string>, };
+labIds: Array<string>, } | { "kind": "left", 
+/**
+ * The lab.
+ */
+labId: string, };

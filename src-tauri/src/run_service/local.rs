@@ -350,7 +350,7 @@ impl RunService for LocalRunService {
 
 /// Tells what the runner service did that this process didn't ask for (`seen`), as run events:
 /// another process's operation (`told`: those begun, by the service's id), and a run that left
-/// its standing state, whose lab's screens end.
+/// its standing state ([`RunEvent::Left`], whose lab's screens end on it).
 fn tell(events: &EventLog, running: &Under, told: &mut HashMap<i64, (OperationId, String)>, seen: Others) {
     let lab_of = |run: &str| crate::runtime::lab_of_project(run).unwrap_or(run).to_owned();
     match seen {
@@ -377,7 +377,7 @@ fn tell(events: &EventLog, running: &Under, told: &mut HashMap<i64, (OperationId
                 end(events, running, &id, error.map(|e| e.to_wire()));
             }
         }
-        Others::Left { run } => crate::screen::close_lab(&lab_of(&run)),
+        Others::Left { run } => events.emit(RunEvent::Left { lab_id: lab_of(&run) }),
     }
 }
 
@@ -668,8 +668,14 @@ mod others_tests {
         }
         tell(&events, &running, &mut told, Others::Began { operation: 2, run: "cyberctf-web".into(), op: Op::Check });
         assert_eq!(emitted(&events).len(), 1, "a check isn't told");
-        // A run that left its standing state: its lab's screens end (none open here).
+    }
+
+    #[test]
+    fn a_run_that_left_its_standing_state_is_told_as_its_lab_s() {
+        let (events, running, mut told) = (EventLog::default(), Under::default(), HashMap::new());
         tell(&events, &running, &mut told, Others::Left { run: "cyberctf-web".into() });
+        assert_eq!(emitted(&events), [serde_json::json!({ "kind": "left", "labId": "web" })]);
+        assert!(running.ops().is_empty() && told.is_empty(), "no operation of it");
     }
 }
 
