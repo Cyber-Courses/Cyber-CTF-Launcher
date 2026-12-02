@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a Linux software centre (GNOME Software, KDE Discover) shows of the installed app: its
+     name, what it is, its screenshots. The .deb and the .rpm install it under /usr/share/metainfo
+     (src-tauri/tauri.conf.json, bundle.linux). The text is the store listing's
+     (packaging/store/listings/en-us.json), the screenshots the store's, read from `main`. -->
+<component type="desktop-application">
+  <id>org.cyberctf.desktop</id>
+  <name>Cyber CTF</name>
+  <summary>Hands-on cybersecurity labs on your own machine</summary>
+  <summary xml:lang="fr">Des labs de cybersécurité pratiques sur votre machine</summary>
+  <summary xml:lang="de">Praxisnahe Cybersecurity-Labs auf dem eigenen Rechner</summary>
+  <summary xml:lang="es">Laboratorios prácticos de ciberseguridad en tu equipo</summary>
+  <summary xml:lang="pt-BR">Laboratórios práticos de cibersegurança na sua máquina</summary>
+  <summary xml:lang="ja">自分のマシンで動かす実践型サイバーセキュリティラボ</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="org.cyberctf">
+    <name>Cyber CTF</name>
+  </developer>
+  <description>
+    <p>Cyber CTF is the desktop launcher for hands-on cybersecurity labs. Pick a lab, press Start, and a deliberately vulnerable environment builds itself, with your own attack box already on the lab network. Practice web attacks, Active Directory, containers and cloud misconfigurations on real systems, then submit what you find.</p>
+    <p>Run labs where it suits you:</p>
+    <ul>
+      <li>On this computer, as containers (Docker) or as virtual machines (VirtualBox or libvirt)</li>
+      <li>On your own server: Proxmox VE or VMware ESXi, for bigger multi-machine labs</li>
+      <li>In your own cloud account: AWS, Microsoft Azure or Google Cloud, stopped automatically so you only pay while you practice</li>
+    </ul>
+    <p>Every lab comes with a live network map of its machines, services and ports, and a terminal on its attack box.</p>
+  </description>
+  <launchable type="desktop-id">Cyber CTF.desktop</launchable>
+  <url type="homepage">https://www.cyberctf.org/en/launcher</url>
+  <url type="bugtracker">https://github.com/Cyber-Courses/Cyber-CTF-Launcher/issues</url>
+  <url type="vcs-browser">https://github.com/Cyber-Courses/Cyber-CTF-Launcher</url>
+  <url type="contact">https://www.cyberctf.org/contact</url>
+  <categories>
+    <category>Education</category>
+    <category>Network</category>
+  </categories>
+  <keywords>
+    <keyword>cybersecurity</keyword>
+    <keyword>CTF</keyword>
+    <keyword>ethical hacking</keyword>
+    <keyword>penetration testing</keyword>
+    <keyword>Active Directory</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Your labs, what is running and your machine's health</caption>
+      <image type="source" width="2880" height="1620">https://raw.githubusercontent.com/Cyber-Courses/Cyber-CTF-Launcher/main/packaging/store/images/en-us/screenshot-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A live map of a lab: machines, services, ports</caption>
+      <image type="source" width="2880" height="1620">https://raw.githubusercontent.com/Cyber-Courses/Cyber-CTF-Launcher/main/packaging/store/images/en-us/screenshot-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Labs by skill, difficulty and where they can run</caption>
+      <image type="source" width="2880" height="1620">https://raw.githubusercontent.com/Cyber-Courses/Cyber-CTF-Launcher/main/packaging/store/images/en-us/screenshot-3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Bigger labs on your own Proxmox VE or ESXi server</caption>
+      <image type="source" width="2880" height="1620">https://raw.githubusercontent.com/Cyber-Courses/Cyber-CTF-Launcher/main/packaging/store/images/en-us/screenshot-4.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Or in your own AWS, Azure or Google Cloud account</caption>
+      <image type="source" width="2880" height="1620">https://raw.githubusercontent.com/Cyber-Courses/Cyber-CTF-Launcher/main/packaging/store/images/en-us/screenshot-5.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1" />
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+</component>
