@@ -20,6 +20,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   account couldn't be read (a locked keychain, an account removed) was only logged, and billed on
   unnoticed; it is now reported as the lab's auto-stop failure. A lab a sweep skipped (another
   operation on it) keeps its last failure on its page instead of losing it.
+- **Quitting doesn't wait on the command line's lab operations.** While `cyberctf` started or
+  stopped a lab, quitting the app said a lab operation was still running, and finishing in the
+  background waited up to an hour for an operation the app can't cut off.
 
 ## [2.0.1] — 2026-12-02
 

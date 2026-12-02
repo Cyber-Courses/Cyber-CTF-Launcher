@@ -145,18 +145,21 @@ impl LocalRunService {
 
     /// The labs with an operation of any kind under way in this process (a start, a resume, a
     /// provisioning run, a stop, a park, the attack box), each once: what a quit would cut off
-    /// (the launcher's own steps; the run's operations go on in the runner service).
+    /// (the launcher's own steps; the run's operations go on in the runner service). Another
+    /// process's operation, told here as it runs (the command line's), isn't one: this process
+    /// can't cut it off, nor wait for it to end.
     pub(crate) fn busy_labs(&self) -> Vec<String> {
         let running = self.running.ops();
-        let mut labs: Vec<String> = running.values().map(|r| r.lab_id.clone()).collect();
+        let mut labs: Vec<String> = running.values().filter(|r| r.here).map(|r| r.lab_id.clone()).collect();
         labs.sort();
         labs.dedup();
         labs
     }
 
-    /// Returns once no operation of this process is under way.
+    /// Returns once no operation of this process is under way (another process's isn't waited
+    /// for: [`LocalRunService::busy_labs`]).
     pub(crate) async fn idle(&self) {
-        self.running.until(HashMap::is_empty).await;
+        self.running.until(|ops| !ops.values().any(|r| r.here)).await;
     }
 
     /// Marks lab `id` as under operation `op` until the hold drops (a test's stand-in for an
@@ -740,5 +743,25 @@ mod idle_tests {
         assert!(!waiting.is_finished(), "db's stop is still under way");
         drop(db);
         waiting.await.unwrap();
+    }
+
+    /// Regression: while the command line ran a lab's `up`, quitting the app said "a lab
+    /// operation is still running", and a quit that finished in the background waited up to an
+    /// hour for an operation it couldn't cut off. Another process's operation is told, not this
+    /// process's: a second one on the lab is still refused.
+    #[tokio::test]
+    async fn another_processs_operation_neither_holds_a_quit_nor_is_waited_for() {
+        let t = crate::testing::test_app::TestApp::new();
+        let service = LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
+        let mut told = HashMap::new();
+        tell(&service.events, &service.running, &mut told, Others::Began { operation: 3, run: "cyberctf-web".into(), op: isothrum_runner::Op::Up });
+        assert!(service.busy_labs().is_empty(), "the command line's up");
+        tokio::time::timeout(std::time::Duration::from_secs(5), service.idle()).await.expect("idle: nothing of this process under way");
+        assert!(service.is_busy("web"), "still read busy");
+        assert_eq!(service.claim("web").err().map(|e| e.code()), Some(Code::AlreadyInProgress), "and a second operation refused");
+        let mine = service.hold("db", Operation::Stop);
+        assert_eq!(service.busy_labs(), ["db"]);
+        drop(mine);
+        tell(&service.events, &service.running, &mut told, Others::Ended { operation: 3, error: None });
     }
 }
