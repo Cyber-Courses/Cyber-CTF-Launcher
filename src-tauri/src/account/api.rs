@@ -64,7 +64,8 @@ pub(crate) async fn send(base: &str, token: Option<String>, query: &str, variabl
 }
 
 /// A GraphQL response body as its `data`, or the first error message, or (for a body that
-/// isn't JSON) the HTTP status and the start of the body. A body that isn't JSON came from
+/// isn't JSON, or a non-success status with no GraphQL error) the HTTP status and the body's
+/// message or start. A body that isn't JSON came from
 /// something other than the API (a platform error page, a captive portal): unreachable, unless it
 /// is a 4xx, a refusal (a gateway or firewall blocking the call) that must not read as an outage.
 fn parse_response(status: reqwest::StatusCode, text: &str) -> Result<Value> {
@@ -76,6 +77,15 @@ fn parse_response(status: reqwest::StatusCode, text: &str) -> Result<Value> {
     })?;
     if let Some(message) = body.pointer("/errors/0/message").and_then(Value::as_str) {
         return Err(Error::Invalid(message.to_string()));
+    }
+    // Regression: a 5xx (or 4xx) answered with JSON but no GraphQL `errors` (a gateway's JSON
+    // error page, `{"message": "Internal Server Error"}`) read as success with no data, so the
+    // caller took an outage for "nothing there".
+    if !status.is_success() {
+        let said = ["/message", "/error/message", "/error"].iter().find_map(|p| body.pointer(p).and_then(Value::as_str));
+        let excerpt: String = said.map_or_else(|| text.chars().take(160).collect(), str::to_owned);
+        let message = format!("API error (HTTP {status}): {excerpt}");
+        return Err(if status.is_server_error() { Error::Unreachable(message) } else { Error::Invalid(message) });
     }
     Ok(body.get("data").cloned().unwrap_or(Value::Null))
 }
@@ -128,6 +138,24 @@ mod tests {
         // The excerpt counts characters, so a multi-byte body is never cut inside one.
         let err = parse_response(StatusCode::BAD_GATEWAY, &"\u{e9}".repeat(200)).unwrap_err().to_string();
         assert!(err.ends_with(&"\u{e9}".repeat(160)) && !err.ends_with(&"\u{e9}".repeat(161)), "{err}");
+    }
+
+    /// Regression (#83): a non-success status is an error whatever the body: a 5xx unreachable
+    /// (retryable), a 4xx a refusal, each with the body's own message when it has one. GraphQL's
+    /// own `errors` still win.
+    #[test]
+    fn a_json_error_status_without_graphql_errors_is_an_error() {
+        let err = parse_response(StatusCode::INTERNAL_SERVER_ERROR, r#"{"message":"boom"}"#).unwrap_err();
+        assert!(matches!(err, crate::error::Error::Unreachable(_)), "{err}");
+        assert_eq!(err.to_string(), "API error (HTTP 500 Internal Server Error): boom");
+        let err = parse_response(StatusCode::NOT_FOUND, r#"{"error":{"message":"no route"}}"#).unwrap_err();
+        assert!(matches!(err, crate::error::Error::Invalid(_)), "{err}");
+        assert_eq!(err.to_string(), "API error (HTTP 404 Not Found): no route");
+        let err = parse_response(StatusCode::SERVICE_UNAVAILABLE, r#"{"data":null}"#).unwrap_err();
+        assert!(matches!(err, crate::error::Error::Unreachable(_)), "no message: the body itself");
+        assert_eq!(err.to_string(), r#"API error (HTTP 503 Service Unavailable): {"data":null}"#);
+        let err = parse_response(StatusCode::BAD_REQUEST, r#"{"errors":[{"message":"bad query"}]}"#).unwrap_err();
+        assert_eq!(err.to_string(), "bad query", "GraphQL's own error first");
     }
 
     #[test]
