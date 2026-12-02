@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { describeError } from "@/lib/errors";
 import { warn } from "@/lib/failure";
 import { useLatest } from "@/lib/use-latest";
+import { useRead } from "@/lib/use-read";
 import {
   afterSubmit,
   challengesFor,
@@ -33,28 +33,18 @@ export type ObjectivesState =
 
 /** The challenges read (null: none), or why they couldn't be. */
 type Challenges = Challenge[] | null | { unread: string };
-type Loaded = { labId: string; challenges: Challenges };
 type Progress = { key: string; progress: LabProgress | null };
 
-/** The lab's challenges, kept with the lab they were read for (undefined while loading). */
-function useChallenges(labId: string, question: string | null, title: string, enabled: boolean) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let alive = true;
-    loadObjectives(labId)
-      .then((objectives) => {
-        if (alive) setLoaded({ labId, challenges: challengesFor(objectives, question, title) });
-      })
-      .catch((e: unknown) => {
-        warn("reading the lab's objectives")(e);
-        if (alive) setLoaded({ labId, challenges: { unread: describeError(e) } });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [labId, question, title, enabled]);
-  return loaded?.labId === labId ? loaded.challenges : undefined;
+/** The lab's challenges, kept with the lab they were read for (undefined while loading, and
+ *  while not `enabled`). */
+function useChallenges(labId: string, question: string | null, title: string, enabled: boolean): Challenges | undefined {
+  const read = useRead(enabled ? labId : null, () => loadObjectives(labId), "reading the lab's objectives");
+  const objectives = read.state === "read" ? read.value : null;
+  const unread = read.state === "failed" ? read.error : null;
+  return useMemo(() => {
+    if (objectives) return challengesFor(objectives, question, title);
+    return unread === null ? undefined : { unread };
+  }, [objectives, unread, question, title]);
 }
 
 /** What a progress answer is kept with: the lab and the sign-in it was read under. */

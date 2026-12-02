@@ -36,16 +36,26 @@ function parseRequest(payload: unknown): Request | null {
   return known ? (payload as Request) : null;
 }
 
-/** The launch waiting for the player's answer, whether its answer window ran out, and the
+/** `queue` with `next` in it: a request asked again (its session already waiting) takes its own
+ *  place, a new one waits behind the others. */
+function queued(queue: Request[], next: Request): Request[] {
+  return queue.some((r) => r.sessionId === next.sessionId) ? queue.map((r) => (r.sessionId === next.sessionId ? next : r)) : [...queue, next];
+}
+
+/** The launch waiting for the player's answer (the first of those asked: another one asked
+ *  meanwhile waits behind it, never in its place), whether its answer window ran out, and the
  *  answer on its way. */
 function useLaunchRequest() {
   const t = useT();
-  const [req, setReq] = useState<Request | null>(null);
+  const [queue, setQueue] = useState<Request[]>([]);
+  const req = queue.at(0) ?? null;
   const [busy, setBusy] = useState(false);
   // The request whose answer window ran out: it can only be dismissed.
   const [expired, setExpired] = useState<string | null>(null);
 
-  useTauriEvent(launchConfirm, setReq);
+  useTauriEvent(launchConfirm, (next) => {
+    setQueue((q) => queued(q, next));
+  });
   useEffect(() => {
     if (!req) return;
     const timer = setTimeout(
@@ -59,25 +69,30 @@ function useLaunchRequest() {
     };
   }, [req]);
 
+  // Only the request answered or dismissed goes: one asked while its answer was on its way stays.
+  const done = (sessionId: string) => {
+    setQueue((q) => q.filter((r) => r.sessionId !== sessionId));
+  };
   const answer = (approve: boolean) => {
     if (!req) return;
     setBusy(true);
     void confirmLaunch(req.sessionId, approve)
       .then((waited) => {
         // The launch no longer waited (its time ran out on the way): the answer started nothing.
-        if (waited) setReq(null);
+        if (waited) done(req.sessionId);
         else setExpired(req.sessionId);
       })
       .catch((e: unknown) => {
         tell(t("app.launchConfirm.failed"))(e);
-        setReq(null);
+        done(req.sessionId);
       })
       .finally(() => {
         setBusy(false);
       });
   };
+  // The request shown (the first) goes.
   const dismiss = () => {
-    setReq(null);
+    setQueue((q) => q.slice(1));
   };
   return { req, busy, isExpired: req !== null && expired === req.sessionId, answer, dismiss };
 }

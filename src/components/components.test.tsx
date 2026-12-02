@@ -12,6 +12,7 @@ import { LogConsole } from "@/components/ui/log-console";
 import { askPortMode, PortModePrompt } from "@/features/labs/port-mode-prompt";
 import { RunOnDialog } from "@/features/labs/run-on";
 import { useEscapeBack } from "@/features/labs/lab-detail/use-escape-back";
+import { useEscape } from "@/lib/use-escape";
 import { ServerSelfTest } from "@/features/servers/server-self-test";
 import { getPortMode } from "@/lib/settings";
 import { SELFTEST_STEPS, type ServerHost } from "@/lib/tauri";
@@ -406,5 +407,26 @@ describe("Escape in a dialog", () => {
     expect(seen).not.toHaveBeenCalled();
     expect(onBack).not.toHaveBeenCalled();
     done();
+  });
+  // Regression: each dialog listened on the document itself, and stopping the key there doesn't
+  // stop the other listeners on the same node: an Escape on the launch prompt over another dialog
+  // closed both.
+  it("closes only the topmost of two dialogs open", async () => {
+    const user = userEvent.setup();
+    const under = vi.fn();
+    const over = vi.fn();
+    const Dialogs = ({ top }: { top: boolean }) => {
+      useEscape(under);
+      useEscape(over, top);
+      return null;
+    };
+    const { rerender } = render(<Dialogs top />);
+    await user.keyboard("{Escape}");
+    expect(over).toHaveBeenCalledTimes(1);
+    expect(under).not.toHaveBeenCalled();
+    rerender(<Dialogs top={false} />);
+    await user.keyboard("{Escape}");
+    expect(over).toHaveBeenCalledTimes(1);
+    expect(under).toHaveBeenCalledTimes(1);
   });
 });

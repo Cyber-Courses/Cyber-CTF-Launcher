@@ -57,13 +57,17 @@ function connectTerminal(term: Terminal, target: ShellTarget, setState: SetShell
   let session: number | null = null;
   let disposed = false;
   const close = (s: number) => void terminalClose(s).catch(ignore("the session ends with the window"));
+  const resize = (s: number, cols: number, rows: number) => void terminalResize(s, cols, rows).catch(ignore("the next resize sends the size again"));
   const input = term.onData((d) => {
     if (session !== null) void terminalWrite(session, d).catch(ignore("a key lost on a closing session"));
   });
   const resized = term.onResize(({ cols, rows }) => {
-    if (session !== null) void terminalResize(session, cols, rows).catch(ignore("the next resize sends the size again"));
+    if (session !== null) resize(session, cols, rows);
   });
-  terminalOpen({ ...target, cols: term.cols, rows: term.rows }, (e) => {
+  // The size the session opens at: a resize while it connects (the window laid out, a split
+  // dragged) has no session to go to, so it is sent once there is one.
+  const opened = { cols: term.cols, rows: term.rows };
+  terminalOpen({ ...target, ...opened }, (e) => {
     // Output still arriving after Reconnect or the window closing: its terminal is gone.
     if (disposed) return;
     if (e.kind === "data") term.write(e.data);
@@ -78,6 +82,7 @@ function connectTerminal(term: Terminal, target: ShellTarget, setState: SetShell
         return;
       }
       session = s;
+      if (term.cols !== opened.cols || term.rows !== opened.rows) resize(s, term.cols, term.rows);
       setState((prev) => (prev.kind === "connecting" ? { kind: "open" } : prev));
     })
     .catch((err: unknown) => {

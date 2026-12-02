@@ -5,6 +5,7 @@ import { structurallyEqual } from "@/lib/equal";
 import { ignore } from "@/lib/failure";
 import { isVisible, onVisibilityChange } from "@/lib/visibility";
 import { registerReset } from "@/lib/module-state";
+import { rereadOnFocus } from "@/lib/focus-reread";
 
 export interface SharedPollOptions<T> {
   read: () => Promise<T>;
@@ -127,19 +128,20 @@ export function createPoll<T>(o: SharedPollOptions<T>): SharedPoll<T> & { reset:
   const reader = pollReader(o, listeners);
   let detach: () => void = () => {};
   const refresh = () => (listeners.size > 0 ? reader.read() : Promise.resolve());
-  const onFocus = () => {
-    void refresh();
-  };
 
   function start() {
     const offVisibility = onVisibilityChange((visible) => {
       if (visible) void reader.read();
       else reader.schedule();
     });
-    if (o.onFocus) window.addEventListener("focus", onFocus);
+    const offFocus = o.onFocus
+      ? rereadOnFocus(() => {
+          void refresh();
+        })
+      : () => {};
     detach = () => {
       offVisibility();
-      if (o.onFocus) window.removeEventListener("focus", onFocus);
+      offFocus();
     };
     if (!isVisible() && o.hiddenMs?.(reader.get()) == null) return;
     if (o.leading ?? true) void reader.read();
