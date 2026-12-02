@@ -6,6 +6,13 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Starting a stopped attack box starts it, rather than adding a second one.** Start on a box the
+  lab had stopped added another box at the next address down with a new password, or, in a lab
+  with an access machine, a second `attackbox` that kept the access machine hidden after Stop. The
+  box in the lab is now started where it is, and Stop takes it out.
+
 ## [2.0.1] — 2026-12-02
 
 ### Fixed

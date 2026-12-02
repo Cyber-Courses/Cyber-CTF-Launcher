@@ -502,8 +502,9 @@ async fn with_attack_box(env: Env<'_>, id: &str, runtime: Runtime, log: Log) {
 
 /// The attack box added to a lab just up, as `settings` say: only with "start it with each lab"
 /// on, only where the launcher reaches a run to put it in (`status`: not on an ESXi host, nor
-/// beside a cloud-services lab) and the box isn't there already, from the saved image and with
-/// the saved desktop choice (`attach`). The lab stays up and usable whatever happens to its box:
+/// beside a cloud-services lab) and the box isn't in the lab already (one that is came up with
+/// the lab's own start; added again, it would be a second box), from the saved image and with the
+/// saved desktop choice (`attach`). The lab stays up and usable whatever happens to its box:
 /// a box that can't be added is said in the log, never a failed launch.
 async fn auto_attack_box(
     settings: &crate::settings::Settings,
@@ -515,7 +516,7 @@ async fn auto_attack_box(
         return;
     }
     let added = match status().await {
-        Ok(s) if !s.reachable || s.running => return,
+        Ok(s) if !s.reachable || s.added => return,
         Ok(_) => {
             log(crate::runtime::deploy_log::ADDING_ATTACK_BOX.to_owned());
             attach(AttachPick { network: None, image: settings.attack_image.clone(), desktop: settings.attack_desktop }).await
@@ -610,8 +611,16 @@ mod attack_box_tests {
         assert_eq!(after_launch(off, Ok(reachable()), Ok(())).await, (None, Vec::new()));
         // On an ESXi host or beside cloud services: no run the launcher reaches.
         assert_eq!(after_launch(on(), Ok(attack_box::AttackStatus::default()), Ok(())).await, (None, Vec::new()));
-        let running = attack_box::AttackStatus { running: true, ..reachable() };
+        let running = attack_box::AttackStatus { added: true, running: true, ..reachable() };
         assert_eq!(after_launch(on(), Ok(running), Ok(())).await, (None, Vec::new()));
+    }
+
+    /// Regression: a box in the lab but stopped read as no box (`running` false), and the start
+    /// added a second one, at the next address down with a new password.
+    #[tokio::test]
+    async fn a_box_in_the_lab_but_stopped_is_never_added_again() {
+        let stopped = attack_box::AttackStatus { added: true, running: false, ..reachable() };
+        assert_eq!(after_launch(on(), Ok(stopped), Ok(())).await, (None, Vec::new()));
     }
 }
 

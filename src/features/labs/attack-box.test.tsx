@@ -14,6 +14,7 @@ import { rejectWith } from "@/features/labs/labs-test-kit";
 
 const box = (p: Partial<AttackStatus> = {}): AttackStatus => ({
   reachable: true,
+  added: false,
   running: false,
   ip: "",
   labNetwork: "default",
@@ -317,6 +318,18 @@ describe("AttackBoxPanel", () => {
     expect(onShell).toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: /Stop attack box/ }));
     expect(b.stop).toHaveBeenCalled();
+  });
+
+  // Regression: a box in the lab but stopped offered Start alone, which added a second box.
+  it("starts a box in the lab but stopped where it is, or takes it out, and offers no network to pick", async () => {
+    const user = userEvent.setup();
+    const b = fake({ status: box({ added: true, networks: ["dmz", "internal"] }), networks: ["dmz", "internal"] });
+    render(<AttackBoxPanel box={b} running host={null} />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Start attack box/ }));
+    expect(b.start).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: /Stop attack box/ }));
+    expect(b.stop).toHaveBeenCalledTimes(1);
   });
 
   it("says the box starts with the lab before the lab runs, with no controls", () => {

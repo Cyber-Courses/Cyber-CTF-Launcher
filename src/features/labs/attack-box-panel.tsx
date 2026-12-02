@@ -138,11 +138,14 @@ function BoxState({ running, host, up, busy }: { running: boolean; host: string 
 }
 
 /** Start or stop the box by hand, picking which lab network it joins when the backend offers
- *  more than one (none where the lab declares the player's seat), its default until picked. */
+ *  more than one (none where the lab declares the player's seat), its default until picked. A box
+ *  in the lab but stopped (`added`, not running) is started where it is, or taken out: never
+ *  added a second time. */
 function BoxControls({ box }: { box: AttackBox }) {
   const t = useT();
   const { status, busy, networks, network, defaultNetwork, setNetwork } = box;
-  const choosing = !status?.running && networks.length > 1;
+  const added = !!status?.added || !!status?.running;
+  const choosing = !added && networks.length > 1;
   return (
     <div className="space-y-2">
       {choosing && (
@@ -164,19 +167,7 @@ function BoxControls({ box }: { box: AttackBox }) {
           </select>
         </label>
       )}
-      {status?.running ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={() => {
-            void box.stop();
-          }}
-          disabled={busy}
-        >
-          <Square className="size-3.5" /> {busy ? t("labs.attackBox.working") : t("labs.attackBox.stop")}
-        </Button>
-      ) : (
+      {!status?.running && (
         <Button
           variant="outline"
           size="sm"
@@ -187,6 +178,19 @@ function BoxControls({ box }: { box: AttackBox }) {
           disabled={busy}
         >
           {busy ? <Spinner className="size-3.5" /> : <Play className="size-3.5" />} {t("labs.attackBox.start")}
+        </Button>
+      )}
+      {added && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => {
+            void box.stop();
+          }}
+          disabled={busy}
+        >
+          <Square className="size-3.5" /> {busy ? t("labs.attackBox.working") : t("labs.attackBox.stop")}
         </Button>
       )}
     </div>
