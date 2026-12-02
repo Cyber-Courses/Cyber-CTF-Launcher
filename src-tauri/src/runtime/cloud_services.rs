@@ -141,7 +141,7 @@ async fn lab_file_at<F>(dirs: &AppDirs, lab_id: &str, source: super::lab::Source
 where
     F: Future<Output = Result<Option<String>>>,
 {
-    let super::lab::Source { repository, commit, check } = source;
+    let super::lab::Source { repository, commit, check, github } = source;
     super::paths::validate_id(lab_id)?;
     check(repository, commit)?;
     let path = format!("{}/{}", lab_file::MODULE_DIR, lab_file::LAB_FILE);
@@ -150,7 +150,7 @@ where
     {
         return Ok(std::fs::read_to_string(dir.join(&path)).ok());
     }
-    fetch(format!("https://raw.githubusercontent.com/{repository}/{commit}/{path}")).await
+    fetch(github.file_url(repository, commit, &path)).await
 }
 
 /// The text at `url`; none when there is nothing there (404).
@@ -241,7 +241,7 @@ mod tests {
         let t = crate::testing::test_app::TestApp::new();
         let commit = "0123456789abcdef0123456789abcdef01234567";
         t.lab("bucket", &[("cloud/lab.yml", LAB_FILE), ("cloud/main.tf", MODULE), (crate::runtime::lab::COMMIT_MARKER, commit)]);
-        let source = |check| super::super::lab::Source { repository: "Org/bucket", commit, check };
+        let source = |check| super::super::lab::Source { repository: "Org/bucket", commit, check, github: &crate::platform::config::GitHub::REAL };
         let got = preview_at(&t.dirs(), "bucket", source(|_, _| Ok(()))).await.unwrap();
         assert_eq!(got, Some(preview(&LabFile::parse(LAB_FILE).unwrap())));
         let options = run_options_at(&t.dirs(), "bucket", source(|_, _| Ok(()))).await.unwrap();
@@ -261,7 +261,8 @@ mod tests {
     #[tokio::test]
     async fn a_lab_file_not_installed_at_that_commit_is_fetched_and_a_missing_one_is_none() {
         let t = crate::testing::test_app::TestApp::new();
-        let source = super::super::lab::Source { repository: "Org/bucket", commit: "c0ffee", check: |_, _| Ok(()) };
+        let source =
+            super::super::lab::Source { repository: "Org/bucket", commit: "c0ffee", check: |_, _| Ok(()), github: &crate::platform::config::GitHub::REAL };
         let asked = std::sync::Mutex::new(Vec::new());
         let fetched = lab_file_at(&t.dirs(), "bucket", source, |url| {
             asked.lock().unwrap().push(url);

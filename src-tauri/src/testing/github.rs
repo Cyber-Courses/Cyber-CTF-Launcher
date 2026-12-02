@@ -1,31 +1,26 @@
 //! A scripted GitHub for the unit tests: a lab's files, served as GitHub serves them to the
 //! launcher (its `isoloom.yml` raw, the whole folder as a tarball with one top folder), at any
-//! repository and commit. The test thread's lab downloads go to it while it is kept.
+//! repository and commit. A test's context ([`Github::context`]) downloads its labs from it.
 
 use std::io::Write as _;
 
 use super::http::{Http, Reply, Routes};
-use crate::platform::config;
+use crate::platform::config::GitHub;
 
-/// A scripted GitHub: the test thread's while kept.
-pub struct Github {
-    _http: Http,
-}
+/// A scripted GitHub, for as long as the test runs.
+pub struct Github(Http);
 
 impl Github {
-    /// Serves the lab made of `files` (path, content) and points this test thread's downloads at it.
+    /// Serves the lab made of `files` (path, content).
     pub async fn serve(files: &[(&str, &str)]) -> Self {
         let spec = files.iter().find(|(p, _)| *p == "isoloom.yml").map(|(_, c)| (*c).to_owned()).unwrap_or_default();
         let routes = Routes::new().under("/raw/", Reply::new(200, spec)).under("/", Reply::new(200, tarball(files)));
-        let http = Http::serve(routes).await;
-        config::set_test_github(Some(http.url().to_owned()));
-        Github { _http: http }
+        Github(Http::serve(routes).await)
     }
-}
 
-impl Drop for Github {
-    fn drop(&mut self) {
-        config::set_test_github(None);
+    /// `context` with its labs downloaded from this GitHub.
+    pub fn context(&self, context: crate::runtime::Context) -> crate::runtime::Context {
+        crate::runtime::Context { github: GitHub::at(self.0.url()), ..context }
     }
 }
 

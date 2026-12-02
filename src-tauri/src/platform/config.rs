@@ -44,15 +44,6 @@ thread_local! {
     static TEST_API_URL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     /// A unit test's cyber-auth, per test thread like its session file.
     static TEST_AUTH_BASE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// A unit test's GitHub (`testing::github`): the labs' tarballs and specs.
-    static TEST_GITHUB: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Points this test thread's lab downloads ([`lab_archive_url`], [`lab_spec_url`]) at `url`, or
-/// back at GitHub with none.
-#[cfg(test)]
-pub(crate) fn set_test_github(url: Option<String>) {
-    TEST_GITHUB.with(|u| *u.borrow_mut() = url);
 }
 
 /// Points this test thread's [`auth_base`] at `url`, or back at the default with none.
@@ -67,22 +58,47 @@ pub(crate) fn set_test_api_url(url: Option<String>) {
     TEST_API_URL.with(|u| *u.borrow_mut() = url);
 }
 
-/// Where a lab's GitHub tarball at `commit` is downloaded from.
-pub fn lab_archive_url(repository: &str, commit: &str) -> String {
-    #[cfg(test)]
-    if let Some(base) = TEST_GITHUB.with(|u| u.borrow().clone()) {
-        return format!("{base}/archive/{repository}/{commit}");
-    }
-    format!("https://codeload.github.com/{repository}/tar.gz/{commit}")
+/// Where the labs' files are downloaded from: GitHub, or a server standing in for it (a unit
+/// test's, `testing::github`), which serves a tarball at `/archive/<repository>/<commit>` and a
+/// file at `/raw/<repository>/<commit>/<path>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitHub {
+    /// The base URL of the server standing in for GitHub; none for GitHub itself.
+    stand_in: Option<String>,
 }
 
-/// Where a lab's `isoloom.yml` at `commit` is read from, before the lab is installed.
-pub fn lab_spec_url(repository: &str, commit: &str) -> String {
-    #[cfg(test)]
-    if let Some(base) = TEST_GITHUB.with(|u| u.borrow().clone()) {
-        return format!("{base}/raw/{repository}/{commit}/isoloom.yml");
+impl Default for GitHub {
+    fn default() -> Self {
+        GitHub::REAL
     }
-    format!("https://raw.githubusercontent.com/{repository}/{commit}/isoloom.yml")
+}
+
+impl GitHub {
+    /// GitHub itself.
+    pub const REAL: GitHub = GitHub { stand_in: None };
+
+    /// A server at `base` standing in for GitHub.
+    #[cfg(test)]
+    pub fn at(base: impl Into<String>) -> GitHub {
+        GitHub { stand_in: Some(base.into()) }
+    }
+
+    /// Where `repository`'s tarball at `commit` is downloaded from.
+    pub fn archive_url(&self, repository: &str, commit: &str) -> String {
+        match &self.stand_in {
+            Some(base) => format!("{base}/archive/{repository}/{commit}"),
+            None => format!("https://codeload.github.com/{repository}/tar.gz/{commit}"),
+        }
+    }
+
+    /// Where the file at `path` in `repository` at `commit` is read from (a lab's `isoloom.yml`
+    /// before it is installed).
+    pub fn file_url(&self, repository: &str, commit: &str, path: &str) -> String {
+        match &self.stand_in {
+            Some(base) => format!("{base}/raw/{repository}/{commit}/{path}"),
+            None => format!("https://raw.githubusercontent.com/{repository}/{commit}/{path}"),
+        }
+    }
 }
 
 /// Public OAuth client registered in cyber-auth for the launcher (PKCE, no secret).
@@ -130,6 +146,15 @@ mod tests {
         assert_eq!(setting_in(true, "PATH", Some("https://built"), "https://default"), path);
         assert_eq!(setting_in(false, "PATH", Some("https://built"), "https://default"), "https://built");
         assert_eq!(setting_in(false, "PATH", None, "https://default"), "https://default");
+    }
+
+    #[test]
+    fn a_labs_files_come_from_github_or_the_server_standing_in_for_it() {
+        let (real, stand_in) = (GitHub::default(), GitHub::at("http://127.0.0.1:8080"));
+        assert_eq!(real.archive_url("CyberCTF/web", "c0ffee"), "https://codeload.github.com/CyberCTF/web/tar.gz/c0ffee");
+        assert_eq!(real.file_url("CyberCTF/web", "c0ffee", "isoloom.yml"), "https://raw.githubusercontent.com/CyberCTF/web/c0ffee/isoloom.yml");
+        assert_eq!(stand_in.archive_url("CyberCTF/web", "c0ffee"), "http://127.0.0.1:8080/archive/CyberCTF/web/c0ffee");
+        assert_eq!(stand_in.file_url("CyberCTF/web", "c0ffee", "cloud/lab.yml"), "http://127.0.0.1:8080/raw/CyberCTF/web/c0ffee/cloud/lab.yml");
     }
 
     #[test]

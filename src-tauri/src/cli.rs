@@ -28,6 +28,8 @@ pub(crate) use output::{Answer, Exit, Failure, Output};
 pub(crate) struct Context {
     /// The app's folders (the app's own, or `--data-dir`).
     pub dirs: AppDirs,
+    /// What its operations reach beyond those folders through: the player's, or a test's.
+    pub runtime: crate::runtime::Context,
     /// Whether stdin is a terminal a person answers prompts on.
     pub tty: bool,
     /// The confirmation `--yes` gives.
@@ -118,9 +120,16 @@ pub fn main() -> std::process::ExitCode {
 }
 
 /// Runs the command line `args` (the program's name first), writing to `stdout` and `stderr`;
-/// `tty`: whether a person answers prompts; `dirs`: the folders to use instead of the ones the
-/// arguments and the OS say (a test's). How it exits.
-pub(crate) async fn run(args: Vec<OsString>, tty: bool, dirs: Option<AppDirs>, stdout: &mut dyn std::io::Write, stderr: &mut dyn std::io::Write) -> Exit {
+/// `tty`: whether a person answers prompts; `app`: the folders to use instead of the ones the
+/// arguments and the OS say, and the runtime's context instead of the player's (a test's). How it
+/// exits.
+pub(crate) async fn run(
+    args: Vec<OsString>,
+    tty: bool,
+    app: Option<(AppDirs, crate::runtime::Context)>,
+    stdout: &mut dyn std::io::Write,
+    stderr: &mut dyn std::io::Write,
+) -> Exit {
     let json = args.iter().any(|a| a == "--json");
     let parsed = Cli::command().try_get_matches_from(&args).and_then(|m| Ok((name(&m), Cli::from_arg_matches(&m)?)));
     let (command, cli) = match parsed {
@@ -132,8 +141,8 @@ pub(crate) async fn run(args: Vec<OsString>, tty: bool, dirs: Option<AppDirs>, s
     if cli.verbose {
         log_to_stderr();
     }
-    let dirs = dirs.unwrap_or_else(|| cli.data_dir.as_ref().map_or_else(AppDirs::standard, |d| own_dirs(d)));
-    let ctx = Context { dirs, tty, yes: cli.yes };
+    let (dirs, runtime) = app.unwrap_or_else(|| (cli.data_dir.as_ref().map_or_else(AppDirs::standard, |d| own_dirs(d)), crate::runtime::Context::default()));
+    let ctx = Context { dirs, runtime, tty, yes: cli.yes };
     crate::platform::elevation::set_unattended(ctx.unattended());
     // Boxed: every command's future is held in it, and the callers keep theirs small.
     Box::pin(dispatch(cli.command, &ctx, &mut out)).await

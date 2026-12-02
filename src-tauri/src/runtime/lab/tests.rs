@@ -90,7 +90,7 @@ fn explains_a_target_the_lab_cant_use() {
 
 /// `CyberCTF/cached` at `commit`, any source allowed.
 fn cached(commit: &str) -> Source<'_> {
-    Source { repository: "CyberCTF/cached", commit, check: |_, _| Ok(()) }
+    Source { repository: "CyberCTF/cached", commit, check: |_, _| Ok(()), github: &crate::platform::config::GitHub::REAL }
 }
 
 #[tokio::test]

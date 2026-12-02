@@ -471,14 +471,20 @@ fn placed_box(f: &Fixture) -> crate::runtime::attack_box::Placed {
     Placed { host: Host::here(f.run()), dir: f.home.dir.clone(), target: lab::Target::Docker, vm: false }
 }
 
+/// The box added to `placed`'s lab as the learner's Start attack box does, from the bare Kali
+/// image, set up with a unit test's stand-in scripts.
+async fn add_kali(placed: &crate::runtime::attack_box::Placed, dirs: &crate::platform::AppDirs) -> crate::error::Result<()> {
+    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    placed.add(&crate::testing::context(), dirs, pick, &mut |_| {}).await
+}
+
 #[tokio::test]
 async fn an_attack_box_refused_by_a_lab_that_is_not_up_leaves_the_lab_as_published() {
     let f = Fixture::new();
     let _tools = no_tools();
     let dirs = crate::platform::AppDirs::new(Some(f.home.root.clone()), None);
     let compose = std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
-    let err =
-        placed_box(&f).add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap_err();
+    let err = add_kali(&placed_box(&f), &dirs).await.unwrap_err();
     assert!(matches!(&err, crate::error::Error::RefusedBeforeActing(m) if m == "This lab isn't running. Start it first."), "{err}");
     assert!(!crate::runtime::attack_box::added(&f.home.dir).unwrap(), "the box is out of the lab's spec again");
     assert_eq!(std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap(), compose, "and its files as they were");
@@ -492,7 +498,7 @@ async fn an_attack_box_whose_start_failed_in_the_run_stays_in_the_lab_for_stop_t
     f.up().await;
     f.model().failing_up = true;
     let placed = placed_box(&f);
-    assert!(placed.add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.is_err());
+    assert!(add_kali(&placed, &dirs).await.is_err());
     assert!(crate::runtime::attack_box::added(&f.home.dir).unwrap(), "the run may hold some of it: kept, for a stop to retire");
     // The run failed: the runner brings it up to date with nothing until it is started again or
     // stopped (a failed run takes only those), so the box stays in the lab for a stop to take out.
@@ -512,8 +518,7 @@ async fn an_attack_box_whose_image_cant_be_downloaded_says_so_after_its_pull() {
     f.model().failing_pull = true;
     let ups = || f.fake.calls().iter().filter(|c| is_compose(c, "up", None)).count();
     let before = ups();
-    let err =
-        placed_box(&f).add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap_err();
+    let err = add_kali(&placed_box(&f), &dirs).await.unwrap_err();
     assert_eq!(
         err.code(),
         crate::error::Code::DownloadFailed {
@@ -534,7 +539,7 @@ async fn an_attack_box_goes_in_and_out_of_the_run_with_the_labs_files() {
     let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
     let updates = || f.fake.calls().iter().filter(|c| is_compose(c, "up", None)).count();
     let before = updates();
-    placed.add(&dirs, crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false }, None, &mut |_| {}).await.unwrap();
+    add_kali(&placed, &dirs).await.unwrap();
     // The lab's files regenerated with the box, then the run brought up to date with them.
     assert!(compose().contains("attackbox") && compose().contains("kalilinux/kali-rolling"));
     let added = updates();

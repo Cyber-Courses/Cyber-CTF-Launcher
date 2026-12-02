@@ -21,6 +21,22 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+/// A unit test's [`Context`](crate::runtime::Context): the attack box set up with the stand-in
+/// scripts (`attack_box::test_scripts`), nothing downloaded; the labs from GitHub, unless the test
+/// serves its own ([`github::Github::context`]).
+pub fn context() -> crate::runtime::Context {
+    crate::runtime::Context { scripts: Arc::new(GivenScripts(crate::runtime::attack_box::test_scripts())), github: crate::platform::config::GitHub::REAL }
+}
+
+/// Scripts handed in as they are ([`context`]).
+struct GivenScripts(crate::runtime::attack_box::Scripts);
+
+impl crate::runtime::attack_box::ScriptsSource for GivenScripts {
+    fn scripts<'a>(&'a self, _: &'a crate::platform::AppDirs, _: &'a mut (dyn FnMut(String) + Send)) -> crate::runtime::attack_box::Fetching<'a> {
+        Box::pin(std::future::ready(Ok(self.0.clone())))
+    }
+}
+
 /// The runner the app's tools start through in a unit test: the test's machine's
 /// (`runtime::providers::testing::fake`), never this one's. For the platform layer, which names
 /// no layer above it.

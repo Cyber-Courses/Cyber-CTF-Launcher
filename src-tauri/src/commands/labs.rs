@@ -6,11 +6,14 @@
 
 use std::path::PathBuf;
 
+use tauri::Manager;
+
 use crate::AppHandle;
 use crate::app::operations;
 use crate::error::{Error, Result};
 use crate::labs::{self, LaunchRequest};
 use crate::platform::AppDirs;
+use crate::platform::config::GitHub;
 use crate::run_service::{self, AttachPick, OperationId, Request};
 use crate::runtime::attack_box::AttackStatus;
 use crate::runtime::paths::{installed_lab_dir, lab_dir};
@@ -184,7 +187,7 @@ pub struct WatchedLab {
 #[tauri::command]
 #[cfg(feature = "cloud-services")]
 pub async fn lab_cloud_preview(app: AppHandle, id: String, source: LabSource) -> Result<Option<crate::runtime::Preview>> {
-    crate::runtime::cloud_services::preview_at(&AppDirs::from(&app), &id, source.checked()).await
+    crate::runtime::cloud_services::preview_at(&AppDirs::from(&app), &id, source.checked(&github(&app))).await
 }
 
 /// [`lab_cloud_preview`] in a build without the `cloud-services` feature: none, as for a lab of
@@ -210,11 +213,12 @@ pub fn cloud_services_supported() -> bool {
 #[tauri::command]
 pub async fn lab_requirements(app: AppHandle, id: String, source: LabSource) -> Result<Option<lab::Requirements>> {
     // A cloud-services lab (its own lab file) has no machines of its own here.
+    let github = github(&app);
     #[cfg(feature = "cloud-services")]
-    if crate::runtime::cloud_services::preview_at(&AppDirs::from(&app), &id, source.checked()).await?.is_some() {
+    if crate::runtime::cloud_services::preview_at(&AppDirs::from(&app), &id, source.checked(&github)).await?.is_some() {
         return Ok(None);
     }
-    let lab = lab::lab_at(&AppDirs::from(&app), &id, source.checked()).await?;
+    let lab = lab::lab_at(&AppDirs::from(&app), &id, source.checked(&github)).await?;
     Ok(lab::requirements(&lab))
 }
 
@@ -227,10 +231,15 @@ pub struct LabSource {
 }
 
 impl LabSource {
-    /// The source, with the catalogue's rule for which repositories may be fetched.
-    fn checked(&self) -> lab::Source<'_> {
-        labs::source(&self.repository, &self.commit)
+    /// The source on `github`, with the catalogue's rule for which repositories may be fetched.
+    fn checked<'a>(&'a self, github: &'a GitHub) -> lab::Source<'a> {
+        labs::source(github, &self.repository, &self.commit)
     }
+}
+
+/// Where the app downloads the labs' files from (its `runtime::Context`'s GitHub).
+fn github(app: &AppHandle) -> GitHub {
+    app.state::<crate::runtime::Context>().github.clone()
 }
 
 /// Where lab `id`, declared `runtime`, runs for the player's `choice` ([`placement::choose`]:
@@ -239,13 +248,13 @@ impl LabSource {
 /// with, as it is.
 #[tauri::command]
 pub async fn lab_placement(app: AppHandle, id: String, runtime: Runtime, source: Option<LabSource>, choice: placement::Choice) -> Result<Placement> {
-    let dirs = AppDirs::from(&app);
+    let (dirs, github) = (AppDirs::from(&app), github(&app));
     let Some(source) = source else {
         // A lab whose source the window doesn't know: the catalogue's.
         let listed = labs::catalogue_source(&dirs, &id, false).await?;
-        return placement::for_lab(&dirs, &id, runtime, listed.source(), &choice).await;
+        return placement::for_lab(&dirs, &id, runtime, listed.source(&github), &choice).await;
     };
-    placement::for_lab(&dirs, &id, runtime, source.checked(), &choice).await
+    placement::for_lab(&dirs, &id, runtime, source.checked(&github), &choice).await
 }
 
 /// Every way lab `id`, declared `runtime`, can start ([`lab::run_options`]): per form, the
@@ -253,11 +262,12 @@ pub async fn lab_placement(app: AppHandle, id: String, runtime: Runtime, source:
 /// its launch path, and where Isoloom refuses it. What the launch picker offers.
 #[tauri::command]
 pub async fn lab_run_options(app: AppHandle, id: String, runtime: Runtime, source: LabSource) -> Result<lab::RunOptions> {
+    let github = github(&app);
     #[cfg(feature = "cloud-services")]
     if runtime == Runtime::Cloud {
-        return crate::runtime::cloud_services::run_options_at(&AppDirs::from(&app), &id, source.checked()).await;
+        return crate::runtime::cloud_services::run_options_at(&AppDirs::from(&app), &id, source.checked(&github)).await;
     }
-    let lab = lab::lab_at(&AppDirs::from(&app), &id, source.checked()).await?;
+    let lab = lab::lab_at(&AppDirs::from(&app), &id, source.checked(&github)).await?;
     Ok(lab::run_options(&lab, runtime))
 }
 
@@ -420,7 +430,7 @@ mod tests {
         let dir = t.lab("local-t", &[("isoloom.yml", SPEC)]);
         assert!(lab_installed(app(), "local-t".into()).await.unwrap());
         // An operation acts on the lab (a start or a stop under way): refused, nothing deleted.
-        let held = crate::run_service::LocalRunService::of(&t.dirs()).unwrap().claim("local-t").unwrap();
+        let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap().claim("local-t").unwrap();
         assert_eq!(lab_remove(app(), "local-t".into()).await.unwrap_err().code(), crate::error::Code::AlreadyInProgress);
         assert!(dir.is_dir());
         // Released: the lab goes.

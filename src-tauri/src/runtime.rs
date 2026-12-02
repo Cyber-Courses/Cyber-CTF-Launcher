@@ -10,6 +10,7 @@
 pub(crate) mod attack_box;
 #[cfg(feature = "cloud-services")]
 pub(crate) mod cloud_services;
+mod context;
 pub(crate) mod deploy_log;
 pub(crate) mod docker;
 pub(crate) mod host;
@@ -37,6 +38,7 @@ pub(crate) mod terminal_launch;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub(crate) use context::Context;
 pub use docker::lab_of_project;
 pub use inflight::Operation;
 pub use isothrum_runner::ShellCommand;
