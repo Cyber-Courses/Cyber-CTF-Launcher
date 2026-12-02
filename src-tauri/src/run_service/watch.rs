@@ -82,10 +82,10 @@ impl Watch {
     }
 }
 
-/// Lab `id`, declared `runtime`, as it looks right now ([`crate::commands::labs::status_in`]), as
+/// Lab `id`, declared `runtime`, as it looks right now ([`crate::runtime::status::status_in`]), as
 /// a read to tell.
 pub(super) async fn read(dirs: &AppDirs, id: &str, runtime: Runtime) -> Read {
-    Box::pin(crate::commands::labs::status_in(dirs, id, runtime)).await.map_err(|e| e.to_wire())
+    Box::pin(crate::runtime::status::status_in(dirs, id, runtime)).await.map_err(|e| e.to_wire())
 }
 
 #[cfg(test)]

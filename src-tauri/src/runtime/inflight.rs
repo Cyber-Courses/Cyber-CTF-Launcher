@@ -23,3 +23,32 @@ pub enum Operation {
     /// The attack box being taken out.
     Detach,
 }
+
+impl Operation {
+    /// Whether the UI shows the lab as deploying while it runs: everything but a stop and a park
+    /// (a pause, a shut down).
+    pub(crate) fn deploying(self) -> bool {
+        !matches!(self, Operation::Stop | Operation::Pause | Operation::Shutdown)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Operation;
+
+    #[test]
+    fn a_stop_and_a_park_are_the_operations_that_dont_deploy() {
+        let all = [
+            Operation::Launch,
+            Operation::Resume,
+            Operation::Pause,
+            Operation::Shutdown,
+            Operation::Provision,
+            Operation::Stop,
+            Operation::Attach,
+            Operation::Detach,
+        ];
+        let not: Vec<Operation> = all.into_iter().filter(|op| !op.deploying()).collect();
+        assert_eq!(not, [Operation::Pause, Operation::Shutdown, Operation::Stop]);
+    }
+}

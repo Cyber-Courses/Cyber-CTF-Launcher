@@ -8,6 +8,21 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **Starting a stopped attack box starts it, rather than adding a second one.** Start on a box the
+  lab had stopped added another box at the next address down with a new password, or, in a lab
+  with an access machine, a second `attackbox` that kept the access machine hidden after Stop. The
+  box in the lab is now started where it is, and Stop takes it out.
+- **A lab on a server or in a cloud account keeps its launch's values.** Adding the attack box,
+  setting a machine up again or stopping a lab on Proxmox, ESXi or a cloud account ran with the
+  lab's default flags and token instead of the launch's, which could rewrite the player's flags or
+  fail on an input with no default. They are kept for every run, as for one on this computer.
+- **An auto-stop that can't use a cloud account says so.** A cloud lab past its stop time whose
+  account couldn't be read (a locked keychain, an account removed) was only logged, and billed on
+  unnoticed; it is now reported as the lab's auto-stop failure. A lab a sweep skipped (another
+  operation on it) keeps its last failure on its page instead of losing it.
+- **Quitting doesn't wait on the command line's lab operations.** While `cyberctf` started or
+  stopped a lab, quitting the app said a lab operation was still running, and finishing in the
+  background waited up to an hour for an operation the app can't cut off.
 - **Importing another folder's lab of the same name no longer replaces the first.** Two folders
   whose labs have the same name got the same id, and importing the second threw the first lab's
   copy and records away without a word. The import is now refused, saying which folder the lab

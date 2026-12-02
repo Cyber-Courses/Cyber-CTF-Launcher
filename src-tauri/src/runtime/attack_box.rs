@@ -286,8 +286,13 @@ pub(crate) fn networks(dir: &Path) -> Result<Networks> {
 /// Adds the box to the lab in `dir` as `kind`, with what goes inside it (`inside`: its set-up's
 /// scripts and the learner's shared folder), at its seat ([`seat`]; `network` is the player's
 /// pick when the lab declares none), with a new password for its player account ([`mod@sign_in`]):
-/// kept by the launcher, its hash placed in the box for its set-up.
+/// kept by the launcher, its hash placed in the box for its set-up. Refused when the lab has the
+/// box already: a second one would take the next seat down (or a second `attackbox` beside the
+/// access machine the first replaced), with a password of its own.
 pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, inside: Inside<'_>) -> Result<()> {
+    if added(dir)? {
+        return Err(Error::Invalid("the attack box is in this lab already".into()));
+    }
     let Inside { scripts, shared } = inside;
     let Seat { name, networks, replaces } = seat(&lab::load(dir)?, network)?;
     let networks = networks.iter().map(|(n, o)| format!("{}: {o}", yaml_string(n))).collect::<Vec<_>>().join(", ");

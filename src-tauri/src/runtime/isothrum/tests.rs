@@ -548,6 +548,16 @@ async fn an_attack_box_goes_in_and_out_of_the_run_with_the_labs_files() {
     assert!(compose().contains("attackbox") && compose().contains("kalilinux/kali-rolling"));
     let added = updates();
     assert!(added > before, "the run brought up to date");
+    // Regression: Start on a box the run had stopped added a second box, at the next address
+    // down with a new password. The box in the lab is started where it is: the run brought up to
+    // date with the lab as it is.
+    let (first, password) = (compose(), crate::runtime::attack_box::sign_in(&f.home.dir, None).unwrap().map(|s| s.password));
+    assert!(placed.status().await.unwrap().added);
+    add_kali(&placed, &dirs).await.unwrap();
+    assert_eq!(compose(), first, "the same box, at the same seat");
+    assert_eq!(crate::runtime::attack_box::sign_in(&f.home.dir, None).unwrap().map(|s| s.password), password, "with the same password");
+    let added = updates();
+    assert!(added > before + 1, "the run brought up to date again, which starts the box");
     placed.remove(&dirs, &mut |_| {}).await.unwrap();
     // Out of the files, and the run brought up to date again (Compose drops the orphan).
     assert!(!compose().contains("attackbox"));

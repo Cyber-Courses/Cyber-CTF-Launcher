@@ -175,9 +175,9 @@ impl Request {
         }
     }
 
-    /// Whether the UI shows the lab as deploying while it runs: everything but a stop and a park.
+    /// Whether the UI shows the lab as deploying while it runs ([`Operation::deploying`]).
     pub(crate) fn deploying(&self) -> bool {
-        !matches!(self, Request::Stop { .. } | Request::Park { .. })
+        self.operation().deploying()
     }
 }
 

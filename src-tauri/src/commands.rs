@@ -168,7 +168,9 @@ pub(crate) mod ipc {
         pub(crate) fn new() -> Ipc {
             let mut context = tauri::test::mock_context(tauri::test::noop_assets());
             context.config_mut().identifier = format!("com.cyberctf.unit-test.ipc-{}-{}", std::process::id(), rand::random::<u64>());
-            let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context())).build(context).expect("mock app");
+            let app = super::register(crate::app::services(tauri::test::mock_builder(), crate::testing::context(), crate::testing::account()))
+                .build(context)
+                .expect("mock app");
             let data = tauri::Manager::path(&app).app_data_dir().expect("app data dir");
             let webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().expect("the main window");
             Ipc { webview, _app: app, data }
