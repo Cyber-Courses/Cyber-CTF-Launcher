@@ -1,11 +1,12 @@
-//! The values a lab's run on this machine was launched with (the launch token, the player's
-//! flags, the API's URL), kept with the launcher's secrets (`server::secrets`: the system
-//! keychain, under `launch-values:<run>`) for as long as the run lasts. The runner service holds a
-//! run's secrets in memory only, and a lab whose input has no default needs its value at every
-//! operation of its tool, Compose's `up --no-recreate` of a resume included: so a lab parked, the
-//! app restarted, then resumed, is resumed with the values it was launched with. Every later
-//! operation of the run gets them back as its start did ([`super::isothrum::Deployment`]), the
-//! sensitive ones as secrets, never in a log, a file of the app's or the run's record.
+//! The values a lab's run was launched with (the launch token, the player's flags, the API's
+//! URL), wherever it runs (here, on an ESXi or Proxmox server, in a cloud account), kept with the
+//! launcher's secrets (`server::secrets`: the system keychain, under `launch-values:<run>`) for as
+//! long as the run lasts. The runner service holds a run's secrets in memory only, and a lab whose
+//! input has no default needs its value at every operation of its tool, Compose's
+//! `up --no-recreate` of a resume and a module's apply for the attack box included: so a lab
+//! parked, the app restarted, then resumed, is resumed with the values it was launched with. Every
+//! later operation of the run gets them back as its start did ([`super::isothrum::Deployment`]),
+//! the sensitive ones as secrets, never in a log, a file of the app's or the run's record.
 //!
 //! A start keeps them, replacing any kept before (a start with none forgets them); a run taken
 //! down forgets them, as does the lab's removal and a sign-out (they are the account's). None kept

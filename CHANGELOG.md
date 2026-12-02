@@ -12,6 +12,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   lab had stopped added another box at the next address down with a new password, or, in a lab
   with an access machine, a second `attackbox` that kept the access machine hidden after Stop. The
   box in the lab is now started where it is, and Stop takes it out.
+- **A lab on a server or in a cloud account keeps its launch's values.** Adding the attack box,
+  setting a machine up again or stopping a lab on Proxmox, ESXi or a cloud account ran with the
+  lab's default flags and token instead of the launch's, which could rewrite the player's flags or
+  fail on an input with no default. They are kept for every run, as for one on this computer.
 
 ## [2.0.1] — 2026-12-02
 

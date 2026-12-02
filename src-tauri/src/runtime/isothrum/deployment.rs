@@ -226,44 +226,45 @@ impl Deployment {
     }
 
     /// What a change of the run runs with (its start's values `start` for a start): here and on
-    /// ESXi, [`Deployment::placed`], a later change here with the values its start was launched
-    /// with ([`Deployment::launched_with`]); on a server, its place's ([`server::applying`]); in a cloud account, a start's are the account's
-    /// values and credentials with the runner's key for the lab's instances, a later change's its
-    /// credentials only (the runner replays what the start was given).
+    /// ESXi, [`Deployment::placed`]; on a server, its place's ([`server::applying`]); in a cloud
+    /// account, a start's are the account's values and credentials with the runner's key for the
+    /// lab's instances, a later change's its credentials only (the runner replays the plain
+    /// values the start was given). Wherever it runs, a later change gets the values its start
+    /// was launched with ([`Deployment::launched_with`]): the runner keeps no secret, and an
+    /// apply or a provisioning run without them would give the lab's inputs their defaults.
     async fn changing(&self, start: Option<Start<'_>>) -> Result<RunOptions> {
-        let inputs = start.map_or_else(Inputs::default, |s| s.inputs);
+        let Some(start) = start else {
+            let (values, plain) = self.launched_with();
+            let inputs = Inputs { values: &values, plain: &plain, ..Inputs::default() };
+            return Ok(match &self.site {
+                Site::Here | Site::Esxi(_) => self.placed(launched(inputs, RunOptions::new())),
+                Site::Server(place) => server::applying(place, inputs, &self.key()),
+                Site::Cloud(place) => launched(inputs, place.later_options()),
+            });
+        };
         match &self.site {
-            Site::Here | Site::Esxi(_) => Ok(self.placed(match start {
-                Some(s) => start_options(s.inputs, s.provider),
-                None => self.launched_with(),
-            })),
-            Site::Server(place) => Ok(server::applying(place, inputs, &self.key())),
-            Site::Cloud(place) if start.is_some() => {
+            Site::Here | Site::Esxi(_) => Ok(self.placed(start_options(start.inputs, start.provider))),
+            Site::Server(place) => Ok(server::applying(place, start.inputs, &self.key())),
+            Site::Cloud(place) => {
                 // The key the lab's instances let in: a plain value the record keeps, so every
                 // later operation replays it.
                 let keys = self.key_values().await?;
-                Ok(keys.into_iter().fold(place.options(inputs), |o, (k, v)| o.with_env(k, v)))
+                Ok(keys.into_iter().fold(place.options(start.inputs), |o, (k, v)| o.with_env(k, v)))
             }
-            Site::Cloud(place) => Ok(place.later_options()),
         }
     }
 
-    /// The values the run here was launched with, as its start gave them (`runtime::launch_values`):
-    /// those the lab's spec marks `sensitive: false` as values, every other one as a secret, masked
-    /// in every log from now on. None kept, or a run elsewhere: none, the lab's defaults.
-    fn launched_with(&self) -> RunOptions {
-        if !matches!(self.site, Site::Here) {
-            return RunOptions::new();
-        }
+    /// The values the run was launched with, as its start kept them (`runtime::launch_values`),
+    /// and the names the lab's spec marks `sensitive: false` (given as values; every other one a
+    /// secret, masked in every log from now on). None kept: none, the lab's defaults.
+    fn launched_with(&self) -> (Vec<(String, String)>, Vec<String>) {
         let values = crate::runtime::launch_values::kept(self.served.name.as_str());
         if values.is_empty() {
-            return RunOptions::new();
+            return (values, Vec::new());
         }
         let plain = lab::load(&self.dir).as_ref().map(lab::plain_inputs).unwrap_or_default();
         crate::runtime::launch::mask_sensitive(&values, &plain);
-        let mut secrets = isothrum_runner::Secrets::new();
-        let opts = deliver(Inputs { values: &values, plain: &plain, ..Inputs::default() }, RunOptions::new(), &mut secrets);
-        opts.with_secrets(secrets)
+        (values, plain)
     }
 
     /// What a read of the run takes: here and on ESXi, [`Deployment::placed`] (an ESXi host's
@@ -317,12 +318,10 @@ impl Deployment {
     /// VM lab here or on ESXi runs on `provider`.
     pub(crate) async fn up(&self, inputs: Inputs<'_>, provider: Option<&str>, log: &mut impl FnMut(String)) -> Result<()> {
         let provider = provider.map(runner_provider).transpose()?;
-        // Kept before it goes up, for its later operations (a resume after a restart): the
-        // runner service holds them for this operation only, and runs it to its end whatever
-        // becomes of the app.
-        if matches!(self.site, Site::Here) {
-            crate::runtime::launch_values::keep(self.served.name.as_str(), inputs.values);
-        }
+        // Kept before it goes up, wherever it runs, for its later operations (a resume after a
+        // restart, the attack box's update, a provisioning run): the runner service holds them
+        // for this operation only, and runs it to its end whatever becomes of the app.
+        crate::runtime::launch_values::keep(self.served.name.as_str(), inputs.values);
         let opts = self.changing(Some(Start { inputs, provider })).await?;
         self.act(remote::Act::Up, &opts, log).await?;
         // The ports the run got, which the message names: none read, the spec's.
@@ -383,7 +382,7 @@ impl Deployment {
     }
 
     /// Runs the lab's set-up again on its running machines (`machine`, or all): its provisioners,
-    /// and its controller's play, with the values the run was launched with, here
+    /// and its controller's play, with the values the run was launched with
     /// ([`Deployment::launched_with`]).
     pub(crate) async fn provision(&self, machine: Option<&str>, log: &mut impl FnMut(String)) -> Result<()> {
         self.change(remote::Act::Provision(machine, None), log).await
@@ -540,6 +539,13 @@ impl Deployment {
     }
 }
 
+/// `opts` with the launch's values `inputs` delivered as a start delivers them ([`deliver`]): the
+/// plain ones as values, the others among its secrets.
+fn launched(inputs: Inputs<'_>, mut opts: RunOptions) -> RunOptions {
+    let mut secrets = std::mem::take(&mut opts.secrets);
+    deliver(inputs, opts, &mut secrets).with_secrets(secrets)
+}
+
 /// The sign-in key of the machines a Terraform module makes (Isoloom's modules ask for it, with
 /// no default): the runner's public key of home `home`, made when there is none, as
 /// `ssh_public_key`, and its private key's file as `ssh_private_key_file`.
@@ -555,4 +561,34 @@ pub(crate) async fn key_values(home: &Path) -> Result<Vec<(String, String)>> {
 /// The runner's private key of home `home` (the launcher's own).
 fn key(home: &Path) -> PathBuf {
     home.join("ssh").join("id_ed25519")
+}
+
+#[cfg(test)]
+mod tests {
+    use isothrum_runner::SecretValue;
+
+    use super::*;
+
+    /// Regression: an attack box added, a re-provisioning run or a stop of a lab on a server or in
+    /// a cloud account ran with none of the launch's values (only a run here kept them), so the
+    /// module's apply gave the lab's inputs their defaults, or failed on one that has none.
+    #[tokio::test]
+    async fn a_later_change_wherever_the_run_is_gets_the_values_it_was_launched_with() {
+        let home = crate::testing::temp_dir("launched");
+        let dir = home.join("lab");
+        let values = [("CTF_LAUNCH_TOKEN".to_owned(), "t0k".to_owned()), ("CTF_FLAG_MAIN".to_owned(), "flag{s}".to_owned())];
+        let server = Deployment::on_server(&home, &dir, "web", Runtime::Vm, ServerPlace::default()).unwrap();
+        let cloud = Deployment::in_cloud(&home, &dir, "web", (Runtime::Docker, "aws"), CloudPlace::default()).unwrap();
+        let esxi = Deployment::on_esxi(&home, &dir, "web", EsxiPlace::from_env("esxi", "ESXi", &[])).unwrap();
+        crate::runtime::launch_values::keep("cyberctf-web", &values);
+        crate::runtime::launch_values::restart();
+        for run in [&server, &cloud, &esxi] {
+            let opts = run.changing(None).await.unwrap();
+            for (name, value) in &values {
+                assert_eq!(opts.secrets.get(name).map(SecretValue::expose), Some(value.as_str()), "{:?}: {name}", run.site());
+            }
+        }
+        crate::runtime::launch_values::forget("cyberctf-web").unwrap();
+        assert!(server.changing(None).await.unwrap().secrets.get("CTF_LAUNCH_TOKEN").is_none(), "none kept: the lab's defaults");
+    }
 }
