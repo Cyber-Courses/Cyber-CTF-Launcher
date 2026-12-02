@@ -6,6 +6,29 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The sign-in step of the first setup says what an account is for**: the catalogue, your
+  progress on any computer, and launches from the website. Signed in, it shows the account in use.
+- **What an install will ask is shown before it starts**, one line per thing with its icon. On
+  macOS it says the password window is titled "osascript": Apple's own tool, which the launcher
+  uses to run the install as administrator.
+- **The machine's self-tests draw what they start**: the test machines and their network, as a
+  lab's page does, each machine's state following the test.
+- **A lab's web services open in the browser from its page**, with a button beside each address.
+- **A running lab's deployment steps are folded away**, behind "Show how it was deployed".
+- **Guided mode is one path**: the steps in order, one open at a time, each with its own hints,
+  ending at the flag with the challenge's hints.
+- **A lab's only challenge is simply shown**, with no arrow to fold it.
+
+### Fixed
+
+- **A lab's page no longer jumps back to its top.** Opening guided mode, answering or revealing a
+  hint moved the keyboard focus back to the page's title, which scrolled the page up and took the
+  focus from the field being typed in.
+- **Screens no longer shift sideways** between one that scrolls and one that doesn't: the
+  scrollbar's place is kept on both sides.
+
 ## [2.0.1] — 2026-12-02
 
 ### Fixed

@@ -1,5 +1,6 @@
 "use client";
 
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Select } from "@/components/ui/input";
@@ -10,6 +11,7 @@ import { bindHost, publishedBinds } from "@/features/labs/lab-detail/lab-state";
 import { PasswordValue } from "@/features/labs/password-value";
 import { placeText, type Place } from "@/features/labs/place";
 import type { LabLogin, LabStatus } from "@/lib/tauri";
+import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 /** A running lab's details: where it runs, its address or published ports with the sign-in each
@@ -76,13 +78,35 @@ function PortBinds({ binds, url, here }: { binds: ReturnType<typeof publishedBin
               <span className="min-w-0 truncate font-mono text-[0.75rem] text-muted-foreground">
                 {b.machine} :{b.target}
               </span>
-              <CopyValue text={`http://${bindHost(url)}:${String(b.published)}`} label={`:${String(b.published)}`} />
+              <span className="inline-flex shrink-0 items-center gap-1.5">
+                <CopyValue text={`http://${bindHost(url)}:${String(b.published)}`} label={`:${String(b.published)}`} />
+                {b.web && <OpenInBrowser url={`http://${bindHost(url)}:${String(b.published)}`} what={`${b.machine} :${String(b.target)}`} />}
+              </span>
             </div>
             {b.login && <ServiceLogin login={b.login} />}
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+/** Opens a web service's local address in the player's browser. */
+function OpenInBrowser({ url, what }: { url: string; what: string }) {
+  const t = useT();
+  const label = t("labs.detail.openService", { what });
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        openExternal(url);
+      }}
+      className="inline-grid size-[1.375rem] place-items-center rounded-xs bg-glass text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] transition-colors hover:bg-glass-2 hover:text-foreground"
+    >
+      <ExternalLink className="size-3" aria-hidden="true" />
+    </button>
   );
 }
 

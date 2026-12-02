@@ -264,13 +264,32 @@ describe("publishedBinds", () => {
         ],
       }),
     ];
-    expect(publishedBinds(machines)).toEqual([{ machine: "web", target: 80, published: 5000, login: null }]);
+    expect(publishedBinds(machines)).toEqual([{ machine: "web", target: 80, published: 5000, login: null, web: true }]);
   });
 
   it("carries the login a port's service ships with", () => {
     const login = { user: "alice", password: "alice" };
     const machines = [machine("gitea", "running", { ports: [{ published: 5001, target: 3000, login }] })];
-    expect(publishedBinds(machines)).toEqual([{ machine: "gitea", target: 3000, published: 5001, login }]);
+    expect(publishedBinds(machines)).toEqual([{ machine: "gitea", target: 3000, published: 5001, login, web: true }]);
+  });
+
+  it("offers a browser for a web service only: what the lab declares for the port, else a usual web port", () => {
+    const db = machine("db", "running", { ports: [{ published: 5002, target: 5432 }] });
+    const declared = machine("app", "running", {
+      ports: [
+        { published: 5003, target: 7000 },
+        { published: 5004, target: 8080 },
+      ],
+      services: [
+        { name: "portal", kind: "web", ports: [7000] },
+        { name: "queue", kind: "worker", ports: [8080] },
+      ],
+    });
+    expect(publishedBinds([db, declared]).map((b) => [b.target, b.web])).toEqual([
+      [5432, false],
+      [7000, true],
+      [8080, false],
+    ]);
   });
 });
 

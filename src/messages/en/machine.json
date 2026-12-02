@@ -156,6 +156,12 @@
       "exec": "Run a command inside the VM",
       "network": "VM reachable on a lab network",
       "cleanup": "Delete the test VM"
+    },
+    "picture": {
+      "vm": "test-vm",
+      "containerA": "test-a",
+      "containerB": "test-b",
+      "network": "test"
     }
   },
   "setup": {
@@ -400,9 +406,9 @@
   },
   "asks": {
     "title": "Before {name} installs",
-    "lead": "Here's what will happen, so nothing catches you off guard:",
+    "lead": "What to expect during the install:",
     "before": {
-      "passwordMac": "macOS will ask for your password, in a window of its own.",
+      "passwordMac": "macOS will ask for your password, in a window of its own. The window is named “osascript”: that's Apple's own tool, which Cyber CTF uses to run the install as an administrator.",
       "passwordUac": "Windows will ask you to allow the changes (User Account Control).",
       "passwordPkexec": "Your system will ask for your password, in a window of its own.",
       "vendorAgreement": "{app} will show the {agreement} when it first starts. Accept it there to use it: Cyber CTF never accepts it for you.",
@@ -418,7 +424,7 @@
     "cancel": "Cancel",
     "nowTitle": "Right now",
     "now": {
-      "passwordMac": "macOS is asking for your password in a window that just opened.",
+      "passwordMac": "macOS is asking for your password in a window that just opened. It is named “osascript”: Apple's own tool, used here to install as an administrator.",
       "passwordUac": "Windows is asking you to allow the changes in a window that just opened.",
       "passwordPkexec": "Your system is asking for your password in a window that just opened.",
       "vendorAgreement": "When {app} first starts, it shows the {agreement}: accept it in its window.",

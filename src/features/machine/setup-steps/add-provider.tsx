@@ -41,7 +41,7 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
   const hypervisors = list.hypervisors.map((id) => localHypervisors(report).find((p) => p.provider === id)).filter((p) => !!p);
   const nothing = engines.length === 0 && hypervisors.length === 0;
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-2 pb-6">
         <PageHeader title={<>{t.rich("machine.add.title", { em: (s) => <em>{s}</em> })}</>} lead={t("machine.add.lead", { os })} />
         {nothing && (

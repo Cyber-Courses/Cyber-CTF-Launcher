@@ -112,6 +112,15 @@ describe("Objectives panel", () => {
     expect(p.queryByText("Find the service account")).toBeNull();
   });
 
+  it("shows a lab's only challenge open, with nothing to fold it", async () => {
+    renderLab(backend({ objectives: OBJECTIVES.slice(0, 1), solved: ["find-dashboard"] }));
+    await flush();
+    const p = panel();
+    // Solved too, it stays shown: there is no other row to open instead.
+    expect(p.getByText("Which port does the dashboard use?")).toBeTruthy();
+    expect(p.queryByRole("button", { name: /Find the dashboard/ })).toBeNull();
+  });
+
   it("a longer list opens on the first challenge not solved yet, also when progress comes after the challenges", async () => {
     const four = [...OBJECTIVES, { key: "extra", title: "Extra", prompt: "One more.", optional: true, points: null, hintCount: 0, steps: [] }];
     const api = backend({ objectives: four, solved: ["find-dashboard"] });
@@ -184,7 +193,7 @@ describe("Objectives panel", () => {
     await user.click(p.getByRole("button", { name: /Guided mode/ }));
     await flush();
     expect(p.getByText("Find the service account")).toBeTruthy();
-    expect(p.getByText("Step 2")).toBeTruthy();
+    expect(p.getByLabelText("Step 2")).toBeTruthy();
     // The challenge now reads as guided, and its own note is gone.
     expect(p.getByText("guided")).toBeTruthy();
     await user.type(p.getByLabelText("Answer for Find the service account"), "dashboard{Enter}");

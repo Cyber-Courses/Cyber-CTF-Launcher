@@ -150,7 +150,9 @@
     "ready": "準備完了",
     "preparingEllipsis": "準備中…",
     "showLog": "完全なログを表示",
-    "hideLog": "完全なログを隠す"
+    "hideLog": "完全なログを隠す",
+    "showSteps": "デプロイの手順を表示",
+    "hideSteps": "デプロイの手順を隠す"
   },
   "row": {
     "open": "{title} を開く",
@@ -349,7 +351,8 @@
     "estimatedCost": "推定コスト",
     "removeBodyCloud": "クラウドサービスはアカウントから削除され、料金の発生も止まります。次回の起動で一から作り直されます。",
     "retry": "再試行",
-    "retryRandomPorts": "ランダムなポートで再試行"
+    "retryRandomPorts": "ランダムなポートで再試行",
+    "openService": "{what} をブラウザーで開く"
   },
   "cloud": {
     "hourly": "1 時間あたり約 {usd}",
@@ -409,7 +412,8 @@
     "step": "ステップ {n}",
     "hint": "ヒント {n}",
     "revealHint": "ヒント {n}/{total} を表示",
-    "unread": "目標を読み込めませんでした（{why}）。"
+    "unread": "目標を読み込めませんでした（{why}）。",
+    "finalAnswer": "フラグ"
   },
   "reapFailed": {
     "title": "自動停止で {title} を削除できませんでした",

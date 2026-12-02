@@ -150,7 +150,9 @@
     "ready": "Prêt",
     "preparingEllipsis": "Préparation…",
     "showLog": "Afficher le journal complet",
-    "hideLog": "Masquer le journal complet"
+    "hideLog": "Masquer le journal complet",
+    "showSteps": "Afficher les étapes du déploiement",
+    "hideSteps": "Masquer les étapes du déploiement"
   },
   "row": {
     "open": "Ouvrir {title}",
@@ -349,7 +351,8 @@
     "estimatedCost": "Coût estimé",
     "removeBodyCloud": "Ses services cloud sont détruits dans votre compte, ce qui met fin à leur coût. Le prochain démarrage les recrée de zéro.",
     "retry": "Réessayer",
-    "retryRandomPorts": "Réessayer avec des ports aléatoires"
+    "retryRandomPorts": "Réessayer avec des ports aléatoires",
+    "openService": "Ouvrir {what} dans votre navigateur"
   },
   "cloud": {
     "hourly": "environ {usd} de l’heure",
@@ -409,7 +412,8 @@
     "step": "Étape {n}",
     "hint": "Indice {n}",
     "revealHint": "Afficher l'indice {n} sur {total}",
-    "unread": "Les objectifs n'ont pas pu être lus ({why})."
+    "unread": "Les objectifs n'ont pas pu être lus ({why}).",
+    "finalAnswer": "Le flag"
   },
   "reapFailed": {
     "title": "L’arrêt automatique n’a pas pu détruire {title}",
