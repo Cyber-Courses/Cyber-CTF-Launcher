@@ -153,7 +153,7 @@ fn choice_of(s: &StartArgs) -> Result<placement::Choice, Failure> {
 /// events streamed until it ends. Ctrl+C stops following it: what it already asked of the lab's
 /// run goes on in the runner service; the launcher's own steps it hadn't reached don't run.
 async fn operate(ctx: &Context, out: &mut Output<'_>, request: Request) -> Exit {
-    let service = LocalRunService::new(ctx.dirs.clone());
+    let service = LocalRunService::new(ctx.dirs.clone(), ctx.runtime.clone());
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     service.events().listen(Box::new(move |e| {
         let _ = tx.send(e.event.clone());

@@ -15,7 +15,7 @@ use crate::platform::AppDirs;
 use crate::runtime::deploy_log;
 use crate::runtime::isothrum::Others;
 use crate::runtime::paths::lab_dir;
-use crate::runtime::{Operation, Runtime, attack_box};
+use crate::runtime::{Context, Operation, Runtime, attack_box};
 
 /// Where an operation's log lines go.
 pub(crate) type Log = Arc<dyn Fn(String) + Send + Sync>;
@@ -87,6 +87,8 @@ impl Under {
 pub(crate) struct LocalRunService {
     /// The app's folders: its data folder holds the store and the labs.
     dirs: AppDirs,
+    /// What its operations reach beyond the app's files through (the attack box's scripts).
+    context: Context,
     /// Every operation's events.
     events: Arc<EventLog>,
     /// The operations under way.
@@ -103,21 +105,37 @@ fn services() -> &'static Mutex<HashMap<std::path::PathBuf, Arc<LocalRunService>
 }
 
 impl LocalRunService {
-    /// The service of the app whose folders are `dirs`: no window or app handle needed, so the
-    /// command line runs it as the app does.
-    pub(crate) fn new(dirs: AppDirs) -> LocalRunService {
-        LocalRunService { dirs, events: Arc::new(EventLog::default()), running: Arc::new(Under::default()), watch: Arc::new(Mutex::new(Watch::default())) }
+    /// The service of the app whose folders are `dirs`, its operations reaching out through
+    /// `context`: no window or app handle needed, so the command line runs it as the app does.
+    pub(crate) fn new(dirs: AppDirs, context: Context) -> LocalRunService {
+        LocalRunService {
+            dirs,
+            context,
+            events: Arc::new(EventLog::default()),
+            running: Arc::new(Under::default()),
+            watch: Arc::new(Mutex::new(Watch::default())),
+        }
     }
 
-    /// This process's service for the data folder of `dirs`, made on first use.
+    /// This process's service for the data folder of `dirs`, made on first use with the player's
+    /// context ([`Context::default`]; a test makes its own first with [`LocalRunService::of_with`]).
     ///
     /// # Errors
     ///
     /// No data folder.
     pub(crate) fn of(dirs: &AppDirs) -> Result<Arc<LocalRunService>> {
+        Self::of_with(dirs, Context::default)
+    }
+
+    /// [`LocalRunService::of`], made with `context` when it is made here.
+    ///
+    /// # Errors
+    ///
+    /// No data folder.
+    pub(crate) fn of_with(dirs: &AppDirs, context: impl FnOnce() -> Context) -> Result<Arc<LocalRunService>> {
         let data = dirs.data()?.to_path_buf();
         let mut all = services().lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(Arc::clone(all.entry(data).or_insert_with(|| Arc::new(LocalRunService::new(dirs.clone())))))
+        Ok(Arc::clone(all.entry(data).or_insert_with(|| Arc::new(LocalRunService::new(dirs.clone(), context())))))
     }
 
     /// Whether an operation acts on lab `id` now.
@@ -293,9 +311,9 @@ impl RunService for LocalRunService {
         // A stop is never refused: it ends what runs on the lab first, then waits for this
         // process's operations on it asked before.
         let exclusive = !matches!(request, Request::Stop { .. });
-        let (dirs, running, id) = (self.dirs.clone(), Arc::clone(&self.running), operation.clone());
+        let (dirs, context, running, id) = (self.dirs.clone(), self.context.clone(), Arc::clone(&self.running), operation.clone());
         let earlier_ended = async move { running.earlier_ended(&id).await };
-        self.begin(started, exclusive, move |log| Box::pin(async move { execute(&dirs, request, earlier_ended, log).await }))?;
+        self.begin(started, exclusive, move |log| Box::pin(async move { execute(Env { dirs: &dirs, ctx: &context }, request, earlier_ended, log).await }))?;
         Ok(operation)
     }
 
@@ -397,10 +415,18 @@ fn ui_op(op: isothrum_runner::Op) -> Option<Operation> {
     })
 }
 
-/// Runs `request` in the app whose folders are `dirs`, its log lines to `log`; a stop once what
+/// The app an operation runs in: its folders, and what it reaches beyond them through.
+#[derive(Clone, Copy)]
+struct Env<'a> {
+    dirs: &'a AppDirs,
+    ctx: &'a Context,
+}
+
+/// Runs `request` in the app `env`, its log lines to `log`; a stop once what
 /// runs on its lab was ended: the run's operations cancelled in the runner service, then
 /// `earlier_ended`, this process's own operations on it.
-async fn execute(dirs: &AppDirs, request: Request, earlier_ended: impl Future<Output = ()>, log: Log) -> Result<()> {
+async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Output = ()>, log: Log) -> Result<()> {
+    let dirs = env.dirs;
     // Another process's operation on the lab's run (the command line, the app beside it):
     // refused before the launcher's own steps (a download, the attack box's spec), as the
     // runner service would refuse the run's.
@@ -413,17 +439,17 @@ async fn execute(dirs: &AppDirs, request: Request, earlier_ended: impl Future<Ou
             let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, launch, &line).await?;
             let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
             let up = crate::labs::run(dirs, launch, place.destination(), line);
-            Box::pin(up_with_box(dirs, &id, runtime, up, Arc::clone(&log))).await
+            Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
         }
         Request::LaunchLocal { lab_id, src } => {
             let line = Arc::clone(&log);
             let up = crate::labs::run_local(dirs, &lab_id, &src, move |l| line(l));
-            Box::pin(up_with_box(dirs, &lab_id, Runtime::Docker, up, log)).await
+            Box::pin(up_with_box(env, &lab_id, Runtime::Docker, up, log)).await
         }
         Request::Resume { lab_id, runtime } => {
             let line = Arc::clone(&log);
             let up = crate::runtime::resume_lab(dirs, &lab_id, runtime, move |l| line(l));
-            Box::pin(up_with_box(dirs, &lab_id, runtime, up, log)).await
+            Box::pin(up_with_box(env, &lab_id, runtime, up, log)).await
         }
         Request::Park { lab_id, runtime, mode } => Box::pin(crate::runtime::park_lab(dirs, &lab_id, runtime, mode, move |l| log(l))).await,
         Request::Provision { lab_id, runtime, machine } => {
@@ -436,7 +462,7 @@ async fn execute(dirs: &AppDirs, request: Request, earlier_ended: impl Future<Ou
             };
             crate::labs::stop_lab_retiring_colocation(dirs, &lab_id, runtime, ended, move |l| log(l)).await
         }
-        Request::AttachBox { lab_id, runtime, pick } => Box::pin(attach_box(dirs, &lab_id, runtime, pick, log)).await,
+        Request::AttachBox { lab_id, runtime, pick } => Box::pin(attach_box(env, &lab_id, runtime, pick, log)).await,
         Request::DetachBox { lab_id, runtime } => Box::pin(detach_box(dirs, &lab_id, runtime, log)).await,
     }
 }
@@ -444,9 +470,9 @@ async fn execute(dirs: &AppDirs, request: Request, earlier_ended: impl Future<Ou
 /// Brings lab `id` up with `up` (a launch, an imported lab's too, or a resume), then adds its
 /// attack box as the player's setting says ([`with_attack_box`]): the lab's failure is the
 /// operation's, the box's never is.
-async fn up_with_box<T>(dirs: &AppDirs, id: &str, runtime: Runtime, up: impl Future<Output = Result<T>>, log: Log) -> Result<()> {
+async fn up_with_box<T>(env: Env<'_>, id: &str, runtime: Runtime, up: impl Future<Output = Result<T>>, log: Log) -> Result<()> {
     Box::pin(up).await?;
-    with_attack_box(dirs, id, runtime, log).await;
+    with_attack_box(env, id, runtime, log).await;
     Ok(())
 }
 
@@ -454,7 +480,8 @@ async fn up_with_box<T>(dirs: &AppDirs, id: &str, runtime: Runtime, up: impl Fut
 /// line or the website), its attack box is added in the same operation when the player's setting
 /// says so ("start it with each lab"), wherever the launcher reaches a run to put it in
 /// ([`auto_attack_box`]).
-async fn with_attack_box(dirs: &AppDirs, id: &str, runtime: Runtime, log: Log) {
+async fn with_attack_box(env: Env<'_>, id: &str, runtime: Runtime, log: Log) {
+    let dirs = env.dirs;
     let settings = match crate::settings::settings_get(dirs) {
         Ok(settings) => settings,
         Err(e) => {
@@ -469,7 +496,7 @@ async fn with_attack_box(dirs: &AppDirs, id: &str, runtime: Runtime, log: Log) {
             None => Ok(attack_box::AttackStatus::default()),
         }
     };
-    let attach = async |pick: AttachPick| Box::pin(attach_box(dirs, id, runtime, pick, Arc::clone(&log))).await;
+    let attach = async |pick: AttachPick| Box::pin(attach_box(env, id, runtime, pick, Arc::clone(&log))).await;
     auto_attack_box(&settings, status, attach, &|l| log(l)).await;
 }
 
@@ -503,7 +530,8 @@ async fn auto_attack_box(
 /// Adds the attack box to running lab `id` as a machine of it, on the network the learner picked
 /// (else the seat the lab declares, else its first network), then brings the run up to date; a
 /// container box pulls its image on the first add.
-async fn attach_box(dirs: &AppDirs, id: &str, runtime: Runtime, pick: AttachPick, log: Log) -> Result<()> {
+async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: AttachPick, log: Log) -> Result<()> {
+    let dirs = env.dirs;
     let AttachPick { network, image, desktop } = pick;
     let dir = lab_dir(dirs, id)?;
     if let Some(image) = &image
@@ -515,7 +543,7 @@ async fn attach_box(dirs: &AppDirs, id: &str, runtime: Runtime, pick: AttachPick
     let mut line = move |l: String| log(l);
     let image = image.unwrap_or_else(|| attack_box::default_image().to_owned());
     // The runner records the image its attach pulls (Storage cleans it).
-    Box::pin(run.add(dirs, attack_box::Pick { image: &image, desktop }, network.as_deref(), &mut line)).await
+    Box::pin(run.add(env.ctx, dirs, attack_box::Pick { image: &image, desktop, network: network.as_deref() }, &mut line)).await
 }
 
 /// Takes the attack box back out of running lab `id`, leaving the rest of the lab up.
@@ -603,11 +631,11 @@ mod served_tests {
         t.lab("web", &[("isoloom.yml", SPEC)]);
         let log: Log = Arc::new(|_| {});
         let pick = AttachPick { network: None, image: Some("not an image!".into()), desktop: false };
-        let err = attach_box(&t.dirs(), "web", Runtime::Docker, pick, Arc::clone(&log)).await.unwrap_err();
+        let err = attach_box(Env { dirs: &t.dirs(), ctx: &crate::testing::context() }, "web", Runtime::Docker, pick, Arc::clone(&log)).await.unwrap_err();
         assert_eq!(err.to_string(), "invalid attack-box image `not an image!`");
         // A provision on a lab that never ran: the run says so, as an operation's failure.
         let provision = Request::Provision { lab_id: "web".into(), runtime: Runtime::Docker, machine: None };
-        assert!(execute(&t.dirs(), provision, async {}, log).await.is_err());
+        assert!(execute(Env { dirs: &t.dirs(), ctx: &crate::testing::context() }, provision, async {}, log).await.is_err());
     }
 }
 
@@ -680,7 +708,7 @@ mod idle_tests {
     #[tokio::test]
     async fn idle_returns_once_every_operation_of_this_process_ended() {
         let t = crate::testing::test_app::TestApp::new();
-        let service = LocalRunService::of(&t.dirs()).unwrap();
+        let service = LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
         service.idle().await;
         let (web, db) = (service.hold("web", Operation::Launch), service.hold("db", Operation::Stop));
         let waiting = tokio::spawn({

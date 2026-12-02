@@ -48,7 +48,7 @@ async fn on_a_terminal(t: &TestApp, args: &[&str]) -> Ran {
 async fn run_cyberctf(t: &TestApp, args: &[&str], tty: bool) -> Ran {
     let command_line = std::iter::once("cyberctf").chain(args.iter().copied()).map(std::ffi::OsString::from).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let exit = super::run(command_line, tty, Some(t.dirs()), &mut out, &mut err).await;
+    let exit = super::run(command_line, tty, Some((t.dirs(), t.context())), &mut out, &mut err).await;
     let text = String::from_utf8(out).unwrap();
     let lines =
         if args.contains(&"--json") { text.lines().map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}"))).collect() } else { Vec::new() };

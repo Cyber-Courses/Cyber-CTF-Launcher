@@ -45,29 +45,32 @@ fn pin() -> Result<Pin> {
     serde_json::from_str(PIN).map_err(|e| Error::Invalid(format!("the attack box's pin (attack-box.json) doesn't read: {e}")))
 }
 
-/// Whether the launcher's tests set up an attack box with the real scripts: the real-lab scenarios
-/// do ([`use_the_real_scripts`]), so their box is the player's; unit tests get [`for_tests`] and
-/// download nothing. For the whole test process: the scenarios run in a process of their own.
-#[cfg(test)]
-static REAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Where the box's set-up scripts come from: [`Pinned`] for the player, the attack box
+/// repository at the commit the launcher pins; a test's [`Context`](crate::runtime::Context)
+/// hands in its own, which downloads nothing.
+pub(crate) trait ScriptsSource: Send + Sync {
+    /// The scripts, `log` saying when a download starts.
+    fn scripts<'a>(&'a self, dirs: &'a AppDirs, log: &'a mut (dyn FnMut(String) + Send)) -> Fetching<'a>;
+}
 
-/// Has the attack box set up with the pinned scripts from here on, in this test process.
-#[cfg(test)]
-pub(crate) fn use_the_real_scripts() {
-    REAL.store(true, std::sync::atomic::Ordering::Relaxed);
+/// The scripts on their way ([`ScriptsSource::scripts`]).
+pub(crate) type Fetching<'a> = std::pin::Pin<Box<dyn Future<Output = Result<Scripts>> + Send + 'a>>;
+
+/// The scripts at the pinned commit ([`fetch`]).
+pub(crate) struct Pinned;
+
+impl ScriptsSource for Pinned {
+    fn scripts<'a>(&'a self, dirs: &'a AppDirs, log: &'a mut (dyn FnMut(String) + Send)) -> Fetching<'a> {
+        Box::pin(fetch(dirs, log))
+    }
 }
 
 /// The scripts at the pinned commit: from the cache (`<cache>/attack-box/<sha256>`) when there,
 /// else downloaded, checked and kept there (only checked, when the app's cache folder is unknown).
-/// `log` says when a download starts. In the launcher's tests, `for_tests` unless the real ones
-/// are asked for (`use_the_real_scripts`): both are test-only, so not links in the docs.
-pub(crate) async fn fetch(dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<Scripts> {
-    #[cfg(test)]
-    if !REAL.load(std::sync::atomic::Ordering::Relaxed) {
-        return Ok(for_tests());
-    }
+/// `log` says when a download starts.
+async fn fetch(dirs: &AppDirs, log: &mut (dyn FnMut(String) + Send)) -> Result<Scripts> {
     let cache = dirs.cache().ok().map(|c| c.join("attack-box"));
-    fetch_from(REPOSITORY, &pin()?, cache.as_deref(), log).await
+    fetch_from(REPOSITORY, &pin()?, cache.as_deref(), &mut |l| log(l)).await
 }
 
 /// [`fetch`] from `repository`'s files at the `pin`'s commit, kept in `cache` when there is one.
@@ -139,7 +142,8 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Scripts for the launcher's own tests: what each part of the box's set-up is, by its name,
-/// without the attack box repository's text (its own checks test that).
+/// without the attack box repository's text (its own checks test that). A test's context hands
+/// them in (`testing::context`).
 #[cfg(test)]
 pub(crate) fn for_tests() -> Scripts {
     Scripts {

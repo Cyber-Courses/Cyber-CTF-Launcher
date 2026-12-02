@@ -420,7 +420,7 @@ mod tests {
         let dir = t.lab("local-t", &[("isoloom.yml", SPEC)]);
         assert!(lab_installed(app(), "local-t".into()).await.unwrap());
         // An operation acts on the lab (a start or a stop under way): refused, nothing deleted.
-        let held = crate::run_service::LocalRunService::of(&t.dirs()).unwrap().claim("local-t").unwrap();
+        let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap().claim("local-t").unwrap();
         assert_eq!(lab_remove(app(), "local-t".into()).await.unwrap_err().code(), crate::error::Code::AlreadyInProgress);
         assert!(dir.is_dir());
         // Released: the lab goes.

@@ -161,7 +161,7 @@ mod tests {
     fn a_background_finish_stays_open_once_relaunched_a_quit_is_held_to_ask_and_a_forced_one_exits() {
         let t = crate::testing::test_app::TestApp::new();
         // A deploy in flight holds the background finish until it ends.
-        let service = crate::run_service::LocalRunService::of(&t.dirs()).unwrap();
+        let service = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
         let deploy = service.hold("quit-test-linger", crate::runtime::Operation::Launch);
         linger_quit(t.handle().clone());
         assert_eq!(phase(), Phase::Lingering);

@@ -18,11 +18,11 @@ mod status;
 #[cfg(test)]
 pub(crate) use place::Placed;
 pub(crate) use place::{Pick, locate, reachable};
-pub(crate) use scripts::Scripts;
+#[cfg(test)]
+pub(crate) use scripts::Fetching;
 #[cfg(test)]
 pub(crate) use scripts::for_tests as test_scripts;
-#[cfg(test)]
-pub(crate) use scripts::use_the_real_scripts;
+pub(crate) use scripts::{Pinned, Scripts, ScriptsSource};
 pub use sign_in::SignIn;
 pub(crate) use status::AttackStatus;
 

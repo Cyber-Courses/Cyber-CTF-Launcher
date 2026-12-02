@@ -131,7 +131,7 @@ async fn a_removal_is_refused_while_the_lab_is_up_anywhere_parked_or_busy() {
     assert_eq!(refused("ready", Some("esxi1")).await.code(), Code::LabRunningOn { host: "esxi1".into() });
     record_run(t.data(), "local-refused", None, "docker", "absent");
     // Another operation holds it.
-    let held = crate::run_service::LocalRunService::of(&t.dirs()).unwrap().claim("local-refused").unwrap();
+    let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap().claim("local-refused").unwrap();
     assert_eq!(remove(&t.dirs(), "local-refused").await.unwrap_err().code(), Code::AlreadyInProgress);
     drop(held);
     // Through every refusal, the lab and its run's record stayed.
