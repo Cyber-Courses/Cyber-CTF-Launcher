@@ -1,21 +1,20 @@
 "use client";
 
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type SystemReport } from "@/lib/tauri";
 import { type Engine } from "@/features/machine/setup-steps/engines";
 import { BusyLabel, CmdRow } from "@/features/machine/setup-steps/parts";
+import { GetButton, StartEngine } from "@/features/machine/setup-steps/start-engine";
 import { engineActions } from "@/features/machine/setup-steps/plan";
 import { type EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
-import { LiveHint } from "@/features/machine/install-asks";
-import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 // What the engine step offers for the picked engine when it isn't the one in use, and the notes
 // under it while Docker isn't ready.
 
-type ActionProps = {
+export type ActionProps = {
   report: SystemReport;
   setup: MachineSetupState;
   choice: Engine;
@@ -70,49 +69,6 @@ function SwitchEngine({ report, choice, engines, actions }: ActionProps) {
   );
 }
 
-/** Starts the installed engine. Docker Desktop shows Docker's agreement at its first start, which
- *  the player accepts in its own window (nothing accepts it for them): a live hint says so while
- *  it starts, and while it waits for them. */
-function StartEngine({ choice, actions }: ActionProps) {
-  const t = useT();
-  const { starting } = actions;
-  const startError = actions.startError(choice.id);
-  const desktop = choice.id === "docker-desktop";
-  const hint = actions.waitingForAgreement(choice.id)
-    ? [t("machine.asks.now.agreementWaiting", { app: choice.name })]
-    : desktop && starting
-      ? [t("machine.engine.starting", { engine: choice.name }), t("machine.engine.startingDockerDesktop")]
-      : null;
-  return (
-    <>
-      {hint ? (
-        <div className="min-w-0 flex-1">
-          <LiveHint said={hint} />
-        </div>
-      ) : (
-        <span className="text-[0.8125rem] text-muted-foreground">
-          {startError ?? (starting ? t("machine.engine.starting", { engine: choice.name }) : t("machine.engine.notRunning", { engine: choice.name }))}
-        </span>
-      )}
-      <span className="flex shrink-0 gap-2">
-        {startError && <GetButton engine={choice} />}
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={starting}
-          onClick={() => {
-            actions.start(choice.id);
-          }}
-        >
-          <BusyLabel busy={starting} label={t("machine.engine.startingButton")}>
-            {t("machine.engine.start", { engine: choice.name })}
-          </BusyLabel>
-        </Button>
-      </span>
-    </>
-  );
-}
-
 function InstallEngine({ setup, choice }: ActionProps) {
   const t = useT();
   const { installing, canInstall, installerOpened, install } = setup.installs;
@@ -151,21 +107,6 @@ function GetEngine({ setup, choice, distribution }: ActionProps & { distribution
         <RecheckButton setup={setup} />
       </span>
     </>
-  );
-}
-
-function GetButton({ engine }: { engine: Engine }) {
-  const t = useT();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => {
-        openExternal(engine.url);
-      }}
-    >
-      <ExternalLink className="size-3.5" /> {t("machine.engine.get", { name: engine.name })}
-    </Button>
   );
 }
 
