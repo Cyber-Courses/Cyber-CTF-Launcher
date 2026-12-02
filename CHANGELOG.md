@@ -6,8 +6,26 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] — 2026-12-02
+
 ### Fixed
 
+- **Restart computer does something during the first setup.** On Windows, the button that
+  finishes turning WSL 2 on did nothing at all during the first-run setup: its confirmation had no
+  dialog to show in, so it was a no at once. Every confirmation asked there was silently a no too.
+- **Docker installed from the app is found without a restart.** After Docker Desktop was installed
+  from the Machine page, every lab failed with "`docker` is not installed or not on PATH" (the
+  runner service kept the PATH it started with), and the guided setup offered "Use Docker Desktop"
+  for the engine already in use (the app's own PATH was set at startup). Each tool the app or the
+  runner service starts now has the tool folders that exist at that moment on its PATH.
+- **The Kali attack box has root again.** With `kalilinux/kali-rolling` as the attack box, `sudo`
+  was missing and root's password locked; root now takes the player's password (`su -`) and sudo
+  is installed where the image lacks it.
+- **An error status from the account API is an error.** A non-success HTTP status whose JSON body
+  had no GraphQL errors read as an empty answer; it is now said as the error it is.
+- **The self-test shows every step it runs.** A step a run reported outside the test's plan was
+  dropped from the checklist; it now shows after the planned ones.
+- **A lab brief's tables render.** A Markdown table in a brief showed as one line of pipes.
 - **Vagrant installed by the setup is found at once on a Mac.** On a Mac with Apple silicon,
   `/usr/local/bin` doesn't exist until Vagrant's installer makes it, so the check right after the
   install still said Vagrant was missing and its plugin couldn't be installed until a restart.
@@ -16,6 +34,21 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   machine is checked again, and Check again if the check still misses what was installed.
 - **Sign-in ends on cyberctf.org.** The browser tab goes on to the website's "You're signed in"
   page instead of staying on the 127.0.0.1 address.
+- **A VM self-test's box download shows a clean progress line**, without stray `ESC[K` or a 0 B/s
+  rate.
+- **A running lab's step in the sidebar changes at most once a second.**
+- **A setting too wide to sit beside its text wraps below it.**
+- **Quitting while a lab operation runs ends as soon as it does**, instead of checking every 2 s.
+- **The command line keeps its own output out of the tools it starts**, and refuses an unknown tool
+  or a plugin's removal before asking anything.
+
+### Changed
+
+- **The brief comes before the objectives on a lab's page, and a lab without one has no Brief
+  panel.**
+- **The restart after turning on WSL 2 or Hyper-V says it restarts the computer** (Restart
+  computer), not Windows or WSL.
+- **The attack box added with a lab is a step of its own** in the lab's start.
 
 ## [2.0.0] — 2026-11-23
 
