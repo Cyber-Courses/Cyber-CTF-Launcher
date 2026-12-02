@@ -127,6 +127,44 @@ fn a_kept_value_this_version_cant_read_reads_as_the_default_and_is_said() {
 }
 
 #[test]
+fn a_map_entry_this_version_cant_read_is_left_out_and_kept_through_a_change() {
+    // Regression: one entry a newer build wrote (a placement this version doesn't know) read the
+    // whole map as empty, and the next change wrote back its own entry alone.
+    let t = TestApp::new();
+    let dirs = t.dirs();
+    let here = Placement::Vms { provider: Provider::Qemu };
+    let newer = serde_json::json!({ "kind": "aNewerPlace" });
+    crate::store::open(&dirs)
+        .unwrap()
+        .write(|tx| {
+            crate::store::settings::set(tx, super::key::LAST_PLACES, Some(&serde_json::json!({ "web": here, "kube": newer })))?;
+            crate::store::settings::set(tx, super::key::SELF_TESTS, Some(&serde_json::json!({ "vm": { "result": "ok", "at": 1 }, "docker": "?" })))
+        })
+        .unwrap();
+    crate::testing::logs::take_warnings();
+    let s = settings_get(&dirs).unwrap();
+    assert_eq!(s.last_places, BTreeMap::from([("web".to_owned(), here.clone())]), "the readable entry read");
+    assert_eq!(s.self_tests.keys().collect::<Vec<_>>(), ["vm"]);
+    let warned = crate::testing::logs::take_warnings();
+    assert!(warned.iter().any(|w| w.contains("kube") && w.contains("last_places")), "{warned:?}");
+
+    let s = settings_change(
+        &dirs,
+        &[
+            Change::LastRun { lab: "ctfd".into(), at: Some(5), place: Some(here.clone()) },
+            Change::SelfTest { key: "vm.utm".into(), record: record(TestResult::Ok, 2, None) },
+        ],
+    )
+    .unwrap();
+    assert_eq!(s.last_places.keys().collect::<Vec<_>>(), ["ctfd", "web"], "web kept through the change");
+    assert_eq!(s.self_tests.keys().collect::<Vec<_>>(), ["vm", "vm.utm"]);
+    // The unreadable entries are kept as they were, for a build that reads them.
+    let kept = |key: &str| crate::store::open(&dirs).unwrap().read(|c| crate::store::settings::get::<serde_json::Value>(c, key)).unwrap().unwrap();
+    assert_eq!(kept(super::key::LAST_PLACES)["kube"], newer);
+    assert_eq!(kept(super::key::SELF_TESTS)["docker"], "?");
+}
+
+#[test]
 fn a_change_reaches_the_webview_in_the_shape_it_reads() {
     // The webview's `Change` is `{ setting, value }`, its settings camelCase (the generated types).
     let change: Change = serde_json::from_str(r#"{ "setting": "vmProvider", "value": "utm" }"#).unwrap();
