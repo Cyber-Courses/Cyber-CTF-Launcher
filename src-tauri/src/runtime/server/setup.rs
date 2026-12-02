@@ -59,7 +59,8 @@ pub(super) fn made_with_key(id: &str) -> Option<String> {
 }
 
 /// A Proxmox server's placement choices (nodes, storages, bridges), read from its API with the
-/// form's sign-in: its password or token secret, else the saved host's.
+/// form's sign-in: its password or token secret, else the saved host's, only while the form still
+/// names the saved host's address and port.
 pub(crate) async fn placement(dirs: &AppDirs, mut input: HostInput) -> Result<placement::Placement> {
     if input.provider != Provider::Proxmox {
         return Err(Error::Invalid("only Proxmox servers list their placement".into()));
@@ -68,14 +69,21 @@ pub(crate) async fn placement(dirs: &AppDirs, mut input: HostInput) -> Result<pl
     let checked = input.check()?;
     let typed = input.password.take().filter(|p| !p.is_empty());
     let id = input.id.clone();
+    let profile = input.into_profile(id.clone().unwrap_or_else(new_id), checked, None)?;
     let secret = match (typed, &id) {
         (Some(p), _) => p,
-        (None, Some(id)) if load_host(dirs, id).is_ok() => get_secret(id)?,
+        (None, Some(id)) if load_host(dirs, id).is_ok_and(|saved| same_server(&saved, &profile)) => get_secret(id)?,
         (None, _) => return Err(Error::Invalid("enter the password or token secret first".into())),
     };
-    let profile = input.into_profile(id.unwrap_or_else(new_id), checked, None)?;
     let ip = tokio::net::lookup_host((profile.host.as_str(), profile.port)).await.ok().and_then(|mut a| a.next()).map(|a| a.ip());
     placement::read_host(&profile, &secret, ip).await
+}
+
+/// Whether `form` names the server `saved` is (its address and port): what lets the form use the
+/// saved host's secret. Regression: the secret was sent to whatever address the form held, so
+/// editing a saved server's address sent its password to the new one.
+fn same_server(saved: &HostProfile, form: &HostProfile) -> bool {
+    saved.host.eq_ignore_ascii_case(&form.host) && saved.port == form.port
 }
 
 /// What the learner confirms of a Proxmox server before the launcher signs in to it: its
