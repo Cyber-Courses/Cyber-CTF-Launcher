@@ -8,6 +8,7 @@ import { tellStatus } from "@/lib/dev-mock/run-service";
 import type { LabStatus } from "@/lib/tauri";
 import { commands, installTauri, rejectWith, type Call } from "@/test/tauri";
 import { flush } from "@/test/ui";
+import { deferred } from "@/test/deferred";
 
 // The labs' statuses come from the core's reconcile, never from a poll: the window says what it
 // watches (and which lab pages are open), the core tells each status, and what changed after.
@@ -101,5 +102,50 @@ describe("watching the labs", () => {
     });
     await flush();
     expect([...scanned.result.current].sort()).toEqual(["x", "y"]);
+  });
+  // Regression: the set was taken as told before the core took it, so after a failure the same
+  // set was never told again.
+  it("tells the same set again after the core failed to take it", async () => {
+    let down = true;
+    const calls = installTauri({
+      labs_watch: () => (down ? rejectWith({ code: "other", message: "busy" }) : null),
+      lab_status: () => status(false),
+      running_labs: () => [],
+    });
+    const { rerender } = renderHook(
+      ({ labs }) => {
+        useWatchLabs(labs);
+      },
+      { initialProps: { labs: [lab("a")] } },
+    );
+    await flush();
+    expect(watches(calls)).toHaveLength(1);
+    down = false;
+    // The same catalogue read again: the set that failed is told again.
+    rerender({ labs: [lab("a")] });
+    await flush();
+    expect(watches(calls)).toHaveLength(2);
+    expect(watches(calls).at(-1)).toEqual({ labs: [{ id: "a", runtime: "DOCKER" }], open: [] });
+  });
+
+  it("keeps a newer set as told when an older one fails after it was sent", async () => {
+    const first = deferred<null>();
+    let n = 0;
+    const calls = installTauri({ labs_watch: () => (n++ === 0 ? first.promise : null), lab_status: () => status(false), running_labs: () => [] });
+    const { rerender } = renderHook(
+      ({ labs }) => {
+        useWatchLabs(labs);
+      },
+      { initialProps: { labs: [lab("a")] } },
+    );
+    await flush();
+    rerender({ labs: [lab("b")] });
+    await flush();
+    first.reject(new Error("busy"));
+    await flush();
+    // The set told last stands: the same set isn't told again.
+    rerender({ labs: [lab("b")] });
+    await flush();
+    expect(watches(calls)).toHaveLength(2);
   });
 });

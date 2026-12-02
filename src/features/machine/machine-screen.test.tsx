@@ -796,15 +796,14 @@ describe("MachineScreen", () => {
     expect(text()).toContain("1 lab type needs setup");
   });
 
-  it("re-reads the machine when the window regains focus, with the latest callback", () => {
+  // Regression: the page re-checked the machine on every focus itself, a full check per alt-tab,
+  // past the shell's own re-check on focus (at most every 15 s, useShellMachineReport).
+  it("leaves the re-check on focus to the shell", () => {
     installTauri();
-    const first = vi.fn();
-    const second = vi.fn();
-    const { rerender } = render(<MachineScreen report={readyReport()} onRefresh={first} onNavigate={vi.fn()} />);
-    rerender(<MachineScreen report={readyReport()} onRefresh={second} onNavigate={vi.fn()} />);
+    const onRefresh = vi.fn();
+    render(<MachineScreen report={readyReport()} onRefresh={onRefresh} onNavigate={vi.fn()} />);
     act(() => void window.dispatchEvent(new Event("focus")));
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledOnce();
+    expect(onRefresh).not.toHaveBeenCalled();
   });
 
   it("opens the container test inline and shows its result in the row", async () => {

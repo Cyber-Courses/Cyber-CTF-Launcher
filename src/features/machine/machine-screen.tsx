@@ -15,7 +15,6 @@ import { MachineEmptyState } from "@/features/machine/machine-empty-state";
 import { DownloadsPanel } from "@/features/machine/downloads-panel";
 import { RunningNowPanel } from "@/features/machine/running-now-panel";
 import { useMachineMetrics } from "@/features/machine/use-machine-metrics";
-import { useRefreshOnFocus } from "@/features/machine/use-refresh-on-focus";
 import { useNow } from "@/lib/use-now";
 import { useOpenSetup } from "@/features/machine/use-open-setup";
 
@@ -44,7 +43,8 @@ export function MachineScreen({
   onRefresh: () => void | Promise<void>;
   onNavigate: (tab: "cloud" | "server") => void;
 }) {
-  useRefreshOnFocus(onRefresh);
+  // No re-check on focus of its own: the shell's (useShellMachineReport) already checks again when
+  // the window comes back, at most every 15 s; a second one ran a full check on every alt-tab.
   // Live usage (the stat cards show meters; the Overview keeps the sparkline history).
   const { metrics: m } = useMachineMetrics(2500);
   const tests = useLabTests();

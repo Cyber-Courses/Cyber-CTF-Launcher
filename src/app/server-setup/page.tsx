@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HostSetupPage, SetupTrademarks } from "@/features/servers/host-setup";
@@ -13,6 +13,7 @@ import { isCloudProvider, serverChanged, serverList, systemCheck, type ServerHos
 import { warn } from "@/lib/failure";
 import { send } from "@/lib/event-channel";
 import { useT } from "@/lib/i18n";
+import { useLatest } from "@/lib/use-latest";
 import { DevMockGate } from "@/components/dev-mock-gate";
 import { SettingsGate } from "@/components/settings-gate";
 
@@ -25,10 +26,18 @@ function Setup() {
   const initial = useInitialHost(id, empty);
   const [report, setReport] = useState<SystemReport | null>(null);
 
-  const check = () => {
-    systemCheck().then(setReport).catch(warn("system check"));
-  };
-  useEffect(check, []);
+  // Only the newest check's answer is kept: an older one landing after a check asked since (after
+  // an install) would bring the tool back as missing.
+  const begin = useLatest();
+  const check = useCallback(() => {
+    const isLatest = begin();
+    systemCheck()
+      .then((r) => {
+        if (isLatest()) setReport(r);
+      })
+      .catch(warn("system check"));
+  }, [begin]);
+  useEffect(check, [check]);
 
   const close = () => {
     getCurrentWindow().close().catch(warn("closing the window"));

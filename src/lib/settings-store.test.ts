@@ -6,6 +6,7 @@ import { changeSettings, loadSettings, settingsNow, subscribeSettings } from "@/
 import { getPortMode, getVmProvider, setPortMode } from "@/lib/settings";
 import { SETTINGS_DEFAULTS } from "@/lib/tauri/generated/SettingsDefaults";
 import type { Settings } from "@/lib/tauri";
+import { deferred } from "@/test/deferred";
 
 const settings = (over: Partial<Settings>): Settings => ({ ...SETTINGS_DEFAULTS, ...over });
 
@@ -58,5 +59,45 @@ describe("the settings' copy in a window", () => {
     });
     expect(seen).toHaveBeenCalled();
     off();
+  });
+  // Regression: another window's change that came while this one's was pending was dropped, and
+  // this window kept the setting as it was until its next change.
+  it("takes another window's change that came while its own was pending, once that is answered", async () => {
+    const answer = deferred<Settings>();
+    let core = SETTINGS_DEFAULTS;
+    installTauri({ settings_get: () => core, settings_change: () => answer.promise });
+    await loadSettings();
+    changeSettings({ setting: "portMode", value: "random" });
+    core = settings({ portMode: "random", dockerEngine: "orbstack" });
+    await emit("settings-changed", core);
+    expect(settingsNow().dockerEngine).not.toBe("orbstack");
+    // The core's answer to this window's change, from before the other window's.
+    answer.resolve(settings({ portMode: "random" }));
+    await vi.waitFor(() => {
+      expect(settingsNow().dockerEngine).toBe("orbstack");
+    });
+    expect(settingsNow().portMode).toBe("random");
+  });
+
+  it("doesn't take that re-read over a change sent while it was on its way", async () => {
+    const reread = deferred<Settings>();
+    let reads = 0;
+    let changes = 0;
+    installTauri({
+      settings_get: () => (reads++ === 0 ? SETTINGS_DEFAULTS : reread.promise),
+      // The second change stays unanswered: this window's copy is its own until it is.
+      settings_change: () => (changes++ === 0 ? settings({ portMode: "random" }) : new Promise(() => {})),
+    });
+    await loadSettings();
+    changeSettings({ setting: "portMode", value: "random" });
+    await emit("settings-changed", settings({ dockerEngine: "orbstack" }));
+    await vi.waitFor(() => {
+      expect(reads).toBe(2);
+    });
+    changeSettings({ setting: "portMode", value: "default" });
+    reread.resolve(settings({ portMode: "random", dockerEngine: "orbstack" }));
+    // Its answer lands (the mock core answers within a few ticks) and is dropped.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settingsNow().portMode).toBe("default");
   });
 });

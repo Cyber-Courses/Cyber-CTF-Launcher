@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { readyReport } from "@/test/fixtures";
 import { installTauri } from "@/test/tauri";
-import { button, flush } from "@/test/ui";
+import { button, flush, settle } from "@/test/ui";
+import { deferred } from "@/test/deferred";
 
 // The setup window opened from the Cloud page's "Connect" on the Azure row: the
 // provider is chosen by that click, so the window skips "Choose a cloud provider" and opens on
@@ -41,5 +42,30 @@ describe("the setup window opened on a provider", () => {
     await user.click(button(/^\s*back$/i));
     await user.click(button(/^cancel$/i));
     expect(close).toHaveBeenCalled();
+  });
+  // Regression: the checks weren't ordered, so an older one answering last brought the CLI back as
+  // missing after a Re-check had found it installed.
+  it("keeps the newest check's answer when an older one answers after it", async () => {
+    const missing = readyReport();
+    const installed = readyReport();
+    installed.cloudClis.azure = { installed: true, version: "2.67.0" };
+    const answers = [deferred<typeof missing>(), deferred<typeof missing>()];
+    let n = 0;
+    installTauri({ system_check: () => (n++ === 0 ? missing : answers[n - 2].promise) });
+    const user = userEvent.setup();
+    render(<ServerSetupWindow />);
+    await flush(30);
+    const cont = () => screen.getByRole("button", { name: /^continue$/i });
+    expect(cont().hasAttribute("disabled")).toBe(true);
+    await user.click(button(/^re-check$/i));
+    await user.click(button(/^re-check$/i));
+    await settle(() => {
+      answers[1].resolve(installed);
+    });
+    await settle(() => {
+      answers[0].resolve(missing);
+    });
+    await flush(30);
+    expect(cont().hasAttribute("disabled")).toBe(false);
   });
 });

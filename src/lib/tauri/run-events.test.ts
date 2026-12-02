@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { awaitOperation, connectRunEvents, inFlight, lastRunOf, onFollowedStep, runEventsNow, takeIn } from "@/lib/tauri/run-events";
 import { EVENTS } from "@/lib/tauri/generated/Events";
 import type { CommandError, Cursored } from "@/lib/tauri/generated";
-import { installTauri, rejects } from "@/test/tauri";
+import { installTauri, rejects, rejectWith } from "@/test/tauri";
 import { flush } from "@/test/ui";
 
 // The webview's one store of the lab operations, driven by a scripted stream of the core's run
@@ -111,5 +111,37 @@ describe("the run events store", () => {
       lab_resume: rejects({ code: "alreadyInProgress", message: "busy" }),
     });
     await expect(labResume("ad", "VM", () => {})).rejects.toMatchObject({ code: "alreadyInProgress" });
+  });
+  // Regression: a failed subscription was kept, so every later operation in that window failed on
+  // it; and its listener, never replayed, held every live event without taking one in.
+  it("forgets a subscription that failed, and the next one takes the events in", async () => {
+    let down = true;
+    installTauri({
+      run_events: () => (down ? rejectWith({ code: "other", message: "core restarting" }) : [started(1, "op-1", "web")]),
+    });
+    await expect(connectRunEvents()).rejects.toMatchObject({ message: "core restarting" });
+    down = false;
+    await connectRunEvents();
+    expect(runEventsNow().operations.has("op-1")).toBe(true);
+    const lines: string[] = [];
+    const done = awaitOperation("op-1", (l) => lines.push(l));
+    await emit(EVENTS.runEvent, log(2, "op-1", "web", "Get images"));
+    await emit(EVENTS.runEvent, ended(3, "op-1", "web"));
+    await expect(done).resolves.toBeUndefined();
+    expect(lines).toEqual(["Get images"]);
+  });
+
+  // Regression: another operation of the same lab ending before the followed one was read deleted
+  // it, and the action waited for an end it could no longer see.
+  it("keeps a followed operation when another one of its lab ends first", async () => {
+    installTauri({ run_events: () => [] });
+    await connectRunEvents();
+    takeIn([started(1, "op-1", "web")]);
+    const done = awaitOperation("op-1", () => {});
+    takeIn([ended(2, "op-1", "web", { code: "other", message: "no" }), started(3, "op-2", "web"), ended(4, "op-2", "web")]);
+    await expect(done).rejects.toMatchObject({ message: "no", operation: "op-1" });
+    // Read, it goes with the lab's next end.
+    takeIn([started(5, "op-3", "web"), ended(6, "op-3", "web")]);
+    expect([...runEventsNow().operations.keys()]).toEqual(["op-3"]);
   });
 });

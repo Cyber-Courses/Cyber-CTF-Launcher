@@ -1945,7 +1945,7 @@ areas:
             - src/features/machine/machine-status.test.ts
             - src/features/machine/use-machine-report.test.tsx
             - src/features/machine/machine-screen.test.tsx > warns about low disk space and counts what needs setup
-            - src/features/machine/machine-screen.test.tsx > re-reads the machine when the window regains focus
+            - src/components/shell-behavior.test.tsx > reports the check, or why it failed, and re-checks on focus at most every 15 s
           web:
             - resilience.spec.ts > is said where the report is needed, and Try again recovers
             - persistence.spec.ts > a fresh Windows machine lists what to set up

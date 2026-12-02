@@ -208,6 +208,75 @@ describe("website launch confirmation", () => {
   });
 });
 
+describe("website launch requests one after the other", () => {
+  const request = (sessionId: string, labName: string) => ({
+    sessionId,
+    labName,
+    repository: "org/lab",
+    commit: "abcdef1234567890",
+    place: "cloud",
+    target: "aws",
+    privileged: false,
+    expiresAtMs: Date.now() + 180_000,
+  });
+  const asked = (payload: unknown) =>
+    act(async () => {
+      await emit("launch-confirm", payload);
+    });
+  const shown = () => screen.getByRole("alertdialog").textContent;
+  /** The prompt with Web Shop's request open and Bank API's asked after it; answers Decline. */
+  async function twoAsked() {
+    const user = userEvent.setup();
+    render(<LaunchConfirm />);
+    await flush();
+    await asked(request("s-1", "Web Shop"));
+    await asked(request("s-2", "Bank API"));
+    return async () => {
+      await user.click(button(/^decline$/i));
+      await flush();
+    };
+  }
+
+  // Regression: a request asked while the previous one's answer was on its way replaced it, and
+  // that answer landing closed the new one, never shown again (the website waited it out).
+  it("shows the next request once the one answered goes, not closed by its answer", async () => {
+    const answered = deferred<boolean>();
+    installTauri({ confirm_launch: () => answered.promise });
+    const user = userEvent.setup();
+    render(<LaunchConfirm />);
+    await flush();
+    await asked(request("s-1", "Web Shop"));
+    await user.click(button(/^decline$/i));
+    await asked(request("s-2", "Bank API"));
+    await settle(() => {
+      answered.resolve(true);
+    });
+    await flush();
+    expect(shown()).toContain("Bank API");
+  });
+
+  // Regression: a request asked while another was open replaced it, dropped without an answer.
+  it("keeps a request open when another is asked, and shows that one after", async () => {
+    const calls = installTauri({ confirm_launch: () => true });
+    const decline = await twoAsked();
+    expect(shown()).toContain("Web Shop");
+    await decline();
+    expect(shown()).toContain("Bank API");
+    expect(calls.filter((c) => c.cmd === "confirm_launch").map((c) => c.args?.sessionId)).toEqual(["s-1"]);
+  });
+
+  it("takes a request asked again in its own place, not as one more", async () => {
+    installTauri({ confirm_launch: () => true });
+    const decline = await twoAsked();
+    await asked({ ...request("s-1", "Web Shop v2"), place: "here" });
+    expect(shown()).toContain("Web Shop v2");
+    await decline();
+    expect(shown()).toContain("Bank API");
+    await decline();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
 describe("attack box poll", () => {
   it("doesn't stack status reads while one is in flight", async () => {
     vi.useFakeTimers();

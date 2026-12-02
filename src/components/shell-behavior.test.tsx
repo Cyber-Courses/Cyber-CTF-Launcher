@@ -18,7 +18,8 @@ import { SIGNED_OUT_EVENT } from "@/features/account/signed-out";
 import { readyReport } from "@/test/fixtures";
 import { commands, deployingOps, installTauri } from "@/test/tauri";
 import { endOperationsOf } from "@/lib/dev-mock/run-service";
-import { flush } from "@/test/ui";
+import { flush, settle } from "@/test/ui";
+import { deferred, type Deferred } from "@/test/deferred";
 import { blockQuit, askLaunch, focusedPalette, openMainWindow } from "@/components/shell-test-kit";
 import { emitSettled, must, toastsShown } from "@/components/test-support";
 import { resetUpdater, updater } from "@/components/updater-double";
@@ -600,6 +601,68 @@ describe("useAuthSession", () => {
     await flush();
     expect(result.current.auth?.loggedIn).toBe(false);
     expect(heard).toHaveBeenCalled();
+  });
+  // Regression: the reads weren't ordered, so an older read answering signed out after a
+  // sign-in here left the window signed out (and its poll off, so nothing read it again).
+  it("keeps a sign-in made here over an older read answering after it", async () => {
+    // The core's answer: signed out until the sign-in here, which the window's own change event
+    // reads again.
+    const pending = deferred<AuthStatus>();
+    let reads = 0;
+    installTauri({ auth_status: () => (reads++ === 0 ? pending.promise : { loggedIn: true, name: "Ada", email: "ada@example.com" }) });
+    const { result } = renderHook(() => useAuthSession());
+    act(() => {
+      result.current.reread();
+    });
+    act(() => {
+      result.current.changed({ loggedIn: true, name: "Ada", email: "ada@example.com" });
+    });
+    await settle(() => {
+      pending.resolve({ loggedIn: false, name: null, email: null });
+    });
+    await flush();
+    expect(result.current.auth?.loggedIn).toBe(true);
+  });
+
+  it("drops the first read's answer when the session changed here meanwhile", async () => {
+    const first = deferred<AuthStatus>();
+    let reads = 0;
+    installTauri({ auth_status: () => (reads++ === 0 ? first.promise : { loggedIn: true, name: "Ada", email: "ada@example.com" }) });
+    const { result } = renderHook(() => useAuthSession());
+    act(() => {
+      result.current.init();
+      result.current.setAuth({ loggedIn: true, name: "Ada", email: "ada@example.com" });
+    });
+    await settle(() => {
+      first.resolve({ loggedIn: false, name: null, email: null });
+    });
+    await flush();
+    expect(result.current.auth?.loggedIn).toBe(true);
+  });
+
+  it("keeps only the newest read's answer when reads answer out of order", async () => {
+    const answers: Deferred<AuthStatus>[] = [];
+    installTauri({
+      auth_status: () => {
+        const d = deferred<AuthStatus>();
+        answers.push(d);
+        return d.promise;
+      },
+    });
+    const { result } = renderHook(() => useAuthSession());
+    act(() => {
+      result.current.reread();
+      result.current.reread();
+    });
+    await flush();
+    await settle(() => {
+      answers[1].resolve({ loggedIn: true, name: "Ada", email: "ada@example.com" });
+    });
+    await settle(() => {
+      answers[0].resolve({ loggedIn: false, name: null, email: null });
+    });
+    await flush();
+    expect(result.current.auth?.loggedIn).toBe(true);
   });
 });
 
