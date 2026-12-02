@@ -20,6 +20,7 @@ mod registration;
 use std::sync::Arc;
 
 use crate::platform::AppDirs;
+use crate::platform::config::GitHub;
 use serde_json::{Value, json};
 
 pub use confirm::{LaunchRequest, PromptLaunch, confirm_launch};
@@ -50,20 +51,38 @@ pub type EndOperations = dyn Fn(&str) -> std::pin::Pin<Box<dyn Future<Output = (
 #[derive(Clone)]
 pub struct Deps {
     dirs: AppDirs,
+    runtime: runtime::Context,
     prompt_launch: Arc<PromptLaunch>,
     notify: Arc<Notify>,
     end_operations: Arc<EndOperations>,
 }
 
 impl Deps {
-    /// The agent's dependencies: the data folder, the launch prompt, the notification, and the
-    /// ending of a lab's operations in the runner service.
-    pub fn new(dirs: AppDirs, prompt_launch: Arc<PromptLaunch>, notify: Arc<Notify>, end_operations: Arc<EndOperations>) -> Deps {
-        Deps { dirs, prompt_launch, notify, end_operations }
+    /// The agent's dependencies: the data folder, what the runtime reaches beyond it through,
+    /// the launch prompt, the notification, and the ending of a lab's operations in the runner
+    /// service.
+    pub(crate) fn new(
+        dirs: AppDirs,
+        runtime: runtime::Context,
+        prompt_launch: Arc<PromptLaunch>,
+        notify: Arc<Notify>,
+        end_operations: Arc<EndOperations>,
+    ) -> Deps {
+        Deps { dirs, runtime, prompt_launch, notify, end_operations }
     }
 
     fn dirs(&self) -> &AppDirs {
         &self.dirs
+    }
+
+    /// Where the labs' files are downloaded from.
+    fn github(&self) -> &GitHub {
+        &self.runtime.github
+    }
+
+    /// The app's run service, its operations told on the lab's page.
+    fn service(&self) -> Result<Arc<crate::run_service::LocalRunService>> {
+        crate::run_service::LocalRunService::of_with(&self.dirs, || self.runtime.clone())
     }
 }
 
@@ -109,11 +128,11 @@ fn parse_claim(data: &Value) -> Result<Claim> {
 /// on the website (one of this launcher's hosts or cloud accounts), else the player's saved
 /// preference among what the lab's spec allows and is ready here. A cloud lab never runs on an
 /// account it wasn't sent to (it costs money): no target, no launch (`pickCloudAccount`).
-async fn launch_place(dirs: &AppDirs, claim: &Claim) -> Result<Placement> {
+async fn launch_place(dirs: &AppDirs, github: &GitHub, claim: &Claim) -> Result<Placement> {
     let host = picked_target(claim.target.as_deref(), |target| server::host_name(dirs, target))?;
     let l = &claim.launch;
     let choice = placement::Choice { host, ..placement::Choice::default() };
-    placement::for_lab(dirs, &l.lab_id, l.runtime, labs::source(&l.repository, &l.commit), &choice).await
+    placement::for_lab(dirs, &l.lab_id, l.runtime, labs::source(github, &l.repository, &l.commit), &choice).await
 }
 
 /// The target picked on the website, given how to name a host (`None` when it isn't set up):
@@ -135,7 +154,7 @@ async fn tear_down(deps: &Deps, lab_id: &str, runtime: Runtime) -> Result<()> {
         Box::pin(labs::stop_lab_retiring_colocation(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
     };
     // Told as an operation of the lab, so its page shows it stopping.
-    let service = crate::run_service::LocalRunService::of(dirs)?;
+    let service = deps.service()?;
     Box::pin(service.observe(lab_id, crate::runtime::Operation::Stop, Some(runtime), stop)).await
 }
 
@@ -172,9 +191,9 @@ async fn run_claimed(deps: &Deps, launch: &labs::Launch, place: &Placement, pres
     let docker_context = labs::pinned_context(place).await?;
     let to = runtime::Destination { placement: place, docker_context: docker_context.as_deref() };
     // Boxed: the launch's future is large, and the operation around it adds to it.
-    let run = |log: crate::run_service::local::Log| Box::pin(labs::run(deps.dirs(), launch.clone(), to, move |l| log(l)));
+    let run = |log: crate::run_service::local::Log| Box::pin(labs::run(deps.dirs(), deps.github(), launch.clone(), to, move |l| log(l)));
     // Told as an operation of the lab, so its page shows it starting, with its log.
-    let service = crate::run_service::LocalRunService::of(deps.dirs())?;
+    let service = deps.service()?;
     match Box::pin(service.observe(&launch.lab_id, crate::runtime::Operation::Launch, Some(launch.runtime), run)).await {
         Ok(url) => Ok(url),
         Err(e) => Err(undo_start(deps, &launch.lab_id, launch.runtime, present_before, e).await),
@@ -225,9 +244,9 @@ where
     )
     .await?;
     let claim = parse_claim(&data)?;
-    let place = launch_place(deps.dirs(), &claim).await?;
+    let place = launch_place(deps.dirs(), deps.github(), &claim).await?;
     let host = place.host().map(str::to_owned);
-    let request = launch_request(deps.dirs(), session_id, &claim.launch, host.as_deref()).await?;
+    let request = launch_request(deps.dirs(), deps.github(), session_id, &claim.launch, host.as_deref()).await?;
     update_state(session_id, "PULLING", Progress { message: Some("Waiting for approval on your machine"), ..Default::default() }).await?;
     confirm_here(deps, &request).await?;
     let launch = &claim.launch;

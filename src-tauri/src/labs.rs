@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::platform::AppDirs;
+use crate::platform::config::GitHub;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -62,8 +63,8 @@ struct Release<'a> {
 
 /// A catalogue lab's source: `repository` at `commit`, fetched only when [`validate_source`] allows
 /// it (a CyberCTF repository at a full SHA).
-pub(crate) fn source<'a>(repository: &'a str, commit: &'a str) -> crate::runtime::lab::Source<'a> {
-    crate::runtime::lab::Source { repository, commit, check: validate_source }
+pub(crate) fn source<'a>(github: &'a GitHub, repository: &'a str, commit: &'a str) -> crate::runtime::lab::Source<'a> {
+    crate::runtime::lab::Source { repository, commit, check: validate_source, github }
 }
 
 /// Only CyberCTF repositories at a full commit SHA are downloaded; the API
@@ -76,9 +77,9 @@ pub(crate) fn validate_source(repository: &str, commit: &str) -> Result<()> {
     if repo_ok && commit_ok { Ok(()) } else { Err(Error::Invalid(format!("refusing to download {repository}@{commit}"))) }
 }
 
-/// The lab's GitHub tarball at `commit`.
-async fn download(repository: &str, commit: &str) -> Result<Vec<u8>> {
-    fetch_archive(&crate::platform::config::lab_archive_url(repository, commit), crate::platform::http::MAX_LAB_ARCHIVE).await
+/// The lab's GitHub tarball at `commit`, from `github`.
+async fn download(github: &GitHub, repository: &str, commit: &str) -> Result<Vec<u8>> {
+    fetch_archive(&github.archive_url(repository, commit), crate::platform::http::MAX_LAB_ARCHIVE).await
 }
 
 /// A lab archive at `url`, streamed with timeouts (a stalled transfer is given up) and refused
@@ -92,11 +93,11 @@ async fn fetch_archive(url: &str, max: u64) -> Result<Vec<u8>> {
     crate::platform::http::body_limited(res, max).await
 }
 
-/// Downloads the lab into `<app data>/labs/<lab id>/` unless that exact commit is
+/// Downloads the lab from `github` into `<app data>/labs/<lab id>/` unless that exact commit is
 /// already installed. Extracts next to it, then swaps, so a failed download
 /// never leaves a half-installed lab.
-async fn install(dirs: &AppDirs, release: Release<'_>, log: &impl Fn(String)) -> Result<PathBuf> {
-    install_with(dirs, release, log, || download(release.repository, release.commit)).await
+async fn install(dirs: &AppDirs, github: &GitHub, release: Release<'_>, log: &impl Fn(String)) -> Result<PathBuf> {
+    install_with(dirs, release, log, || download(github, release.repository, release.commit)).await
 }
 
 /// [`install`], the archive fetched by `fetch` (when the commit isn't installed yet).
@@ -289,13 +290,13 @@ pub(crate) fn parse_launch(launch_json: serde_json::Value) -> Result<Launch> {
 
 /// Installs and starts a lab from a launch spec (the `startLab`/`claimLaunch` answer). Shared by
 /// the manual launch command and the agent's claim loop (bring your own compute).
-/// It runs where `to` says.
-pub(crate) async fn run(dirs: &AppDirs, launch: Launch, to: runtime::Destination<'_>, log: impl Fn(String)) -> Result<Option<String>> {
+/// It runs where `to` says, downloaded from `github`.
+pub(crate) async fn run(dirs: &AppDirs, github: &GitHub, launch: Launch, to: runtime::Destination<'_>, log: impl Fn(String)) -> Result<Option<String>> {
     runtime::validate_id(&launch.lab_id)?;
     // Nowhere to start it, or a start the policy turns off: said before the download.
     runtime::check_destination(dirs, launch.runtime, &to)?;
     let release = Release { lab_id: &launch.lab_id, repository: &launch.repository, commit: &launch.commit, runtime: launch.runtime };
-    let dir = install(dirs, release, &log).await?;
+    let dir = install(dirs, github, release, &log).await?;
     // Fixed names for every lab; the evidence itself is never in the environment. Which of them
     // are sensitive (masked in the logs, given as secrets) the lab's spec says, at the start.
     let env = launch_env(launch.env);
@@ -391,9 +392,9 @@ pub(crate) struct CatalogueSource {
 }
 
 impl CatalogueSource {
-    /// Its source, with the catalogue's rule for which repositories may be fetched.
-    pub(crate) fn source(&self) -> runtime::lab::Source<'_> {
-        source(&self.repository, &self.commit)
+    /// Its source on `github`, with the catalogue's rule for which repositories may be fetched.
+    pub(crate) fn source<'a>(&'a self, github: &'a GitHub) -> runtime::lab::Source<'a> {
+        source(github, &self.repository, &self.commit)
     }
 }
 
@@ -445,14 +446,14 @@ pub(crate) struct PreparedLaunch {
 /// the backend can't be reached and the player asked) and the Docker context of the engine it
 /// runs on. The deploy itself runs next ([`run`]), its run's operations in the runner service (so
 /// quitting the app never cuts them short); `log` carries the one "starting offline" line the
-/// preparation may emit.
-pub(crate) async fn prepare_launch(dirs: &AppDirs, request: LaunchRequest, log: &impl Fn(String)) -> Result<PreparedLaunch> {
+/// preparation may emit. The spec is read from `github`.
+pub(crate) async fn prepare_launch(dirs: &AppDirs, github: &GitHub, request: LaunchRequest, log: &impl Fn(String)) -> Result<PreparedLaunch> {
     let listed = catalogue_source(dirs, &request.lab_id, request.offline).await?;
     let (lab_id, placement) = (request.lab_id.clone(), request.placement.clone());
     // Boxed: the preflight reads the spec and asks this machine's tools, which makes its future large.
     let check = |at: CatalogueSource| {
         let (lab_id, placement) = (&lab_id, &placement);
-        async move { Box::pin(runtime::preflight::check(dirs, lab_id, at.runtime, at.source(), placement)).await }
+        async move { Box::pin(runtime::preflight::check(dirs, lab_id, at.runtime, at.source(github), placement)).await }
     };
     prepare_checked(request, listed, check, async |request: &LaunchRequest| launch_spec(dirs, &request.lab_id, request.offline, log).await).await
 }

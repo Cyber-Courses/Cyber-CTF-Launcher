@@ -322,7 +322,8 @@ fn setup(app: &mut App) {
     // folder and the two effects it reaches the player through (the launch prompt, a system
     // notification).
     let dirs = platform::AppDirs::from(app.handle());
-    let agent = account::agent::Deps::new(dirs.clone(), agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
+    let runtime = app.state::<runtime::Context>().inner().clone();
+    let agent = account::agent::Deps::new(dirs.clone(), runtime, agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
     tauri::async_runtime::spawn(account::agent::run(agent));
     spawn_reaper(app.handle().clone());
 }

@@ -6,7 +6,7 @@ use super::*;
 /// in `prompts`, and a no-op notification (a system notification has nothing to show here).
 pub(super) fn test_deps(t: &crate::testing::test_app::TestApp, prompts: Arc<Mutex<Vec<LaunchRequest>>>) -> Deps {
     let prompt = move |request: &LaunchRequest| prompts.lock().unwrap().push(request.clone());
-    Deps::new(t.dirs(), Arc::new(prompt), Arc::new(|_: &str, _: &str| {}), Arc::new(|_: &str| Box::pin(async {}) as _))
+    Deps::new(t.dirs(), crate::testing::context(), Arc::new(prompt), Arc::new(|_: &str, _: &str| {}), Arc::new(|_: &str| Box::pin(async {}) as _))
 }
 
 #[test]
@@ -54,9 +54,12 @@ async fn a_launch_runs_on_its_picked_host_else_as_the_saved_preference_says() {
     t.lab("web", &[("isoloom.yml", spec), (crate::runtime::lab::COMMIT_MARKER, COMMIT)]);
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     let on_aws = Claim { target: Some(aws), ..claim_of("web") };
-    assert_eq!(launch_place(&t.dirs(), &on_aws).await.unwrap(), Placement::Cloud { account: "aws1".into(), per_machine: false });
+    assert_eq!(
+        launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
+        Placement::Cloud { account: "aws1".into(), per_machine: false }
+    );
     let here = Placement::Docker { engine: None, default_ports: false };
-    assert_eq!(launch_place(&t.dirs(), &claim_of("web")).await.unwrap(), here, "here, on free ports");
+    assert_eq!(launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(), here, "here, on free ports");
 }
 
 #[tokio::test]
@@ -227,7 +230,7 @@ async fn a_website_launch_is_claimed_approved_started_and_reported_running_here(
     let notified = Arc::new(Mutex::new(Vec::new()));
     let seen = notified.clone();
     let notify = move |title: &str, body: &str| seen.lock().unwrap().push(format!("{title}: {body}"));
-    let deps = Deps::new(t.dirs(), Arc::new(|_: &LaunchRequest| {}), Arc::new(notify), Arc::new(|_: &str| Box::pin(async {}) as _));
+    let deps = Deps::new(t.dirs(), crate::testing::context(), Arc::new(|_: &LaunchRequest| {}), Arc::new(notify), Arc::new(|_: &str| Box::pin(async {}) as _));
     let approved = answer("s-1", true);
     let started = Arc::new(Mutex::new(None));
     let start = |launch: labs::Launch, place: Placement, present: bool| {

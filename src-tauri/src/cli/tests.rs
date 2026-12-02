@@ -44,11 +44,16 @@ async fn on_a_terminal(t: &TestApp, args: &[&str]) -> Ran {
     run_cyberctf(t, args, true).await
 }
 
-/// Runs `cyberctf <args>` on `t`'s folders, on a terminal or not (`tty`).
+/// Runs `cyberctf <args>` on `t`'s folders and context, on a terminal or not (`tty`).
 async fn run_cyberctf(t: &TestApp, args: &[&str], tty: bool) -> Ran {
+    run_cyberctf_in(t, t.context(), args, tty).await
+}
+
+/// [`run_cyberctf`] through `context` (`runtime::Context`) rather than `t`'s.
+async fn run_cyberctf_in(t: &TestApp, context: crate::runtime::Context, args: &[&str], tty: bool) -> Ran {
     let command_line = std::iter::once("cyberctf").chain(args.iter().copied()).map(std::ffi::OsString::from).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let exit = super::run(command_line, tty, Some((t.dirs(), t.context())), &mut out, &mut err).await;
+    let exit = super::run(command_line, tty, Some((t.dirs(), context)), &mut out, &mut err).await;
     let text = String::from_utf8(out).unwrap();
     let lines =
         if args.contains(&"--json") { text.lines().map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}"))).collect() } else { Vec::new() };
@@ -590,7 +595,7 @@ async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
     use crate::runtime::isothrum::compose_engine::{self, Containers};
     let t = TestApp::new();
     let engine = compose_engine::serve_for(&t.dirs());
-    let _github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;
+    let github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;
     crate::account::auth::sign_in_for_test("ada@example.com").await;
     let commit = "0123456789abcdef0123456789abcdef01234567";
     let listed = json!({ "data": { "labs": [{ "runtime": { "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit } }] } });
@@ -598,7 +603,7 @@ async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
     let backend = crate::testing::backend::Backend::serve(vec![(200, listed.clone()), (200, listed), (200, started)]).await;
     // Docker installed and running here, as the launcher's checks ask it.
     let _docker = fake(FakeProcesses::model(|call| if call.program == "docker" { running_docker(&call.args.join(" ")) } else { Reply::missing() }));
-    let ran = cyberctf(&t, &["labs", "start", "web", "--json"]).await;
+    let ran = run_cyberctf_in(&t, github.context(t.context()), &["labs", "start", "web", "--json"], false).await;
     assert_eq!(ran.exit, Exit::Ok, "{:?} {}", ran.lines, ran.stderr);
     assert_eq!(engine.lock().unwrap().containers, Containers::Up);
     assert!(t.data().join("labs/web/isoloom.yml").is_file(), "the tarball was installed");

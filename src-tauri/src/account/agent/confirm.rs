@@ -13,6 +13,7 @@ use super::Deps;
 use crate::error::{Error, Result};
 use crate::labs::Launch;
 use crate::platform::AppDirs;
+use crate::platform::config::GitHub;
 use crate::runtime::server;
 
 /// The prompt that asks the player to confirm a website launch on this machine. The app shell
@@ -109,10 +110,11 @@ pub(super) async fn await_answer(rx: oneshot::Receiver<bool>, wait: Duration) ->
 
 /// What the prompt for the claimed launch shows: the lab (its spec, as the launcher reads it
 /// before installing: `runtime::lab::spec_at`), and where it would run (`host`: none for this
-/// machine). The policy is applied first: a launch it refuses is never asked about.
-pub(super) async fn launch_request(dirs: &AppDirs, session_id: &str, launch: &Launch, host: Option<&str>) -> Result<LaunchRequest> {
+/// machine), its spec read from `github`. The policy is applied first: a launch it refuses is
+/// never asked about.
+pub(super) async fn launch_request(dirs: &AppDirs, github: &GitHub, session_id: &str, launch: &Launch, host: Option<&str>) -> Result<LaunchRequest> {
     let Launch { lab_id, repository, commit, runtime, .. } = launch.clone();
-    let spec = crate::runtime::lab::spec_at(dirs, &lab_id, crate::labs::source(&repository, &commit)).await?;
+    let spec = crate::runtime::lab::spec_at(dirs, &lab_id, crate::labs::source(github, &repository, &commit)).await?;
     let privileged = crate::runtime::lab::is_privileged(&spec);
     crate::runtime::policy_allows(dirs, runtime, host, || Ok(privileged))?;
     let (place, target) = match host {
@@ -183,7 +185,7 @@ mod tests {
             (Some(pve.as_str()), LaunchPlace::Server, "Host pve1", "Host pve1"),
             (Some(az.as_str()), LaunchPlace::Cloud, "Host az1", "Host az1"),
         ] {
-            let request = launch_request(&dirs, "s-1", &claim.launch, host).await.unwrap();
+            let request = launch_request(&dirs, &GitHub::REAL, "s-1", &claim.launch, host).await.unwrap();
             assert_eq!((request.place, request.target.as_str()), (place, target));
             // Regression: the notification once it runs said "on this machine" wherever it ran.
             assert_eq!(super::super::running_notice(&request), format!("A lab launched from the website is now running on {on}."));
@@ -191,7 +193,7 @@ mod tests {
             assert_eq!((request.repository.as_str(), request.commit.as_str()), ("CyberCTF/web", COMMIT));
         }
         t.lab(id, &[("isoloom.yml", &spec(false))]);
-        assert!(!launch_request(&dirs, "s-1", &claim.launch, None).await.unwrap().privileged);
+        assert!(!launch_request(&dirs, &GitHub::REAL, "s-1", &claim.launch, None).await.unwrap().privileged);
     }
 
     #[tokio::test]
@@ -202,7 +204,7 @@ mod tests {
         let id = "agent-approve";
         t.lab(id, &[(crate::runtime::lab::COMMIT_MARKER, COMMIT), ("isoloom.yml", &spec(false))]);
         for (sid, approve) in [("s-here-yes", true), ("s-here-no", false)] {
-            let request = launch_request(deps.dirs(), sid, &claim_of(id).launch, None).await.unwrap();
+            let request = launch_request(deps.dirs(), &GitHub::REAL, sid, &claim_of(id).launch, None).await.unwrap();
             let answered = answer(sid, approve);
             let r = confirm_here(&deps, &request).await;
             answered.await.unwrap();
@@ -236,13 +238,13 @@ mod tests {
         let az = t.host("az1", "azure", json!({}));
         {
             let _policy = policy::Override::with(&[Key::RefusePrivilegedLabs]);
-            let err = launch_request(&dirs, "s-1", &claim_of(id).launch, None).await.unwrap_err();
+            let err = launch_request(&dirs, &GitHub::REAL, "s-1", &claim_of(id).launch, None).await.unwrap_err();
             assert_eq!(err.code(), crate::error::Code::TurnedOffByPolicy { setting: "RefusePrivilegedLabs".into() });
         }
         let _policy = policy::Override::with(&[Key::DisableCloudLaunches]);
-        let err = launch_request(&dirs, "s-1", &claim_of(id).launch, Some(&az)).await.unwrap_err();
+        let err = launch_request(&dirs, &GitHub::REAL, "s-1", &claim_of(id).launch, Some(&az)).await.unwrap_err();
         assert_eq!(err.code(), crate::error::Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
-        assert_eq!(launch_request(&dirs, "s-1", &claim_of(id).launch, None).await.unwrap().place, LaunchPlace::Here, "here is still allowed");
+        assert_eq!(launch_request(&dirs, &GitHub::REAL, "s-1", &claim_of(id).launch, None).await.unwrap().place, LaunchPlace::Here, "here is still allowed");
     }
 
     #[test]

@@ -378,6 +378,8 @@ pub struct Source<'a> {
     pub repository: &'a str,
     /// The commit of it to fetch.
     pub commit: &'a str,
+    /// Where it is fetched from.
+    pub github: &'a crate::platform::config::GitHub,
     /// Whether that repository at that commit may be fetched (`repository`, `commit`): an error
     /// refuses it, before anything is fetched.
     pub check: fn(&str, &str) -> Result<()>,
@@ -410,7 +412,7 @@ async fn lab_at_with<F>(dirs: &crate::platform::AppDirs, lab_id: &str, source: S
 where
     F: Future<Output = Result<String>>,
 {
-    let Source { repository, commit, check } = source;
+    let Source { repository, commit, check, github } = source;
     crate::runtime::paths::validate_id(lab_id)?;
     check(repository, commit)?;
     if let Ok(dir) = crate::runtime::paths::lab_dir(dirs, lab_id)
@@ -425,7 +427,7 @@ where
     let text = if let Some(text) = cached {
         text
     } else {
-        let text = fetch(crate::platform::config::lab_spec_url(repository, commit)).await?;
+        let text = fetch(github.file_url(repository, commit, "isoloom.yml")).await?;
         FETCHED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key, text.clone());
         text
     };

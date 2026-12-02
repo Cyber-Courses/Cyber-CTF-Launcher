@@ -22,9 +22,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// A unit test's [`Context`](crate::runtime::Context): the attack box set up with the stand-in
-/// scripts (`attack_box::test_scripts`), nothing downloaded.
+/// scripts (`attack_box::test_scripts`), nothing downloaded; the labs from GitHub, unless the test
+/// serves its own ([`github::Github::context`]).
 pub fn context() -> crate::runtime::Context {
-    crate::runtime::Context { scripts: Arc::new(GivenScripts(crate::runtime::attack_box::test_scripts())) }
+    crate::runtime::Context { scripts: Arc::new(GivenScripts(crate::runtime::attack_box::test_scripts())), github: crate::platform::config::GitHub::REAL }
 }
 
 /// Scripts handed in as they are ([`context`]).

@@ -32,7 +32,7 @@ fn installed(t: &TestApp, id: &str, spec: &str) {
 
 /// What a launch of `id`, declared `runtime`, at `placement` finds wrong.
 async fn checked(t: &TestApp, id: &str, runtime: Runtime, placement: &Placement) -> Result<()> {
-    let source = lab::Source { repository: "CyberCTF/lab", commit: SHA, check: |_, _| Ok(()) };
+    let source = lab::Source { repository: "CyberCTF/lab", commit: SHA, check: |_, _| Ok(()), github: &crate::platform::config::GitHub::REAL };
     Box::pin(check(&t.dirs(), id, runtime, source, placement)).await
 }
 

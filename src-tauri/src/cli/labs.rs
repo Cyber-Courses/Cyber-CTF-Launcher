@@ -124,7 +124,7 @@ async fn start_lab(ctx: &Context, out: &mut Output<'_>, start: StartArgs) -> Exi
 async fn launch_request(ctx: &Context, s: StartArgs) -> Result<Request, Failure> {
     let choice = choice_of(&s)?;
     let listed = crate::labs::catalogue_source(&ctx.dirs, &s.id, s.offline).await?;
-    let placement = placement::for_lab(&ctx.dirs, &s.id, listed.runtime, listed.source(), &choice).await?;
+    let placement = placement::for_lab(&ctx.dirs, &s.id, listed.runtime, listed.source(&ctx.runtime.github), &choice).await?;
     Ok(Request::Launch(LaunchRequest { lab_id: s.id, placement, offline: s.offline }))
 }
 

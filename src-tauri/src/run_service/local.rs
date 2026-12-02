@@ -436,9 +436,9 @@ async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Outp
     match request {
         Request::Launch(launch) => {
             let line = |l: String| log(l);
-            let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, launch, &line).await?;
+            let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, &env.ctx.github, launch, &line).await?;
             let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
-            let up = crate::labs::run(dirs, launch, place.destination(), line);
+            let up = crate::labs::run(dirs, &env.ctx.github, launch, place.destination(), line);
             Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
         }
         Request::LaunchLocal { lab_id, src } => {

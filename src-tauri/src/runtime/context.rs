@@ -6,18 +6,22 @@
 use std::sync::Arc;
 
 use super::attack_box::{Pinned, ScriptsSource};
+use crate::platform::config::GitHub;
 
 /// The runtime's ways out (see the module).
 #[derive(Clone)]
 pub(crate) struct Context {
     /// Where the attack box's set-up scripts come from.
     pub(crate) scripts: Arc<dyn ScriptsSource>,
+    /// Where the labs' files are downloaded from.
+    pub(crate) github: GitHub,
 }
 
 impl Default for Context {
-    /// The player's: the attack box's scripts from its repository at the pinned commit.
+    /// The player's: the attack box's scripts from its repository at the pinned commit, the labs
+    /// from GitHub.
     fn default() -> Self {
-        Context { scripts: Arc::new(Pinned) }
+        Context { scripts: Arc::new(Pinned), github: GitHub::default() }
     }
 }
 
