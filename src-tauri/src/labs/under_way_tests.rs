@@ -40,7 +40,7 @@ async fn an_operation_under_way_is_seen_journaled_and_followed_to_its_end() {
     }
     assert_eq!(crate::runtime::isothrum::busy_in_service(&dirs).await.unwrap(), ["local-web"]);
     let journal = crate::runtime::isothrum::journal_of(&dirs, "local-web").await.unwrap();
-    assert!(journal[0]["ended"].is_null(), "the resume, under way: {journal}");
+    assert!(journal[0].ended.is_none(), "the resume, under way: {journal:?}");
     // Its others' follower is told it (it was under way when following began) until it ends.
     let mut told = Vec::new();
     let mut tell = |o| told.push(format!("{o:?}"));

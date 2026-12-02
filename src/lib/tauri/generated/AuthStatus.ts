@@ -4,7 +4,19 @@
  * Whether the player is signed in, and who as, for the webview's account menu and its sign-in
  * gates.
  */
-export type AuthStatus = { loggedIn: boolean, name: string | null, email: string | null, 
+export type AuthStatus = { 
+/**
+ * Whether a session is signed in.
+ */
+loggedIn: boolean, 
+/**
+ * The account's name, when signed in.
+ */
+name: string | null, 
+/**
+ * The account's email, when signed in.
+ */
+email: string | null, 
 /**
  * The account's picture, when it has one.
  */

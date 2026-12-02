@@ -38,9 +38,12 @@ const REFRESH_MARGIN_SECS: u64 = 60;
 #[derive(Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthStatus {
-    logged_in: bool,
-    name: Option<String>,
-    email: Option<String>,
+    /// Whether a session is signed in.
+    pub(crate) logged_in: bool,
+    /// The account's name, when signed in.
+    pub(crate) name: Option<String>,
+    /// The account's email, when signed in.
+    pub(crate) email: Option<String>,
     /// The account's picture, when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -49,7 +52,7 @@ pub struct AuthStatus {
     /// there is no Secret Service), when that is why the player shows as signed out.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    keychain_error: Option<String>,
+    pub(crate) keychain_error: Option<String>,
     /// Signed out because the session expired (cyber-auth refused its refresh token), not by
     /// the player: said until the next sign-in, so the app can tell them why.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -4,15 +4,17 @@
 
 use std::collections::VecDeque;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::args::{Machine, SetupFor, Storage, Tools};
-use super::{Context, Exit, Failure, Output, by_id, to_json};
+use super::labs::InstalledLab;
+use super::{Context, Exit, Failure, Output, by_id, id_of};
 use crate::account::auth::AuthStatus;
 use crate::commands::server::HostList;
 use crate::error::Error;
 use crate::machine::setup::run::{Event, OnFailure, Outcome, left_alone, walk, would};
-use crate::machine::setup::{Plan, SetupPath, Wanted, plan};
+use crate::machine::setup::{Action, Plan, SetupPath, Wanted, plan};
 use crate::machine::storage::Storage as Stored;
 use crate::machine::system::{SystemReport, Tool, system_check};
 use crate::machine::tools::install::{self, Dependency};
@@ -36,13 +38,7 @@ pub(super) async fn machine(command: Machine, ctx: &Context, out: &mut Output<'_
         },
         Machine::Tools(Tools::List) => {
             let tools = uninstall::installed_tools(ctx.dirs.clone()).await;
-            out.finish(to_json(&tools), |t| {
-                lines_of(
-                    t,
-                    |t| format!("{} ({})", t["name"].as_str().unwrap_or_default(), t["dependency"].as_str().unwrap_or_default()),
-                    "Cyber CTF installed no tool here.",
-                )
-            })
+            out.show(Ok(tools), |t| lines_of(t, |t| format!("{} ({})", t.name, id_of(&t.dependency)), "Cyber CTF installed no tool here."))
         }
         Machine::Tools(Tools::Install { tool }) => tool_change(ctx, out, &tool, Change::Install).await,
         Machine::Tools(Tools::Remove { tool }) => tool_change(ctx, out, &tool, Change::Remove).await,
@@ -65,36 +61,85 @@ fn wanted(paths: &[SetupFor], providers: &[String], engine: Option<&str>) -> Res
     Ok(Wanted { paths, engine, hypervisors })
 }
 
-/// The plan `p` as JSON: each step with its item, kind, action and what it does.
-fn plan_json(p: &Plan) -> Value {
-    let steps: Vec<Value> = p
+/// A setup's plan as the command line shows it: each step with its item, kind, action and what
+/// it does.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanShown<'a> {
+    /// What to do, in order.
+    steps: Vec<StepShown<'a>>,
+    /// The hypervisor set up, when VMs are wanted and one can be.
+    hypervisor: Option<isothrum_machine::providers::Provider>,
+    /// The wanted hypervisors not set up, each with why.
+    passed_over: Vec<PassedOverShown>,
+    /// Every item the setup covers.
+    items: &'a [String],
+}
+
+/// A step of a [`PlanShown`].
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StepShown<'a> {
+    /// The item it is about.
+    item: &'a str,
+    /// The kind of its action.
+    kind: &'static str,
+    /// Its action.
+    action: &'a Action,
+    /// What it does (`would …`), or why the setup leaves it alone.
+    does: Option<String>,
+    /// Whether it ends a pass (a restart, a new login).
+    ends_pass: bool,
+}
+
+/// A hypervisor a [`PlanShown`] passes over, and why.
+#[derive(Serialize)]
+struct PassedOverShown {
+    /// The hypervisor.
+    provider: isothrum_machine::providers::Provider,
+    /// Why, in the setup's words.
+    why: String,
+}
+
+/// The plan `p` as the command line shows it.
+fn plan_shown(p: &Plan) -> PlanShown<'_> {
+    let steps = p
         .steps
         .iter()
         .map(|s| {
             let does = would(&s.action).or_else(|| {
-                left_alone(&s.action).map(|o| serde_json::to_value(o).map(|v| v["note"].as_str().unwrap_or_default().to_owned()).unwrap_or_default())
+                left_alone(&s.action).map(|o| match o {
+                    Outcome::Done(n) | Outcome::Skipped(n) | Outcome::Failed(n) => n,
+                })
             });
-            json!({ "item": s.item, "kind": s.action.kind(), "action": s.action, "does": does, "endsPass": s.action.ends_pass() })
+            StepShown { item: &s.item, kind: s.action.kind(), action: &s.action, does, ends_pass: s.action.ends_pass() }
         })
         .collect();
-    let passed_over: Vec<Value> =
-        p.passed_over.iter().map(|(provider, why)| json!({ "provider": provider, "why": crate::machine::setup::passed_over_said(*provider, why) })).collect();
-    json!({ "steps": steps, "hypervisor": p.hypervisor, "passedOver": passed_over, "items": p.items })
+    let passed_over = p
+        .passed_over
+        .iter()
+        .map(|(provider, why)| PassedOverShown { provider: *provider, why: crate::machine::setup::passed_over_said(*provider, why) })
+        .collect();
+    PlanShown { steps, hypervisor: p.hypervisor, passed_over, items: &p.items }
+}
+
+/// A setup's dry run: its plan, nothing run.
+#[derive(Serialize)]
+struct Planned<'a> {
+    /// The plan.
+    plan: PlanShown<'a>,
+    /// Whether it ran: never in a dry run.
+    ran: bool,
 }
 
 /// A plan as text: its steps in order, the hypervisors passed over.
-fn plan_text(p: &Value) -> String {
-    let mut lines: Vec<String> = p["steps"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|s| format!("  {}: {}", s["item"].as_str().unwrap_or_default(), s["does"].as_str().unwrap_or_default()))
-        .collect();
+fn plan_text(p: &PlanShown<'_>) -> String {
+    let mut lines: Vec<String> = p.steps.iter().map(|s| format!("  {}: {}", s.item, s.does.as_deref().unwrap_or_default())).collect();
     if lines.is_empty() {
         lines.push("Nothing to do: this machine is set up.".into());
     }
-    for o in p["passedOver"].as_array().into_iter().flatten() {
-        lines.push(format!("  {} passed over: {}", o["provider"].as_str().unwrap_or_default(), o["why"].as_str().unwrap_or_default()));
+    for o in &p.passed_over {
+        lines.push(format!("  {} passed over: {}", id_of(&o.provider), o.why));
     }
     lines.join("\n")
 }
@@ -106,9 +151,9 @@ fn plan_text(p: &Value) -> String {
 async fn setup(ctx: &Context, out: &mut Output<'_>, wanted: Wanted, dry_run: bool) -> Exit {
     let report = system_check(ctx.dirs.clone()).await;
     let first = plan(&report, &report.setup, &wanted);
-    let shown = plan_json(&first);
+    let shown = plan_shown(&first);
     if dry_run || first.steps.is_empty() {
-        return out.finish(Ok(json!({ "plan": shown, "ran": false })), |v| plan_text(&v["plan"]));
+        return out.show(Ok(Planned { plan: shown, ran: false }), |p| plan_text(&p.plan));
     }
     out.say(&plan_text(&shown));
     if let Err(e) = ctx.confirm(out, &format!("Set this machine up ({} steps)", first.steps.len())) {
@@ -290,7 +335,7 @@ struct Report {
     /// Why they couldn't.
     servers_error: Option<String>,
     /// The installed labs, when they could be listed.
-    labs: Option<Value>,
+    labs: Option<Vec<InstalledLab>>,
     /// Why they couldn't.
     labs_error: Option<String>,
 }
@@ -316,7 +361,7 @@ async fn report(ctx: &Context) -> Report {
 fn doctor_text(r: &Report) -> String {
     let who = r.account.signed_in_as().map_or_else(|| "signed out".to_owned(), |email| format!("signed in as {email}"));
     let servers = r.servers.as_ref().map_or(0, |l| l.hosts.len());
-    let labs = r.labs.as_ref().and_then(Value::as_array).map_or(0, Vec::len);
+    let labs = r.labs.as_ref().map_or(0, Vec::len);
     [
         format!("cyberctf {}", env!("CARGO_PKG_VERSION")),
         format!("data: {}", r.data_dir.as_deref().unwrap_or("unknown")),
@@ -348,9 +393,9 @@ fn check_text(r: &SystemReport) -> String {
     .join("\n")
 }
 
-/// The items of the array `v`, one a line by `line`, or `empty` when there are none.
-fn lines_of(v: &Value, line: impl Fn(&Value) -> String, empty: &str) -> String {
-    let lines: Vec<String> = v.as_array().into_iter().flatten().map(line).collect();
+/// The `items`, one a line by `line`, or `empty` when there are none.
+fn lines_of<T>(items: &[T], line: impl Fn(&T) -> String, empty: &str) -> String {
+    let lines: Vec<String> = items.iter().map(line).collect();
     if lines.is_empty() { empty.to_owned() } else { lines.join("\n") }
 }
 

@@ -4,34 +4,38 @@
 
 use std::path::Path;
 
+use isothrum_client::v1::OperationRow;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::args::{AttackBox, LabArg, Labs, RuntimeArg, StartArgs};
 use super::output::masked;
-use super::{Answer, Context, Exit, Failure, Output, to_json};
+use super::{Answer, Context, Exit, Failure, Output, id_of, to_json};
 use crate::commands::labs::{box_status_in, check_in, local_request, remove_in, sign_in_in, start_checked, status_in, tools_in};
 use crate::labs::LaunchRequest;
 use crate::machine::system::docker::Engine;
 use crate::run_service::{AttachPick, LocalRunService, Request, RunEvent, RunService};
+use crate::runtime::attack_box::{AttackStatus, SignIn};
+use crate::runtime::lab::Observer;
 use crate::runtime::paths::{installed_lab_dir, lab_dir, labs_root};
 use crate::runtime::placement;
 use crate::runtime::providers::Provider;
-use crate::runtime::{Park, Runtime};
+use crate::runtime::{LabStatus, Park, Runtime, docker};
 
 /// Runs a lab command.
 pub(super) async fn labs(command: Labs, ctx: &Context, out: &mut Output<'_>) -> Exit {
     match command {
         Labs::List => {
             let answer = list(ctx).await;
-            out.finish(answer, list_text)
+            out.show(answer, |labs| list_text(labs))
         }
         Labs::Show { lab, show_secrets } => {
             let answer = show(ctx, &lab, show_secrets).await;
-            out.finish(answer, show_text)
+            out.show(answer, show_text)
         }
         Labs::Status { lab } => {
             let answer = status(ctx, &lab).await;
-            out.finish(answer, status_text)
+            out.show(answer, status_text)
         }
         Labs::Install { folder } => match local_request(folder) {
             Ok(request) => operate(ctx, out, request).await,
@@ -71,7 +75,7 @@ pub(super) async fn attack_box(command: AttackBox, ctx: &Context, out: &mut Outp
         AttackBox::Stop { lab } => on_lab(ctx, out, &lab, |lab_id, runtime| Request::DetachBox { lab_id, runtime }).await,
         AttackBox::Status { lab, show_secrets } => {
             let answer = box_status(ctx, &lab, show_secrets).await;
-            out.finish(answer, box_text)
+            out.show(answer, box_text)
         }
     }
 }
@@ -190,9 +194,28 @@ async fn operate(ctx: &Context, out: &mut Output<'_>, request: Request) -> Exit 
     out.fail(&Failure::of_operation(crate::error::Error::Invalid("the operation ended without a verdict".into()).to_wire(), Some(operation.to_string())))
 }
 
+/// A lab installed here, as `labs list` lists it.
+#[derive(Serialize)]
+pub(super) struct InstalledLab {
+    /// Its id.
+    id: String,
+    /// The name its spec gives it, if any.
+    name: Option<String>,
+    /// How it runs.
+    runtime: Runtime,
+    /// Imported from a folder rather than installed from the catalogue.
+    imported: bool,
+    /// The saved server or cloud account it runs on, when it runs on one.
+    host: Option<String>,
+    /// Whether it runs here.
+    running: bool,
+    /// Whether an operation acts on it.
+    busy: bool,
+}
+
 /// The labs installed here, each with its name, runtime, the host it runs on, whether it runs and
 /// whether an operation acts on it.
-pub(super) async fn list(ctx: &Context) -> Answer {
+pub(super) async fn list(ctx: &Context) -> Result<Vec<InstalledLab>, Failure> {
     let root = labs_root(&ctx.dirs)?;
     let mut ids: Vec<String> = std::fs::read_dir(&root)
         .map(|entries| entries.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|id| crate::runtime::validate_id(id).is_ok()).collect())
@@ -204,17 +227,17 @@ pub(super) async fn list(ctx: &Context) -> Answer {
     let mut labs = Vec::new();
     for id in ids {
         let Some(dir) = installed_lab_dir(&ctx.dirs, &id)? else { continue };
-        labs.push(json!({
-            "id": id,
-            "name": spec_name(&dir),
-            "runtime": declared_runtime(&dir),
-            "imported": imported.contains(&id),
-            "host": crate::runtime::recorded::Recorded::of(&ctx.dirs, &id).await.ok().and_then(|r| r.host().map(str::to_owned)),
-            "running": running.contains(&id),
-            "busy": busy.contains(&id),
-        }));
+        labs.push(InstalledLab {
+            name: spec_name(&dir),
+            runtime: declared_runtime(&dir),
+            imported: imported.contains(&id),
+            host: crate::runtime::recorded::Recorded::of(&ctx.dirs, &id).await.ok().and_then(|r| r.host().map(str::to_owned)),
+            running: running.contains(&id),
+            busy: busy.contains(&id),
+            id,
+        });
     }
-    Ok(Value::Array(labs))
+    Ok(labs)
 }
 
 /// The `name` the lab's spec gives it, if any.
@@ -224,106 +247,123 @@ fn spec_name(dir: &Path) -> Option<String> {
 }
 
 /// [`list`] as text: one lab a line.
-fn list_text(labs: &Value) -> String {
+fn list_text(labs: &[InstalledLab]) -> String {
     let rows: Vec<String> = labs
-        .as_array()
-        .into_iter()
-        .flatten()
+        .iter()
         .map(|l| {
-            let state = if l["busy"] == true {
+            let state = if l.busy {
                 "busy"
-            } else if l["running"] == true {
+            } else if l.running {
                 "running"
             } else {
                 "stopped"
             };
-            format!(
-                "{:<32} {:<8} {:<8} {}",
-                l["id"].as_str().unwrap_or_default(),
-                l["runtime"].as_str().unwrap_or_default(),
-                state,
-                l["name"].as_str().unwrap_or_default()
-            )
+            format!("{:<32} {:<8} {:<8} {}", l.id, l.runtime.tag(), state, l.name.as_deref().unwrap_or_default())
         })
         .collect();
     if rows.is_empty() { "No lab is installed.".into() } else { rows.join("\n") }
 }
 
+/// A lab as the lab page's details card shows it, as `labs show` answers it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LabShown {
+    /// The lab.
+    id: String,
+    /// How it runs.
+    runtime: Runtime,
+    /// Its status: machines, ports, network, where it runs, what it exposes.
+    status: LabStatus,
+    /// Its observers.
+    tools: Vec<Observer>,
+    /// The attack box's sign-in, when it asks for one.
+    attack_box: Option<SignIn>,
+    /// Whether its last launch failed.
+    last_launch_failed: bool,
+}
+
 /// What the lab page's details card shows of lab `lab`: its status (machines, ports, network,
 /// where it runs, what it exposes), its observers, the attack box's sign-in; secrets masked
 /// unless `show_secrets`.
-async fn show(ctx: &Context, lab: &LabArg, show_secrets: bool) -> Answer {
+async fn show(ctx: &Context, lab: &LabArg, show_secrets: bool) -> Result<LabShown, Failure> {
     let runtime = with_runtime(ctx, lab)?;
     let mut status = status_in(&ctx.dirs, &lab.id, runtime).await?;
     for output in status.outputs.iter_mut().filter(|o| o.sensitive) {
         output.value = masked(&output.value, show_secrets);
     }
     let tools = tools_in(&ctx.dirs, &lab.id, runtime).await?;
-    let sign_in = sign_in_in(&ctx.dirs, &lab.id)?.map(|s| json!({ "user": s.user, "password": masked(&s.password, show_secrets) }));
-    let failed = crate::runtime::isothrum::last_run_failed(&ctx.dirs, &lab.id).await;
-    Ok(json!({ "id": lab.id, "runtime": runtime, "status": to_json(&status)?, "tools": to_json(&tools)?, "attackBox": sign_in, "lastLaunchFailed": failed }))
+    let attack_box = sign_in_in(&ctx.dirs, &lab.id)?.map(|s| masked_sign_in(s, show_secrets));
+    let last_launch_failed = crate::runtime::isothrum::last_run_failed(&ctx.dirs, &lab.id).await;
+    Ok(LabShown { id: lab.id.clone(), runtime, status, tools, attack_box, last_launch_failed })
+}
+
+/// The sign-in `s`, its password masked unless `show`.
+fn masked_sign_in(s: SignIn, show: bool) -> SignIn {
+    SignIn { password: masked(&s.password, show), ..s }
 }
 
 /// [`show`] as the details card reads.
-fn show_text(lab: &Value) -> String {
-    let s = &lab["status"];
-    let mut lines = vec![format!("{} ({})", lab["id"].as_str().unwrap_or_default(), lab["runtime"].as_str().unwrap_or_default()), state_line(s)];
-    if let Some(url) = s["url"].as_str() {
+fn show_text(lab: &LabShown) -> String {
+    let s = &lab.status;
+    let mut lines = vec![format!("{} ({})", lab.id, lab.runtime.tag()), state_line(s)];
+    if let Some(url) = &s.url {
         lines.push(format!("url: {url}"));
     }
-    for m in s["machines"].as_array().into_iter().flatten().filter(|m| m["infra"] != true) {
-        let ports: Vec<String> = m["ports"].as_array().into_iter().flatten().map(|p| format!("{}->{}", p["published"], p["target"])).collect();
-        lines.push(format!(
-            "  {} {} {} {}",
-            m["name"].as_str().unwrap_or_default(),
-            m["state"].as_str().unwrap_or_default(),
-            m["ip"].as_str().unwrap_or_default(),
-            ports.join(" ")
-        ));
+    for m in s.machines.iter().filter(|m| !m.infra) {
+        let ports: Vec<String> = m.ports.iter().map(|p| format!("{}->{}", p.published.map_or(0, isothrum_runner::HostPort::get), p.target)).collect();
+        lines.push(format!("  {} {} {} {}", m.name, m.state, m.ip, ports.join(" ")));
     }
-    for o in s["outputs"].as_array().into_iter().flatten() {
-        lines.push(format!("{}: {}", o["name"].as_str().unwrap_or_default(), o["value"].as_str().unwrap_or_default()));
+    for o in &s.outputs {
+        lines.push(format!("{}: {}", o.name, o.value));
     }
-    if let Some(b) = lab["attackBox"].as_object() {
-        lines.push(format!("attack box: {} / {}", b["user"].as_str().unwrap_or_default(), b["password"].as_str().unwrap_or_default()));
+    if let Some(b) = &lab.attack_box {
+        lines.push(format!("attack box: {} / {}", b.user, b.password));
     }
-    if lab["lastLaunchFailed"] == true {
+    if lab.last_launch_failed {
         lines.push("its last launch failed: `cyberctf labs logs` shows why".into());
     }
     lines.join("\n")
 }
 
 /// Whether a status `s` runs, is parked, and where.
-fn state_line(s: &Value) -> String {
-    let state = if s["running"] == true {
+fn state_line(s: &LabStatus) -> String {
+    let state = if s.running {
         "running".to_owned()
-    } else if let Some(p) = s["parked"].as_str() {
-        format!("parked ({p})")
+    } else if let Some(p) = s.parked {
+        format!("parked ({})", id_of(&p))
     } else {
         "not running".to_owned()
     };
-    let place = [s["place"].as_str(), s["provider"].as_str(), s["host"].as_str()].into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let place = s.place.map(|p| id_of(&p));
+    let place = [place.as_deref(), s.provider.as_deref(), s.host.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(", ");
     if place.is_empty() { state } else { format!("{state} ({place})") }
 }
 
+/// A lab's status and its exploitability check, as `labs status` answers it.
+#[derive(Serialize)]
+struct LabState {
+    /// The lab.
+    id: String,
+    /// How it runs.
+    runtime: Runtime,
+    /// Its status.
+    status: LabStatus,
+    /// Its exploitability check, when it runs.
+    check: Option<docker::Check>,
+}
+
 /// Lab `lab`'s status, and its exploitability check where it runs.
-async fn status(ctx: &Context, lab: &LabArg) -> Answer {
+async fn status(ctx: &Context, lab: &LabArg) -> Result<LabState, Failure> {
     let runtime = with_runtime(ctx, lab)?;
     let status = status_in(&ctx.dirs, &lab.id, runtime).await?;
-    let check = if status.running { Some(to_json(&check_in(&ctx.dirs, &lab.id, runtime).await?)?) } else { None };
-    Ok(json!({ "id": lab.id, "runtime": runtime, "status": to_json(&status)?, "check": check }))
+    let check = if status.running { Some(check_in(&ctx.dirs, &lab.id, runtime).await?) } else { None };
+    Ok(LabState { id: lab.id.clone(), runtime, status, check })
 }
 
 /// [`status`] as text.
-fn status_text(lab: &Value) -> String {
-    let s = &lab["status"];
-    let machines: Vec<String> = s["machines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|m| format!("  {} {}", m["name"].as_str().unwrap_or_default(), m["state"].as_str().unwrap_or_default()))
-        .collect();
-    std::iter::once(format!("{}: {}", lab["id"].as_str().unwrap_or_default(), state_line(s))).chain(machines).collect::<Vec<_>>().join("\n")
+fn status_text(lab: &LabState) -> String {
+    let machines = lab.status.machines.iter().map(|m| format!("  {} {}", m.name, m.state));
+    std::iter::once(format!("{}: {}", lab.id, state_line(&lab.status))).chain(machines).collect::<Vec<_>>().join("\n")
 }
 
 /// Removes lab `id`, confirmed.
@@ -343,9 +383,10 @@ async fn logs(ctx: &Context, out: &mut Output<'_>, id: &str, follow: bool) -> Ex
         Ok(journal) => journal,
         Err(e) => return out.fail(&e.into()),
     };
-    let running = journal.as_array().into_iter().flatten().any(|o| o["ended"].is_null());
+    let running = journal.iter().any(|o| o.ended.is_none());
     if !(follow && running) {
-        return out.finish(Ok(json!({ "lab": id, "running": running, "operations": journal })), |l| journal_text(&l["operations"]));
+        let journal = Journal { lab: id.to_owned(), running, operations: Some(journal) };
+        return out.show(Ok(journal), |j| journal_text(j.operations.as_deref().unwrap_or_default()));
     }
     let mut lines = Vec::new();
     let followed = crate::runtime::isothrum::follow_under_way(&ctx.dirs, id, &mut |line| lines.push(line)).await;
@@ -353,49 +394,71 @@ async fn logs(ctx: &Context, out: &mut Output<'_>, id: &str, follow: bool) -> Ex
         out.event(&json!({ "kind": "log", "labId": id, "line": line }), Some(line));
     }
     match followed {
-        Ok(()) => out.finish(Ok(json!({ "lab": id, "running": false })), |_| String::new()),
+        Ok(()) => out.show(Ok(Journal { lab: id.to_owned(), running: false, operations: None }), |_| String::new()),
         Err(e) => out.fail(&e.into()),
     }
 }
 
+/// A lab's run's journal, as `labs logs` answers it.
+#[derive(Serialize)]
+struct Journal {
+    /// The lab.
+    lab: String,
+    /// Whether an operation is under way.
+    running: bool,
+    /// Its operations, newest first; none once they were followed to their end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operations: Option<Vec<OperationRow>>,
+}
+
 /// A run's journal as text: one line per operation, newest first.
-fn journal_text(operations: &Value) -> String {
+fn journal_text(operations: &[OperationRow]) -> String {
     let lines: Vec<String> = operations
-        .as_array()
-        .into_iter()
-        .flatten()
+        .iter()
         .map(|o| {
-            let ended = if o["ended"].is_null() { "under way".to_owned() } else { o["ended"].to_string() };
-            format!("{} {} {}", o["queued_at"].as_str().unwrap_or_default(), o["op"].as_str().unwrap_or_default(), ended)
+            let ended = o.ended.as_ref().map_or_else(|| "under way".to_owned(), |e| format!("{} at {}", id_of(&e.outcome), e.at));
+            format!("{} {} {ended}", o.queued_at, o.op)
         })
         .collect();
     if lines.is_empty() { "no operation recorded".to_owned() } else { lines.join("\n") }
 }
 
+/// The attack box of a lab, as `attack-box status` answers it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BoxShown {
+    /// The lab.
+    lab: String,
+    /// The box's state, address and networks.
+    status: AttackStatus,
+    /// Its sign-in, when it asks for one.
+    sign_in: Option<SignIn>,
+}
+
 /// The attack box of lab `lab`: its state, address, networks and sign-in.
-async fn box_status(ctx: &Context, lab: &LabArg, show_secrets: bool) -> Answer {
+async fn box_status(ctx: &Context, lab: &LabArg, show_secrets: bool) -> Result<BoxShown, Failure> {
     let runtime = with_runtime(ctx, lab)?;
     let status = box_status_in(&ctx.dirs, &lab.id, runtime).await?;
-    let sign_in = sign_in_in(&ctx.dirs, &lab.id)?.map(|s| json!({ "user": s.user, "password": masked(&s.password, show_secrets) }));
-    Ok(json!({ "lab": lab.id, "status": to_json(&status)?, "signIn": sign_in }))
+    let sign_in = sign_in_in(&ctx.dirs, &lab.id)?.map(|s| masked_sign_in(s, show_secrets));
+    Ok(BoxShown { lab: lab.id.clone(), status, sign_in })
 }
 
 /// [`box_status`] as text.
-fn box_text(b: &Value) -> String {
-    let s = &b["status"];
-    let state = if s["running"] == true {
+fn box_text(b: &BoxShown) -> String {
+    let s = &b.status;
+    let state = if s.running {
         "running"
-    } else if s["reachable"] == true {
+    } else if s.reachable {
         "not running"
     } else {
         "unreachable"
     };
-    let mut lines = vec![format!("attack box of {}: {state}", b["lab"].as_str().unwrap_or_default())];
-    if let Some(ip) = s["ip"].as_str().filter(|ip| !ip.is_empty()) {
-        lines.push(format!("ip: {ip} ({})", s["labNetwork"].as_str().unwrap_or_default()));
+    let mut lines = vec![format!("attack box of {}: {state}", b.lab)];
+    if !s.ip.is_empty() {
+        lines.push(format!("ip: {} ({})", s.ip, s.lab_network));
     }
-    if let Some(si) = b["signIn"].as_object() {
-        lines.push(format!("sign in: {} / {}", si["user"].as_str().unwrap_or_default(), si["password"].as_str().unwrap_or_default()));
+    if let Some(si) = &b.sign_in {
+        lines.push(format!("sign in: {} / {}", si.user, si.password));
     }
     lines.join("\n")
 }

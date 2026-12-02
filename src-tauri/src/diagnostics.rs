@@ -87,7 +87,7 @@ pub(crate) fn write(sources: &Sources, host_report: &Value, runner: Result<colle
     ];
     let logs = sources.log_dir.as_deref().map(|d| collect::logs(d, "logs")).unwrap_or_default();
     files.extend(logs.into_iter().chain(collect::service_log(&sources.dirs)).map(|f| (f.name, f.text)));
-    files.extend(journals.into_iter().map(|j| (format!("operations/{}.json", j.lab), pretty(&j.operations))));
+    files.extend(journals.into_iter().map(|j| (format!("operations/{}.json", j.lab), pretty(&serde_json::to_value(&j.operations).unwrap_or_default()))));
     let clean: Vec<(String, String)> = files.into_iter().map(|(name, text)| (name, scrubber.scrub(&text))).collect();
     let bytes = archive(&clean).map_err(|e| Error::Invalid(format!("the diagnostics bundle couldn't be built: {e}")))?;
     crate::platform::atomic_file::write_private(out, bytes)
