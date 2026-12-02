@@ -62,9 +62,10 @@ export function LabDetail(props: LabDetailProps) {
           {placement === "top" && deploy}
           <LabPanels page={page} props={props} meta={meta} network={!above} />
           {placement === "bottom" && deploy}
-          <LabObjectives page={page} props={props} />
-          {/* The brief is the catalogue's: an imported lab has none. */}
+          {/* The brief first: it sets the scene (and the lab's accounts) the objectives build on.
+              It is the catalogue's: an imported lab has none. */}
           {!lab.imported && <LabBrief labId={lab.id} />}
+          <LabObjectives page={page} props={props} />
         </div>
 
         <LabSideRail page={page} props={props} meta={meta} cost={cost} />

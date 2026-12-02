@@ -259,7 +259,6 @@ describe("a lab whose brief can't be read", () => {
     render(<LabBrief labId="lab-sqli" />);
     await flush();
     expect(document.body.textContent).toContain("Couldn't read the brief (the website is offline).");
-    expect(document.body.textContent).not.toContain("No briefing for this lab yet.");
   });
 
   // Clean Code ch.13: an answer for a lab the page moved away from used to land last and show
@@ -289,10 +288,13 @@ describe("a lab whose brief can't be read", () => {
     expect(document.body.textContent).not.toContain("Brief of lab A");
   });
 
-  it("says a lab without a brief has none", async () => {
-    installTauri({ api_query: () => ({ labs: [{ contentMd: null }] }) });
-    render(<LabBrief labId="lab-sqli" />);
-    await flush();
-    expect(document.body.textContent).toContain("No briefing for this lab yet.");
+  it("shows no Brief panel for a lab without a brief", async () => {
+    for (const contentMd of [null, "", "  \n"]) {
+      installTauri({ api_query: () => ({ labs: [{ contentMd }] }) });
+      const { container, unmount } = render(<LabBrief labId="lab-sqli" />);
+      await flush();
+      expect(container.textContent).toBe("");
+      unmount();
+    }
   });
 });

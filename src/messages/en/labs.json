@@ -30,7 +30,6 @@
   "brief": {
     "title": "Brief",
     "loading": "Loading the brief…",
-    "empty": "No briefing for this lab yet. Start it and dig in.",
     "readFailed": "Couldn't read the brief ({why})."
   },
   "health": {
