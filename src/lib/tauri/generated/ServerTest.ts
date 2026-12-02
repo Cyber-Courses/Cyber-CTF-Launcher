@@ -18,7 +18,11 @@ reachable: boolean,
  * Credentials verified (Proxmox API login). None when not checked (ESXi: SSH auth
  * is only exercised by Vagrant itself).
  */
-authenticated: boolean | null, latencyMs: number | null, message: string, 
+authenticated: boolean | null, latencyMs: number | null, 
+/**
+ * What the test found, in a sentence.
+ */
+message: string, 
 /**
  * The individual pre-flight checks (cloud accounts only; empty for servers). The UI shows
  * these as a checklist so a failure points at the exact thing to fix.

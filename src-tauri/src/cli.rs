@@ -223,6 +223,15 @@ pub(crate) fn to_json(value: &impl serde::Serialize) -> Answer {
     serde_json::to_value(value).map_err(|e| Failure::from(crate::error::Error::Invalid(format!("couldn't encode the answer: {e}"))))
 }
 
+/// The id `value` (a tool, an engine, a lab's place) goes by: its serde name, as [`by_id`] reads
+/// it back and the JSON says it.
+pub(crate) fn id_of(value: &impl serde::Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(id)) => id,
+        _ => String::new(),
+    }
+}
+
 /// The value named `id` of a kind the app names by id (a tool, an engine): `what` names the kind
 /// in the usage error for an unknown one.
 pub(crate) fn by_id<T: serde::de::DeserializeOwned>(what: &str, id: &str) -> Result<T, Failure> {

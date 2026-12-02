@@ -108,17 +108,16 @@ pub(crate) async fn last_run_failed(dirs: &crate::platform::AppDirs, id: &str) -
     record_of(dirs, id).await.ok().flatten().is_some_and(|r| r.state == isothrum_runner::RunState::Failed)
 }
 
-/// Lab `id`'s run's operations as the home's runner service journals them, newest first, as JSON
-/// (none when no service runs).
+/// Lab `id`'s run's operations as the home's runner service journals them, newest first (none
+/// when no service runs).
 ///
 /// # Errors
 ///
 /// The journal can't be read.
-pub(crate) async fn journal_of(dirs: &crate::platform::AppDirs, id: &str) -> Result<serde_json::Value> {
+pub(crate) async fn journal_of(dirs: &crate::platform::AppDirs, id: &str) -> Result<Vec<isothrum_client::v1::OperationRow>> {
     let home = paths::runner_home(dirs)?;
     let name = RunName::new(&super::docker::project(id)).map_err(|e| errors::coded(&e.report()))?;
-    let rows = remote::journal(&home, &name).await.map_err(Error::Invalid)?;
-    serde_json::to_value(rows).map_err(|e| Error::Invalid(e.to_string()))
+    remote::journal(&home, &name).await.map_err(Error::Invalid)
 }
 
 /// Follows lab `id`'s run's operations under way in the home's runner service to their end, their

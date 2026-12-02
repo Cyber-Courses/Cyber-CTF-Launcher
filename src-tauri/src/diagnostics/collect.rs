@@ -97,7 +97,7 @@ pub(crate) struct Journal {
     /// The lab.
     pub lab: String,
     /// Its operations (each one's op, when it was queued, started and ended, and how).
-    pub operations: Value,
+    pub operations: Vec<isothrum_client::v1::OperationRow>,
 }
 
 /// Each run's last operation, as the Isothrum runner records it (its `runs()`, the launcher's
