@@ -14,8 +14,8 @@ import { describeError } from "@/lib/errors";
 /** The brief as read: its markdown (null: the lab has none), or why it couldn't be read. */
 type BriefRead = { content: string | null } | { error: string };
 
-/** The lab's brief (markdown from CyberBackend). A failed read is said as one, never as a lab
- *  without a brief. */
+/** The lab's brief (markdown from CyberBackend). A lab without one shows no panel at all; a
+ *  failed read is said as one, never taken for a lab without a brief. */
 export function LabBrief({ labId }: { labId: string }) {
   const t = useT();
   // The read and the lab it is for: the page can move to another lab while one is read, and a
@@ -38,6 +38,8 @@ export function LabBrief({ labId }: { labId: string }) {
       shown = false;
     };
   }, [labId]);
+  // No brief (none, or only blank lines): nothing to show, so no panel.
+  if (read && "content" in read && !read.content?.trim()) return null;
   return (
     <Panel>
       <PanelHeader title={t("labs.brief.title")} />
@@ -48,10 +50,8 @@ export function LabBrief({ labId }: { labId: string }) {
           </div>
         ) : "error" in read ? (
           <p className="text-[0.8125rem] text-muted-foreground">{t("labs.brief.readFailed", { why: read.error })}</p>
-        ) : read.content ? (
-          <Markdown content={read.content} className={cn("space-y-3 text-[0.8125rem] leading-relaxed text-foreground", PROSE)} />
         ) : (
-          <p className="text-[0.8125rem] text-muted-foreground">{t("labs.brief.empty")}</p>
+          <Markdown content={read.content ?? ""} className={cn("space-y-3 text-[0.8125rem] leading-relaxed text-foreground", PROSE)} />
         )}
       </div>
     </Panel>

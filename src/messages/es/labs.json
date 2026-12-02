@@ -30,7 +30,6 @@
   "brief": {
     "title": "Briefing",
     "loading": "Cargando el briefing…",
-    "empty": "Este lab aún no tiene briefing. Inícialo y ponte manos a la obra.",
     "readFailed": "No se pudo leer el briefing ({why})."
   },
   "health": {
