@@ -221,6 +221,13 @@ fn every_layer_names_only_the_layers_below_it() {
                 let up: Vec<&str> = named().filter(|m| ["app", "commands"].contains(m)).collect();
                 assert!(up.is_empty(), "{rel} reaches up from a domain layer into {up:?}");
             }
+            // The run service is a domain layer too: the commands and the app shell use it, never
+            // the other way. Its shipped code only: its tests drive it through the app's commands,
+            // as the webview does.
+            "run_service" => {
+                let up: Vec<&str> = code.iter().map(String::as_str).filter(|m| ["app", "commands"].contains(m)).collect();
+                assert!(up.is_empty(), "{rel} reaches up from the run service into {up:?}");
+            }
             _ => {}
         }
     }

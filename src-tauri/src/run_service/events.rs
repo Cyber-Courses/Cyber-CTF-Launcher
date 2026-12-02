@@ -13,7 +13,9 @@ use crate::error::Wire;
 use crate::runtime::deploy_log::DeployStep;
 use crate::runtime::{LabStatus, Operation, Runtime};
 
-pub use crate::app::events::RUN_EVENT;
+/// The event a lab operation's start, log line, step or end reaches the webview by (the app
+/// shell emits it, `crate::app::events`); its payload is the event with its cursor ([`Cursored`]).
+pub const RUN_EVENT: &str = "run-event";
 
 /// How many events are kept for a window that (re)loads: a VM start's log is some thousands of
 /// lines, and a window wants the ones of the operations still running and the last ones ended.

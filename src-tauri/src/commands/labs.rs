@@ -18,7 +18,7 @@ use crate::run_service::{self, AttachPick, OperationId, Request};
 use crate::runtime::attack_box::AttackStatus;
 use crate::runtime::paths::{installed_lab_dir, lab_dir};
 use crate::runtime::placement::{self, Placement};
-use crate::runtime::{LabStatus, Park, Runtime, attack_box, docker, lab, status, terminal_launch};
+use crate::runtime::{LabStatus, Park, Runtime, attack_box, docker, lab, terminal_launch};
 
 /// Starts a lab where `placement` says, taken as it is (see [`labs::prepare_launch`]): the
 /// operation's id, its log and end as run events.
@@ -155,11 +155,9 @@ pub async fn lab_status(app: AppHandle, id: String, runtime: Runtime) -> Result<
     status_in(&AppDirs::from(&app), &id, runtime).await
 }
 
-/// [`lab_status`], in the app whose folders are `dirs`.
-pub(crate) async fn status_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<LabStatus> {
-    let Some(dir) = installed_lab_dir(dirs, id)? else { return Ok(LabStatus::default()) };
-    status::status(dirs, &dir, id, runtime).await
-}
+/// [`lab_status`], in the app whose folders are `dirs` (the runtime's: the run service's watch
+/// reads it too).
+pub(crate) use crate::runtime::status::status_in;
 
 /// Watches `labs` (each with its catalogue runtime), `open` among them looked at closely (a lab
 /// page shows it): their statuses, and what the scan of this machine sees up, come as run events
