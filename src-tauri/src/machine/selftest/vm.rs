@@ -2,10 +2,11 @@
 //! local hypervisor, through a runner of its own. The hypervisor it runs on and the test box's
 //! download are decided here; each step is said here, in the app's words.
 
+use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+
+use tokio::sync::watch;
 
 use isothrum_machine::selftest::Progress;
 use isothrum_machine::selftest::hypervisor::{self, ADDRESSES, Choices, Failure, Found, Step, StepProgress, TestVm};
@@ -14,7 +15,6 @@ use isothrum_runner::BoxFuture;
 use super::Reporter;
 use crate::error::{Error, Result};
 use crate::platform::AppDirs;
-use crate::platform::sync::Busy;
 use crate::runtime::providers::{self, Provider};
 use crate::runtime::selftest_report::StepState;
 
@@ -23,10 +23,55 @@ pub(crate) const VM_NAME: &str = "CyberCTF test VM";
 /// The test VM's host name inside.
 const HOSTNAME: &str = "cyberctf-selftest";
 
-/// A test box download in flight (setup's, ahead of the test, or the test's): a second waits for it.
-static VM_BOX_DOWNLOADING: AtomicBool = AtomicBool::new(false);
-/// Last line of the box download, so a test waiting on it can show progress.
-static VM_BOX_PROGRESS: Mutex<String> = Mutex::new(String::new());
+/// A test box download in flight, as whoever waits on it sees it: started, its last progress line,
+/// then how it ended.
+#[derive(Clone, Debug, PartialEq)]
+enum Flight {
+    Started,
+    Line(String),
+    Done(std::result::Result<(), String>),
+}
+
+/// The box downloads in flight (setup's, ahead of the test, or the test's), one per box and
+/// provider: a second caller waits on the first's.
+static FLIGHTS: Mutex<BTreeMap<(isothrum_runner::Provider, &'static str), watch::Receiver<Flight>>> = Mutex::new(BTreeMap::new());
+
+/// A caller's turn at a box: download it, or wait on the download in flight.
+enum Turn {
+    Download(Downloading),
+    Wait(watch::Receiver<Flight>),
+}
+
+/// The one download of a box in flight, said to its waiters. Leaves [`FLIGHTS`] on drop, so a
+/// cancelled download frees the next caller to start its own (its waiters see the channel close).
+struct Downloading {
+    key: (isothrum_runner::Provider, &'static str),
+    said: watch::Sender<Flight>,
+}
+
+impl Downloading {
+    fn say(&self, flight: Flight) {
+        self.said.send_replace(flight);
+    }
+}
+
+impl Drop for Downloading {
+    fn drop(&mut self) {
+        // Its own entry: another is only made once this one is gone.
+        FLIGHTS.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.key);
+    }
+}
+
+/// The download of box `bx` for `p` when none is in flight, else a wait on the one that is.
+fn turn(p: isothrum_runner::Provider, bx: &'static str) -> Turn {
+    let mut flights = FLIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(rx) = flights.get(&(p, bx)) {
+        return Turn::Wait(rx.clone());
+    }
+    let (said, rx) = watch::channel(Flight::Started);
+    flights.insert((p, bx), rx);
+    Turn::Download(Downloading { key: (p, bx), said })
+}
 
 /// The local provider the VM test uses ([`providers::pick`] of the hypervisors ready here, Vagrant
 /// included): the preferred one (Settings) when it's ready, else the first ready one.
@@ -52,8 +97,8 @@ fn none_ready(preferred: Option<Provider>, statuses: &[providers::ProviderStatus
 }
 
 /// Makes sure box `bx` is here for `p`: added once (the app's runner records it, for Storage),
-/// or waited for while another download of it runs, its progress said to `on_line` either way.
-/// Whether it was there without being added by this call.
+/// or waited for while another download of it runs, its progress said to `on_line` either way and
+/// its failure returned. Whether it was there without being added by this call.
 pub(super) async fn ensure_box(dirs: &AppDirs, p: isothrum_runner::Provider, bx: &'static str, on_line: &(dyn Fn(String) + Send + Sync)) -> Result<bool> {
     let cx = providers::machine_selftest();
     let mut waited = false;
@@ -61,26 +106,37 @@ pub(super) async fn ensure_box(dirs: &AppDirs, p: isothrum_runner::Provider, bx:
         if hypervisor::box_for(&cx, p).await == Some((bx, true)) {
             return Ok(true);
         }
-        if let Some(_busy) = Busy::try_take(&VM_BOX_DOWNLOADING) {
-            on_line(format!("Downloading {bx} for {}, once…", p.id()));
-            let mut line = |l: &str| {
-                let l = box_line::shown(l);
-                if l.is_empty() {
-                    return;
-                }
-                if let Ok(mut last) = VM_BOX_PROGRESS.lock() {
-                    l.clone_into(&mut last);
-                }
-                on_line(l);
-            };
-            let added = hypervisor::add_box(&cx, p, bx, &mut line).await.map_err(Error::Invalid)?;
-            super::keep(dirs, added).await;
-            return Ok(waited);
-        }
+        let mut flight = match turn(p, bx) {
+            Turn::Download(downloading) => {
+                on_line(format!("Downloading {bx} for {}, once…", p.id()));
+                let mut line = |l: &str| {
+                    let l = box_line::shown(l);
+                    if !l.is_empty() {
+                        downloading.say(Flight::Line(l.clone()));
+                        on_line(l);
+                    }
+                };
+                let added = hypervisor::add_box(&cx, p, bx, &mut line).await;
+                downloading.say(Flight::Done(added.as_ref().map(drop).map_err(Clone::clone)));
+                super::keep(dirs, added.map_err(Error::Invalid)?).await;
+                return Ok(waited);
+            }
+            Turn::Wait(flight) => flight,
+        };
         waited = true;
-        let line = VM_BOX_PROGRESS.lock().map(|l| l.clone()).unwrap_or_default();
-        on_line(if line.trim().is_empty() { format!("Finishing the background download of {bx}…") } else { line });
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        loop {
+            let now = flight.borrow_and_update().clone();
+            match now {
+                Flight::Started => on_line(format!("Finishing the background download of {bx}…")),
+                Flight::Line(l) => on_line(l),
+                Flight::Done(Ok(())) => return Ok(true),
+                Flight::Done(Err(e)) => return Err(Error::Invalid(e)),
+            }
+            // Closed unfinished (that download was cancelled): look again, and download it here.
+            if flight.changed().await.is_err() {
+                break;
+            }
+        }
     }
 }
 

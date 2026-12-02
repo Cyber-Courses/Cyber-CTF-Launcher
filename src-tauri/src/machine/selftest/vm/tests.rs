@@ -106,30 +106,71 @@ async fn the_test_box_is_added_once_with_its_progress_said_then_found_there() {
     assert_eq!(tools.made("vagrant box add").len(), 1, "{:?}", tools.lines());
 }
 
-#[tokio::test]
-async fn a_test_waits_for_a_box_download_already_under_way_saying_its_progress() {
+/// How another caller's download of the test box ends, for a wait on it.
+enum Ends {
+    Done(std::result::Result<(), String>),
+    /// Dropped unfinished (the setup closed) once the box was there.
+    Cancelled,
+}
+
+/// A wait on another caller's download of the test box (the setup's), which says `lines` one at a
+/// time, then `ends`; never adding the box itself. What the wait returned and what it was told.
+async fn wait_on_another_download(lines: &[&str], ends: Ends) -> (Result<bool>, Vec<String>) {
     let _turn = FLIGHT.lock().await;
     let held = std::sync::Arc::<std::sync::atomic::AtomicBool>::default();
     let tools = vagrant_with_box(std::sync::Arc::clone(&held));
     let t = crate::testing::test_app::TestApp::new();
-    // Another download (the setup's) holds the box's flight, its last line said.
-    let other = Busy::try_take(&VM_BOX_DOWNLOADING).expect("no download under way yet");
-    "Downloading: 50%, 0:30 left".clone_into(&mut VM_BOX_PROGRESS.lock().unwrap());
+    let Turn::Download(other) = turn(isothrum_runner::Provider::Libvirt, "generic/alpine319") else { panic!("no download under way yet") };
     let (sent, mut said) = tokio::sync::mpsc::unbounded_channel();
     let on_line = move |l: String| {
         let _ = sent.send(l);
     };
     let dirs = t.dirs();
     let waited = ensure_box(&dirs, isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line);
-    let other_ends = async {
-        let first = said.recv().await.unwrap();
-        // The other download ends: the box is there.
-        held.store(true, std::sync::atomic::Ordering::Relaxed);
+    let other_runs = async {
+        let mut heard = vec![said.recv().await.unwrap()];
+        for line in lines {
+            other.say(Flight::Line((*line).to_owned()));
+            heard.push(said.recv().await.unwrap());
+        }
+        match ends {
+            Ends::Done(result) => {
+                held.store(result.is_ok(), std::sync::atomic::Ordering::Relaxed);
+                other.say(Flight::Done(result));
+            }
+            Ends::Cancelled => held.store(true, std::sync::atomic::Ordering::Relaxed),
+        }
         drop(other);
-        first
+        heard
     };
-    let (was_there, first) = tokio::join!(waited, other_ends);
-    assert_eq!(first, "Downloading: 50%, 0:30 left", "the other download's progress");
-    assert!(was_there.unwrap(), "there without this call adding it");
+    let (was_there, heard) = tokio::join!(waited, other_runs);
     assert!(tools.made("vagrant box add").is_empty(), "{:?}", tools.lines());
+    assert!(FLIGHTS.lock().unwrap().is_empty(), "the flight ended with its download");
+    (was_there, heard)
+}
+
+const WAITING: &str = "Finishing the background download of generic/alpine319…";
+
+#[tokio::test]
+async fn a_test_waits_for_a_box_download_already_under_way_saying_its_progress() {
+    // The other download is cancelled once the box is there: the wait looks again and finds it.
+    let (was_there, heard) = wait_on_another_download(&["Downloading: 50%, 0:30 left"], Ends::Cancelled).await;
+    assert_eq!(heard, [WAITING, "Downloading: 50%, 0:30 left"], "the other download's progress");
+    assert!(was_there.unwrap(), "there without this call adding it");
+}
+
+#[tokio::test]
+async fn a_wait_on_another_download_says_its_lines_then_its_success() {
+    let lines = ["Downloading: 4%, 1:05:29 left", "Downloading: 60%, 0:12 left"];
+    let (was_there, heard) = wait_on_another_download(&lines, Ends::Done(Ok(()))).await;
+    assert_eq!(heard, [WAITING, lines[0], lines[1]]);
+    assert!(was_there.unwrap(), "there without this call adding it");
+}
+
+#[tokio::test]
+async fn a_wait_on_another_download_says_its_lines_then_its_failure() {
+    let lines = ["Downloading: 4%, 1:05:29 left", "Downloading: 60%, 0:12 left"];
+    let (was_there, heard) = wait_on_another_download(&lines, Ends::Done(Err("the box server said 503".to_owned()))).await;
+    assert_eq!(heard, [WAITING, lines[0], lines[1]]);
+    assert_eq!(was_there.unwrap_err().to_string(), Error::Invalid("the box server said 503".to_owned()).to_string());
 }

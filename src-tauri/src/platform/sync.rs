@@ -1,24 +1,4 @@
-//! Small concurrency helpers: a single-flight flag ([`Busy`]) and a task owned by whoever keeps
-//! it ([`OwnedTask`]).
-
-/// A single-flight flag taken for as long as the guard lives: a scan or a download that runs
-/// once at a time, whoever asks meanwhile told so. Released on drop, so a cancelled flight frees
-/// the next one. Written twice before (`ResetOnDrop`, the downloads' `Busy`); one type.
-pub struct Busy(&'static std::sync::atomic::AtomicBool);
-
-impl Busy {
-    /// Takes `flag` when it is free; `None` while another flight holds it.
-    pub fn try_take(flag: &'static std::sync::atomic::AtomicBool) -> Option<Busy> {
-        use std::sync::atomic::Ordering;
-        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Busy(flag))
-    }
-}
-
-impl Drop for Busy {
-    fn drop(&mut self) {
-        self.0.store(false, std::sync::atomic::Ordering::Release);
-    }
-}
+//! Small concurrency helpers: a task owned by whoever keeps it ([`OwnedTask`]).
 
 /// A background task owned by whoever keeps this: aborted when it is dropped, so the task lives
 /// exactly as long as its owner (a loop beside another, ended and cancelled with it), never
