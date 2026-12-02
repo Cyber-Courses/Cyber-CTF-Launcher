@@ -8,6 +8,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **Windows: a winget that is there is no longer offered as missing.** winget's first answer in a
+  session can take longer than the machine check waits (Windows starts its App Installer), and
+  the setup then showed "Get" for a winget already installed. One that started but didn't answer
+  in time now counts as installed.
+- **Windows: WSL 2 without the Virtual Machine Platform is reported as missing it**, as Docker
+  Desktop does, instead of "WSL 2 is on. Restart Windows" when another restart was pending.
 - **Starting a stopped attack box starts it, rather than adding a second one.** Start on a box the
   lab had stopped added another box at the next address down with a new password, or, in a lab
   with an access machine, a second `attackbox` that kept the access machine hidden after Stop. The
