@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 
 use isothrum_machine::host::tool_path::{self, Env};
+use isothrum_runner::{BoxFuture, Exit, OnLine, ProcessError, ProcessRunner, ProcessSpec};
 
 /// The app data folder of the app `identifier`, as Tauri resolves it (`app_data_dir`: the OS's
 /// data folder, then the identifier), for startup, before Tauri is built.
@@ -64,6 +65,36 @@ pub fn for_tool(env: &Env) -> Option<std::ffi::OsString> {
     std::env::join_paths(dirs).ok()
 }
 
+/// A runner whose tools each start with the `PATH` worked out again for them ([`for_tool`])
+/// unless their call sets one. A process's `PATH` predates a tool installed since (Docker Desktop
+/// installed from the Machine page): the runner service outlives the app that started it, and the
+/// app itself only augments its own at startup. Without this every lab failed with "`docker` is
+/// not installed or not on PATH", and the guided setup, finding Docker Desktop's daemon through
+/// its bundled CLI but no `docker` on `PATH`, offered "Use Docker Desktop" for the engine already
+/// in use.
+pub struct FreshPath<R>(pub R);
+
+impl<R: ProcessRunner> ProcessRunner for FreshPath<R> {
+    fn run<'a>(&'a self, spec: &'a ProcessSpec, on_line: OnLine<'a>) -> BoxFuture<'a, Result<Exit, ProcessError>> {
+        match with_fresh_path(spec, &Env::here()) {
+            Some(fresh) => Box::pin(async move { self.0.run(&fresh, on_line).await }),
+            None => self.0.run(spec, on_line),
+        }
+    }
+}
+
+/// `spec` with `PATH` set to `env`'s plus the tool folders that exist now: none when its call sets
+/// a `PATH` of its own, or nothing would be added.
+fn with_fresh_path(spec: &ProcessSpec, env: &Env) -> Option<ProcessSpec> {
+    if spec.env.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH")) {
+        return None;
+    }
+    let path = for_tool(env)?;
+    let mut fresh = spec.clone();
+    fresh.env.push(("PATH".to_owned(), path.to_string_lossy().into_owned()));
+    Some(fresh)
+}
+
 /// Puts on `PATH` the folders a GUI launch misses and the folders of the tools the app places
 /// itself (`own`, which may not exist yet), while `only` this thread runs.
 pub fn augment(only: &crate::platform::sys::SingleThreaded, own: &[PathBuf]) {
@@ -76,6 +107,39 @@ pub fn augment(only: &crate::platform::sys::SingleThreaded, own: &[PathBuf]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    fn path_of(spec: &ProcessSpec) -> Vec<PathBuf> {
+        let (_, path) = spec.env.iter().find(|(k, _)| k == "PATH").expect("a PATH");
+        std::env::split_paths(path).collect()
+    }
+
+    /// Regression: a process started before Docker Desktop was installed kept its `PATH`: every
+    /// lab failed with "`docker` is not installed or not on PATH", and the guided setup offered
+    /// "Use Docker Desktop" for the engine in use. A tool folder made after the process started (Docker's per-user CLI folder) is on the next tool's `PATH`.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_tool_folder_made_after_the_process_started_is_on_the_next_tools_path() {
+        let home = tempfile::tempdir().expect("a home");
+        let env = Env { path: vec![PathBuf::from("/usr/bin"), PathBuf::from("/bin")], home: Some(home.path().to_path_buf()), vars: Vec::new() };
+        let spec = ProcessSpec::new("docker", ["info"]);
+        let docker_bin = home.path().join(".docker/bin");
+        let before = path_of(&with_fresh_path(&spec, &env).expect("a PATH"));
+        assert!(!before.contains(&docker_bin), "not there yet: {before:?}");
+        std::fs::create_dir_all(&docker_bin).expect("Docker's CLI folder");
+        let after = path_of(&with_fresh_path(&spec, &env).expect("a PATH"));
+        assert!(after.contains(&docker_bin), "{after:?}");
+        assert_eq!(after.get(..2), Some(&env.path[..]), "the process's own entries keep priority");
+        assert_eq!(with_fresh_path(&spec, &env).expect("a PATH").program, "docker");
+    }
+
+    /// A call that sets its own `PATH` keeps it.
+    #[test]
+    fn a_call_with_its_own_path_keeps_it() {
+        let mut spec = ProcessSpec::new("docker", ["info"]);
+        spec.env.push(("PATH".into(), "/only/here".into()));
+        assert_eq!(with_fresh_path(&spec, &Env::default()), None);
+    }
 
     /// On this machine, with the PATH a Finder-launched app gets, the tools labs need are
     /// found after `augment()` (opt-in: it changes the process PATH; run single-threaded):
