@@ -150,7 +150,9 @@
     "ready": "Listo",
     "preparingEllipsis": "Preparando…",
     "showLog": "Mostrar log completo",
-    "hideLog": "Ocultar log completo"
+    "hideLog": "Ocultar log completo",
+    "showSteps": "Mostrar los pasos del despliegue",
+    "hideSteps": "Ocultar los pasos del despliegue"
   },
   "row": {
     "open": "Abrir {title}",
@@ -349,7 +351,8 @@
     "estimatedCost": "Coste estimado",
     "removeBodyCloud": "Sus servicios en la nube se destruyen en tu cuenta, lo que pone fin a su coste. El próximo inicio los vuelve a crear desde cero.",
     "retry": "Reintentar",
-    "retryRandomPorts": "Reintentar con puertos aleatorios"
+    "retryRandomPorts": "Reintentar con puertos aleatorios",
+    "openService": "Abrir {what} en tu navegador"
   },
   "cloud": {
     "hourly": "unos {usd} por hora",
@@ -409,7 +412,8 @@
     "step": "Paso {n}",
     "hint": "Pista {n}",
     "revealHint": "Mostrar pista {n} de {total}",
-    "unread": "No se pudieron leer los objetivos ({why})."
+    "unread": "No se pudieron leer los objetivos ({why}).",
+    "finalAnswer": "La flag"
   },
   "reapFailed": {
     "title": "La parada automática no pudo destruir {title}",

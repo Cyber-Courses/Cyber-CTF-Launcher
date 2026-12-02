@@ -8,7 +8,7 @@
  * an agreement for the player: the vendor's own window shows it, and they accept it there.
  */
 
-import { ExternalLink, Info } from "lucide-react";
+import { AppWindow, Clock, Download, ExternalLink, FileText, Info, KeyRound, LogOut, RotateCw, Settings2, type LucideIcon } from "lucide-react";
 import { ConsentDialog } from "@/components/ui/consent-dialog";
 import { openExternal } from "@/lib/failure";
 import { translate, useT, type MessageKey, type T } from "@/lib/i18n";
@@ -33,6 +33,20 @@ const BEFORE = {
   longBuild: "machine.asks.before.longBuild",
   downloadByHand: "machine.asks.before.downloadByHand",
 } as const satisfies Record<string, MessageKey>;
+
+/** Each interaction's picture, in the dialog's list. */
+const ICONS: Record<keyof typeof BEFORE, LucideIcon> = {
+  passwordMac: KeyRound,
+  passwordUac: KeyRound,
+  passwordPkexec: KeyRound,
+  vendorAgreement: FileText,
+  vendorWindow: AppWindow,
+  systemExtension: Settings2,
+  restart: RotateCw,
+  relogin: LogOut,
+  longBuild: Clock,
+  downloadByHand: Download,
+};
 
 /** The same, said now, as the step that raises it runs. */
 const NOW = {
@@ -116,6 +130,8 @@ export function InstallConsent({ pending, onInstall, onCancel }: { pending: Pend
   const t = useT();
   return (
     <ConsentDialog
+      tone="info"
+      icon={<Download className="size-4" aria-hidden="true" />}
       title={t("machine.asks.title", { name: pending.name })}
       confirmLabel={t("machine.asks.install")}
       cancelLabel={t("machine.asks.cancel")}
@@ -123,16 +139,22 @@ export function InstallConsent({ pending, onInstall, onCancel }: { pending: Pend
       onCancel={onCancel}
     >
       <p>{t("machine.asks.lead")}</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5" data-testid="install-asks">
-        {pending.asks.map((i) => (
-          <li key={JSON.stringify(i)}>{askedBefore(t, i)}</li>
-        ))}
+      <ul className="mt-3 space-y-2" data-testid="install-asks">
+        {pending.asks.map((i) => {
+          const AskIcon = ICONS[name(i)];
+          return (
+            <li key={JSON.stringify(i)} className="surface-log flex items-start gap-2.5 rounded-control px-3 py-2.5 text-foreground">
+              <AskIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="min-w-0">{askedBefore(t, i)}</span>
+            </li>
+          );
+        })}
       </ul>
       {agreementsOf(pending.asks).map((a) => (
         <button
           key={a.url}
           type="button"
-          className="mt-3 inline-flex items-center gap-1 text-foreground underline underline-offset-2"
+          className="mt-3 inline-flex items-center gap-1 text-link underline-offset-2 hover:underline"
           onClick={() => {
             openExternal(a.url);
           }}

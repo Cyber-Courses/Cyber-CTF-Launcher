@@ -37,6 +37,18 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
   );
 }
 
+/** What an account gives: the same three lines before signing in (as reasons) and after (as done). */
+function AccountBenefits({ done }: { done?: boolean }) {
+  const t = useT();
+  return (
+    <>
+      <Feature icon="labs" done={done} title={t("onboarding.signin.catalogueTitle")} description={t("onboarding.signin.catalogueDescription")} />
+      <Feature icon="plug" done={done} title={t("onboarding.signin.anywhereTitle")} description={t("onboarding.signin.anywhereDescription")} />
+      <Feature icon="machine" done={done} title={t("onboarding.signin.machineTitle")} description={t("onboarding.signin.machineDescription")} />
+    </>
+  );
+}
+
 /** The browser sign-in, or who is signed in already. */
 export function SignInStep({
   auth,
@@ -54,9 +66,13 @@ export function SignInStep({
   onNext: () => void;
 }) {
   const t = useT();
+  const signedIn = !!auth?.loggedIn;
   return (
     <div className="flex flex-1 flex-col">
-      <StepHeader title={t("onboarding.signin.title")} description={t("onboarding.signin.description")} />
+      <StepHeader
+        title={signedIn ? <>{t.rich("onboarding.signin.signedInTitle", { em })}</> : t("onboarding.signin.title")}
+        description={signedIn ? t("onboarding.signin.signedInDescription") : t("onboarding.signin.description")}
+      />
       <div className="mt-8">
         {auth?.loggedIn ? <SignedInPanel auth={auth} /> : <SignInPanel loggingIn={loggingIn} loginError={loginError} onLogin={onLogin} />}
       </div>
@@ -65,48 +81,65 @@ export function SignInStep({
       <StepActions
         onBack={onBack}
         onNext={onNext}
-        nextLabel={auth?.loggedIn ? t("onboarding.continue") : t("onboarding.signin.skip")}
-        nextVariant={auth?.loggedIn ? "primary" : "secondary"}
+        nextLabel={signedIn ? t("onboarding.continue") : t("onboarding.signin.skip")}
+        nextVariant={signedIn ? "primary" : "secondary"}
       />
     </div>
   );
 }
 
+/** Who is signed in (an initial, the name, the address), over what the account now gives. */
 function SignedInPanel({ auth }: { auth: AuthStatus }) {
   const t = useT();
+  const initial = (auth.name ?? auth.email ?? "").trim().charAt(0).toUpperCase();
   return (
-    <Panel className="flex items-center gap-3 px-4 py-3.5">
-      <StatusDot tone="ok" />
-      <div className="min-w-0">
-        <p className="text-[0.8125rem] font-medium text-foreground">{signedInLabel(t, auth)}</p>
-        {auth.email && <p className="truncate font-mono text-[0.6875rem] text-faint">{auth.email}</p>}
+    <Panel>
+      <div className="flex items-center gap-3.5 px-4 py-4">
+        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-jewel-solid text-[0.9375rem] font-semibold text-background">
+          {initial || <Icon name="user" className="size-4" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[0.875rem] font-medium text-foreground">{signedInLabel(t, auth)}</p>
+          {auth.email && <p className="truncate font-mono text-[0.6875rem] text-faint">{auth.email}</p>}
+        </div>
+        <StatusDot tone="ok" />
+      </div>
+      <div className="border-t border-border">
+        <AccountBenefits done />
       </div>
     </Panel>
   );
 }
 
-/** The sign-in button, or the wait while the sign-in runs, and why the last one failed. */
+/** Why sign in, then the button (or the wait while the sign-in runs, and why the last one failed). */
 function SignInPanel({ loggingIn, loginError, onLogin }: { loggingIn: boolean; loginError: string | null; onLogin: () => void }) {
   const t = useT();
   return (
-    <Panel className="px-5 py-5 text-center">
-      {loggingIn ? (
-        <SignInWait className="text-left" />
-      ) : (
-        <Button variant="outline" size="lg" className="w-full" onClick={onLogin}>
-          <Icon name="user" className="size-4" /> {t("onboarding.signin.button")}
-        </Button>
-      )}
-      <p className="mt-2.5 text-[0.75rem] text-muted-foreground">
-        {t.rich("onboarding.signin.hint", { mono: (s) => <span className="font-mono text-[0.6875rem]">{s}</span> })}
-      </p>
-      {loginError && (
-        <p role="alert" className="surface-log mt-4 flex items-start gap-2 rounded-control p-3 text-left text-[0.75rem] text-foreground">
-          <StatusDot tone="fail" className="mt-[0.3rem]" />
-          <span className="min-w-0 break-words">{loginError}</span>
+    <>
+      <Panel>
+        <AccountBenefits />
+      </Panel>
+      <div className="mt-5 text-center">
+        {loggingIn ? (
+          <Panel className="px-5 py-5">
+            <SignInWait className="text-left" />
+          </Panel>
+        ) : (
+          <Button size="lg" className="w-full" onClick={onLogin}>
+            <Icon name="user" className="size-4" /> {t("onboarding.signin.button")} <Icon name="external" className="size-3.5 opacity-70" />
+          </Button>
+        )}
+        <p className="mt-3 text-[0.75rem] text-muted-foreground">
+          {t.rich("onboarding.signin.opens", { mono: (s) => <span className="font-mono text-[0.6875rem]">{s}</span> })} {t("onboarding.signin.later")}
         </p>
-      )}
-    </Panel>
+        {loginError && (
+          <p role="alert" className="surface-log mt-4 flex items-start gap-2 rounded-control p-3 text-left text-[0.75rem] text-foreground">
+            <StatusDot tone="fail" className="mt-[0.3rem]" />
+            <span className="min-w-0 break-words">{loginError}</span>
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 

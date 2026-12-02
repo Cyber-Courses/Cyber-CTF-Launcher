@@ -32,12 +32,21 @@
   },
   "signin": {
     "title": "Anmelden",
-    "description": "Verbinde dein Cyber-CTF-Konto, um diesen Rechner zu registrieren und Labs von jedem Gerät aus zu starten.",
+    "description": "Ein Konto für den Katalog, diesen Rechner und jedes Gerät, von dem du startest.",
     "signedIn": "Angemeldet",
     "signedInAs": "Angemeldet als {name}",
     "button": "Im Browser anmelden",
-    "hint": "Öffnet <mono>cyberauth.co</mono> in deinem Browser. Ein aus einem Ordner importiertes Lab läuft ohne Konto; die Labs des Katalogs brauchen eines. Du kannst dich später in den Einstellungen anmelden.",
-    "skip": "Vorerst überspringen"
+    "skip": "Vorerst überspringen",
+    "signedInTitle": "Du bist <em>angemeldet</em>",
+    "signedInDescription": "Dieser Rechner gehört zu deinem Konto. Das bringt es dir.",
+    "catalogueTitle": "Der ganze Katalog",
+    "catalogueDescription": "Die Labs des Katalogs brauchen ein Konto; ein aus einem Ordner importiertes Lab läuft ohne.",
+    "anywhereTitle": "Von jedem Gerät starten",
+    "anywhereDescription": "Starte ein Lab von der Website, auch auf dem Handy.",
+    "machineTitle": "Dieser Rechner, registriert",
+    "machineDescription": "Er erscheint in deinem Konto als Ort, an dem Labs laufen.",
+    "opens": "Öffnet <mono>cyberauth.co</mono> in deinem Browser.",
+    "later": "Du kannst dich später in den Einstellungen anmelden."
   },
   "done": {
     "title": "Alles <em>bereit</em>",

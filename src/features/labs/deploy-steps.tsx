@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { cn } from "@/lib/class-names";
 import { PanelHeader } from "@/components/ui/panel";
 import { StatusDot, StatusPill } from "@/components/ui/status-pill";
 import { formatDuration } from "@/lib/format";
@@ -195,16 +197,37 @@ export function DeploySteps({
    *  its operation's log is empty): shown in place of "Preparing…", as the sidebar shows it. */
   liveStep?: string | null;
 }) {
+  const t = useT();
   const timeline = useDeployTimeline({ lines, times, marks, busy, operation, startedAt });
   const [showLog, setShowLog] = useState(false);
   const toggleLog = useCallback(() => {
     setShowLog((v) => !v);
   }, []);
   const { failed, timed, start } = timeline;
+  // A lab that is up needs none of this in view: the steps fold away once it is ready (and open
+  // again on a click, or by themselves when something runs or fails).
+  const [stepsOpen, setStepsOpen] = useState<boolean | null>(null);
+  const settled = ready && !busy && !failed;
+  const folded = settled && !(stepsOpen ?? false);
   return (
     <div>
       <DeployHeader where={where} timeline={timeline} busy={busy} ready={ready} operation={operation} />
-      <StepList timeline={timeline} busy={busy} liveStep={liveStep} />
+      {settled && (
+        <div className={cn("px-4 py-2", !folded && "border-b border-border")}>
+          <button
+            type="button"
+            aria-expanded={!folded}
+            onClick={() => {
+              setStepsOpen(folded);
+            }}
+            className="flex items-center gap-1.5 text-[0.75rem] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ChevronRight className={cn("size-3.5 transition-transform", !folded && "rotate-90")} />{" "}
+            {folded ? t("labs.deploy.showSteps") : t("labs.deploy.hideSteps")}
+          </button>
+        </div>
+      )}
+      {folded ? null : <StepList timeline={timeline} busy={busy} liveStep={liveStep} />}
       {failed && (
         <p className="flex items-start gap-2 border-t border-border px-4 py-2.5 font-mono text-[0.6875rem] text-muted-foreground">
           <StatusDot tone="fail" className="mt-1 shrink-0" />

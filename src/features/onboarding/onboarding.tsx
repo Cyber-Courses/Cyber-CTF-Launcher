@@ -73,7 +73,7 @@ function OnboardingFrame({ onSkip, children }: { onSkip: (() => void) | null; ch
           footer is pinned to the bottom, so the buttons stay in view and in place from step to
           step. The scroller spans the window, so its scrollbar sits on the window's edge. */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="my-auto flex max-h-[50rem] min-h-0 flex-1 flex-col overflow-y-auto px-6">
+        <div className="my-auto flex max-h-[50rem] min-h-0 flex-1 flex-col overflow-y-auto px-6 [scrollbar-gutter:stable_both-edges]">
           <div className="mx-auto flex min-h-full w-full max-w-lg flex-col pt-6">{children}</div>
         </div>
       </div>

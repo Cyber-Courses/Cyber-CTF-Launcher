@@ -156,6 +156,12 @@
       "exec": "Ejecutar un comando dentro de la VM",
       "network": "VM accesible en una red de lab",
       "cleanup": "Borrar la VM de prueba"
+    },
+    "picture": {
+      "vm": "vm-prueba",
+      "containerA": "prueba-a",
+      "containerB": "prueba-b",
+      "network": "test"
     }
   },
   "setup": {
@@ -400,9 +406,9 @@
   },
   "asks": {
     "title": "Antes de instalar {name}",
-    "lead": "Esto es lo que va a pasar, para que nada te pille por sorpresa:",
+    "lead": "Qué esperar durante la instalación:",
     "before": {
-      "passwordMac": "macOS te pedirá tu contraseña, en una ventana propia.",
+      "passwordMac": "macOS te pedirá la contraseña, en una ventana propia. La ventana se llama “osascript”: es la herramienta de Apple que Cyber CTF usa para ejecutar la instalación como administrador.",
       "passwordUac": "Windows te pedirá que permitas los cambios (Control de cuentas de usuario).",
       "passwordPkexec": "Tu sistema te pedirá tu contraseña, en una ventana propia.",
       "vendorAgreement": "{app} mostrará el {agreement} cuando se inicie por primera vez. Acéptalo ahí para usarlo: Cyber CTF nunca lo acepta por ti.",
@@ -418,7 +424,7 @@
     "cancel": "Cancelar",
     "nowTitle": "Ahora mismo",
     "now": {
-      "passwordMac": "macOS te está pidiendo tu contraseña en una ventana que se acaba de abrir.",
+      "passwordMac": "macOS te pide la contraseña en una ventana que acaba de abrirse. Se llama “osascript”: la herramienta de Apple, usada aquí para instalar como administrador.",
       "passwordUac": "Windows te está pidiendo que permitas los cambios en una ventana que se acaba de abrir.",
       "passwordPkexec": "Tu sistema te está pidiendo tu contraseña en una ventana que se acaba de abrir.",
       "vendorAgreement": "Cuando {app} se inicie por primera vez, mostrará el {agreement}: acéptalo en su ventana.",
