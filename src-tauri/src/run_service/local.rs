@@ -762,7 +762,7 @@ mod idle_tests {
     #[tokio::test]
     async fn another_processs_operation_neither_holds_a_quit_nor_is_waited_for() {
         let t = crate::testing::test_app::TestApp::new();
-        let service = LocalRunService::of_with(&t.dirs(), crate::testing::context).unwrap();
+        let service = LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
         let mut told = HashMap::new();
         tell(&service.events, &service.running, &mut told, Others::Began { operation: 3, run: "cyberctf-web".into(), op: isothrum_runner::Op::Up });
         assert!(service.busy_labs().is_empty(), "the command line's up");
