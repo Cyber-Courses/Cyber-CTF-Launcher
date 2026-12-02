@@ -127,6 +127,17 @@ async fn a_spec_not_installed_is_fetched_once_per_commit() {
     assert!(lab_at_with(&t.dirs(), "cached", cached(other), ok).await.is_ok());
 }
 
+/// Regression: a lab not installed yet (read from its fetched `isoloom.yml`) was refused its
+/// privileged machine ("refused unless whoever runs it allows `privileged`"), so CI/CD Goat
+/// couldn't start: only an installed lab's spec was allowed what the launcher's labs reach.
+#[test]
+fn a_fetched_lab_with_a_privileged_machine_runs_as_containers_like_an_installed_one() {
+    let privileged = SPEC.replace("    app: { image: nginx:1.27 }\n", "    privileged: true\n    app: { image: nginx:1.27 }\n");
+    assert_ne!(privileged, SPEC);
+    let options = run_options(&parsed(&privileged).unwrap(), crate::runtime::Runtime::Docker);
+    assert!(options.docker.is_some(), "{:?}", options.refused);
+}
+
 #[test]
 fn requirements_size_a_single_form_lab_as_one_value() {
     // SPEC's web machine is a container only (app.image), so every form it runs is a Docker
