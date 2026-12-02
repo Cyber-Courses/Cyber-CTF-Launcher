@@ -1,52 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { check, type Update } from "@tauri-apps/plugin-updater";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { managedSettings } from "@/lib/tauri";
-import { installAndRestart, restartOnUpdate } from "@/lib/install-update";
+import { restartOnUpdate } from "@/lib/install-update";
+import { checkOnLaunch, installUpdate, useUpdateCheck } from "@/lib/update-check";
 import { useLabsBusy } from "@/features/labs/runs/operations";
 import { cn } from "@/lib/class-names";
-import { ignore } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 type Phase = "idle" | "downloading" | "ready" | "error";
 
 /** The update found on launch (null: none, or no check in a dev build), where its install is,
- *  and the install itself. */
+ *  and the install itself: this window's update check (`@/lib/update-check`), as the banner says
+ *  it. */
 function useUpdate() {
-  const [update, setUpdate] = useState<Update | null>(null);
-  const [phase, setPhase] = useState<Phase>("idle");
-
-  useEffect(() => {
-    // A dev build carries its branch's version, so it would always "find" the latest release.
-    if (process.env.NODE_ENV === "development") return;
-    // A copy the organization or a package manager updates has no in-app updater to ask.
-    managedSettings()
-      .then((m) => (m.updates === "inApp" ? check() : null))
-      .then((u) => {
-        if (u) setUpdate(u);
-      })
-      .catch(ignore("offline, or no update endpoint: the banner stays hidden; Settings' check says why"));
-  }, []);
-
-  async function install() {
-    if (!update) return;
-    // Reopened on the new version straight away; Restart now stays as the fallback if it can't
-    // (the update is installed: a failed relaunch is not a failed update).
-    const installed = await installAndRestart(
-      update,
-      () => {
-        setPhase("downloading");
-      },
-      () => {
-        setPhase("ready");
-      },
-    );
-    // Only a download that began and failed is the banner's error; a wait for the deploys
-    // leaves it as it was.
-    if (!installed) setPhase((p) => (p === "downloading" ? "error" : p));
-  }
+  useEffect(checkOnLaunch, []);
+  const { upd, installFailed } = useUpdateCheck();
+  const update = "update" in upd ? upd.update : null;
+  const phase: Phase = upd.phase === "installing" ? "downloading" : upd.phase === "installed" ? "ready" : installFailed ? "error" : "idle";
+  const install = installUpdate;
   return { update, phase, install };
 }
 

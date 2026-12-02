@@ -10,7 +10,7 @@ import { useLabsBusy } from "@/features/labs/runs/operations";
 import { Row, Section } from "@/features/settings/settings-layout";
 import { clearOnboarded } from "@/lib/onboarded-flag";
 import { DiagnosticsRow } from "@/features/settings/diagnostics-row";
-import { useUpdater, type UpdateState } from "@/features/settings/use-updater";
+import { checkForUpdate, installUpdate, useUpdateCheck, type UpdateState } from "@/lib/update-check";
 import { restartOnUpdate } from "@/lib/install-update";
 import { tell } from "@/lib/failure";
 import { send } from "@/lib/event-channel";
@@ -94,7 +94,14 @@ function ManagedUpdatesRow({ channel }: { channel: Exclude<UpdateChannel, "inApp
 /** Updates: where the last check left things, and the next step (check, install, restart). */
 function UpdatesRow() {
   const t = useT();
-  const { upd, checkedAt, checkUpdates, install } = useUpdater();
+  const { upd, checkedAt } = useUpdateCheck();
+  // Click handlers: each step says how it went in `upd`, so nothing is left to reject to.
+  const checkUpdates = () => {
+    void checkForUpdate();
+  };
+  const install = () => {
+    void installUpdate();
+  };
   // Installing quits every Cyber CTF process, the runner service included (the installer ends
   // them by name on Windows), so an update waits for every lab operation to finish.
   const busy = useLabsBusy();

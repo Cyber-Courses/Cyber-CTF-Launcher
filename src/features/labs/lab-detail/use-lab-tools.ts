@@ -1,30 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { labTools, type LabTool, type Runtime } from "@/lib/tauri";
-import { warn } from "@/lib/failure";
+import { useRead } from "@/lib/use-read";
+
+const NONE: LabTool[] = [];
 
 /** The lab's observers (`tools:` in its spec), read once it runs: static addresses, so the
- *  last answer stays good across a stop and a start. `runtime` is the lab's declared one: the
- *  backend reads the form it was started in (a container lab run as one VM per machine has VM
- *  addresses). */
+ *  last answer stays good across a stop and a start (shown while they are read again). `runtime`
+ *  is the lab's declared one: the backend reads the form it was started in (a container lab run
+ *  as one VM per machine has VM addresses). None while it doesn't run, or when they can't be read. */
 export function useLabTools(labId: string, running: boolean, runtime: Runtime): LabTool[] {
-  const [tools, setTools] = useState<LabTool[]>([]);
-  useEffect(() => {
-    if (!running) return;
-    let alive = true;
-    labTools(labId, runtime)
-      .then((found) => {
-        if (alive) setTools(found);
-      })
-      .catch(
-        warn("reading the lab's tools", () => {
-          if (alive) setTools([]);
-        }),
-      );
-    return () => {
-      alive = false;
-    };
-  }, [labId, running, runtime]);
-  return tools;
+  const read = useRead(running ? `${labId}\n${runtime}` : null, () => labTools(labId, runtime), "reading the lab's tools");
+  return read.state === "read" ? read.value : NONE;
 }

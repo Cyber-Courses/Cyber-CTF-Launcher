@@ -11,6 +11,7 @@ import { usePoll } from "@/lib/use-poll";
 import { structurallyEqual } from "@/lib/equal";
 import { toast } from "@/lib/toast";
 import { useLatest } from "@/lib/use-latest";
+import { useRereadOnFocus } from "@/lib/focus-reread";
 import { translate } from "@/lib/i18n";
 
 const SIGNED_IN_POLL_MS = 30_000;
@@ -86,12 +87,11 @@ export function useAuthSession() {
   const loggedIn = !!auth?.loggedIn;
   useEffect(() => {
     window.addEventListener(SIGNED_OUT_EVENT, reread);
-    window.addEventListener("focus", reread);
     return () => {
       window.removeEventListener(SIGNED_OUT_EVENT, reread);
-      window.removeEventListener("focus", reread);
     };
   }, [reread]);
+  useRereadOnFocus(reread);
   // Now and then while signed in (not at once: the session was just read), paused while the
   // window is hidden and read again when it shows.
   usePoll(readLatest, SIGNED_IN_POLL_MS, {

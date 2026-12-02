@@ -14,6 +14,7 @@ import { warn } from "@/lib/failure";
 import { send } from "@/lib/event-channel";
 import { useT } from "@/lib/i18n";
 import { useLatest } from "@/lib/use-latest";
+import { useRead } from "@/lib/use-read";
 import { DevMockGate } from "@/components/dev-mock-gate";
 import { SettingsGate } from "@/components/settings-gate";
 
@@ -88,23 +89,19 @@ function Setup() {
 }
 
 /** The form the setup starts from: `empty` for a new host, else host `id` as saved (its password
- *  kept), or `empty` when it isn't found; null while it loads. */
-function useInitialHost(id: string | null, empty: ServerHostInput) {
-  const [initial, setInitial] = useState<ServerHostInput | null>(id ? null : empty);
-  useEffect(() => {
-    if (!id) return;
-    serverList()
-      .then((l) => {
+ *  kept), or `empty` when it isn't found or the saved servers can't be read; null while it loads. */
+function useInitialHost(id: string | null, empty: ServerHostInput): ServerHostInput | null {
+  const read = useRead(
+    id,
+    () =>
+      serverList().then((l): ServerHostInput => {
         const h = l.hosts.find((x) => x.id === id);
-        setInitial(h ? { ...h, password: null } : { ...empty });
-      })
-      .catch(
-        warn("reading the saved servers to edit one", () => {
-          setInitial({ ...empty });
-        }),
-      );
-  }, [id, empty]);
-  return initial;
+        return h ? { ...h, password: null } : { ...empty };
+      }),
+    "reading the saved servers to edit one",
+  );
+  if (read.state === "read") return read.value;
+  return read.state === "reading" ? null : empty;
 }
 
 export default function ServerSetupWindow() {
