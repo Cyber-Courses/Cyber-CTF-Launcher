@@ -6,6 +6,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.0.1] — 2026-12-02
+
 ### Fixed
 
 - **Windows: a winget that is there is no longer offered as missing.** winget's first answer in a
@@ -63,11 +65,6 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   failed to hand over ended the sign-in while the browser was still on the sign-in page.
 - **The website's check that a lab runs on this computer is read whole.** A request the network
   delivered in two parts was refused, and the website couldn't open the lab's local address.
-
-## [2.0.1] — 2026-12-02
-
-### Fixed
-
 - **Restart computer does something during the first setup.** On Windows, the button that
   finishes turning WSL 2 on did nothing at all during the first-run setup: its confirmation had no
   dialog to show in, so it was a no at once. Every confirmation asked there was silently a no too.
