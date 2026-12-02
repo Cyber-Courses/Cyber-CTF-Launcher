@@ -41,9 +41,11 @@ pub fn end_all_now() {
     PROCESSES.end_all_now();
 }
 
-/// The runner every program of the app starts through, each tool recorded in the ledger.
+/// The runner every program of the app starts through, each tool recorded in the ledger and
+/// started with the tool folders that exist at that moment on its `PATH`
+/// ([`FreshPath`](super::env_path::FreshPath)).
 pub fn system() -> Arc<dyn ProcessRunner> {
-    Arc::new(Ledgered(PROCESSES.clone()))
+    Arc::new(super::env_path::FreshPath(Ledgered(PROCESSES.clone())))
 }
 
 /// [`SystemProcesses`], each tool recorded in the app's ledger unless its call names a folder.
