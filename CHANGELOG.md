@@ -20,6 +20,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **Guided mode is one path**: the steps in order, one open at a time, each with its own hints,
   ending at the flag with the challenge's hints.
 - **A lab's only challenge is simply shown**, with no arrow to fold it.
+- **Linux: the app's page in the software centre has a description and screenshots.** The
+  `.deb` and `.rpm` now carry the app's store information (GNOME Software, KDE Discover), in the
+  launcher's six languages, where the page was empty.
 
 ### Fixed
 
@@ -28,6 +31,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   focus from the field being typed in.
 - **Screens no longer shift sideways** between one that scrolls and one that doesn't: the
   scrollbar's place is kept on both sides.
+- **Linux: Start Docker Desktop starts it.** The button answered "can't start docker-desktop
+  here": Docker Desktop is now started as its user's service, Docker pointed at it and its engine
+  waited for. An account that can't use `/dev/kvm` is told the command that joins the `kvm` group
+  instead, and the engine step shows that command under Docker Desktop, as it does Docker
+  Engine's. An engine that can't be started is named ("Podman"), not given by its id.
 
 ## [2.0.1] — 2026-12-02
 
