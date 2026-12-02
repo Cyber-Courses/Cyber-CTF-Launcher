@@ -69,6 +69,7 @@ describe("command errors", () => {
         "hostHasLabs",
         "hypervHomeEdition",
         "inputsMissing",
+        "labImportedFromAnotherFolder",
         "labNotReady",
         "labRunningHere",
         "labRunningOn",

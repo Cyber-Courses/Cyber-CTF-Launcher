@@ -515,19 +515,27 @@ pub(crate) fn local_id(src: &Path) -> Result<String> {
 }
 
 /// Installs the lab from the local directory `src` into `<app data>/labs/<lab id>/` by copying it
-/// (no download): an imported lab. The rest is the ordinary install ([`install_into`]: its own
-/// instance room, any parked copy cleared first), so the lifecycle commands then drive it like any
-/// installed lab.
+/// (no download): an imported lab, its copy marked with the folder it came from. The rest is the
+/// ordinary install ([`install_into`]: its own instance room, any parked copy cleared first), so
+/// the lifecycle commands then drive it like any installed lab. A lab of the same name imported
+/// from another folder is refused ([`imported::refuse_another_folder`]).
 async fn install_local(dirs: &AppDirs, lab_id: &str, src: &Path, log: &impl Fn(String)) -> Result<PathBuf> {
     runtime::validate_id(lab_id)?;
     // The folder is read again here: the operation that runs this may start well after the import
     // was asked for (`local_id`), and the folder may have changed since.
     runtime::lab::load(src).map_err(|e| Error::Invalid(format!("not a lab folder ({}): {e}", src.display())))?;
+    let source = imported::source(src)?;
     let slot = Slot::of(dirs, lab_id).await?;
+    // Another folder's lab of the same name is installed under this id: refused, not replaced.
+    imported::refuse_another_folder(&slot.dir, lab_id, &source)?;
     install_into(dirs, &slot, (lab_id, Runtime::Docker), log, async move || {
         log(runtime::deploy_log::importing(lab_id, src));
         let from = src.to_path_buf();
-        Ok(move |staging: &Path| Ok(runtime::lab::copy_tree(&from, staging)?))
+        Ok(move |staging: &Path| {
+            runtime::lab::copy_tree(&from, staging)?;
+            std::fs::write(staging.join(imported::SOURCE_MARKER), source)?;
+            Ok(())
+        })
     })
     .await?;
     log(runtime::deploy_log::IMPORTED.into());
@@ -882,6 +890,37 @@ mod tests {
         record_run(t.data(), "local-invoice", Some("esxi1"), "vagrant", "absent");
         install_local(&t.dirs(), "local-invoice", &src, &log).await.unwrap();
         assert!(!dir.join("mine").exists());
+    }
+
+    #[tokio::test]
+    async fn a_lab_of_the_same_name_from_another_folder_is_refused_not_swapped_in() {
+        // Regression: both folders' labs got the id `local-invoice`, and importing the second
+        // threw the first away, its copy and its records with it, without a word.
+        use crate::runtime::providers::testing::no_tools;
+        let t = crate::testing::test_app::TestApp::new();
+        crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
+        let (a, b) = (crate::testing::temp_dir("import-a"), crate::testing::temp_dir("import-b"));
+        for src in [&a, &b] {
+            std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
+        }
+        assert_eq!(local_id(&a).unwrap(), local_id(&b).unwrap());
+        let _tools = no_tools();
+        let log = |_: String| {};
+        let dir = install_local(&t.dirs(), "local-invoice", &a, &log).await.unwrap();
+        std::fs::write(dir.join("mine"), "kept").unwrap();
+
+        let err = install_local(&t.dirs(), "local-invoice", &b, &log).await.unwrap_err();
+        let from = imported::source(&a).unwrap();
+        assert_eq!(err.code(), crate::error::Code::LabImportedFromAnotherFolder { lab: "local-invoice".into(), folder: from.clone() });
+        assert!(err.is_refusal() && err.to_string().contains(&from), "{err}");
+        assert!(dir.join("mine").is_file(), "the first folder's copy is untouched");
+        // The same folder again, by another spelling of its path: imported again, as before.
+        install_local(&t.dirs(), "local-invoice", &a.join("."), &log).await.unwrap();
+        assert!(!dir.join("mine").exists());
+        // A copy imported before the launcher kept its folder: replaced, now marked with the new one.
+        std::fs::remove_file(dir.join(imported::SOURCE_MARKER)).unwrap();
+        install_local(&t.dirs(), "local-invoice", &b, &log).await.unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join(imported::SOURCE_MARKER)).unwrap(), imported::source(&b).unwrap());
     }
 
     #[cfg(unix)]
