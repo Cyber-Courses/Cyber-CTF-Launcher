@@ -16,6 +16,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   setting a machine up again or stopping a lab on Proxmox, ESXi or a cloud account ran with the
   lab's default flags and token instead of the launch's, which could rewrite the player's flags or
   fail on an input with no default. They are kept for every run, as for one on this computer.
+- **An auto-stop that can't use a cloud account says so.** A cloud lab past its stop time whose
+  account couldn't be read (a locked keychain, an account removed) was only logged, and billed on
+  unnoticed; it is now reported as the lab's auto-stop failure. A lab a sweep skipped (another
+  operation on it) keeps its last failure on its page instead of losing it.
 
 ## [2.0.1] — 2026-12-02
 
