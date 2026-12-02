@@ -2,11 +2,14 @@
 # Actions (the workflows and the composite actions under .github/actions/). Security updates come
 # on their own as advisories are published (enable Dependabot security updates in the repository
 # settings). A release must be a week old before it is proposed (`cooldown`), so a compromised
-# version that gets yanked within days never reaches a pull request.
+# version that gets yanked within days never reaches a pull request. Version updates target `dev`
+# (`target-branch`), which ships to main through the release pull request; security updates
+# ignore that setting and always target the default branch.
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: /src-tauri
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -24,6 +27,7 @@ updates:
 
   - package-ecosystem: npm
     directory: /
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -49,6 +53,7 @@ updates:
   - package-ecosystem: github-actions
     # The workflows, and each composite action (their pinned SHAs live there too).
     directories: ["/", "/.github/actions/*"]
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
