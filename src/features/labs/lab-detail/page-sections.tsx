@@ -223,10 +223,12 @@ export function LabObjectives({ page, props: p }: { page: LabPage; props: LabDet
   if (objectives.state.kind !== "ready") return null;
   return (
     <ObjectivesPanel
-      // Mounted again once the player's progress is in, so the rows it opens at first skip solved ones.
-      key={`${lab.id}:${String(objectives.state.progressRead)}`}
+      // One panel per lab: the player's progress landing later only picks its open rows again
+      // (skipping solved ones), without throwing away an answer being typed.
+      key={lab.id}
       challenges={objectives.state.challenges}
       progress={objectives.state.progress}
+      progressRead={objectives.state.progressRead}
       signedIn={objectives.state.signedIn}
       actions={objectives}
     />

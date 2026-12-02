@@ -42,7 +42,8 @@ describe("topologySig", () => {
     const base = topologySig("en", [api], [], null);
     expect(topologySig("en", [{ ...api }], [], null)).toBe(base);
     expect(topologySig("fr", [api], [], null)).not.toBe(base);
-    expect(topologySig("en", [{ ...api, state: "exited" }], [], null)).not.toBe(base);
+    // A machine's state is read live by its card: no new layout, so no blink as machines come up.
+    expect(topologySig("en", [{ ...api, state: "exited" }], [], null)).toBe(base);
     expect(topologySig("en", [api], [{ name: "default", subnet: "10.0.0.0/24", internal: true }], null)).not.toBe(base);
     expect(topologySig("en", [api], [], { running: true, ip: "10.0.0.9" })).not.toBe(base);
     expect(topologySig("en", [api], [], { running: false, ip: "10.0.0.9" })).toBe(base);
