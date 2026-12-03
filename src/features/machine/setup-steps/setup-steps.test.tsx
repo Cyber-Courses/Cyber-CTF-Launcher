@@ -440,18 +440,22 @@ describe("engine step", () => {
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
-  it("explains the Linux post-install and the Windows reboot", async () => {
+  it("explains the Windows reboot", () => {
     installTauri();
-    const user = userEvent.setup();
-    const r = render(<Step step={ENGINE_STEPS} report={freshReport("linux")} />);
-    expect(radioWith("Docker Engine").getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("sudo usermod -aG docker $USER");
-    // Docker Desktop on Linux: no post-install for Docker Engine.
-    await user.click(radioWith("Docker Desktop"));
-    expect(text()).not.toContain("sudo systemctl enable --now docker");
-    r.unmount();
     render(<Step step={ENGINE_STEPS} report={freshReport("windows")} />);
     expect(text()).toContain("A reboot may be needed after enabling WSL.");
+  });
+
+  it("shows Linux's group steps only once a start has ended without Docker", async () => {
+    installTauri();
+    const user = userEvent.setup();
+    render(<Step step={ENGINE_STEPS} report={{ ...readyReport(), os: "linux", dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] }} />);
+    await user.click(radioWith("Docker Desktop"));
+    expect(text()).not.toContain("sudo usermod -aG kvm $USER");
+    await user.click(button(/start docker desktop/i));
+    await flush();
+    expect(text()).toContain("sudo usermod -aG kvm $USER");
+    expect(text()).not.toContain("sudo systemctl enable --now docker");
   });
 
   it("asks to finish another engine's install after Cyber CTF opened its installer", async () => {
