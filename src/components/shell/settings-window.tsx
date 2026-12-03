@@ -27,7 +27,7 @@ export function SettingsWindowView({ auth, onAuthChange }: { auth: AuthStatus | 
       {/* Its own root: its removals and clean-ups ask in its own dialogs (#383). */}
       <DialogPrompts />
       <WindowTitleBar title={t("shell.tabs.settings")} className="border-b border-border" />
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
         <div className="mx-auto w-full max-w-[52rem] px-7 pt-7 pb-10">
           <SettingsScreen auth={auth} onAuthChange={onAuthChange} onNavigate={showInMainWindow} />
         </div>

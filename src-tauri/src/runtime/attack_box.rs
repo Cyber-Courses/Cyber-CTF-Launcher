@@ -121,7 +121,7 @@ pub(crate) fn earlier_default_images() -> &'static [String] {
 /// has no image for the computer's CPU) is made Kali first: Kali's archive in place of Debian's,
 /// its signing keys checked against Kali's archive keys ([`Scripts::kali`]) before apt trusts them, pinned over
 /// what Debian installed, keeping its own kernel (Kali's doesn't fit the image's boot partition).
-const SETUP_FILE: &str = "cyberctf-attackbox.sh";
+pub(crate) const SETUP_FILE: &str = "cyberctf-attackbox.sh";
 
 /// The set-up script, from the attack box repository's pinned parts ([`Scripts`], its README says
 /// the order): Kali ([`Scripts::kali`]), then Kali's toolset ([`Scripts::toolset`]) unless a test

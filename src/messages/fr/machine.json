@@ -156,6 +156,12 @@
       "exec": "Exécuter une commande dans la VM",
       "network": "VM joignable sur un réseau de lab",
       "cleanup": "Supprimer la VM de test"
+    },
+    "picture": {
+      "vm": "vm-test",
+      "containerA": "test-a",
+      "containerB": "test-b",
+      "network": "test"
     }
   },
   "setup": {
@@ -328,6 +334,7 @@
     "finishOther": "Terminez l'installation de {engine}, démarrez-le, puis cliquez sur Revérifier.",
     "windowsReboot": "Un redémarrage peut être nécessaire après l'activation de WSL. Si Docker indique que la virtualisation est désactivée, revenez une étape en arrière.",
     "linuxPostInstall": "Une fois Docker Engine installé, autorisez votre utilisateur à l'utiliser et démarrez le service :",
+    "linuxDesktopKvm": "Docker Desktop tourne dans une machine virtuelle : sous Linux, votre utilisateur doit d'abord avoir accès à KVM :",
     "linuxRelog": "Puis déconnectez-vous et reconnectez-vous.",
     "trademarks": "Docker et le logo Docker sont des marques de Docker, Inc. Les autres noms de moteurs appartiennent à leurs propriétaires respectifs. Cyber CTF n'est affilié à aucun d'entre eux.",
     "ready": "{engine} tourne, et les labs conteneurs l'utilisent."
@@ -410,9 +417,9 @@
   },
   "asks": {
     "title": "Avant d'installer {name}",
-    "lead": "Voici ce qui va se passer, pour que rien ne vous surprenne :",
+    "lead": "Ce qui vous attend pendant l'installation :",
     "before": {
-      "passwordMac": "macOS vous demandera votre mot de passe, dans sa propre fenêtre.",
+      "passwordMac": "macOS demandera votre mot de passe, dans une fenêtre à lui. Elle s'appelle « osascript » : c'est l'outil d'Apple que Cyber CTF utilise pour lancer l'installation en tant qu'administrateur.",
       "passwordUac": "Windows vous demandera d'autoriser les modifications (contrôle de compte d'utilisateur).",
       "passwordPkexec": "Votre système vous demandera votre mot de passe, dans sa propre fenêtre.",
       "vendorAgreement": "{app} affichera le {agreement} à son premier démarrage. Acceptez-le là pour l’utiliser : Cyber CTF ne l’accepte jamais à votre place.",
@@ -428,7 +435,7 @@
     "cancel": "Annuler",
     "nowTitle": "En ce moment",
     "now": {
-      "passwordMac": "macOS vous demande votre mot de passe dans une fenêtre qui vient de s'ouvrir.",
+      "passwordMac": "macOS demande votre mot de passe dans une fenêtre qui vient de s'ouvrir. Elle s'appelle « osascript » : l'outil d'Apple, utilisé ici pour installer en tant qu'administrateur.",
       "passwordUac": "Windows vous demande d'autoriser les modifications dans une fenêtre qui vient de s'ouvrir.",
       "passwordPkexec": "Votre système vous demande votre mot de passe dans une fenêtre qui vient de s'ouvrir.",
       "vendorAgreement": "Au premier démarrage de {app}, il affiche le {agreement} : acceptez-le dans sa fenêtre.",

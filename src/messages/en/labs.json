@@ -150,7 +150,9 @@
     "ready": "Ready",
     "preparingEllipsis": "Preparing…",
     "showLog": "Show full log",
-    "hideLog": "Hide full log"
+    "hideLog": "Hide full log",
+    "showSteps": "Show how it was deployed",
+    "hideSteps": "Hide how it was deployed"
   },
   "row": {
     "open": "Open {title}",
@@ -349,7 +351,8 @@
     "estimatedCost": "Estimated cost",
     "removeBodyCloud": "Its cloud services are destroyed in your account, which ends what they cost. The next start creates them again from scratch.",
     "retry": "Retry",
-    "retryRandomPorts": "Retry with random ports"
+    "retryRandomPorts": "Retry with random ports",
+    "openService": "Open {what} in your browser"
   },
   "cloud": {
     "hourly": "about {usd} an hour",
@@ -409,7 +412,8 @@
     "step": "Step {n}",
     "hint": "Hint {n}",
     "revealHint": "Reveal hint {n} of {total}",
-    "unread": "The objectives couldn't be read ({why})."
+    "unread": "The objectives couldn't be read ({why}).",
+    "finalAnswer": "The flag"
   },
   "reapFailed": {
     "title": "Auto-stop couldn’t destroy {title}",

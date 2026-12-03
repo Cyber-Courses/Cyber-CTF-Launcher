@@ -20,12 +20,12 @@ export function StepHeader({ title, description }: { title: ReactNode; descripti
   );
 }
 
-/** One thing the app does, in the welcome's list. */
-export function Feature({ icon, title, description }: { icon: IconName; title: string; description: string }) {
+/** One thing the app does, in a step's list; `done`: it is now the case (a check in place of its icon). */
+export function Feature({ icon, title, description, done }: { icon: IconName; title: string; description: string; done?: boolean }) {
   return (
     <div className="flex items-start gap-3 border-t border-border px-4 py-3 first:border-t-0">
       <TypeIcon>
-        <Icon name={icon} className="size-4" />
+        <Icon name={done ? "check" : icon} className={cn("size-4", done && "text-jewel-solid")} />
       </TypeIcon>
       <div className="min-w-0">
         <p className="text-[0.8125rem] font-medium text-foreground">{title}</p>

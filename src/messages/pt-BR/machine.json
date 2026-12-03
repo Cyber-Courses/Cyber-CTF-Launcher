@@ -156,6 +156,12 @@
       "exec": "Rodar um comando dentro da VM",
       "network": "VM acessível numa rede de lab",
       "cleanup": "Apagar a VM de teste"
+    },
+    "picture": {
+      "vm": "vm-teste",
+      "containerA": "teste-a",
+      "containerB": "teste-b",
+      "network": "test"
     }
   },
   "setup": {
@@ -328,6 +334,7 @@
     "finishOther": "Conclua a instalação de {engine}, inicie-o e depois clique em Verificar de novo.",
     "windowsReboot": "Pode ser preciso reiniciar depois de ativar o WSL. Se o Docker disser que a virtualização está desativada, volte uma etapa.",
     "linuxPostInstall": "Depois que o Docker Engine for instalado, permita que seu usuário o rode e inicie o serviço:",
+    "linuxDesktopKvm": "O Docker Desktop roda em uma máquina virtual: no Linux, seu usuário precisa primeiro de acesso ao KVM:",
     "linuxRelog": "Depois saia da sessão e entre de novo.",
     "trademarks": "Docker e o logotipo do Docker são marcas registradas da Docker, Inc. Os nomes das outras engines pertencem aos respectivos donos. O Cyber CTF não é afiliado a nenhum deles.",
     "ready": "{engine} está rodando, e os labs de contêiner a usam."
@@ -410,9 +417,9 @@
   },
   "asks": {
     "title": "Antes de instalar {name}",
-    "lead": "Veja o que vai acontecer, para que nada te pegue de surpresa:",
+    "lead": "O que esperar durante a instalação:",
     "before": {
-      "passwordMac": "O macOS vai pedir sua senha, em uma janela própria.",
+      "passwordMac": "O macOS vai pedir sua senha, em uma janela própria. A janela se chama “osascript”: é a ferramenta da Apple que o Cyber CTF usa para executar a instalação como administrador.",
       "passwordUac": "O Windows vai pedir que você permita as alterações (Controle de Conta de Usuário).",
       "passwordPkexec": "Seu sistema vai pedir sua senha, em uma janela própria.",
       "vendorAgreement": "O {app} vai mostrar o {agreement} quando abrir pela primeira vez. Aceite-o lá para usá-lo: o Cyber CTF nunca aceita por você.",
@@ -428,7 +435,7 @@
     "cancel": "Cancelar",
     "nowTitle": "Agora",
     "now": {
-      "passwordMac": "O macOS está pedindo sua senha em uma janela que acabou de abrir.",
+      "passwordMac": "O macOS está pedindo sua senha em uma janela que acabou de abrir. Ela se chama “osascript”: a ferramenta da Apple, usada aqui para instalar como administrador.",
       "passwordUac": "O Windows está pedindo que você permita as alterações em uma janela que acabou de abrir.",
       "passwordPkexec": "Seu sistema está pedindo sua senha em uma janela que acabou de abrir.",
       "vendorAgreement": "Quando o {app} abrir pela primeira vez, ele mostra o {agreement}: aceite-o na janela dele.",

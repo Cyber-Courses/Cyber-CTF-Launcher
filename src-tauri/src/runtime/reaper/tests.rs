@@ -119,8 +119,13 @@ fn keys(host: &str, key: &str) -> crate::error::Result<Vec<(String, String)>> {
 #[tokio::test]
 async fn an_expired_cloud_run_is_destroyed_through_the_service_with_its_accounts_credentials() {
     let x = Expired::new(&[("web", Some("aws1"))]);
+    // The lab's folder, with what an added attack box leaves in it.
+    let lab = x.root.join("labs").join("web");
+    std::fs::create_dir_all(&lab).unwrap();
+    let box_setup = lab.join(crate::runtime::attack_box::SETUP_FILE);
+    std::fs::write(&box_setup, "").unwrap();
     let account = |host: &str| keys(host, "AKIA-KEYCHAIN");
-    let failed = sweep(&x.home, account, |_| false).await.unwrap().failed;
+    let failed = sweep(&x.home, &x.root.join("labs"), account, |_| false).await.unwrap().failed;
     assert!(failed.is_empty(), "{failed:?}");
     let destroys = x.destroys();
     assert!(!destroys.is_empty(), "terraform destroyed it: {:?}", x.fake.calls().iter().map(isothrum_runner::fake::Call::line).collect::<Vec<_>>());
@@ -130,7 +135,8 @@ async fn an_expired_cloud_run_is_destroyed_through_the_service_with_its_accounts
     );
     let state = crate::testing::runner::run_state(&x.home, "cyberctf-web");
     assert_eq!(state, Some(isothrum_runner::RunState::Absent), "the runner records it gone");
-    assert!(sweep(&x.home, |host: &str| keys(host, ""), |_| false).await.unwrap().failed.is_empty(), "nothing left to sweep");
+    assert!(!box_setup.exists(), "the attack box goes with the lab, as after a Stop");
+    assert!(sweep(&x.home, &x.root.join("labs"), |host: &str| keys(host, ""), |_| false).await.unwrap().failed.is_empty(), "nothing left to sweep");
     drop(x.root);
 }
 
@@ -148,7 +154,7 @@ async fn a_sweep_reports_an_account_it_cant_use_and_a_run_with_no_account_and_sk
         keys(host, "AKIA")
     };
     let busy = |id: &str| id == "busy";
-    let Swept { failed, skipped } = sweep(&x.home, account, busy).await.unwrap();
+    let Swept { failed, skipped } = sweep(&x.home, &x.root.join("labs"), account, busy).await.unwrap();
     let mut codes: Vec<(&str, Code)> = failed.iter().map(|(name, e)| (name.as_str(), e.code())).collect();
     codes.sort_by_key(|(name, _)| *name);
     assert_eq!(codes, [("cyberctf-nohost", Code::ReapNoHost), ("cyberctf-orphan", Code::Other)]);
@@ -194,7 +200,7 @@ async fn a_destroy_terraform_fails_is_the_runs_failure_and_the_run_stays() {
     let terraform = crate::testing::runner::terraform_failing("destroy", "Error: the security token included in the request is expired");
     let x = Expired::on(&[("web", Some("aws1"))], terraform);
     let account = |host: &str| keys(host, "AKIA");
-    let failed = sweep(&x.home, account, |_| false).await.unwrap().failed;
+    let failed = sweep(&x.home, &x.root.join("labs"), account, |_| false).await.unwrap().failed;
     let names: Vec<&str> = failed.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["cyberctf-web"], "{failed:?}");
     assert!(failed[0].1.to_string().contains("security token included in the request is expired"), "{:?}", failed[0].1);

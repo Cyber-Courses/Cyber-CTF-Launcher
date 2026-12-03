@@ -34,12 +34,21 @@
   },
   "signin": {
     "title": "Iniciar sesión",
-    "description": "Conecta tu cuenta de Cyber CTF para registrar esta máquina y lanzar labs desde cualquier dispositivo.",
+    "description": "Una sola cuenta para el catálogo, esta máquina y cada dispositivo desde el que lanzas.",
     "signedIn": "Sesión iniciada",
     "signedInAs": "Sesión iniciada como {name}",
     "button": "Iniciar sesión con tu navegador",
-    "hint": "Abre <mono>cyberauth.co</mono> en tu navegador. Un lab importado desde una carpeta funciona sin cuenta; los labs del catálogo necesitan una. Puedes iniciar sesión más tarde desde Ajustes.",
-    "skip": "Omitir por ahora"
+    "skip": "Omitir por ahora",
+    "signedInTitle": "Has <em>iniciado sesión</em>",
+    "signedInDescription": "Esta máquina está en tu cuenta. Esto es lo que te da.",
+    "catalogueTitle": "Todo el catálogo",
+    "catalogueDescription": "Los labs del catálogo necesitan una cuenta; un lab importado desde una carpeta funciona sin ella.",
+    "anywhereTitle": "Lanza desde cualquier dispositivo",
+    "anywhereDescription": "Inicia un lab desde la web, incluso en tu teléfono.",
+    "machineTitle": "Esta máquina, registrada",
+    "machineDescription": "Aparece en tu cuenta como un lugar donde ejecutar labs.",
+    "opens": "Abre <mono>cyberauth.co</mono> en tu navegador.",
+    "later": "Puedes iniciar sesión más tarde desde Ajustes."
   },
   "done": {
     "title": "Todo <em>listo</em>",

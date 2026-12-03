@@ -1,11 +1,13 @@
 "use client";
 
+import { useContext } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { DoorOpen, Lock, Monitor, Network, ShieldCheck, Terminal } from "lucide-react";
 import { cn } from "@/lib/class-names";
 import { ComputerData, ServiceRow, ZoneData, attack, isIp, netLabel, publishHandle, serviceMeta } from "@/features/labs/network-diagram/model";
 import { useT, type T } from "@/lib/i18n";
 import { CopyText } from "@/features/labs/network-diagram/copy-text";
+import { MachineStates } from "@/features/labs/network-diagram/machine-states";
 
 // React Flow node cards for the lab network diagram.
 
@@ -165,6 +167,9 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
   const meta = serviceMeta[data.rows[0]?.type ?? data.type];
   const ip = data.ifaces[0]?.ip ?? "";
   const pivot = data.ifaces.length > 1;
+  // Its state now, not the one it was laid out with: a machine coming up doesn't redraw the lab.
+  const state = useContext(MachineStates).get(data.hostname) ?? data.state;
+  const running = state === "running";
   return (
     <div className="topology-node computer-node">
       <PortHandles accent={meta.color} sides={pivot} />
@@ -173,8 +178,8 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
           <Monitor size={15} />
           <span className="mono">{data.hostname}</span>
         </div>
-        <span className={data.running ? "running" : "running idle"} data-state={data.running ? "running" : "idle"}>
-          <i /> {stateLabel(t, data.state, data.running)}
+        <span className={running ? "running" : "running idle"} data-state={running ? "running" : "idle"}>
+          <i /> {stateLabel(t, state, running)}
         </span>
       </div>
       {pivot ? (

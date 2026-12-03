@@ -150,7 +150,9 @@
     "ready": "Bereit",
     "preparingEllipsis": "Wird vorbereitet…",
     "showLog": "Vollständiges Log anzeigen",
-    "hideLog": "Vollständiges Log ausblenden"
+    "hideLog": "Vollständiges Log ausblenden",
+    "showSteps": "Schritte der Bereitstellung anzeigen",
+    "hideSteps": "Schritte der Bereitstellung ausblenden"
   },
   "row": {
     "open": "{title} öffnen",
@@ -349,7 +351,8 @@
     "estimatedCost": "Geschätzte Kosten",
     "removeBodyCloud": "Seine Cloud-Dienste werden in deinem Konto gelöscht, damit enden ihre Kosten. Der nächste Start legt sie von Grund auf neu an.",
     "retry": "Erneut versuchen",
-    "retryRandomPorts": "Mit zufälligen Ports erneut versuchen"
+    "retryRandomPorts": "Mit zufälligen Ports erneut versuchen",
+    "openService": "{what} im Browser öffnen"
   },
   "cloud": {
     "hourly": "etwa {usd} pro Stunde",
@@ -409,7 +412,8 @@
     "step": "Schritt {n}",
     "hint": "Hinweis {n}",
     "revealHint": "Hinweis {n} von {total} anzeigen",
-    "unread": "Die Ziele konnten nicht gelesen werden ({why})."
+    "unread": "Die Ziele konnten nicht gelesen werden ({why}).",
+    "finalAnswer": "Die Flag"
   },
   "reapFailed": {
     "title": "Der automatische Stopp konnte {title} nicht entfernen",

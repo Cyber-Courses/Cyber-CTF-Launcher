@@ -130,7 +130,7 @@ pub async fn install_dependency(dirs: crate::platform::AppDirs, dependency: Depe
     // What of the tool is here before its plan runs (its packages, or the tool itself), so what
     // the install added is known after it: isothrum-machine's.
     let before = isothrum_machine::install::before(&crate::runtime::providers::machine_setup().await, dependency).await;
-    run_plan(&steps, &mut on).await?;
+    let ran = run_plan(&steps, &mut on).await;
     // Windows: the installer wrote its folder to the registry PATH; pick it up before looking.
     crate::platform::env_path::refresh(&crate::runtime::providers::machine()).await;
     // Remembered so Cleanup can offer to remove what Cyber CTF installed, and only that: what was
@@ -138,7 +138,12 @@ pub async fn install_dependency(dirs: crate::platform::AppDirs, dependency: Depe
     // install added) is never recorded, and a tool whose installer was only opened (macOS casks)
     // or isn't found yet counts once a later check finds it.
     let installed = before.installed(&crate::runtime::providers::machine_setup().await).await;
+    // A plan that failed part-way (a later step refused, a second password prompt cancelled)
+    // still added what its earlier steps installed: recorded too, or Cleanup would never offer
+    // it. Nothing is left waiting for it: what shows up later wasn't this install's.
+    let installed = if ran.is_ok() { installed } else { isothrum_machine::install::Installed::new(installed.added, Vec::new()) };
     uninstall::record_installed(&dirs, dependency, &installed);
+    ran?;
     // Its features start at the next restart: the check asks for one until then, even if the
     // app is reopened first.
     if dependency == Dependency::Wsl {

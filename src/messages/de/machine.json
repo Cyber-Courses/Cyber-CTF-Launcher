@@ -156,6 +156,12 @@
       "exec": "Befehl in der VM ausführen",
       "network": "VM im Lab-Netzwerk erreichbar",
       "cleanup": "Test-VM löschen"
+    },
+    "picture": {
+      "vm": "test-vm",
+      "containerA": "test-a",
+      "containerB": "test-b",
+      "network": "test"
     }
   },
   "setup": {
@@ -328,6 +334,7 @@
     "finishOther": "Schließe die Installation von {engine} ab, starte es und klicke dann auf Erneut prüfen.",
     "windowsReboot": "Nach dem Aktivieren von WSL ist eventuell ein Neustart nötig. Meldet Docker, dass die Virtualisierung aus ist, geh einen Schritt zurück.",
     "linuxPostInstall": "Erlaube nach der Installation von Docker Engine deinem Benutzer, es zu nutzen, und starte den Dienst:",
+    "linuxDesktopKvm": "Docker Desktop läuft in einer virtuellen Maschine: Unter Linux braucht dein Benutzer zuerst Zugriff auf KVM:",
     "linuxRelog": "Melde dich dann ab und wieder an.",
     "trademarks": "Docker und das Docker-Logo sind Marken von Docker, Inc. Andere Engine-Namen gehören ihren jeweiligen Inhabern. Cyber CTF ist mit keinem davon verbunden.",
     "ready": "{engine} läuft, und Container-Labs verwenden sie."
@@ -410,9 +417,9 @@
   },
   "asks": {
     "title": "Bevor {name} installiert wird",
-    "lead": "Das passiert gleich, damit dich nichts überrascht:",
+    "lead": "Das erwartet dich während der Installation:",
     "before": {
-      "passwordMac": "macOS fragt nach deinem Passwort, in einem eigenen Fenster.",
+      "passwordMac": "macOS fragt in einem eigenen Fenster nach deinem Passwort. Das Fenster heißt „osascript“: Apples eigenes Werkzeug, mit dem Cyber CTF die Installation als Administrator ausführt.",
       "passwordUac": "Windows fragt, ob du die Änderungen zulässt (Benutzerkontensteuerung).",
       "passwordPkexec": "Dein System fragt nach deinem Passwort, in einem eigenen Fenster.",
       "vendorAgreement": "{app} zeigt beim ersten Start das {agreement}. Akzeptiere es dort, um es zu nutzen: Cyber CTF akzeptiert es nie für dich.",
@@ -428,7 +435,7 @@
     "cancel": "Abbrechen",
     "nowTitle": "Gerade jetzt",
     "now": {
-      "passwordMac": "macOS fragt in einem gerade geöffneten Fenster nach deinem Passwort.",
+      "passwordMac": "macOS fragt in einem gerade geöffneten Fenster nach deinem Passwort. Es heißt „osascript“: Apples eigenes Werkzeug, hier für die Installation als Administrator.",
       "passwordUac": "Windows fragt in einem gerade geöffneten Fenster, ob du die Änderungen zulässt.",
       "passwordPkexec": "Dein System fragt in einem gerade geöffneten Fenster nach deinem Passwort.",
       "vendorAgreement": "Beim ersten Start zeigt {app} das {agreement}: Akzeptiere es in seinem Fenster.",

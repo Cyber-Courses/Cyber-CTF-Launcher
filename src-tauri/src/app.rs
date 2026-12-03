@@ -126,7 +126,6 @@ fn app_builder(proxy_note: Option<String>) -> tauri::Builder<AppRuntime> {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // The windows may be hidden (finishing in the background) or minimized: bring the main
             // one back, and keep the app open instead of exiting once its deploys end.
-            quit::stop_lingering();
             window::reveal_main(app);
         }));
     }
@@ -145,9 +144,11 @@ fn app_builder(proxy_note: Option<String>) -> tauri::Builder<AppRuntime> {
     builder
         // Quitting mid-deploy can leave resources running (a cloud apply keeps billing). Hold the
         // window open and let the frontend confirm; the red-button close is handled here, Cmd+Q /
-        // app exit in `on_run_event`.
+        // app exit in `on_run_event`. Only the main window's close is a quit: Settings, a shell,
+        // a screen or a setup window closes as usual.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == window::MAIN
                 && quit::intercept(window.app_handle())
             {
                 api.prevent_close();
@@ -424,6 +425,12 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
         && quit::intercept(app)
     {
         api.prevent_exit();
+    }
+    // macOS: the Dock icon clicked while the app finishes in the background (its windows hidden).
+    // No second instance starts then, so this is the only way back to the window.
+    #[cfg(target_os = "macos")]
+    if let RunEvent::Reopen { .. } = event {
+        window::reveal_main(app);
     }
     if let RunEvent::Exit = event {
         platform::processes::end_all_now();

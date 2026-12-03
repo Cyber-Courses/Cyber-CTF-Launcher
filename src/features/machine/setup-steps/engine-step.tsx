@@ -3,7 +3,8 @@
 import { type SystemReport } from "@/lib/tauri";
 import { EngineLogo } from "@/features/machine/engine-logo";
 import { engineBadge, enginesFor } from "@/features/machine/setup-steps/engines";
-import { EngineAction, EngineHints } from "@/features/machine/setup-steps/engine-action";
+import { EngineAction } from "@/features/machine/setup-steps/engine-action";
+import { EngineHints } from "@/features/machine/setup-steps/engine-hints";
 import { Log } from "@/features/machine/setup-steps/parts";
 import { Choice, ChoiceAction, ChoiceGrid } from "@/components/ui/choice-card";
 import { StatusDot } from "@/components/ui/status-pill";

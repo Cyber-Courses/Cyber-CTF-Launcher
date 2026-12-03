@@ -160,8 +160,21 @@ export type LabState = ReturnType<typeof deriveLabState>;
  *  port once. */
 export function publishedBinds(machines: LabMachine[]) {
   return machines.flatMap((m) =>
-    m.ports.filter((p) => p.published > 0).map((p) => ({ machine: m.name, target: p.target, published: p.published, login: p.login ?? null })),
+    m.ports
+      .filter((p) => p.published > 0)
+      .map((p) => ({ machine: m.name, target: p.target, published: p.published, login: p.login ?? null, web: isWebPort(m, p.target) })),
   );
+}
+
+/** Ports a web page usually answers on, for a machine that declares no services. */
+const WEB_PORTS = new Set([80, 443, 3000, 3001, 5000, 8000, 8008, 8080, 8081, 8088, 8443, 8888, 9000, 9090]);
+
+/** Whether `target` on `m` is a web service, worth a browser: what the lab declares for that port
+ *  says so (a `web` service is, a database or a shell isn't); a port no service declares is one
+ *  when it is a usual web port. */
+function isWebPort(m: LabMachine, target: number): boolean {
+  const declared = m.services.find((s) => s.ports.includes(target));
+  return declared ? declared.kind.toLowerCase() === "web" : WEB_PORTS.has(target);
 }
 
 /** The host a lab's published ports answer on: its URL's, else loopback. */

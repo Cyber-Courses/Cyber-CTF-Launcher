@@ -36,7 +36,7 @@ describe("the consent before an install", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent);
     expect(said).toEqual([
-      "macOS will ask for your password, in a window of its own.",
+      "macOS will ask for your password, in a window of its own. The window is named “osascript”: that's Apple's own tool, which Cyber CTF uses to run the install as an administrator.",
       "Docker Desktop will show the Docker Subscription Service Agreement when it first starts. Accept it there to use it: Cyber CTF never accepts it for you.",
       "You'll need to allow the system extension from Oracle America, Inc. in System Settings › Privacy & Security.",
       "You'll need to restart your computer afterwards.",

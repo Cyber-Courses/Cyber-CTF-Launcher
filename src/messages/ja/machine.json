@@ -156,6 +156,12 @@
       "exec": "VM 内でコマンドを実行",
       "network": "ラボネットワーク上で VM に到達できる",
       "cleanup": "テスト用 VM を削除"
+    },
+    "picture": {
+      "vm": "test-vm",
+      "containerA": "test-a",
+      "containerB": "test-b",
+      "network": "test"
     }
   },
   "setup": {
@@ -328,6 +334,7 @@
     "finishOther": "{engine} のインストールを完了させて起動してから、「再確認」を押してください。",
     "windowsReboot": "WSL を有効にした後、再起動が必要な場合があります。Docker から仮想化がオフだと表示された場合は、前のステップに戻ってください。",
     "linuxPostInstall": "Docker Engine のインストール後、ユーザーが実行できるようにしてサービスを起動します：",
+    "linuxDesktopKvm": "Docker Desktop は仮想マシン上で動作します。Linux では、まずユーザーに KVM へのアクセス権が必要です：",
     "linuxRelog": "その後、一度ログアウトしてから再ログインしてください。",
     "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。",
     "ready": "{engine} が動作中で、コンテナラボはこれを使います。"
@@ -410,9 +417,9 @@
   },
   "asks": {
     "title": "{name} をインストールする前に",
-    "lead": "これから起きることを先にお知らせします:",
+    "lead": "インストール中に起きること:",
     "before": {
-      "passwordMac": "macOS が専用のウインドウでパスワードを求めます。",
+      "passwordMac": "macOS が専用のウインドウでパスワードを求めます。ウインドウ名は「osascript」です。Apple 純正のツールで、Cyber CTF が管理者としてインストールを実行するために使います。",
       "passwordUac": "Windows が変更の許可を求めます(ユーザー アカウント制御)。",
       "passwordPkexec": "システムが専用のウインドウでパスワードを求めます。",
       "vendorAgreement": "{app} は初回起動時に {agreement} を表示します。使うにはそこで同意してください。Cyber CTF が代わりに同意することはありません。",
@@ -428,7 +435,7 @@
     "cancel": "キャンセル",
     "nowTitle": "いま起きていること",
     "now": {
-      "passwordMac": "いま開いたウインドウで macOS がパスワードを求めています。",
+      "passwordMac": "macOS が、いま開いたウインドウでパスワードを求めています。ウインドウ名は「osascript」です。Apple 純正のツールで、管理者としてインストールするために使われています。",
       "passwordUac": "いま開いたウインドウで Windows が変更の許可を求めています。",
       "passwordPkexec": "いま開いたウインドウでシステムがパスワードを求めています。",
       "vendorAgreement": "{app} は初回起動時に {agreement} を表示します。そのウィンドウで同意してください。",

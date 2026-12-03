@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { labInstalled, labRemove, type LabRemoval } from "@/lib/tauri";
 import { confirmRemoveLab } from "@/features/labs/confirm-remove";
 import { refreshImported } from "@/features/labs/imported-labs";
@@ -56,6 +56,15 @@ export function useRemoveLab(lab: Lab, changed: string, onRemoved: () => void) {
   const t = useT();
   const installed = useInstalled(lab, changed);
   const [removing, setRemoving] = useState(false);
+  // The lab whose page this is now (none once it is left): a removal that ends after the player
+  // opened another lab doesn't close that one's page.
+  const open = useRef<string | null>(null);
+  useEffect(() => {
+    open.current = lab.id;
+    return () => {
+      open.current = null;
+    };
+  }, [lab.id]);
   // One removal at a time, whoever starts it: started again while it runs, it asks and removes
   // nothing more (the page's button is off by then, the hook doesn't rely on it).
   const removal = useAction(async () => {
@@ -67,7 +76,7 @@ export function useRemoveLab(lab: Lab, changed: string, onRemoved: () => void) {
       // Its row goes from the lists, its status reads as not installed.
       void (lab.imported ? refreshImported() : refreshStatus(lab, { fresh: true }));
       await sayRemoved(t, lab, removed);
-      onRemoved();
+      if (open.current === lab.id) onRemoved();
     } catch (e) {
       tell(t("labs.uninstall.failed"))(e);
       setRemoving(false);

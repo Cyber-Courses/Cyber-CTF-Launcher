@@ -34,12 +34,21 @@
   },
   "signin": {
     "title": "サインイン",
-    "description": "Cyber CTF アカウントを接続すると、このマシンを登録して、どのデバイスからでもラボを起動できます。",
+    "description": "カタログ、このマシン、起動に使うすべてのデバイスを 1 つのアカウントで。",
     "signedIn": "サインイン済み",
     "signedInAs": "{name} としてサインイン済み",
     "button": "ブラウザでサインイン",
-    "hint": "ブラウザで <mono>cyberauth.co</mono> を開きます。フォルダーから取り込んだラボはアカウントなしで動きます。カタログのラボにはアカウントが必要です。あとで設定からサインインできます。",
-    "skip": "今はスキップ"
+    "skip": "今はスキップ",
+    "signedInTitle": "<em>サインイン</em>しました",
+    "signedInDescription": "このマシンはあなたのアカウントに登録されています。できることは次のとおりです。",
+    "catalogueTitle": "カタログのすべて",
+    "catalogueDescription": "カタログのラボにはアカウントが必要です。フォルダーから取り込んだラボはアカウントなしで動きます。",
+    "anywhereTitle": "どのデバイスからでも起動",
+    "anywhereDescription": "ウェブサイトから、スマートフォンでもラボを起動できます。",
+    "machineTitle": "このマシンを登録",
+    "machineDescription": "ラボを実行する場所としてアカウントに表示されます。",
+    "opens": "ブラウザで <mono>cyberauth.co</mono> を開きます。",
+    "later": "あとで設定からサインインできます。"
   },
   "done": {
     "title": "<em>準備完了</em>です",

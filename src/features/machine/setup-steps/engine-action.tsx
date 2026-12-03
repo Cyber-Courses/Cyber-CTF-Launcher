@@ -4,7 +4,7 @@ import { ExternalLink, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type SystemReport } from "@/lib/tauri";
 import { type Engine } from "@/features/machine/setup-steps/engines";
-import { BusyLabel, CmdRow } from "@/features/machine/setup-steps/parts";
+import { BusyLabel } from "@/features/machine/setup-steps/parts";
 import { engineActions } from "@/features/machine/setup-steps/plan";
 import { type EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
@@ -13,8 +13,8 @@ import { cn } from "@/lib/class-names";
 import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
-// What the engine step offers for the picked engine when it isn't the one in use, and the notes
-// under it while Docker isn't ready.
+// What the engine step offers for the picked engine when it isn't the one in use (its notes while
+// Docker isn't ready: engine-hints).
 
 type ActionProps = {
   report: SystemReport;
@@ -178,34 +178,5 @@ function RecheckButton({ setup }: { setup: MachineSetupState }) {
     >
       <RefreshCw className="size-3.5" /> {t("machine.engine.recheck")}
     </Button>
-  );
-}
-
-/** While Docker isn't ready: Docker Desktop's licence before it is installed, finish the
- *  installer, reboot on Windows, the Linux post-install steps. */
-export function EngineHints({ report, choice, installerOpened, busy }: { report: SystemReport; choice: Engine; installerOpened: boolean; busy: boolean }) {
-  const t = useT();
-  const isWin = report.os === "windows";
-  const isMac = report.os === "macos";
-  return (
-    <>
-      {choice.id === "docker-desktop" && !report.docker.installed && (
-        <p className="text-[0.75rem] text-muted-foreground">{t("machine.engine.dockerDesktopLicence")}</p>
-      )}
-      {installerOpened && (
-        <p className="text-[0.75rem] text-muted-foreground">
-          {choice.id === "docker-desktop" ? t("machine.engine.finishDockerDesktop") : t("machine.engine.finishOther", { engine: choice.name })}
-        </p>
-      )}
-      {isWin && !busy && <p className="text-[0.75rem] text-muted-foreground">{t("machine.engine.windowsReboot")}</p>}
-      {!isMac && !isWin && choice.id === "docker-engine" && (
-        <div className="space-y-2 rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)] p-3 text-left text-[0.75rem] text-muted-foreground">
-          <p>{t("machine.engine.linuxPostInstall")}</p>
-          <CmdRow cmd="sudo usermod -aG docker $USER" />
-          <CmdRow cmd="sudo systemctl enable --now docker" />
-          <p>{t("machine.engine.linuxRelog")}</p>
-        </div>
-      )}
-    </>
   );
 }

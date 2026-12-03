@@ -3,7 +3,8 @@
 import { ChoiceAction } from "@/components/ui/choice-card";
 import { StepCircle } from "@/features/machine/step-row";
 import { EngineLogo } from "@/features/machine/engine-logo";
-import { EngineAction, EngineHints } from "@/features/machine/setup-steps/engine-action";
+import { EngineAction } from "@/features/machine/setup-steps/engine-action";
+import { EngineHints } from "@/features/machine/setup-steps/engine-hints";
 import { ProviderReady } from "@/features/machine/setup-steps/add-ready";
 import { engineName, enginesFor, type Engine } from "@/features/machine/setup-steps/engines";
 import { Log } from "@/features/machine/setup-steps/parts";
