@@ -6,7 +6,6 @@ import { ErrorBoundary } from "@/components/error-screen";
 import { WindowTitleBar } from "@/components/window-title-bar";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Spinner } from "@/components/ui/spinner";
 import { CheckFailed } from "@/features/machine/check-failed";
 import { osName } from "@/features/machine/machine-status";
@@ -74,7 +73,7 @@ export function MachineSetup({
 }
 
 /** The steps once the report is in: the path chooser, then one path's steps and its summary.
- *  The step's panel fills the window (up to 56rem, centred in a taller one): its body scrolls and
+ *  The step fills the window (up to 56rem, centred in a taller one): its body scrolls and
  *  its footer stays at the bottom, so Back / Continue are always in view and in the same place
  *  from step to step. The window scrolls only if it is shorter still. */
 function SetupWizard({ report, startAt, onRefresh, onClose }: { report: SystemReport; startAt: StartAt; onRefresh: () => void; onClose: () => void }) {
@@ -103,12 +102,14 @@ function SetupWizard({ report, startAt, onRefresh, onClose }: { report: SystemRe
             ))}
           </div>
         )}
-        <Panel key={key} className="mt-5 flex min-h-0 flex-1 animate-rise-in flex-col">
+        {/* The step on the window itself, no panel around it: its own cards (a test's diagram and
+            steps, the engine and hypervisor choices) are the only ones. */}
+        <section key={key} className="mt-5 flex min-h-0 flex-1 animate-rise-in flex-col">
           <StepBody step={key} report={report} setup={setup} path={path} count={{ current: at, total: walk.length }}>
             {key === "path" && <PathChooser report={report} last={last} picked={setup.hypervisor} onStart={start} />}
           </StepBody>
           {key !== "path" && (
-            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-4 py-3">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border pt-3">
               <Button variant="outline" size="sm" onClick={back} disabled={setup.busy}>
                 <ArrowLeft className="size-3.5" /> {t("machine.setup.back")}
               </Button>
@@ -123,7 +124,7 @@ function SetupWizard({ report, startAt, onRefresh, onClose }: { report: SystemRe
               )}
             </div>
           )}
-        </Panel>
+        </section>
       </main>
     </div>
   );
@@ -155,17 +156,14 @@ function StepBody({
         : stepMeta(step, report, t);
   return (
     <>
-      <PanelHeader
-        className="shrink-0"
-        title={
-          <>
-            <meta.icon className="size-4 shrink-0 text-muted-foreground" />
-            {meta.title}
-          </>
-        }
-        meta={step !== "path" && <span className="tabular-nums">{t("machine.setup.stepOf", count)}</span>}
-      />
-      <div data-step-body className="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 pb-4">
+      <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-border">
+        <h3 className="flex min-w-0 items-center gap-2.5 truncate text-[0.8125rem] font-medium text-foreground">
+          <meta.icon className="size-4 shrink-0 text-muted-foreground" />
+          {meta.title}
+        </h3>
+        {step !== "path" && <span className="ml-auto shrink-0 font-mono text-[0.6875rem] text-faint tabular-nums">{t("machine.setup.stepOf", count)}</span>}
+      </div>
+      <div data-step-body className="min-h-0 flex-1 overflow-y-auto pt-3.5 pb-4">
         <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">{meta.description}</p>
         <div className="mt-4">
           <ErrorBoundary resetKey={step} title={t("machine.setup.stepFailed")}>
