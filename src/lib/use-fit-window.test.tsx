@@ -28,9 +28,9 @@ class Observer {
   disconnect() {}
 }
 
-function Fitted({ height }: { height: number }) {
+function Fitted({ height, width }: { height: number; width?: number }) {
   const ref = useRef<HTMLElement>(null);
-  useFitWindow(ref);
+  useFitWindow(ref, { width });
   return (
     <div
       ref={(d) => {
@@ -52,7 +52,7 @@ describe("useFitWindow", () => {
     vi.stubGlobal("ResizeObserver", Observer);
     vi.stubGlobal("innerHeight", 920);
     vi.stubGlobal("innerWidth", 760);
-    vi.stubGlobal("screen", { availHeight: 1080 });
+    vi.stubGlobal("screen", { availHeight: 1080, availWidth: 1920 });
     inApp = true;
   });
   afterEach(() => {
@@ -67,6 +67,18 @@ describe("useFitWindow", () => {
     expect(setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 760, height: 464 }));
     unmount();
     expect(setSize).toHaveBeenLastCalledWith(expect.objectContaining({ height: 920 }));
+  });
+
+  it("widens the window when asked, up to the screen, and gives the width back", () => {
+    const { unmount } = render(<Fitted height={420} width={1040} />);
+    observed();
+    expect(setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 1040, height: 464 }));
+    unmount();
+    expect(setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 760, height: 920 }));
+    vi.stubGlobal("screen", { availHeight: 1080, availWidth: 1000 });
+    render(<Fitted height={420} width={1040} />);
+    observed();
+    expect(setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 920 }));
   });
 
   it("leaves a window that already fits alone", () => {

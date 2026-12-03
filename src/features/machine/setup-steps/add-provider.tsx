@@ -54,7 +54,8 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
   const [step, setStep] = useState<Step>("pick");
   const [result, setResult] = useState<SelfTestResult>("idle");
   const main = useRef<HTMLElement>(null);
-  useFitWindow(main);
+  // The test step: wide enough for its diagram beside its steps, as the first setup's.
+  useFitWindow(main, { width: step === "test" ? 1040 : 760 });
   const os = osName(report.os);
   const engines = list.engines.map((id) => enginesFor(report).find((e) => e.id === id)).filter((e): e is Engine => !!e);
   const hypervisors = list.hypervisors.map((id) => localHypervisors(report).find((p) => p.provider === id)).filter((p) => !!p);
@@ -67,7 +68,7 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-      <main ref={main} className="mx-auto my-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-2 pb-6">
+      <main ref={main} className={cn("mx-auto my-auto flex w-full flex-col gap-5 px-6 pt-2 pb-6", step === "test" ? "max-w-4xl" : "max-w-2xl")}>
         <PageHeader title={<>{t.rich("machine.add.title", { em: (s) => <em>{s}</em> })}</>} lead={t(LEADS[step], { os })} />
         {nothing ? <NothingLeft os={os} /> : <Progress at={at} />}
         {!nothing && step === "pick" && <AddProviderPick report={report} engines={engines} hypervisors={hypervisors} picked={picked} onPick={setPicked} />}
