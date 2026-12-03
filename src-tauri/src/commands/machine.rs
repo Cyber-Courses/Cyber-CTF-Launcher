@@ -13,6 +13,7 @@ use crate::machine::selftest::{self, Kind};
 use crate::machine::setup::WindowsFeature;
 use crate::machine::storage::{self, Storage};
 use crate::machine::system::metrics::{self, MachineMetrics};
+use crate::machine::system::reopen;
 use crate::machine::system::{self, SystemReport, docker, wsl};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::ovftool;
@@ -49,6 +50,13 @@ pub async fn machine_open_setup(app: AppHandle, step: Option<String>, provider: 
 #[tauri::command]
 pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFeature) -> Result<()> {
     wsl::machine_restart(AppDirs::from(&app), reason, feature).await
+}
+
+/// Opens this app once at the next sign-in, while the setup waits for a restart or a new login
+/// (see [`reopen::register`]); whether it was written.
+#[tauri::command]
+pub fn reopen_at_next_sign_in() -> bool {
+    reopen::register()
 }
 
 /// Makes `engine` Docker's current context.

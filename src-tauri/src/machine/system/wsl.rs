@@ -253,6 +253,12 @@ fn reopen_line(exe: &str) -> Option<String> {
     Some(format!("\"{exe}\""))
 }
 
+/// [`reopen_line`] for the executable at `exe` (the setup's own reopen, `system::reopen`).
+#[cfg(windows)]
+pub(super) fn reopen_line_for(exe: &std::path::Path) -> Option<String> {
+    reopen_line(exe.to_str()?)
+}
+
 /// The command line that opens this app again at the next sign-in, when there is one (Windows).
 fn reopen_command() -> Option<String> {
     #[cfg(windows)]

@@ -21,6 +21,9 @@ type User = ReturnType<typeof userEvent.setup>;
 
 /** The onboarding with `handlers` answering its commands, once its first reads have settled. */
 async function renderOnboarding(handlers: Record<string, Handler> = {}, user: User = userEvent.setup({ delay: null })) {
+  // A first start each time: a test that renders it again (one OS after another) doesn't resume
+  // the step the last one was on (onboarding-resume.test.tsx).
+  localStorage.clear();
   const calls = installTauri(handlers);
   const onComplete = vi.fn();
   render(<Onboarding onComplete={onComplete} />);
@@ -36,6 +39,18 @@ async function atFirstMachineStep(report: SystemReport | (() => SystemReport), e
   await opened.user.click(await findButton(/^skip for now$/i));
   await settled();
   return opened;
+}
+
+/** From the package manager's step (it is in): past the engine's choice to its setup, then
+ *  Install Docker Desktop, agreed to. */
+async function installDockerDesktopFromPkgmgr(user: User) {
+  for (let i = 0; i < 2; i++) {
+    await user.click(await findButton(/^continue$/i));
+    await settled();
+  }
+  await user.click(await findButton(/install docker desktop/i));
+  await agreeToInstall(user);
+  await settled();
 }
 
 /** Presses the way forward (a button matching `forward`) until the summary, or none is left. */
@@ -334,14 +349,7 @@ describe("Onboarding: installs that stream and then fail", () => {
         return brewFails(a);
       },
     });
-    // The package manager is in; the engine's choice, then its setup.
-    for (let i = 0; i < 2; i++) {
-      await user.click(await findButton(/^continue$/i));
-      await settled();
-    }
-    await user.click(await findButton(/install docker desktop/i));
-    await agreeToInstall(user);
-    await settled();
+    await installDockerDesktopFromPkgmgr(user);
     expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "docker" });
     const log = text();
     expect(log.indexOf("==> Downloading docker.dmg")).toBeLessThan(log.indexOf("==> Verifying checksum"));
@@ -356,14 +364,7 @@ describe("Onboarding: installs that stream and then fail", () => {
     const { user } = await atFirstMachineStep(report, {
       install_dependency: brewFails,
     });
-    // The package manager is in; the engine's choice, then its setup.
-    for (let i = 0; i < 2; i++) {
-      await user.click(await findButton(/^continue$/i));
-      await settled();
-    }
-    await user.click(await findButton(/install docker desktop/i));
-    await agreeToInstall(user);
-    await settled();
+    await installDockerDesktopFromPkgmgr(user);
     expect(text()).toContain("✗ brew exited with status 1");
     await user.click(await findButton(/back$/i));
     expect(text()).not.toContain("✗ brew exited with status 1");
