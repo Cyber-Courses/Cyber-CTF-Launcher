@@ -276,6 +276,11 @@ fn setup(app: &mut App) {
             platform::processes::end_left_behind(&dir).await;
         });
     }
+    // Open again: the reopen at sign-in the setup asked for (macOS, Linux; Windows' RunOnce ends
+    // itself) is done, and the setup asks again while it still waits. Never an end-to-end run's.
+    if platform::test_root::root().is_none() {
+        crate::machine::system::reopen::forget();
+    }
     // Once the log is up, so what is wrong with the policy is in it.
     let policy = platform::policy::current();
     register_updater(app.handle(), updates::channel(policy));

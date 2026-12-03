@@ -10,9 +10,11 @@
     "pkgmgr": "Paketmanager",
     "virtualization": "Virtualisierung",
     "docker": "Container-Engine",
+    "engine": "Engine einrichten",
     "dockerTest": "Container-Test",
     "attack": "Attack box",
     "vm": "Virtuelle Maschinen (optional)",
+    "hyperv": "Hyper-V (optional)",
     "vagrant": "Vagrant (optional)",
     "vmTest": "VM-Test (optional)",
     "done": "Fertig"

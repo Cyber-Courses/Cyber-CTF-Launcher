@@ -2475,6 +2475,24 @@ areas:
         gaps:
           integration: "the setup run ends its pass at a Restart/Relogin and the rig restarts or logs in itself: machine_restart (shutdown, RunOnce, app reopening) never runs for real; Windows rows not run yet"
 
+      - id: setup.resume-after-restart
+        what: A restart or a new login in the middle of the setup opens the app again at the next sign-in (Windows RunOnce, a macOS LaunchAgent, a Linux autostart entry), and the onboarding at the step it was on.
+        platforms:
+          - windows
+          - macos
+          - linux
+        host: true
+        commands:
+          - reopen_at_next_sign_in
+        tests:
+          unit:
+            - src-tauri/src/machine/system/reopen.rs > a_launch_agent_opens_the_bundle_once_at_login
+            - src-tauri/src/machine/system/reopen.rs > an_autostart_entry_holds_any_path_as_one_argument
+            - src-tauri/src/machine/system/reopen.rs > a_unit_test_never_registers_a_reopen
+            - src/features/onboarding/onboarding-resume.test.tsx
+        gaps:
+          integration: no run signs out and back in to see the app open again; the entries' text is unit-tested only
+
       - id: setup.wsl
         what: On Windows, the setup turns WSL 2 on (or says virtualization is off in the firmware), then asks for the restart it needs.
         platforms:

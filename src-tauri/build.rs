@@ -60,6 +60,7 @@ const COMMANDS: &[&str] = &[
     "machine_metrics",
     "machine_open_setup",
     "machine_restart",
+    "reopen_at_next_sign_in",
     "machine_selftest",
     "machine_selftest_prefetch",
     "machine_share_virtualization",

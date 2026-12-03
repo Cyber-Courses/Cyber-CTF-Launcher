@@ -216,6 +216,10 @@
       "descriptionWindows": "コンテナラボには Docker 互換のエンジンが 1 つ必要です（Windows では WSL 2 上で動作します）。お好みのものを選んでください。",
       "description": "コンテナラボには Docker 互換のエンジンが 1 つ必要です。お好みのものを選んでください。どれでも動作します。"
     },
+    "engine": {
+      "title": "エンジンのセットアップ",
+      "description": "Cyber CTF は選んだエンジンをインストールして起動し、Docker がそれを使うようにします。インストーラーが許可を求めることがあり、再起動や再サインインが必要なエンジンもあります。"
+    },
     "attack": {
       "title": "攻撃マシン",
       "description": "ラボを攻撃するためのマシンです。各ラボの隣に、そのネットワーク上で起動するコンテナです。ツールセットを選んでください。後から「設定」で変更できます。"
@@ -223,6 +227,10 @@
     "vm": {
       "title": "仮想マシン",
       "description": "完全な VM で構成されたラボ（Active Directory ドメイン、Windows ホスト、ルーター、複数ホストのネットワーク）には、ハイパーバイザーが 1 つ必要です。お好みのものを選んでください。後から「マシン」ページで追加することもできます。"
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "Hyper-V は Windows に含まれています。Cyber CTF が Hyper-V を有効にし（その後 Windows が再起動します）、Vagrant に必要な管理権限をあなたのアカウントに付与します。Windows の許可確認は一度だけで、サインアウトして再度サインインすると有効になります。"
     },
     "vagrant": {
       "title": "プロビジョニング",
@@ -313,7 +321,6 @@
     "starting": "{engine} を起動中… 初回の起動には 1 分ほどかかる場合があります。",
     "notRunning": "{engine} はインストールされていますが、起動していません。",
     "get": "{name} を入手",
-    "startingButton": "起動中…",
     "startingDockerDesktop": "Docker Desktop が Subscription Service Agreement を表示したら、そのウィンドウで同意してください。Cyber CTF が代わりに同意することはありません。",
     "start": "{engine} を起動",
     "canInstall": "Cyber CTF が {name} をインストールできます。",
@@ -329,11 +336,14 @@
     "linuxPostInstall": "Docker Engine のインストール後、ユーザーが実行できるようにしてサービスを起動します：",
     "linuxDesktopKvm": "Docker Desktop は仮想マシン上で動作します。Linux では、まずユーザーに KVM へのアクセス権が必要です：",
     "linuxRelog": "その後、一度ログアウトしてから再ログインしてください。",
-    "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。"
+    "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。",
+    "ready": "{engine} が動作中で、コンテナラボはこれを使います。"
   },
   "vm": {
     "noHypervisor": "このマシンに適用できるローカルのハイパーバイザーはありません。VM ラボは代わりにサーバー（ESXi / Proxmox）で実行できます。",
     "cantRunHere": "インストール済みですが、ここでは実行できません。",
+    "hypervNotChosen": "ここで行うことはありません。このステップは Hyper-V 用で、{name} が選択されています。",
+    "hypervReady": "Hyper-V は有効で、あなたのアカウントで管理できます。",
     "installedHere": "このマシンにインストール済みです。",
     "canInstall": "Cyber CTF がインストールできます。",
     "vendorSite": "ベンダーのサイトからインストールしてください。",

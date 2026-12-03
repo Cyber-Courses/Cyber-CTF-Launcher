@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { HypervisorLogo } from "@/features/machine/hypervisor-logo";
 import { providerLabel } from "@/features/machine/hypervisors";
 import { unavailableText } from "@/features/machine/unavailable";
-import { HYPERV_RIGHTS, needsHypervRights } from "@/features/settings/hypervisor-addons";
+import { HYPERV_RIGHTS, needsHypervRights } from "@/features/machine/hypervisor-addons";
 import type { Provider, ProviderStatus } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 

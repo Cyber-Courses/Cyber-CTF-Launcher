@@ -59,7 +59,7 @@ const fresh = (over: Partial<SystemReport> = {}) =>
 describe("where a path stands", () => {
   it("a machine with Docker installed and tested has nothing left on the container path", () => {
     expect(firstPending("docker", ready(), { ...none, docker: ok }, null)).toBeNull();
-    expect(pathProgress("docker", ready(), { ...none, docker: ok }, null)).toEqual({ done: 4, total: 4 });
+    expect(pathProgress("docker", ready(), { ...none, docker: ok }, null)).toEqual({ done: 5, total: 5 });
   });
 
   it("an untested engine leaves the test; a failed one too", () => {
@@ -72,7 +72,7 @@ describe("where a path stands", () => {
     for (const path of ["docker", "vm"] as const) expect(firstPending(path, fresh(), none, null), path).toBe("pkgmgr");
     const windows = fresh({ os: "windows", pkgManager: { name: "winget", installed: true, version: "1.9" }, wsl: null });
     expect(firstPending("docker", windows, none, null)).toBe("virtualization");
-    expect(pathProgress("docker", windows, none, null)).toEqual({ done: 2, total: 5 });
+    expect(pathProgress("docker", windows, none, null)).toEqual({ done: 2, total: 6 });
   });
 
   it("the VM path waits on the hypervisor, then Vagrant, then its test", () => {

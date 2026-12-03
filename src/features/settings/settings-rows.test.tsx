@@ -15,6 +15,7 @@ import { SharedFolderControl } from "@/features/machine/shared-folder";
 import { readOnboarded, markOnboarded } from "@/lib/onboarded-flag";
 import { must } from "@/components/test-support";
 import { openCustomImage, toggleFailingSharedFolder } from "@/features/settings/settings-test-kit";
+import { allowMyAccount } from "@/features/machine/machine-test-kit";
 import { getLocalePreference, setLocalePreference } from "@/lib/i18n";
 import { getAttackImage, getAutoAttackBox, getPortMode, getVmProvider, setAttackImage, setVmProvider } from "@/lib/settings";
 import type { ProviderStatus, SystemReport } from "@/lib/tauri";
@@ -382,11 +383,7 @@ describe("HypervisorRow", () => {
     const hyperv = hv({ provider: "hyperv", available: false, reason: { code: "hypervNeedsAdmin" }, accountLacks: "hypervAdmin" });
     render(<HypervisorRow report={withProviders([hyperv], { os: "windows" })} {...props} />);
     expect(text()).toContain("Vagrant drives Hyper-V only for an administrator or a member of Hyper-V Administrators");
-    await user.click(button(/allow my account/i));
-    await flush();
-    expect(calls.some((c) => c.cmd === "hyperv_join_admins")).toBe(true);
-    expect(text()).toContain("Sign out of Windows and back in");
-    expect(props.onRefresh).toHaveBeenCalledOnce();
+    await allowMyAccount(user, calls, props.onRefresh);
   });
 
   it("offers no Hyper-V rights where Hyper-V is off or Vagrant missing", () => {

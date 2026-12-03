@@ -59,7 +59,7 @@ describe("MachineSetup window", () => {
     await user.click(pathButton("Container labs"));
     await flush();
     // Package manager and engine are in: the path opens at the test, which runs on its own.
-    expect(text()).toContain("Step 3 of 5");
+    expect(text()).toContain("Step 4 of 6");
     expect(text()).toContain("Test container labs");
     const pressed = await walk(user);
     expect(pressed).toEqual(["Continue", "Continue"]);
@@ -89,7 +89,7 @@ describe("MachineSetup window", () => {
     // Back still reaches the steps, done as they are.
     await user.click(screen.getByRole("button", { name: /back/i }));
     await flush();
-    expect(text()).toContain("Step 4 of 5");
+    expect(text()).toContain("Step 5 of 6");
     expect(text()).toContain("Attack machine");
   });
 
@@ -99,10 +99,11 @@ describe("MachineSetup window", () => {
     const report = freshReport("linux");
     const { rerender } = render(<MachineSetup report={report} onRefresh={vi.fn()} onClose={vi.fn()} />);
     await flush();
-    // The container path on a fresh box: the package manager, the engine, its test, the attack box.
+    // The container path on a fresh box: the package manager, the engine's choice and its setup,
+    // its test, the attack box.
     await user.click(pathButton("Container labs"));
     await flush();
-    expect(text()).toContain("Step 1 of 5");
+    expect(text()).toContain("Step 1 of 6");
     expect(text()).not.toContain("Virtual machines");
     expect(text()).not.toContain("Cloud labs");
     // Its own steps, opened directly.

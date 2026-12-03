@@ -216,6 +216,10 @@
       "descriptionWindows": "Container-Labs brauchen eine Docker-kompatible Engine (unter Windows läuft sie auf WSL 2). Wähle deine bevorzugte.",
       "description": "Container-Labs brauchen eine Docker-kompatible Engine. Wähle deine bevorzugte, sie funktionieren alle."
     },
+    "engine": {
+      "title": "Engine einrichten",
+      "description": "Cyber CTF installiert die gewählte Engine, startet sie und lässt Docker sie verwenden. Ihr Installer fragt eventuell nach einer Erlaubnis, und manche Engines brauchen einen Neustart oder eine neue Anmeldung."
+    },
     "attack": {
       "title": "Angriffsmaschine",
       "description": "Die Maschine, von der aus du Labs angreifst: ein Container, der neben jedem Lab in dessen Netzwerk startet. Wähle ein Toolset; du kannst es später in den Einstellungen ändern."
@@ -223,6 +227,10 @@
     "vm": {
       "title": "Virtuelle Maschinen",
       "description": "Labs aus vollständigen VMs (Active-Directory-Domänen, Windows-Hosts, Router, Multi-Host-Netzwerke) brauchen einen Hypervisor, egal welchen. Du kannst ihn auch später über die Seite Rechner hinzufügen."
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "Hyper-V gehört zu Windows. Cyber CTF schaltet es ein (Windows startet dann neu) und erlaubt deinem Konto anschließend, es zu verwalten, was Vagrant braucht: Windows fragt einmal nach der Erlaubnis, und sie gilt, sobald du dich abmeldest und wieder anmeldest."
     },
     "vagrant": {
       "title": "Provisionierung",
@@ -313,7 +321,6 @@
     "starting": "{engine} wird gestartet… der erste Start kann eine Minute dauern.",
     "notRunning": "{engine} ist installiert, läuft aber nicht.",
     "get": "{name} holen",
-    "startingButton": "Startet…",
     "startingDockerDesktop": "Wenn Docker Desktop sein Subscription Service Agreement zeigt, akzeptiere es in seinem Fenster: Cyber CTF akzeptiert es nie für dich.",
     "start": "{engine} starten",
     "canInstall": "Cyber CTF kann {name} für dich installieren.",
@@ -329,11 +336,14 @@
     "linuxPostInstall": "Erlaube nach der Installation von Docker Engine deinem Benutzer, es zu nutzen, und starte den Dienst:",
     "linuxDesktopKvm": "Docker Desktop läuft in einer virtuellen Maschine: Unter Linux braucht dein Benutzer zuerst Zugriff auf KVM:",
     "linuxRelog": "Melde dich dann ab und wieder an.",
-    "trademarks": "Docker und das Docker-Logo sind Marken von Docker, Inc. Andere Engine-Namen gehören ihren jeweiligen Inhabern. Cyber CTF ist mit keinem davon verbunden."
+    "trademarks": "Docker und das Docker-Logo sind Marken von Docker, Inc. Andere Engine-Namen gehören ihren jeweiligen Inhabern. Cyber CTF ist mit keinem davon verbunden.",
+    "ready": "{engine} läuft, und Container-Labs verwenden sie."
   },
   "vm": {
     "noHypervisor": "Für diesen Rechner gibt es keinen passenden lokalen Hypervisor. Du kannst VM-Labs stattdessen auf einem Server (ESXi / Proxmox) ausführen.",
     "cantRunHere": "Installiert, kann hier aber nicht laufen.",
+    "hypervNotChosen": "Hier ist nichts zu tun: Dieser Schritt gilt für Hyper-V, und du hast {name} gewählt.",
+    "hypervReady": "Hyper-V ist eingeschaltet, und dein Konto darf es verwalten.",
     "installedHere": "Auf diesem Rechner installiert.",
     "canInstall": "Cyber CTF kann ihn für dich installieren.",
     "vendorSite": "Installiere ihn von der Website des Herstellers.",
