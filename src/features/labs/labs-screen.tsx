@@ -48,6 +48,8 @@ type LabsProps = {
   openLab: { slug: string | null; tick: number };
   /** Told the open lab's title (null on the list), for the shell's breadcrumb. */
   onDetailChange?: (title: string | null) => void;
+  /** Reads the machine again (an engine started from a lab's page). */
+  onRecheck?: () => void;
 };
 
 /** The Labs screen: the catalogue as a filterable list (running labs pinned on top), or one
@@ -166,6 +168,7 @@ function LabsView(props: ViewProps) {
         hostArch={hostArch}
         readyVms={v.readyVms}
         report={report}
+        onRecheck={props.onRecheck}
         ready={authReady && (!detail.runtime || v.probed.has(detail.id))}
         onBack={() => {
           setDetailSlug(null);

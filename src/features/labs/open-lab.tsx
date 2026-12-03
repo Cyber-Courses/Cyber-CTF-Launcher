@@ -9,6 +9,7 @@ import { useWatchLab } from "@/features/labs/lab-watch";
 import type { LocalVmPick } from "@/features/labs/lab-operations";
 import type { RunTarget } from "@/features/labs/run-target";
 import type { LabStatus, Provider, SystemReport } from "@/lib/tauri";
+import { startableEngine } from "@/features/labs/lab-detail/start-engine-button";
 
 // The Labs screen's open lab: which one, from the navigation, and its page.
 
@@ -70,6 +71,7 @@ export function OpenLab({
   readyVms,
   report,
   ready,
+  onRecheck,
   onBack,
 }: {
   lab: Lab;
@@ -81,6 +83,7 @@ export function OpenLab({
   readyVms: Provider[];
   report?: SystemReport | null;
   ready: boolean;
+  onRecheck?: () => void;
   onBack: () => void;
 }) {
   // Its status is read on every poll while its page is open, whatever state it is in.
@@ -98,6 +101,8 @@ export function OpenLab({
       dockerRunning={report ? report.dockerRunning : null}
       dockerEngine={report ? report.dockerEngine : null}
       dockerEnginesRunning={report ? report.dockerEnginesRunning : []}
+      startableEngine={report ? startableEngine(report) : undefined}
+      onRecheck={onRecheck}
       onStart={(target) =>
         launch(
           lab,

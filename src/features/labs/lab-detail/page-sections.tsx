@@ -24,8 +24,7 @@ import { ReadOnlyObjectives } from "@/features/labs/objectives/read-only-objecti
 import { useStartAfterSignIn } from "@/features/labs/lab-detail/use-start-after-sign-in";
 import { useT } from "@/lib/i18n";
 
-// The sections of a lab's page: the header's actions, the notices under it, the deployment and
-// the main column's panels (the side rail is in side-rail).
+// A lab's page: the header's actions, its notices, the deployment and the main column's panels.
 
 /** The header's one thing to do next: Start (asking where first), or what the lab's state allows. */
 export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: HeaderMode; page: LabPage; props: LabDetailProps; onRemove: () => void }) {
@@ -67,6 +66,7 @@ export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: Hea
           loggedIn={p.loggedIn}
           busy={page.busy}
           dockerRunning={p.dockerRunning ?? null}
+          engineStart={{ engine: p.startableEngine, onRecheck: p.onRecheck }}
           onStart={page.startOn}
         />
       </>
