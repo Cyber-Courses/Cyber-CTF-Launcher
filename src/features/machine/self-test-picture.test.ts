@@ -21,10 +21,12 @@ describe("testPicture", () => {
     expect(testPicture("vm", at("box", "ok"), ["vm"], "test").machines).toEqual([]);
   });
 
-  it("follows the run: not there, starting, running, then gone once cleaned up", () => {
+  it("follows the run: starting, running, off while cleaned up, then gone again", () => {
     expect(states("vm", at("boot", "running"))).toEqual(["starting"]);
     expect(states("vm", at("boot", "ok"))).toEqual(["running"]);
-    expect(states("vm", { ...at("boot", "ok"), ...at("cleanup", "ok") })).toEqual(["exited"]);
+    expect(states("vm", { ...at("boot", "ok"), ...at("cleanup", "running") })).toEqual(["exited"]);
+    expect(states("vm", { ...at("boot", "ok"), ...at("cleanup", "ok") })).toEqual([]);
+    expect(states("docker", { ...at("start", "ok"), ...at("cleanup", "ok") })).toEqual([]);
     expect(states("docker", at("start", "ok"))).toEqual(["running", "running"]);
   });
 
