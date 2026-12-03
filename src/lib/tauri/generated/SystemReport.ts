@@ -64,6 +64,12 @@ dockerEnginesRunning: Array<DockerEngine>,
  */
 dockerEngines: Array<EngineStatus>, 
 /**
+ * The engines installed here, running or not: those with a context, and Docker Desktop
+ * stopped without one, from its install's files (read when the machine is checked). Only
+ * they are offered a start.
+ */
+dockerEnginesInstalled: Array<DockerEngine>, 
+/**
  * Docker Compose (`docker compose`).
  */
 dockerCompose: Tool, 

@@ -17,6 +17,7 @@ const ready = (over: Partial<SystemReport> = {}) =>
   withNeeds({
     ...readyReport(),
     dockerEngines: [],
+    dockerEnginesInstalled: [],
     dockerEnginesRunning: [],
     os: "linux",
     arch: "x86_64",

@@ -5,7 +5,16 @@
 // core writes (`SETUP_SHAPES`).
 import type { Dependency, DockerEngine, Interaction, Os, Provider, ProviderStatus, SetupAction, SetupOptions, SystemReport } from "@/lib/tauri";
 import { DOCKER_ENGINE_NAMES, DOCKER_ENGINE_URLS } from "@/lib/tauri/generated/DockerEngines";
-import { DOWNLOAD_PAGES, ENGINES_ON, INSTALL_ASKS, INSTALLS_AS, OWN_INSTALL_URLS, RECOMMENDED_ENGINE, SHARE_ASKS } from "@/lib/tauri/generated/SetupTables";
+import {
+  DOWNLOAD_PAGES,
+  ENGINES_ON,
+  INSTALL_ASKS,
+  INSTALLS_AS,
+  OWN_INSTALL_URLS,
+  OWN_INSTALLS,
+  RECOMMENDED_ENGINE,
+  SHARE_ASKS,
+} from "@/lib/tauri/generated/SetupTables";
 
 const enginesOn = (os: Os): readonly DockerEngine[] => ENGINES_ON[os];
 
@@ -23,8 +32,17 @@ export function installAsks(r: Pick<SystemReport, "os" | "arch" | "pkgManager">,
   return key in INSTALL_ASKS ? (INSTALL_ASKS[key][dependency] ?? []) : [];
 }
 
+/** The tools the setup leaves to the player on the machine `r` reports (Rust's
+ *  `setup::Options::own_installs`): no package manager it installs through, no vendor build for
+ *  this CPU, apt only on dnf. */
+function ownInstalls(r: Pick<SystemReport, "os" | "arch" | "pkgManager">): Dependency[] {
+  const manager = r.pkgManager.installed ? r.pkgManager.name : "none";
+  const key = r.os === "linux" ? `${r.os}/${r.arch}/${manager}` : `${r.os}/${r.arch}`;
+  return OWN_INSTALLS[key] ?? [];
+}
+
 function install(r: Machine, dependency: Dependency): SetupAction {
-  if (r.os === "linux" && !r.pkgManager.installed)
+  if (ownInstalls(r).includes(dependency))
     return { kind: "manual", interactions: [], reason: "distribution", dependency, url: OWN_INSTALL_URLS[dependency] ?? null };
   return { kind: "install", dependency, interactions: installAsks(r, dependency) };
 }
@@ -49,7 +67,8 @@ function engineActions(r: Machine, engine: DockerEngine): SetupAction[] {
   if (dockerReady(r) && r.dockerEngine === engine) return [];
   if (r.dockerEnginesRunning.includes(engine)) return [{ kind: "useEngine", engine }];
   if (r.dockerDenied && engine === "docker-engine") return [{ kind: "relogin" }];
-  if (r.docker.installed && !dockerReady(r)) return [{ kind: "startEngine", engine }];
+  // Only an engine found installed is started; another links out.
+  if (r.docker.installed && !dockerReady(r) && r.dockerEnginesInstalled.includes(engine)) return [{ kind: "startEngine", engine }];
   if (engine === recommended(r.os) && !r.docker.installed) return [install(r, "docker")];
   return [byHand(DOCKER_ENGINE_NAMES[engine], DOCKER_ENGINE_URLS[engine])];
 }
@@ -130,6 +149,7 @@ export function setupOptions(r: Machine, hypervRestart = false): SetupOptions {
     engines: offered.map((e) => ({ engine: e, actions: engineActions(r, e) })),
     hypervisor: hypervisor?.provider ?? null,
     hypervisors,
+    ownInstalls: ownInstalls(r),
   };
 }
 

@@ -300,6 +300,7 @@ fn write_setup_tables(dir: &Path) {
         format!("{{{} }}", pairs.collect::<String>())
     });
     let asks = install_asks();
+    let own_installs = own_installs();
     let share = serde_json::to_string(&crate::machine::tools::install::share_asks()).unwrap();
     let text = format!(
         "{HEADER}import type {{ Dependency }} from \"./Dependency\";\nimport type {{ DockerEngine }} from \"./DockerEngine\";\nimport type {{ Interaction }} from \"./Interaction\";\nimport type {{ Os }} from \"./Os\";\nimport type {{ Provider }} from \"./Provider\";\n\n\
@@ -309,6 +310,7 @@ fn write_setup_tables(dir: &Path) {
          /** Where the player installs a tool themselves when the setup can't (Rust's tool rows, `own_url`). */\nexport const OWN_INSTALL_URLS: Partial<Record<Dependency, string>> = {{\n{own}}};\n\n\
          /** Where the player downloads a hypervisor the setup doesn't install, on each OS: its vendor and official page (Rust's `providers::download_page`). */\nexport const DOWNLOAD_PAGES: Record<Os, Partial<Record<Provider, {{ name: string; url: string }}>>> = {{\n{pages}}};\n\n\
          /** What each install asks of the player, by `os/cpu`, and on Linux `/package manager` (Rust's `install::interactions`, as the setup elevates). */\nexport const INSTALL_ASKS: Record<string, Partial<Record<Dependency, Interaction[]>>> = {{\n{asks}}};\n\n\
+         /** The tools the setup leaves to the player here, by `os/cpu`, and on Linux `/package manager` (`none`: none it installs through) (Rust's `setup::Options::own_installs`). */\nexport const OWN_INSTALLS: Record<string, Dependency[]> = {{\n{own_installs}}};\n\n\
          /** What letting VirtualBox share the CPU's virtualization with KVM asks of the player. */\nexport const SHARE_ASKS: Interaction[] = {share};\n"
     );
     fs::write(dir.join(format!("{SETUP_TABLES}.ts")), text).unwrap();
@@ -342,6 +344,36 @@ fn install_asks() -> String {
                     format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
                 };
                 let _ = writeln!(rows, "  \"{key}\": {{{pairs} }},");
+            }
+        }
+    }
+    rows
+}
+
+/// [`write_setup_tables`]'s `OWN_INSTALLS`: for each OS, CPU and package manager a report names
+/// (on Linux also `none`, none a setup installs through), the tools the setup leaves to the
+/// player there (no vendor build, apt only on dnf, no package manager).
+fn own_installs() -> String {
+    use isothrum_machine::{Arch, HostOs};
+    let mut rows = String::new();
+    for os in isothrum_machine::host::ALL_OSES {
+        let managers: &[&str] = if os == HostOs::Linux { &["apt", "dnf", "none"] } else { &[isothrum_machine::host::usual_packages(os)] };
+        for arch in [Arch::Amd64, Arch::Arm64] {
+            for manager in managers {
+                let mut report = machine::setup::shapes::bare(os, arch);
+                if *manager == "none" {
+                    report.pkg_manager.installed = false;
+                } else {
+                    report.pkg_manager.name = (*manager).to_owned();
+                }
+                let own = machine::setup::options(&report, false).own_installs;
+                let ids = own.iter().map(|d| serde_json::to_string(&dependency_id(*d)).unwrap()).collect::<Vec<_>>().join(", ");
+                let key = if os == HostOs::Linux {
+                    format!("{}/{}/{manager}", os_id(os), crate::platform::cpu_name(arch))
+                } else {
+                    format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
+                };
+                let _ = writeln!(rows, "  \"{key}\": [{ids}],");
             }
         }
     }

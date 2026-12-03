@@ -83,6 +83,7 @@ pub(crate) fn bare(os: HostOs, arch: Arch) -> SystemReport {
         docker_engine: None,
         docker_engines_running: Vec::new(),
         docker_engines: Vec::new(),
+        docker_engines_installed: Vec::new(),
         docker_compose: missing(),
         vagrant: missing(),
         terraform: missing(),
@@ -120,6 +121,7 @@ fn docker_running(r: &mut SystemReport, engine: Engine) {
     r.docker_engines_running = vec![engine];
     let context = if engine == Engine::Native { "default" } else { "desktop-linux" };
     r.docker_engines = vec![EngineStatus { engine, context: context.into(), running: true, current: true }];
+    r.docker_engines_installed = vec![engine];
 }
 
 /// `provider` installed (its plugin too when `plugin`), with Vagrant.
@@ -146,6 +148,9 @@ pub(crate) fn windows_docker_stopped() -> SystemReport {
     with(bare_windows(), false, |r| {
         r.wsl = Some(WslReport { state: WslState::Ready, reopens_after_restart: true, virtualization_off: false });
         r.docker = found("Docker version 28.4.0, build d8eb465");
+        // Docker Desktop installed, stopped: its context is there, its daemon doesn't answer.
+        r.docker_engines = vec![EngineStatus { engine: Engine::DockerDesktop, context: "desktop-linux".into(), running: false, current: true }];
+        r.docker_engines_installed = vec![Engine::DockerDesktop];
     })
 }
 
@@ -167,6 +172,7 @@ pub(crate) fn debian_docker_denied() -> SystemReport {
         r.docker_compose = found("2.39.2");
         r.docker_denied = true;
         r.docker_engines = vec![EngineStatus { engine: Engine::Native, context: "default".into(), running: false, current: true }];
+        r.docker_engines_installed = vec![Engine::Native];
     })
 }
 
@@ -271,6 +277,7 @@ pub(crate) fn mac_two_engines() -> SystemReport {
         docker_running(r, Engine::Orbstack);
         r.docker_engines_running = vec![Engine::Orbstack, Engine::DockerDesktop];
         r.docker_engines.push(EngineStatus { engine: Engine::DockerDesktop, context: "desktop-linux".into(), running: true, current: false });
+        r.docker_engines_installed.push(Engine::DockerDesktop);
     })
 }
 

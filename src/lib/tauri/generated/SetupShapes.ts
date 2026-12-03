@@ -22,6 +22,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -268,7 +269,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "windowsWslWaitsForRestart": {
@@ -289,6 +291,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -526,7 +529,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "windowsDockerStopped": {
@@ -546,7 +550,17 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerDeniedHint": null,
     "dockerEngine": null,
     "dockerEnginesRunning": [],
-    "dockerEngines": [],
+    "dockerEngines": [
+      {
+        "engine": "docker-desktop",
+        "context": "desktop-linux",
+        "running": false,
+        "current": true
+      }
+    ],
+    "dockerEnginesInstalled": [
+      "docker-desktop"
+    ],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -767,7 +781,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "windowsHypervWaitsForRestart": {
@@ -788,6 +803,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -1025,7 +1041,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "bareDebian": {
@@ -1046,6 +1063,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -1354,7 +1372,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianDockerDenied": {
@@ -1381,6 +1400,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "running": false,
         "current": true
       }
+    ],
+    "dockerEnginesInstalled": [
+      "docker-engine"
     ],
     "dockerCompose": {
       "installed": true,
@@ -1512,8 +1534,17 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "engine": "docker-desktop",
           "actions": [
             {
-              "kind": "startEngine",
-              "engine": "docker-desktop"
+              "kind": "manual",
+              "interactions": [
+                {
+                  "kind": "downloadByHand",
+                  "vendor": "Docker Desktop",
+                  "url": "https://www.docker.com/products/docker-desktop/"
+                }
+              ],
+              "reason": "vendor",
+              "dependency": null,
+              "url": "https://www.docker.com/products/docker-desktop/"
             }
           ]
         },
@@ -1529,8 +1560,17 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "engine": "colima",
           "actions": [
             {
-              "kind": "startEngine",
-              "engine": "colima"
+              "kind": "manual",
+              "interactions": [
+                {
+                  "kind": "downloadByHand",
+                  "vendor": "Colima",
+                  "url": "https://github.com/abiosoft/colima"
+                }
+              ],
+              "reason": "vendor",
+              "dependency": null,
+              "url": "https://github.com/abiosoft/colima"
             }
           ]
         }
@@ -1662,7 +1702,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianLibvirtWithoutPlugin": {
@@ -1683,6 +1724,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -1944,7 +1986,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianLibvirtWithoutKvm": {
@@ -1965,6 +2008,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -2223,7 +2267,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianLibvirtAwaitsRelogin": {
@@ -2244,6 +2289,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -2512,7 +2558,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianQemuAwaitsRelogin": {
@@ -2533,6 +2580,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -2793,7 +2841,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ],
           "vagrant": []
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianQemuWithoutMkisofs": {
@@ -2814,6 +2863,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -3079,7 +3129,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ],
           "vagrant": []
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianLibvirtWithoutVirtiofsd": {
@@ -3100,6 +3151,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -3368,7 +3420,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "debianQemuWithoutVirtiofsd": {
@@ -3389,6 +3442,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -3657,7 +3711,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ],
           "vagrant": []
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "bareFedora": {
@@ -3678,6 +3733,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -3989,6 +4045,11 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
+      ],
+      "ownInstalls": [
+        "azurecli",
+        "gcloud",
+        "vmware-utility"
       ]
     }
   },
@@ -4010,6 +4071,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "dockerEngine": null,
     "dockerEnginesRunning": [],
     "dockerEngines": [],
+    "dockerEnginesInstalled": [],
     "dockerCompose": {
       "installed": false,
       "version": null
@@ -4285,6 +4347,18 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
+      ],
+      "ownInstalls": [
+        "docker",
+        "vagrant",
+        "terraform",
+        "virtualbox",
+        "qemu",
+        "libvirt",
+        "awscli",
+        "azurecli",
+        "gcloud",
+        "vmware-utility"
       ]
     }
   },
@@ -4314,6 +4388,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "running": true,
         "current": true
       }
+    ],
+    "dockerEnginesInstalled": [
+      "docker-desktop"
     ],
     "dockerCompose": {
       "installed": true,
@@ -4606,7 +4683,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "macTwoEngines": {
@@ -4642,6 +4720,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "running": true,
         "current": false
       }
+    ],
+    "dockerEnginesInstalled": [
+      "orbstack",
+      "docker-desktop"
     ],
     "dockerCompose": {
       "installed": true,
@@ -4925,7 +5007,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "macVmwareWithoutItsParts": {
@@ -4954,6 +5037,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "running": true,
         "current": true
       }
+    ],
+    "dockerEnginesInstalled": [
+      "docker-desktop"
     ],
     "dockerCompose": {
       "installed": true,
@@ -5213,7 +5299,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
             }
           ]
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   },
   "macReady": {
@@ -5242,6 +5329,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "running": true,
         "current": true
       }
+    ],
+    "dockerEnginesInstalled": [
+      "docker-desktop"
     ],
     "dockerCompose": {
       "installed": true,
@@ -5482,7 +5572,8 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "get": [],
           "vagrant": []
         }
-      ]
+      ],
+      "ownInstalls": []
     }
   }
 };

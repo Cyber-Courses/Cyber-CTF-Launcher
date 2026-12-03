@@ -146,6 +146,7 @@ function fresh(ready: SystemReport): SystemReport {
     dockerEngine: null,
     dockerEnginesRunning: [],
     dockerEngines: [],
+    dockerEnginesInstalled: [],
     dockerCompose: notInstalled,
     vagrant: notInstalled,
     terraform: notInstalled,
@@ -193,6 +194,7 @@ function many(ready: SystemReport): SystemReport {
       { engine: extraRunning, context: extraRunning, running: true, current: false },
       { engine: extraStopped, context: extraStopped, running: false, current: false },
     ],
+    dockerEnginesInstalled: [...ready.dockerEnginesInstalled, extraRunning, extraStopped],
     vmProviders,
   };
 }
@@ -224,6 +226,7 @@ export function scenarioReport(sc: Scenario): SystemReport {
     dockerEngine: engine,
     dockerEnginesRunning: [engine],
     dockerEngines: [{ engine, context: engine === "docker-engine" ? "default" : "desktop-linux", running: true, current: true }],
+    dockerEnginesInstalled: [engine],
     vmProviders: [...local, ...report.vmProviders.filter((p) => p.remote)],
   };
   if (sc.fresh) return fresh(ready);
