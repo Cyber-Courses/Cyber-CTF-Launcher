@@ -195,7 +195,8 @@
   },
   "add": {
     "title": "Ajouter un <em>fournisseur</em>",
-    "lead": "Ce que {os} peut exécuter mais n'a pas encore. Installez-en un, testez-le, puis faites-en celui que les labs utilisent.",
+    "lead": "Ce que {os} peut exécuter mais n'a pas encore. Choisissez celui à ajouter.",
+    "howLead": "Installez-le, testez-le, puis faites-en celui que les labs utilisent.",
     "engines": "Moteurs de conteneurs",
     "enginesMeta": "pour les labs conteneurs",
     "hypervisors": "Hyperviseurs",

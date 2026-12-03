@@ -13,6 +13,14 @@ import { installTauri } from "@/test/tauri";
 import { button, clickEverything, flush } from "@/test/ui";
 import { installDockerDesktop } from "@/features/machine/machine-test-kit";
 import { agreeToInstall } from "@/test/install-consent";
+import { radioWith } from "@/features/machine/machine-test-kit";
+
+/** Picks `name` on "Add a provider"'s first step and goes on to its own. */
+async function addPick(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(radioWith(name));
+  await user.click(button(/^continue$/i));
+  await flush();
+}
 
 const enabled = () => screen.queryAllByRole("button").filter((b) => !b.hasAttribute("disabled"));
 const text = (b: HTMLElement = document.body) => b.textContent.trim();
@@ -138,10 +146,19 @@ describe("MachineSetup window", () => {
     // This Mac's engines, none found; its hypervisors, none installed.
     expect(text()).toMatch(/Container engines.*Docker Desktop.*OrbStack.*Colima.*Hypervisors.*VirtualBox.*VMware Fusion/);
     expect(text()).not.toContain("UTM");
-    // The recommended engine installs from here; the others link out.
+    // The first step only picks: nothing installs or links out before a provider is chosen.
+    expect(screen.queryByRole("button", { name: /install|get /i })).toBeNull();
+    expect(button(/^continue$/i).hasAttribute("disabled")).toBe(true);
+    // The recommended engine installs from its own step; the others link out.
+    await addPick(user, "Docker Desktop");
+    expect(text()).not.toContain("OrbStack");
     await installDockerDesktop(user, calls);
     expect(text()).toContain("Installed");
+    await user.click(button(/^\s*back$/i));
+    await addPick(user, "OrbStack");
     expect(button(/get orbstack/i)).toBeTruthy();
+    await user.click(button(/^\s*back$/i));
+    await addPick(user, "VirtualBox");
     await user.click(button(/install virtualbox/i));
     await agreeToInstall(user);
     await flush();
@@ -174,6 +191,7 @@ describe("MachineSetup window", () => {
     await flush();
     expect(text()).toMatch(/OrbStack.*Colima/);
     expect(text()).not.toContain("Docker Desktop");
+    await addPick(user, "OrbStack");
     // The machine check finds OrbStack (the player installed it from its site and re-checked).
     const after = {
       ...before,
@@ -201,6 +219,7 @@ describe("MachineSetup window", () => {
     const before = withNeeds({ ...freshDebian(), vmProviders: [libvirt] });
     const { rerender } = render(<MachineSetup report={before} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
+    await addPick(user, "libvirt");
     await user.click(button(/install libvirt/i));
     await agreeToInstall(user);
     await flush();
