@@ -36,6 +36,20 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   waited for. An account that can't use `/dev/kvm` is told the command that joins the `kvm` group
   instead, and the engine step shows that command under Docker Desktop, as it does Docker
   Engine's. An engine that can't be started is named ("Podman"), not given by its id.
+- **A lab with a privileged machine starts before it is installed.** CI/CD Goat stopped at
+  Preparing with "refused unless whoever runs it allows `privileged`": a lab not yet installed was
+  read without the permissions an installed one gets.
+- **The quit prompt belongs to the main window.** Closing any other window asked whether to quit,
+  and closing twice turned the prompt off for the rest of the session. An app finishing in the
+  background stays open once its window is shown again, the Dock icon brings the window back on
+  macOS, and a second launch shows a hidden or minimised window.
+- **Auto-stop removes the lab's attack box with it.** The attack box stayed set up after the lab
+  was destroyed, so the next start added a machine nobody asked for. Auto-stop also looked for the
+  lab's folder in the wrong place.
+- **An install that fails part-way is still recorded**, so Cleanup offers to remove what it added.
+- **A lab's network diagram no longer blinks** each time a machine changes state.
+- **A typed answer is no longer wiped** when the lab's progress finishes loading.
+- **Removing a lab no longer closes another lab's page** opened meanwhile.
 
 ## [2.0.1] — 2026-12-02
 
