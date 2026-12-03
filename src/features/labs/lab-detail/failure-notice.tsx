@@ -96,10 +96,22 @@ function OpenServerButton({ onOpen }: { onOpen: () => void }) {
 /**
  * The lab's status couldn't be read (Docker down, its run record unreadable, its files no longer
  * able to be generated again): what the page shows may be stale, so the reason is said at the top
- * until a read succeeds.
+ * until a read succeeds. Not Docker being down while the machine reads it down (`engineDown`):
+ * the header offers to start it, and the lab reads as not running meanwhile.
  */
-export function StatusReadNotice({ title, error, onOpenServer }: { title: string; error: unknown; onOpenServer?: () => void }) {
+export function StatusReadNotice({
+  title,
+  error,
+  engineDown,
+  onOpenServer,
+}: {
+  title: string;
+  error: unknown;
+  engineDown?: boolean;
+  onOpenServer?: () => void;
+}) {
   const t = useT();
+  if (engineDown && errorCode(error) === "dockerNotRunning") return null;
   return (
     <CalloutRow tone="fail" title={t("labs.statusError.title", { title })}>
       <span className="block break-words font-mono text-[0.6875rem]">{describeError(error, t)}</span>

@@ -6,7 +6,8 @@ import { startableEngine } from "@/features/labs/lab-detail/start-engine-button"
 import type { Lab } from "@/features/labs/use-labs";
 import { renderLabPage } from "@/features/labs/lab-detail/lab-detail-test-kit";
 import { setupShape } from "@/features/machine/machine-test-kit";
-import { installTauri } from "@/test/tauri";
+import { installTauri, rejectWith } from "@/test/tauri";
+import { refreshStatus } from "@/features/labs/lab-store";
 import { button, flush } from "@/test/ui";
 
 // A container lab that can only run here while no engine answers: the header offers the engine's
@@ -42,6 +43,18 @@ describe("a container lab while no engine answers", () => {
     expect(onRecheck).toHaveBeenCalledOnce();
   });
 
+  it("says how the start goes under the header, not in it", async () => {
+    installTauri({ ...noServers, docker_start_engine: () => new Promise(() => undefined) });
+    const user = userEvent.setup();
+    renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
+    await flush(30);
+    await user.click(button(/start docker desktop/i));
+    await flush();
+    const note = screen.getByTestId("install-hint");
+    expect(note.textContent).toMatch(/Starting Docker Desktop/);
+    expect(note.closest("header")).toBeNull();
+  });
+
   it("opens the engine's setup when no engine is installed", async () => {
     const calls = installTauri(noServers);
     const user = userEvent.setup();
@@ -64,6 +77,16 @@ describe("a container lab while no engine answers", () => {
     renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
     await flush(30);
     expect(startLab()).toBeTruthy();
+  });
+
+  it("says nothing failed when the read only found Docker down: the header offers to start it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    installTauri({ ...noServers, lab_status: () => rejectWith({ code: "dockerNotRunning", message: "Docker isn't running" }) });
+    await refreshStatus(lab);
+    renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
+    await flush(30);
+    expect(screen.queryByText(/Couldn’t read the state/)).toBeNull();
+    expect(button(/start docker desktop/i)).toBeTruthy();
   });
 
   it("starts the engine the core's plan starts: its own, else the first installed one", () => {
