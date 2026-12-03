@@ -182,7 +182,7 @@ describe("MachineSetup window", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("an engine installed from the picker stays listed: its own test, then Use by default", async () => {
+  it("an engine installed from the picker goes on to its own test step, then Use by default", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     const onRefresh = vi.fn();
@@ -199,8 +199,10 @@ describe("MachineSetup window", () => {
     };
     rerender(<MachineSetup report={after} onRefresh={onRefresh} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
-    expect(text()).toContain("Installed. Test it, then make it the default.");
-    await user.click(button(/^test$/i));
+    expect(text()).toContain("Installed. Continue to test it.");
+    expect(screen.queryByRole("button", { name: /^test$/i })).toBeNull();
+    // The test is a step of its own, run as it opens.
+    await user.click(button(/^continue$/i));
     await flush();
     expect(calls.find((c) => c.cmd === "machine_selftest")?.args).toMatchObject({ kind: "docker", context: "orbstack" });
     expect(getLastTest("docker", "orbstack")?.result).toBe("ok");
@@ -212,7 +214,7 @@ describe("MachineSetup window", () => {
     expect(onRefresh).toHaveBeenCalled();
   });
 
-  it("a hypervisor installed from the picker asks for Vagrant and its plugin, then tests and becomes the default", async () => {
+  it("a hypervisor installed from the picker asks for Vagrant and its plugin, then its test step, and becomes the default", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     const libvirt = hv({ provider: "libvirt", hypervisor: false, available: false, plugin: "vagrant-libvirt", pluginInstalled: false });
@@ -229,7 +231,7 @@ describe("MachineSetup window", () => {
     rerender(<MachineSetup report={installed} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
     expect(button(/install vagrant/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^test$/i })).toBeNull();
+    expect(button(/^continue$/i)).toHaveProperty("disabled", true);
     // Vagrant and the plugin in: the test, on that hypervisor, then the Settings choice.
     const ready = withNeeds({
       ...installed,
@@ -238,14 +240,14 @@ describe("MachineSetup window", () => {
     });
     rerender(<MachineSetup report={ready} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
-    await user.click(button(/^test$/i));
+    await user.click(button(/^continue$/i));
     await flush();
     expect(calls.find((c) => c.cmd === "machine_selftest")?.args).toMatchObject({ kind: "vm", provider: "libvirt" });
     await user.click(button(/use by default/i));
     expect(getVmProvider()).toBe("libvirt");
   });
 
-  it("a hypervisor whose install is still running offers no test, even once the check sees it", async () => {
+  it("a hypervisor whose install is still running can't go on to its test, even once the check sees it", async () => {
     // The install never ends here: its package is in, its setup still asks for the password.
     installTauri({ install_dependency: () => new Promise(() => {}) });
     const user = userEvent.setup();
@@ -260,7 +262,7 @@ describe("MachineSetup window", () => {
     const seen = withNeeds({ ...before, vmProviders: [{ ...vbox, hypervisor: true, available: true }] });
     rerender(<MachineSetup report={seen} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
-    expect(screen.queryByRole("button", { name: /^test$/i })).toBeNull();
+    expect(button(/^continue$/i)).toHaveProperty("disabled", true);
   });
 
   for (const [name, report] of MACHINES) {

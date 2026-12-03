@@ -196,13 +196,15 @@
   "add": {
     "title": "Añadir un <em>proveedor</em>",
     "lead": "Lo que {os} puede ejecutar pero aún no tiene. Elige el que quieres añadir.",
-    "howLead": "Instálalo, pruébalo y luego conviértelo en el que usan los labs.",
+    "howLead": "Instálalo. Cuando esté listo, continúa a su prueba.",
+    "testLead": "Pruébalo en esta máquina y luego hazlo el que usan los labs.",
     "engines": "Motores de contenedores",
     "enginesMeta": "para labs de contenedores",
     "hypervisors": "Hipervisores",
     "hypervisorsMeta": "para labs de VM",
     "nothing": "Todo lo que {os} puede ejecutar está instalado.",
-    "installed": "Instalado. Pruébalo y luego hazlo el predeterminado."
+    "installed": "Instalado. Continúa para probarlo.",
+    "passed": "Funciona aquí. ¿Hacerlo el que usan los labs?"
   },
   "steps": {
     "aPackageManager": "un gestor de paquetes",

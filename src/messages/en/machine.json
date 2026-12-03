@@ -196,13 +196,15 @@
   "add": {
     "title": "Add a <em>provider</em>",
     "lead": "What {os} can run but doesn't have yet. Pick the one you want to add.",
-    "howLead": "Install it, test it, then make it the one labs use.",
+    "howLead": "Install it. Once it's in, continue to its test.",
+    "testLead": "Test it on this machine, then make it the one labs use.",
     "engines": "Container engines",
     "enginesMeta": "for container labs",
     "hypervisors": "Hypervisors",
     "hypervisorsMeta": "for VM labs",
     "nothing": "Everything {os} can run is installed.",
-    "installed": "Installed. Test it, then make it the default."
+    "installed": "Installed. Continue to test it.",
+    "passed": "It works here. Make it the one labs use?"
   },
   "steps": {
     "aPackageManager": "a package manager",

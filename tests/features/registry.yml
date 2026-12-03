@@ -2319,7 +2319,7 @@ areas:
           unit:
             - src/features/machine/machine-setup.test.tsx > Add a provider lists what this Mac can run but doesn
             - src/features/machine/machine-setup.test.tsx > Add a provider says so when everything this machine can run is installed
-            - src/features/machine/machine-setup.test.tsx > an engine installed from the picker stays listed
+            - src/features/machine/machine-setup.test.tsx > an engine installed from the picker goes on to its own test step
             - src/features/machine/machine-setup.test.tsx > a hypervisor installed from the picker asks for Vagrant and its plugin
           web:
             - servers-cloud.spec.ts > shows its heading, its providers' avatars and its one action
