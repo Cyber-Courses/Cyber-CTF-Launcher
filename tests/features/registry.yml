@@ -781,7 +781,7 @@ areas:
             - src-tauri/src/runtime/isothrum/vm_tests.rs > a_vm_lab_is_checked_parked_resumed_reprovisioned_and_stopped
             - src-tauri/src/commands/labs.rs > machine_names_outside_plain_ascii_are_refused_before_an_operation_starts
             - src/features/labs/use-lab-actions.test.tsx > re-runs the setup on one machine or on all of them
-            - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > re-runs the setup on all machines by default
+            - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > pauses a VM lab here, and re-runs its setup on all machines by default or on the one picked
           web:
             - "vm-labs.spec.ts > on this machine: up, pause, resume, provision one machine again, stop"
             - "vm-labs.spec.ts > on a saved ESXi server: runs there, provisioning again works, nothing to pause, then stop"

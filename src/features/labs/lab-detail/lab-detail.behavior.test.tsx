@@ -455,26 +455,18 @@ describe("LabDetail: a lab that is up", () => {
     expect(h.onStop).toHaveBeenCalledTimes(1);
   });
 
-  it("pauses or shuts down a VM lab here, and re-runs its setup on one machine", async () => {
+  it("pauses a VM lab here, and re-runs its setup on all machines by default or on the one picked", async () => {
     installTauri(quiet);
     const user = userEvent.setup();
     const h = renderDetail({ lab: vmLab, status: vmRunning });
     await flush();
     await user.click(screen.getByRole("button", { name: /^\s*Pause$/ }));
     expect(h.onPark).toHaveBeenCalledWith("pause");
-    const select = screen.getByRole("combobox");
-    await user.selectOptions(select, "DC01");
     await user.click(screen.getByRole("button", { name: /Re-run setup/ }));
-    expect(h.onProvision).toHaveBeenCalledWith("DC01");
-  });
-
-  it("re-runs the setup on all machines by default", async () => {
-    installTauri(quiet);
-    const user = userEvent.setup();
-    const h = renderDetail({ lab: vmLab, status: vmRunning });
-    await flush();
+    expect(h.onProvision).toHaveBeenLastCalledWith(null);
+    await user.selectOptions(screen.getByRole("combobox"), "DC01");
     await user.click(screen.getByRole("button", { name: /Re-run setup/ }));
-    expect(h.onProvision).toHaveBeenCalledWith(null);
+    expect(h.onProvision).toHaveBeenLastCalledWith("DC01");
   });
 
   it("shows the pending action's busy word on its own button only", async () => {
