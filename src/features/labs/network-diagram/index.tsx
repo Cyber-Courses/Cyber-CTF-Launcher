@@ -37,10 +37,27 @@ export function topologySig(locale: string, machines: Machine[], networks: LabNe
 
 /** One machine's part of the signature: what its card and links draw. */
 function machineSig(m: Machine): string {
+  return `${machineShape(m)}:${m.state}`;
+}
+
+/** One machine's part of the layout's signature: all its card draws but its state, which
+ *  changes the card in place (its dot, its word), not where anything is. */
+function machineShape(m: Machine): string {
   const interfaces = m.interfaces.map((i) => `${i.network}=${i.ip}`).join(",");
   const services = m.services.map((v) => `${v.name}=${v.kind}/${v.ports.join("+")}`).join(",");
   const ports = m.ports.map((p) => `${String(p.published)}-${String(p.target)}`).join(",");
-  return `${m.name}:${m.state}:${m.ip}:${m.infra ? "infra" : ""}:${interfaces}:${services}:${ports}`;
+  return `${m.name}:${m.ip}:${m.infra ? "infra" : ""}:${interfaces}:${services}:${ports}`;
+}
+
+/** What the layout depends on: the signature without the machines' states. A change here lays
+ *  the diagram out again; a state change alone redraws the cards where they are. */
+export function layoutSig(locale: string, machines: Machine[], networks: LabNetwork[], attacker: Attacker) {
+  return topologySig(
+    locale,
+    machines.map((m) => ({ ...m, state: "" })),
+    networks,
+    attacker,
+  );
 }
 
 /** The shell's size for the graph (`graph`, the drawing's size plus its vertical margins; the
@@ -124,10 +141,18 @@ function EmptyHost({ place, note }: { place: Place | null; note: { text: string;
   );
 }
 
-function DrawnDiagram({ machines, networks = [], attacker = null, place = null, fitted = false }: DiagramProps) {
-  const sig = topologySig(useLocale(), machines, networks, attacker);
+/** The drawing's topology (rebuilt only when what it draws changes) and its layout's signature
+ *  (the key that lays it out again: a state change alone doesn't). */
+function useTopology(machines: Machine[], networks: LabNetwork[], attacker: Attacker) {
+  const locale = useLocale();
+  const sig = topologySig(locale, machines, networks, attacker);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- sig captures everything drawn
   const topo = useMemo(() => topology(machines, networks, attacker), [sig]);
+  return { topo, shape: layoutSig(locale, machines, networks, attacker) };
+}
+
+function DrawnDiagram({ machines, networks = [], attacker = null, place = null, fitted = false }: DiagramProps) {
+  const { topo, shape } = useTopology(machines, networks, attacker);
   const [shell, width] = useShellWidth();
   const [graph, setGraph] = useState<{ w: number; h: number } | null>(null);
   const onSize = useCallback((w: number, h: number) => {
@@ -181,7 +206,7 @@ function DrawnDiagram({ machines, networks = [], attacker = null, place = null, 
           }}
         >
           <div className="topology-canvas" style={{ width: canvas || "100%" }}>
-            <ReactFlowProvider key={sig}>
+            <ReactFlowProvider key={shape}>
               <Flow topo={topo} onSize={onSize} onTabs={setTabs} width={canvas} height={height} />
             </ReactFlowProvider>
           </div>

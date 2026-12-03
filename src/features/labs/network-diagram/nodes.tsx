@@ -166,14 +166,14 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
   const ip = data.ifaces[0]?.ip ?? "";
   const pivot = data.ifaces.length > 1;
   return (
-    <div className="topology-node computer-node">
+    <div className="topology-node computer-node" data-off={!data.running && data.state !== "starting" && data.state !== "created" ? "" : undefined}>
       <PortHandles accent={meta.color} sides={pivot} />
       <div className="computer-header">
         <div className="computer-name">
           <Monitor size={15} />
           <span className="mono">{data.hostname}</span>
         </div>
-        <span className={data.running ? "running" : "running idle"} data-state={data.running ? "running" : "idle"}>
+        <span className={data.running ? "running" : "running idle"} data-state={data.running ? "running" : data.state === "starting" ? "starting" : "idle"}>
           <i /> {stateLabel(t, data.state, data.running)}
         </span>
       </div>

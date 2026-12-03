@@ -405,6 +405,65 @@
   background: var(--faint);
   box-shadow: none;
 }
+/* A state change redraws the card where it is: its dot and dimming change smoothly. Starting: an
+   amber dot that breathes until it runs. */
+.running i {
+  transition:
+    background-color 300ms ease,
+    box-shadow 300ms ease;
+}
+.running[data-state="starting"] i {
+  background: var(--warning);
+  animation: node-breathe 1.2s ease-in-out infinite;
+}
+.computer-node {
+  transition: opacity 300ms ease;
+}
+.computer-node[data-off] {
+  opacity: 0.55;
+}
+@keyframes node-breathe {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--warning) 25%, transparent);
+  }
+}
+
+/* ---- The drawing's entrance, once laid out ----
+   The machines and the attack box come in one after another (each node's --enter, its place
+   left to right and top to bottom), the networks' links drawn just after them. */
+.topology-ready .react-flow__node-computer,
+.topology-ready .react-flow__node-attacker,
+.topology-ready .react-flow__node-bridge {
+  animation: node-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--enter, 0) * 70ms);
+}
+.topology-ready .react-flow__edge path {
+  animation: link-in 420ms ease both;
+  animation-delay: 220ms;
+}
+@keyframes node-in {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+    scale: 0.96;
+  }
+}
+@keyframes link-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topology-ready .react-flow__node,
+  .topology-ready .react-flow__edge path,
+  .running[data-state="starting"] i {
+    animation: none;
+  }
+  .computer-node,
+  .running i {
+    transition: none;
+  }
+}
 .computer-ip {
   margin-top: 0.4375rem;
   color: var(--muted-foreground);

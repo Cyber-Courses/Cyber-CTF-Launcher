@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { fittedView } from "@/features/labs/network-diagram/flow";
-import { shellSize, topologySig } from "@/features/labs/network-diagram/index";
+import { layoutSig, shellSize, topologySig } from "@/features/labs/network-diagram/index";
 import type { Machine } from "@/features/labs/network-diagram/model";
 
 const api: Machine = {
@@ -46,5 +46,14 @@ describe("topologySig", () => {
     expect(topologySig("en", [api], [{ name: "default", subnet: "10.0.0.0/24", internal: true }], null)).not.toBe(base);
     expect(topologySig("en", [api], [], { running: true, ip: "10.0.0.9" })).not.toBe(base);
     expect(topologySig("en", [api], [], { running: false, ip: "10.0.0.9" })).toBe(base);
+  });
+});
+
+describe("layoutSig", () => {
+  it("lays the drawing out again when what it draws changes, not when a machine only changes state", () => {
+    const base = layoutSig("en", [api], [], null);
+    expect(layoutSig("en", [{ ...api, state: "exited" }], [], null)).toBe(base);
+    expect(layoutSig("en", [api, { ...api, name: "db" }], [], null)).not.toBe(base);
+    expect(layoutSig("en", [{ ...api, ip: "10.0.0.7" }], [], null)).not.toBe(base);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Background, BackgroundVariant, ReactFlow, useEdgesState, useNodesInitialized, useNodesState, useReactFlow, type Edge, type Node } from "@xyflow/react";
 import { cn } from "@/lib/class-names";
 import { warn } from "@/lib/failure";
@@ -54,7 +54,19 @@ function useElkLayout(topo: Topology, setNodes: (nodes: Node[]) => void, setEdge
       .then(({ boxes, routes, bounds: laid }) => {
         if (!live) return;
         const { zones, bounds: final } = frameLayout(topo, boxes, routes, laid);
-        setNodes([...zones, ...topo.nodes.map((n) => ({ ...n, position: { x: boxes.get(n.id)?.x ?? 0, y: boxes.get(n.id)?.y ?? 0 } }))]);
+        // Each card's place in the drawing's entrance (`--enter`, read by topology.css): left to
+        // right, top to bottom, so the machines come in one after another.
+        const order = [...topo.nodes]
+          .sort((a, b) => (boxes.get(a.id)?.y ?? 0) - (boxes.get(b.id)?.y ?? 0) || (boxes.get(a.id)?.x ?? 0) - (boxes.get(b.id)?.x ?? 0))
+          .map((n) => n.id);
+        setNodes([
+          ...zones,
+          ...topo.nodes.map((n) => ({
+            ...n,
+            position: { x: boxes.get(n.id)?.x ?? 0, y: boxes.get(n.id)?.y ?? 0 },
+            style: { ...n.style, "--enter": order.indexOf(n.id) } as Node["style"],
+          })),
+        ]);
         setEdges(topo.edges.map((e) => ({ ...e, data: { ...e.data, route: routes.get(e.id) } })));
         setBounds(final);
         onSize(final.w, final.h + (final.docked ? 26 : 50));
@@ -70,6 +82,23 @@ function useElkLayout(topo: Topology, setNodes: (nodes: Node[]) => void, setEdge
     };
   }, [measured, ready, topo, getNode, getInternalNode, setNodes, setEdges, onSize]);
   return { ready, bounds };
+}
+
+/** Same layout, new facts (a machine started, stopped): each card and link takes its new data
+ *  where it is, instead of the drawing being laid out again from blank. */
+function useLiveData(ready: boolean, topo: Topology, setNodes: Dispatch<SetStateAction<Node[]>>, setEdges: Dispatch<SetStateAction<Edge[]>>) {
+  useEffect(() => {
+    if (!ready) return;
+    const fresh = new Map(topo.nodes.map((n) => [n.id, n]));
+    setNodes((now) => now.map((n) => (fresh.has(n.id) ? { ...n, data: fresh.get(n.id)?.data ?? n.data } : n)));
+    const links = new Map(topo.edges.map((e) => [e.id, e]));
+    setEdges((now) =>
+      now.map((e) => {
+        const l = links.get(e.id);
+        return l ? { ...e, style: l.style, animated: l.animated, data: { ...l.data, route: (e.data as { route?: unknown } | undefined)?.route } } : e;
+      }),
+    );
+  }, [ready, topo, setNodes, setEdges]);
 }
 
 /** The diagram itself: measured, laid out by ELK, framed, then fitted into the shell. */
@@ -90,6 +119,7 @@ export function Flow({
   const [edges, setEdges, onEdgesChange] = useEdgesState(NO_EDGES);
   const { setViewport } = useReactFlow();
   const { ready, bounds } = useElkLayout(topo, setNodes, setEdges, onSize);
+  useLiveData(ready, topo, setNodes, setEdges);
 
   // Fit once laid out, and again whenever the shell changes size.
   const view = useMemo(() => (!ready || !bounds || !shellW || !shellH ? null : fittedView(bounds, shellW, shellH)), [ready, bounds, shellW, shellH]);
@@ -111,7 +141,7 @@ export function Flow({
 
   return (
     <ReactFlow
-      className={cn("transition-opacity duration-200", ready ? "opacity-100" : "opacity-0")}
+      className={cn("transition-opacity duration-200", ready ? "topology-ready opacity-100" : "opacity-0")}
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
