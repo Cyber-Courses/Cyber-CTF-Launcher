@@ -26,9 +26,14 @@ fn fit_height(wanted: f64, available: Option<f64>) -> f64 {
     wanted.min(available.unwrap_or(wanted)).max(480.0)
 }
 
-/// Focuses the window `label`. False when it isn't open.
+/// Brings the window `label` to the front: shown (it may be hidden, the app finishing in the
+/// background), out of the Dock or taskbar, focused. False when it isn't open.
 pub fn focus_existing(app: &AppHandle, label: &str) -> bool {
-    app.get_webview_window(label).map(|w| w.set_focus()).is_some()
+    let Some(window) = app.get_webview_window(label) else { return false };
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    true
 }
 
 /// Whether the system draws the app's windows' frame (title bar and borders): only on macOS,
@@ -184,12 +189,11 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
 }
 
 /// Brings the main window back (it may be hidden while the app finishes in the background, or
-/// minimized).
+/// minimized). An app shown again stays open: it no longer exits once its operations end
+/// (whoever asked for the window: a relaunch, a sign-in link, a launch awaiting approval).
 pub fn reveal_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(MAIN) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+    if focus_existing(app, MAIN) {
+        super::quit::stop_lingering();
     }
 }
 
