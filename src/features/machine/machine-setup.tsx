@@ -92,7 +92,7 @@ function SetupWizard({ report, startAt, onRefresh, onClose }: { report: SystemRe
   const walk = steps.slice(1);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-      <main className="mx-auto my-auto flex max-h-[56rem] min-h-[26rem] w-full max-w-2xl flex-1 flex-col px-6 pt-2 pb-6">
+      <main className="mx-auto my-auto flex max-h-[56rem] min-h-[26rem] w-full max-w-2xl xl:max-w-4xl [@media(min-height:64rem)]:max-h-[68rem] flex-1 flex-col px-6 pt-2 pb-6">
         <PageHeader title={<>{t.rich("machine.setup.title", { em: (s) => <em>{s}</em> })}</>} lead={t("machine.setup.lead", { os: osName(report.os) })} />
         {/* Progress along the path: one segment per step, the jewel up to the current one. */}
         {key !== "path" && (
