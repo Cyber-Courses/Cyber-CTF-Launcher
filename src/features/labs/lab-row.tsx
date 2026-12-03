@@ -7,7 +7,7 @@ import { IDLE_ROW, rowFacts, rowPhase, type RowPhase, type RowSituation } from "
 import { structurallyEqual } from "@/lib/equal";
 import { RowColumns, RowDot, RowTitle } from "@/features/labs/lab-row-parts";
 import { RowAction } from "@/features/labs/lab-row-actions";
-import { confirmRemoveOnRow } from "@/features/labs/confirm-remove";
+import { confirmRemoveOnRow, keepOf } from "@/features/labs/confirm-remove";
 import type { LabStatus } from "@/lib/tauri";
 import { operationStatus } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
@@ -64,8 +64,8 @@ export const LabRow = memo(function LabRow(props: LabRowProps) {
         onAskStop={() => {
           // Stop deletes the lab's machines: asked first, as the lab's own page does, offering the
           // page's Shut down where the backend's lifecycle offers it (its status's `controls`).
-          const canShutdown = !!status?.controls.includes("shutdown");
-          void confirmRemoveOnRow(t, { title: lab.title, canShutdown, cloud: lab.runtime?.runtime === "CLOUD" }).then((yes) => {
+          const keep = keepOf({ pause: !!status?.controls.includes("pause"), shutdown: !!status?.controls.includes("shutdown") });
+          void confirmRemoveOnRow(t, { title: lab.title, keep, cloud: lab.runtime?.runtime === "CLOUD" }).then((yes) => {
             if (yes) onStop(lab);
           });
         }}

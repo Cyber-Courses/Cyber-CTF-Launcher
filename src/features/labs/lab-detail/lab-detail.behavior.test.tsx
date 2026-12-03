@@ -434,23 +434,23 @@ describe("LabDetail: a lab that is up", () => {
     const user = userEvent.setup();
     const h = renderDetail({ status: status() });
     await flush();
-    await user.click(screen.getByRole("button", { name: /Open in browser/ }));
+    await user.click(screen.getAllByRole("button", { name: /Open .* in your browser/ })[0]);
     await flush();
     expect(calls.find((c) => c.cmd.includes("opener"))?.args).toMatchObject({ url: "http://127.0.0.1:8080" });
-    // A container lab here pauses (its containers frozen) or shuts down, as a VM lab does.
+    // A container lab here pauses (its containers frozen), as a VM lab does: the one way the
+    // header offers to keep it, Shut down standing in only where a lab can't be paused.
     await user.click(screen.getByRole("button", { name: /^\s*Pause$/ }));
     expect(h.onPark).toHaveBeenCalledWith("pause");
-    await user.click(screen.getByRole("button", { name: /Shut down/ }));
-    expect(h.onPark).toHaveBeenCalledWith("shutdown");
+    expect(screen.queryByRole("button", { name: /Shut down/ })).toBeNull();
     // Asked in the system dialog: cancelled, nothing is removed; confirmed, it is, once.
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     const [asked] = dialogsAsked(calls);
     expect(asked.title).toBe("Remove Invoice portal API?");
-    expect(asked.message).toMatch(/To keep them, shut the lab down instead/);
+    expect(asked.message).toMatch(/To keep them, pause the lab instead/);
     expect(h.onStop).not.toHaveBeenCalled();
     yes = true;
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     expect(h.onStop).toHaveBeenCalledTimes(1);
   });
@@ -460,8 +460,6 @@ describe("LabDetail: a lab that is up", () => {
     const user = userEvent.setup();
     const h = renderDetail({ lab: vmLab, status: vmRunning });
     await flush();
-    // A VM lab here can be shut down too.
-    expect(screen.getByRole("button", { name: /Shut down/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /^\s*Pause$/ }));
     expect(h.onPark).toHaveBeenCalledWith("pause");
     const select = screen.getByRole("combobox");
@@ -643,7 +641,7 @@ describe("LabDetail: parked and interrupted", () => {
     const h = renderDetail({ lab: vmLab, status: status({ running: false, parked: "shutdown", machines: [], place: "local_vm", url: null }) });
     await flush();
     expect(screen.getAllByText(/shut down; its machines keep their state/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     expect(h.onStop).toHaveBeenCalled();
   });

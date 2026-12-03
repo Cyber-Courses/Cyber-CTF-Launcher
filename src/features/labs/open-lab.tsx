@@ -63,7 +63,7 @@ export function OpenLabLoading() {
 export function OpenLab({
   lab,
   status,
-  actions: { runs, launch, stop, park, resume, provision },
+  actions: { runs, launch, stop, remove, park, resume, provision },
   loggedIn,
   onLogin,
   hostArch,
@@ -107,6 +107,7 @@ export function OpenLab({
         )
       }
       onStop={() => stop(lab)}
+      onDelete={() => remove(lab)}
       onPark={(mode) => park(lab, mode)}
       onResume={() => resume(lab)}
       onProvision={(machine) => provision(lab, machine)}

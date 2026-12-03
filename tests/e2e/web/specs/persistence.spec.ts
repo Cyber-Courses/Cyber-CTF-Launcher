@@ -56,7 +56,7 @@ test.describe("settings persistence", () => {
     await expect(where.dialog.getByRole("radiogroup", { name: "Host ports" })).toHaveCount(0);
     await where.start();
     // Its service is published on this machine on its own port, not a random one.
-    await expect(page.getByRole("button", { name: "Stop & remove" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
     await expect(app.main.getByRole("button", { name: ":8443", exact: true })).toBeVisible();
   });
 

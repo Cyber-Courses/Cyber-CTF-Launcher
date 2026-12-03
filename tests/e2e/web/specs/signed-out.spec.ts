@@ -109,7 +109,7 @@ test.describe("signed out", () => {
     await expect(where.dialog).toBeVisible();
     await expect(app.sidebar).toContainText("Ada Lovelace");
     await where.start();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     await expect(app.button("Sign in to start")).toHaveCount(0);
   });
 

@@ -75,7 +75,6 @@ export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: Hea
     <HeaderActions
       mode={mode}
       state={s}
-      url={p.status?.url}
       busy={page.busy}
       deploying={s.deploying}
       boxBusy={page.box.busy}

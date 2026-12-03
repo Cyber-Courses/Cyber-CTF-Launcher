@@ -71,32 +71,25 @@ test.describe("VM labs", () => {
     await expect(app.main).not.toContainText("dc01 : ok=41");
 
     const removed = answerConfirm(page, true);
-    await app.button("Stop & remove").click();
+    await app.button("Delete").click();
     expect(await removed).toContain("Remove GOAD Light?");
     await expect(app.button("Start lab")).toBeEnabled();
     await expect(app.main).toContainText("Not started");
     await expect(lab.diagram).toHaveCount(0);
   });
 
-  // A VM lab here is shut down as well as paused (the backend's controls offer both; only a
-  // container lab in one VM can't be), and Stop & remove offers that instead.
-  test("on this machine: shut down powers the VMs off, Resume boots them again", async ({ page, app, labs, lab }) => {
+  // A VM lab here can be paused and shut down (the backend's controls offer both): the header
+  // offers Pause alone, and Delete offers that instead.
+  test("on this machine: the header offers Pause, not Shut down, and deleting offers it instead", async ({ page, app, labs, lab }) => {
     await openApp(page, "&deploying=none&os=macos&arch=x86_64");
     await openGoad(app, labs);
     await startOn(lab, HERE);
-    await expect(app.button("Shut down")).toBeEnabled();
+    await expect(app.button("Pause")).toBeEnabled();
+    await expect(app.button("Shut down")).toHaveCount(0);
 
-    await app.button("Shut down").click();
-    await expect(app.button("Resume")).toBeEnabled();
-    await expect(app.main).toContainText("Shut down·VirtualBox");
-    await app.button("Resume").click();
-    await expect(app.button("Shut down")).toBeEnabled();
-    await expect(app.main).toContainText("Running·on this machine");
-
-    // Stop & remove offers to shut down instead.
     const asked = answerConfirm(page, false);
-    await app.button("Stop & remove").click();
-    expect(await asked).toContain("To keep them, shut the lab down instead.");
+    await app.button("Delete").click();
+    expect(await asked).toContain("To keep them, pause the lab instead.");
   });
 
   test("on Apple Silicon: an x86-only lab points at the default server, and this machine needs QEMU", async ({ page, app, lab, labs }) => {
@@ -158,7 +151,7 @@ test.describe("VM labs", () => {
     await expect(app.main).toContainText("Running·on this machine · UTM");
 
     const removed = answerConfirm(page, true);
-    await app.button("Stop & remove").click();
+    await app.button("Delete").click();
     expect(await removed).toContain("Remove Edge router?");
     await expect(app.button("Start lab")).toBeEnabled();
     await expect(app.main).toContainText("Not started");
@@ -169,7 +162,7 @@ test.describe("VM labs", () => {
     await openGoad(app, labs);
     await startOn(lab, /^office-esxi/);
 
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     await expect(app.main).toContainText("Running·on office-esxi");
     // Remote VMs can't be parked from here, and their attack box isn't this machine's.
     await expect(app.button("Pause")).toHaveCount(0);
@@ -178,7 +171,7 @@ test.describe("VM labs", () => {
     await expect(app.main.getByText("Runs on")).toBeVisible();
 
     const removed = answerConfirm(page, true);
-    await app.button("Stop & remove").click();
+    await app.button("Delete").click();
     expect(await removed).toContain("Remove GOAD Light?");
     await expect(app.button("Start lab")).toBeEnabled();
   });

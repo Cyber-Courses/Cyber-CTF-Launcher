@@ -480,7 +480,7 @@ areas:
             - src/lib/confirm.test.tsx > warnInDialog
           web:
             - remove-lab.spec.ts > an imported lab is removed once asked
-            - remove-lab.spec.ts > a running lab can't be removed until it is stopped
+            - remove-lab.spec.ts > deleting a running lab takes its machines, then its files
             - remove-lab.spec.ts > a removal that leaves files behind says which
         gaps:
           unit: a copy held open on Windows is a rename refused by a test double, not a real held file
@@ -738,7 +738,7 @@ areas:
             - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > opens a running lab's URL, pauses or shuts it down, and asks before removing it
             - src/features/labs/lab-detail/lab-detail.test.tsx > says a paused container lab is paused, and offers to resume it
           web:
-            - "vm-labs.spec.ts > on this machine: shut down powers the VMs off, Resume boots them again"
+            - "vm-labs.spec.ts > on this machine: the header offers Pause, not Shut down, and deleting offers it instead"
             - "vm-labs.spec.ts > on this machine: up, pause, resume, provision one machine again, stop"
           desktop:
             - park-resume

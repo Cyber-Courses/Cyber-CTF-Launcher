@@ -43,7 +43,7 @@ test.describe("coded errors", () => {
     // The port freed (the core answers again): the same start on random ports goes through.
     await reforce(page, { lab_launch: null });
     await app.button("Retry with random ports").click();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     await expect(app.main).not.toContainText("Failed to start");
   });
 
@@ -83,7 +83,7 @@ test.describe("coded errors", () => {
     await reforce(page, { lab_launch: null });
     await prompt.getByRole("button", { name: "Start offline" }).click();
     await expect(prompt).toBeHidden();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     await expect(app.main).not.toContainText("Failed to start");
     await app.button("Show full log").click();
     await expect(app.main).toContainText("Starting offline: Cyber CTF can't be reached, progress isn't saved");
@@ -144,7 +144,7 @@ test.describe("coded errors", () => {
     const where = lab.whereToRun;
     await expect(where.containersHere).toHaveAttribute("aria-checked", "true");
     await where.start();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
   });
 
   test("a command that failed, then a start refused while another operation runs: the toast, and the previous run kept", async ({ page, app, lab, labs }) => {

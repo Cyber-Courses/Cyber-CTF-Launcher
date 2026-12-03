@@ -117,8 +117,8 @@ describe("an imported lab's page", () => {
     expect((await screen.findAllByText(/10\.42\.0\.3/, {}, { timeout: 10_000 })).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Attack box").length).toBeGreaterThan(0);
     expect(screen.getByText("Runs on")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /open in browser/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /stop & remove/i })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /open .* in your browser/i })[0]).toBeTruthy();
+    expect(screen.getByRole("button", { name: /delete/i })).toBeTruthy();
     expect(backendOps(calls)).toEqual([]);
     expect(commands(calls)).toContain("attack_box_status");
   });

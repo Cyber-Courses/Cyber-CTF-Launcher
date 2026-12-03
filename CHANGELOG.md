@@ -22,11 +22,15 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **A lab's only challenge is simply shown**, with no arrow to fold it.
 - **A running lab's page leads with what to do.** The brief and the objectives come right after
   the diagram, the deployment after them. The attack box's card opens with its shell button, and
-  says what the box is only until it runs. Open in browser names the port it opens, Stop & remove
-  stands apart from Pause and Shut down, and the diagram's published ports read `localhost:3200`.
-- **Linux: the app's page in the software centre has a description and screenshots.** The
-  `.deb` and `.rpm` now carry the app's store information (GNOME Software, KDE Discover), in the
-  launcher's six languages, where the page was empty.
+  says what the box is only until it runs. A lab's web services open from the Details card, each
+  with its own Open button, and the diagram's published ports read `localhost:3200`.
+- **A lab ends two ways: Pause or Delete.** The header offers Pause (Shut down only where a lab
+  can't be paused) and Delete, which was "Stop & remove". Delete takes the lab's machines, then
+  its files on this computer, after one question: the "On this computer" card and its Remove lab
+  button are gone. A stopped lab that still has files here keeps a quiet Delete beside Start.
+- **The attack box's shell window has the system's title bar height**, its title in the app's
+  own font.
+- **A brief that opens with a heading no longer starts with a gap.**
 
 ### Fixed
 

@@ -120,7 +120,7 @@ function useRowContext(v: ReturnType<typeof useLabsScreen>, { loggedIn, onLogin,
   const onOpen = useStableCallback((lab: Lab) => {
     setDetailSlug(lab.slug);
   });
-  const onStop = useStableCallback((lab: Lab) => void actions.stop(lab));
+  const onStop = useStableCallback((lab: Lab) => void actions.remove(lab));
   const onResume = useStableCallback((lab: Lab) => void actions.resume(lab));
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {

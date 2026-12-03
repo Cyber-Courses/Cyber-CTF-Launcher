@@ -489,14 +489,14 @@ describe("LabRow", () => {
     await flush();
     expect(calls.find((c) => c.cmd.includes("opener"))?.args).toMatchObject({ url: "http://127.0.0.1:8080" });
     expect(h.onOpen).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     const [asked] = dialogsAsked(calls);
     expect(asked.title).toBe("Remove Invoice portal API?");
     expect(asked.message).toMatch(/To keep them, open the lab and shut it down instead/);
     expect(h.onStop).not.toHaveBeenCalled();
     yes = true;
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(h.onStop).toHaveBeenCalledTimes(1);
     expect(h.onOpen).not.toHaveBeenCalled();
@@ -507,7 +507,7 @@ describe("LabRow", () => {
     const user = userEvent.setup();
     render(<LabRow lab={lab} loggedIn hostArch="x86_64" onOpen={vi.fn()} onStop={vi.fn()} status={running({ host: "pve", url: null, controls: [] })} />);
     expect(screen.queryByRole("button", { name: /^Open$/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(dialogsAsked(calls)).toHaveLength(1);
     expect(dialogsAsked(calls)[0].message).not.toMatch(/To keep them/);
@@ -522,9 +522,9 @@ describe("LabRow", () => {
       lab: vmLab,
       status: running({ url: null, place: "local_vm", provider: "virtualbox", controls: ["pause", "shutdown", "provision", "repair"] }),
     });
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
-    expect(dialogsAsked(calls)[0].message).toMatch(/To keep them, open the lab and shut it down instead/);
+    expect(dialogsAsked(calls)[0].message).toMatch(/To keep them, open the lab and pause it instead/);
   });
 
   it("offers to connect a cloud account a cloud lab lacks", async () => {
@@ -544,7 +544,7 @@ describe("LabRow", () => {
     const user = userEvent.setup();
     const cloudLab: Lab = { ...lab, id: "lab-goat", title: "EC2 SSRF", runtime: { runtime: "CLOUD", architectures: [], providers: ["aws"] } };
     renderRow({ lab: cloudLab, status: running({ host: "AWS sandbox", url: null, place: "cloud", provider: "aws" }) });
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(dialogsAsked(calls)[0].message).toMatch(/Its cloud services are destroyed in your account/);
   });
@@ -661,7 +661,7 @@ describe("LabRow", () => {
     expect(open.textContent).toBe("Invoice portal API");
     expect(open.querySelector("button, a, [role=button], [tabindex]")).toBeNull();
     expect(document.querySelector("[role=button]")).toBeNull();
-    const [openUrl, stop] = [screen.getByRole("button", { name: /^Open$/ }), screen.getByRole("button", { name: "Stop" })];
+    const [openUrl, stop] = [screen.getByRole("button", { name: /^Open$/ }), screen.getByRole("button", { name: "Delete" })];
     expect(open.contains(openUrl) || open.contains(stop)).toBe(false);
     // Its ::after stretches over the row (the positioned box); the actions are drawn above it.
     expect(open.className).toContain("after:absolute");

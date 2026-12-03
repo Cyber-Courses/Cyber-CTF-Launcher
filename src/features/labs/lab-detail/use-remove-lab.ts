@@ -48,6 +48,20 @@ function sayRemoved(t: T, lab: Lab, { left }: LabRemoval) {
   return warnInDialog({ title: t("labs.uninstall.partialTitle", { title: lab.title }), message: t("labs.uninstall.partialBody", { paths }) });
 }
 
+/** Deletes `lab`'s files from this computer, after its machines went (Delete's second half):
+ *  its rows and status are read again; files that couldn't be deleted are named in a dialog, a
+ *  refusal or a failure in a toast. No question: Delete already asked. */
+export async function removeLabFiles(t: T, lab: Lab) {
+  try {
+    const removed = await labRemove(lab.id);
+    forgetLastRun(lab.id);
+    void (lab.imported ? refreshImported() : refreshStatus(lab, { fresh: true }));
+    if (removed.left.length) await sayRemoved(t, lab, removed);
+  } catch (e) {
+    tell(t("labs.uninstall.failed"))(e);
+  }
+}
+
 /**
  * The page's "Remove lab": whether to offer it (the lab is installed), and the removal, which asks
  * first and, once done, tells the player and goes back to the list (`onRemoved`).

@@ -81,7 +81,8 @@ function RunningActions({ url, busy, doing, onStop }: { url: string | null; busy
           <ExternalLink className="size-3" /> {t("labs.row.openButton")}
         </RowButton>
       )}
-      <RowButton danger onClick={onStop} disabled={busy}>
+      {/* The row has room for one word; the button's full name (the lab page's) is its label. */}
+      <RowButton danger onClick={onStop} disabled={busy} title={t("labs.detail.stopRemove")} aria-label={doing ? undefined : t("labs.detail.stopRemove")}>
         {doing ?? t("labs.row.stop")}
       </RowButton>
     </>

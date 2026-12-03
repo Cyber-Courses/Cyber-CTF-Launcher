@@ -32,8 +32,8 @@ function NoLab() {
   const t = useT();
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <WindowTitleBar toolbar className="border-b border-border">
-        <span data-tauri-drag-region className="mr-auto truncate font-mono text-[0.75rem] text-muted-foreground">
+      <WindowTitleBar toolbar compact className="border-b border-border">
+        <span data-tauri-drag-region className="mr-auto truncate text-[0.8125rem] font-semibold text-muted-foreground first-letter:uppercase">
           {t("shell.terminal.failed")}
         </span>
       </WindowTitleBar>
@@ -77,8 +77,8 @@ function Session({ id, runtime }: { id: string; runtime: Runtime }) {
 function TitleBar({ state, onOpenOutside }: { state: ShellState; onOpenOutside: () => void }) {
   const t = useT();
   return (
-    <WindowTitleBar toolbar className="border-b border-border">
-      <span data-tauri-drag-region className="mr-auto truncate font-mono text-[0.75rem] text-muted-foreground">
+    <WindowTitleBar toolbar compact className="border-b border-border">
+      <span data-tauri-drag-region className="mr-auto truncate text-[0.8125rem] font-semibold text-muted-foreground first-letter:uppercase">
         {state.kind === "connecting"
           ? t("shell.terminal.connecting")
           : state.kind === "open"
@@ -87,7 +87,7 @@ function TitleBar({ state, onOpenOutside }: { state: ShellState; onOpenOutside: 
               ? t("shell.terminal.ended")
               : t("shell.terminal.failed")}
       </span>
-      <Button variant="ghost" size="sm" onClick={onOpenOutside} title={t("shell.terminal.systemTerminalHint")}>
+      <Button variant="ghost" size="xs" className="h-6" onClick={onOpenOutside} title={t("shell.terminal.systemTerminalHint")}>
         <SquareTerminal className="size-3.5" /> {t("shell.terminal.systemTerminal")}
       </Button>
     </WindowTitleBar>
