@@ -163,7 +163,12 @@
       "containerB": "teste-b",
       "network": "test"
     },
-    "steps": "Etapas"
+    "steps": "Etapas",
+    "diagram": {
+      "waiting": "O lab de teste aparece aqui quando inicia.",
+      "removed": "Lab de teste removido: nada ficou nesta máquina.",
+      "notStarted": "O lab de teste não iniciou."
+    }
   },
   "setup": {
     "checking": "Verificando esta máquina…",

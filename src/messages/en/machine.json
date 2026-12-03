@@ -163,7 +163,12 @@
       "containerB": "test-b",
       "network": "test"
     },
-    "steps": "Steps"
+    "steps": "Steps",
+    "diagram": {
+      "waiting": "The test lab appears here as it starts.",
+      "removed": "Test lab removed: nothing left on this machine.",
+      "notStarted": "The test lab didn't start."
+    }
   },
   "setup": {
     "checking": "Checking this machine…",

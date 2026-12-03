@@ -163,7 +163,12 @@
       "containerB": "test-b",
       "network": "test"
     },
-    "steps": "Schritte"
+    "steps": "Schritte",
+    "diagram": {
+      "waiting": "Das Test-Lab erscheint hier, sobald es startet.",
+      "removed": "Test-Lab entfernt: Auf diesem Rechner bleibt nichts zurück.",
+      "notStarted": "Das Test-Lab ist nicht gestartet."
+    }
   },
   "setup": {
     "checking": "Dieser Rechner wird geprüft…",

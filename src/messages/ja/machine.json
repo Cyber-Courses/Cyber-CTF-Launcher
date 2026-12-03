@@ -163,7 +163,12 @@
       "containerB": "test-b",
       "network": "test"
     },
-    "steps": "ステップ"
+    "steps": "ステップ",
+    "diagram": {
+      "waiting": "テストラボは起動するとここに表示されます。",
+      "removed": "テストラボを削除しました。このマシンには何も残っていません。",
+      "notStarted": "テストラボは起動しませんでした。"
+    }
   },
   "setup": {
     "checking": "このマシンを確認中…",

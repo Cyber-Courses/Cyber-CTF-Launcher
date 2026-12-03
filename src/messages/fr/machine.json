@@ -163,7 +163,12 @@
       "containerB": "test-b",
       "network": "test"
     },
-    "steps": "Étapes"
+    "steps": "Étapes",
+    "diagram": {
+      "waiting": "Le lab de test apparaît ici à son démarrage.",
+      "removed": "Lab de test supprimé : rien ne reste sur cette machine.",
+      "notStarted": "Le lab de test n’a pas démarré."
+    }
   },
   "setup": {
     "checking": "Analyse de cette machine…",

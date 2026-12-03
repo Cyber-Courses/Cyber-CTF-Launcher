@@ -188,7 +188,8 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
           ))}
         </div>
       ) : (
-        <div className="computer-ip mono">{isIp(ip) ? <CopyText text={ip}>{ip}</CopyText> : ip || t("diagram.computer.resolving")}</div>
+        // No address: no line, as no service gets no row (a "resolving" might never end).
+        ip && <div className="computer-ip mono">{isIp(ip) ? <CopyText text={ip}>{ip}</CopyText> : ip}</div>
       )}
       {/* With declared services, what the machine is moves up here: the rows below name the services. */}
       {data.rows.length > 1 || (data.rows.length === 1 && data.rows[0].title !== data.kind) ? <div className="computer-image mono">{data.kind}</div> : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -100,9 +101,30 @@ type DiagramProps = {
   place?: Place | null;
   /** Always fitted to the card's width, never scrolled (a setup self-test beside its log). */
   fitted?: boolean;
+  /** With no machine to draw: the host card says this instead (a setup self-test's lab before it
+   *  starts or once removed), led by `mark`. */
+  note?: { text: string; mark: ReactNode } | null;
 };
 
-export function NetworkDiagram({ machines, networks = [], attacker = null, place = null, fitted = false }: DiagramProps) {
+export function NetworkDiagram(props: DiagramProps) {
+  if (props.note && props.machines.length === 0) return <EmptyHost place={props.place ?? null} note={props.note} />;
+  return <DrawnDiagram {...props} />;
+}
+
+/** The host card with nothing drawn on it: why, in a line. */
+function EmptyHost({ place, note }: { place: Place | null; note: { text: string; mark: ReactNode } }) {
+  return (
+    <div className="hostcard">
+      <HostHeader place={place} />
+      <div className="dotted-canvas flex min-h-56 flex-col items-center justify-center gap-2.5 rounded-b-panel px-6 text-center text-[0.8125rem] text-muted-foreground">
+        {note.mark}
+        <span>{note.text}</span>
+      </div>
+    </div>
+  );
+}
+
+function DrawnDiagram({ machines, networks = [], attacker = null, place = null, fitted = false }: DiagramProps) {
   const sig = topologySig(useLocale(), machines, networks, attacker);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- sig captures everything drawn
   const topo = useMemo(() => topology(machines, networks, attacker), [sig]);
