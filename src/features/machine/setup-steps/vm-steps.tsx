@@ -16,6 +16,7 @@ import { openExternal } from "@/lib/failure";
 import { confirmDestructive } from "@/lib/confirm";
 import { useT, type T } from "@/lib/i18n";
 import { DownloadByHand, downloadOf } from "@/features/machine/download-by-hand";
+import { needsHypervRights } from "@/features/machine/hypervisor-addons";
 
 /** A hypervisor's card note: installed (able to run here or not), else what the core's plan says
  *  gets it: the setup (installed for you), the player (this distribution), or its vendor. */
@@ -55,7 +56,7 @@ export function VmStep({ report, setup }: { report: SystemReport; setup: Machine
           just joined): why, as the Machine page says. */}
       {first?.kind === "shareVirtualization" ? (
         <ShareVirtualization choice={choice} setup={setup} />
-      ) : (
+      ) : choice.hypervisor === true && needsHypervRights(choice) ? null /* the Hyper-V step's */ : (
         (cantRun(report, choice) || first?.kind === "relogin") &&
         choice.reason && (
           <ChoiceAction>
@@ -63,8 +64,9 @@ export function VmStep({ report, setup }: { report: SystemReport; setup: Machine
           </ChoiceAction>
         )
       )}
-      {/* Only when there is something to do: an installed hypervisor says so on its card. */}
-      {choice.hypervisor !== true && <GetHypervisor choice={choice} report={report} setup={setup} />}
+      {/* Only when there is something to do: an installed hypervisor says so on its card. Hyper-V
+          is turned on in its own step, next. */}
+      {choice.hypervisor !== true && choice.provider !== "hyperv" && <GetHypervisor choice={choice} report={report} setup={setup} />}
       <Log setup={setup} of={[choice.provider]} />
       <p className="pt-1 text-left text-[0.6875rem] leading-relaxed text-faint">{t("machine.vm.trademarks")}</p>
     </div>

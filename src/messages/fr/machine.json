@@ -210,6 +210,10 @@
       "descriptionWindows": "Les labs conteneurs ont besoin d'un moteur compatible Docker (sous Windows, il fonctionne avec WSL 2). Choisissez celui que vous préférez.",
       "description": "Les labs conteneurs ont besoin d'un moteur compatible Docker. Choisissez celui que vous préférez, ils fonctionnent tous."
     },
+    "engine": {
+      "title": "Configurer le moteur",
+      "description": "Cyber CTF installe le moteur choisi, le démarre et le fait utiliser par Docker. Son installateur peut demander une autorisation, et certains moteurs demandent un redémarrage ou une reconnexion."
+    },
     "attack": {
       "title": "Machine d'attaque",
       "description": "La machine depuis laquelle vous attaquez les labs : un conteneur qui démarre à côté de chaque lab, sur son réseau. Choisissez une boîte à outils ; vous pourrez la changer plus tard dans Réglages."
@@ -217,6 +221,10 @@
     "vm": {
       "title": "Machines virtuelles",
       "description": "Les labs composés de VM complètes (domaines Active Directory, hôtes Windows, routeurs, réseaux multi-machines) ont besoin d'un hyperviseur, celui que vous préférez. Vous pourrez aussi en ajouter un plus tard depuis la page Machine."
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "Hyper-V est fourni avec Windows. Cyber CTF l'active (Windows redémarre ensuite), puis autorise votre compte à le gérer, ce dont Vagrant a besoin : Windows demande l'autorisation une fois, et elle prend effet après une déconnexion puis reconnexion."
     },
     "vagrant": {
       "title": "Provisionnement",
@@ -322,11 +330,14 @@
     "windowsReboot": "Un redémarrage peut être nécessaire après l'activation de WSL. Si Docker indique que la virtualisation est désactivée, revenez une étape en arrière.",
     "linuxPostInstall": "Une fois Docker Engine installé, autorisez votre utilisateur à l'utiliser et démarrez le service :",
     "linuxRelog": "Puis déconnectez-vous et reconnectez-vous.",
-    "trademarks": "Docker et le logo Docker sont des marques de Docker, Inc. Les autres noms de moteurs appartiennent à leurs propriétaires respectifs. Cyber CTF n'est affilié à aucun d'entre eux."
+    "trademarks": "Docker et le logo Docker sont des marques de Docker, Inc. Les autres noms de moteurs appartiennent à leurs propriétaires respectifs. Cyber CTF n'est affilié à aucun d'entre eux.",
+    "ready": "{engine} tourne, et les labs conteneurs l'utilisent."
   },
   "vm": {
     "noHypervisor": "Aucun hyperviseur local ne s'applique à cette machine. Vous pouvez exécuter les labs VM sur un Serveur (ESXi / Proxmox) à la place.",
     "cantRunHere": "Installé, mais ne peut pas tourner ici.",
+    "hypervNotChosen": "Rien à faire ici : cette étape concerne Hyper-V, et vous avez choisi {name}.",
+    "hypervReady": "Hyper-V est activé, et votre compte peut le gérer.",
     "installedHere": "Installé sur cette machine.",
     "canInstall": "Cyber CTF peut l'installer pour vous.",
     "vendorSite": "Installez-le depuis le site de l'éditeur.",

@@ -7,7 +7,7 @@ import { DownloadsPanel } from "@/features/machine/downloads-panel";
 import { MachineScreen } from "@/features/machine/machine-screen";
 import { MachineSetup } from "@/features/machine/machine-setup";
 import { SelfTest } from "@/features/machine/self-test";
-import { MachineStepBody, useMachineSetup, type MachineStep } from "@/features/machine/setup-steps";
+import { useMachineSetup, type MachineStep } from "@/features/machine/setup-steps";
 import { setLocalePreference } from "@/lib/i18n";
 import { getAttackImage, getLastTest } from "@/lib/settings";
 import type { SelfTestEvent, SystemReport } from "@/lib/tauri";
@@ -15,7 +15,7 @@ import type { SelfTestResult } from "@/features/machine/use-self-test";
 import { freshReport, readyReport, withSetup } from "@/test/fixtures";
 import { answersDialog, commands, dialogsAsked, installTauri, rejectWith, stream } from "@/test/tauri";
 import { button, flush, settle } from "@/test/ui";
-import { pressFirstTest, radioWith, renderMachineScreen } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, StepBodies, pressFirstTest, radioWith, renderMachineScreen } from "@/features/machine/machine-test-kit";
 
 const text = () => document.body.textContent;
 const disabled = (el: HTMLElement) => el.hasAttribute("disabled");
@@ -24,10 +24,10 @@ const ev = (step: string, state: SelfTestEvent["state"], detail?: string): SelfT
 
 /** One step body with a live setup state, the way both setup flows mount it, on `machine` with
  *  the setup's options the core works out for it. */
-function Step({ step, report: machine, onRefresh = () => {} }: { step: MachineStep; report: SystemReport; onRefresh?: () => void }) {
+function Step({ step, report: machine, onRefresh = () => {} }: { step: MachineStep | MachineStep[]; report: SystemReport; onRefresh?: () => void }) {
   const report = withSetup(machine);
   const setup = useMachineSetup(report, onRefresh);
-  return <MachineStepBody step={step} report={report} setup={setup} />;
+  return <StepBodies steps={step} report={report} setup={setup} />;
 }
 
 /** A Mac whose Docker CLI is installed but no engine runs. */
@@ -58,7 +58,7 @@ describe("engine step: switching and starting", () => {
     };
     render(
       <>
-        <Step step="docker" report={report} onRefresh={onRefresh} />
+        <Step step={ENGINE_STEPS} report={report} onRefresh={onRefresh} />
         <Toaster />
       </>,
     );
@@ -75,7 +75,7 @@ describe("engine step: switching and starting", () => {
   it("starts the engine once however often Start is pressed while it starts", async () => {
     const calls = installTauri({ docker_start_engine: () => new Promise(() => {}) });
     const user = userEvent.setup();
-    render(<Step step="docker" report={stoppedMac()} />);
+    render(<Step step={ENGINE_STEPS} report={stoppedMac()} />);
     const start = button(/start docker desktop/i);
     await user.dblClick(start);
     await flush();
@@ -87,7 +87,7 @@ describe("engine step: switching and starting", () => {
   it("starts the engine the player picked, not the recommended one", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<Step step="docker" report={stoppedMac()} />);
+    render(<Step step={ENGINE_STEPS} report={stoppedMac()} />);
     await user.click(radioWith("Colima"));
     await user.click(button(/start colima/i));
     await flush();
@@ -103,7 +103,7 @@ describe("engine step: switching and starting", () => {
       },
     });
     const user = userEvent.setup();
-    render(<Step step="docker" report={stoppedMac()} />);
+    render(<Step step={ENGINE_STEPS} report={stoppedMac()} />);
     await user.click(button(/start docker desktop/i));
     await flush();
     expect(text()).toContain("Docker Desktop.app is damaged");
@@ -117,7 +117,7 @@ describe("engine step: switching and starting", () => {
   it("translates the engine badges with the rest of the step", () => {
     installTauri();
     setLocalePreference("fr");
-    render(<Step step="docker" report={{ ...readyReport(), os: "macos", dockerEnginesRunning: ["docker-desktop", "orbstack"] }} />);
+    render(<Step step={ENGINE_STEPS} report={{ ...readyReport(), os: "macos", dockerEnginesRunning: ["docker-desktop", "orbstack"] }} />);
     expect(text()).not.toMatch(/in use|running|recommended/);
   });
 });
@@ -353,7 +353,7 @@ describe("MachineSetup window", () => {
     rerender(<MachineSetup report={report} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "virtualization", nonce: 1 }} />);
     await flush();
     // Windows: the container path's steps, the WSL one among them, and the final "ready" page.
-    expect(text()).toContain("Step 2 of 6");
+    expect(text()).toContain("Step 2 of 7");
     expect(text()).toContain("Turn on WSL 2");
   });
 
@@ -372,7 +372,7 @@ describe("MachineSetup window", () => {
     expect(text()).toContain("Step 4 of 5");
     // A step of another path switches path.
     rerender(<MachineSetup {...props} startAt={{ step: "docker", nonce: 2 }} />);
-    expect(text()).toContain("Step 2 of 5");
+    expect(text()).toContain("Step 2 of 6");
     expect(text()).toContain("Container engine");
   });
 

@@ -210,6 +210,10 @@
       "descriptionWindows": "Os labs de contêiner precisam de uma engine compatível com Docker (no Windows, ela roda sobre o WSL 2). Escolha a que preferir.",
       "description": "Os labs de contêiner precisam de uma engine compatível com Docker. Escolha a que preferir, todas funcionam."
     },
+    "engine": {
+      "title": "Configurar a engine",
+      "description": "O Cyber CTF instala a engine que você escolheu, a inicia e faz o Docker usá-la. O instalador pode pedir permissão, e algumas engines precisam de reinício ou de entrar de novo."
+    },
     "attack": {
       "title": "Máquina de ataque",
       "description": "A máquina de onde você ataca os labs: um contêiner que inicia ao lado de cada lab, na rede dele. Escolha um conjunto de ferramentas; você pode mudá-lo depois em Configurações."
@@ -217,6 +221,10 @@
     "vm": {
       "title": "Máquinas virtuais",
       "description": "Labs feitos de VMs completas (domínios Active Directory, hosts Windows, roteadores, redes com vários hosts) precisam de um hypervisor, o que você preferir. Você também pode adicionar um depois pela página Máquina."
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "O Hyper-V vem com o Windows. O Cyber CTF o ativa (o Windows reinicia em seguida) e depois permite que sua conta o gerencie, o que o Vagrant precisa: o Windows pede permissão uma vez, e ela vale depois que você sair e entrar de novo."
     },
     "vagrant": {
       "title": "Provisionamento",
@@ -322,11 +330,14 @@
     "windowsReboot": "Pode ser preciso reiniciar depois de ativar o WSL. Se o Docker disser que a virtualização está desativada, volte uma etapa.",
     "linuxPostInstall": "Depois que o Docker Engine for instalado, permita que seu usuário o rode e inicie o serviço:",
     "linuxRelog": "Depois saia da sessão e entre de novo.",
-    "trademarks": "Docker e o logotipo do Docker são marcas registradas da Docker, Inc. Os nomes das outras engines pertencem aos respectivos donos. O Cyber CTF não é afiliado a nenhum deles."
+    "trademarks": "Docker e o logotipo do Docker são marcas registradas da Docker, Inc. Os nomes das outras engines pertencem aos respectivos donos. O Cyber CTF não é afiliado a nenhum deles.",
+    "ready": "{engine} está rodando, e os labs de contêiner a usam."
   },
   "vm": {
     "noHypervisor": "Nenhum hypervisor local se aplica a esta máquina. Você pode rodar labs de VM num Servidor (ESXi / Proxmox).",
     "cantRunHere": "Instalado, mas não roda aqui.",
+    "hypervNotChosen": "Nada a fazer aqui: esta etapa é para o Hyper-V, e você escolheu {name}.",
+    "hypervReady": "O Hyper-V está ativado e sua conta pode gerenciá-lo.",
     "installedHere": "Instalado nesta máquina.",
     "canInstall": "O Cyber CTF pode instalá-lo para você.",
     "vendorSite": "Instale-o pelo site do fabricante.",

@@ -11,7 +11,7 @@ import { getVmProvider, setVmProvider } from "@/lib/settings";
 import type { Provider, ProviderStatus, SystemReport } from "@/lib/tauri";
 import { describeError } from "@/lib/errors";
 import { useT } from "@/lib/i18n";
-import { useAddonInstall } from "@/features/settings/hypervisor-addons";
+import { useAddonInstall } from "@/features/machine/hypervisor-addons";
 import { NotReadyList, ReadyList } from "@/features/settings/hypervisor-lists";
 import { useToolInstallsOff } from "@/lib/use-managed";
 

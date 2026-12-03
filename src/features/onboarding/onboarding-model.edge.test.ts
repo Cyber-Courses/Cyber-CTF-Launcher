@@ -7,7 +7,7 @@ const report = (os: string) => ({ os }) as SystemReport;
 
 describe("onboarding model: per OS", () => {
   it("lists the steps of each OS, with the virtualization step on Windows only, right after the package manager", () => {
-    const common = ["docker", "docker-test", "attack", "vm", "vagrant", "vm-test"];
+    const common = ["docker", "engine", "docker-test", "attack", "vm", "vagrant", "vm-test"];
     expect(onboardingSteps(machineSteps(report("windows")))).toEqual(["welcome", "signin", "pkgmgr", "virtualization", ...common, "done"]);
     for (const os of ["macos", "linux", "freebsd"])
       expect(onboardingSteps(machineSteps(report(os))), os).toEqual(["welcome", "signin", "pkgmgr", ...common, "done"]);

@@ -6,7 +6,7 @@ import { DownloadByHand, downloadOf } from "@/features/machine/download-by-hand"
 import { InstallConsent, InstallHint, agreementsOf, asksOf } from "@/features/machine/install-asks";
 import type { Interaction, SystemReport } from "@/lib/tauri";
 import { SETUP_SHAPES } from "@/lib/tauri/generated/SetupShapes";
-import { PlanStep, setupShape } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, PlanSteps, setupShape } from "@/features/machine/machine-test-kit";
 import { commands, held, installTauri, progressLines, settled, stream } from "@/test/tauri";
 import { button } from "@/test/ui";
 
@@ -93,7 +93,7 @@ describe("an install from the setup window", () => {
       ),
     });
     const user = userEvent.setup();
-    render(<PlanStep step="docker" report={setupShape("bareWindows")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("bareWindows")} />);
     await user.click(button(/install docker desktop/i));
     const dialog = await screen.findByRole("dialog", { name: "Before Docker Desktop installs" });
     expect(dialog.textContent).toContain("Windows will ask you to allow the changes (User Account Control).");
@@ -114,7 +114,7 @@ describe("an install from the setup window", () => {
   it("installs nothing when the player cancels", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<PlanStep step="docker" report={setupShape("bareWindows")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("bareWindows")} />);
     await user.click(button(/install docker desktop/i));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));

@@ -210,6 +210,10 @@
       "descriptionWindows": "Container labs need one Docker-compatible engine (on Windows it runs on WSL 2). Pick the one you prefer.",
       "description": "Container labs need one Docker-compatible engine. Pick the one you prefer, they all work."
     },
+    "engine": {
+      "title": "Engine setup",
+      "description": "Cyber CTF installs the engine you picked, starts it and makes Docker use it. Its installer may ask for permission, and some engines need a restart or a new sign-in to finish."
+    },
     "attack": {
       "title": "Attack machine",
       "description": "The machine you attack labs from: a container that starts next to each lab, on its network. Pick a toolset; you can change it later in Settings."
@@ -217,6 +221,10 @@
     "vm": {
       "title": "Virtual machines",
       "description": "Labs built from full VMs (Active Directory domains, Windows hosts, routers, multi-host networks) need one hypervisor, whichever you prefer. You can also add one later from the Machine page."
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "Hyper-V comes with Windows. Cyber CTF turns it on (Windows then restarts), then lets your account manage it, which Vagrant needs: Windows asks for permission once, and it takes effect once you sign out and back in."
     },
     "vagrant": {
       "title": "Provisioning",
@@ -322,11 +330,14 @@
     "windowsReboot": "A reboot may be needed after enabling WSL. If Docker says virtualization is off, go back a step.",
     "linuxPostInstall": "After Docker Engine installs, let your user run it and start the service:",
     "linuxRelog": "Then log out and back in.",
-    "trademarks": "Docker and the Docker logo are trademarks of Docker, Inc. Other engine names belong to their respective owners. Cyber CTF isn't affiliated with any of them."
+    "trademarks": "Docker and the Docker logo are trademarks of Docker, Inc. Other engine names belong to their respective owners. Cyber CTF isn't affiliated with any of them.",
+    "ready": "{engine} is running, and container labs use it."
   },
   "vm": {
     "noHypervisor": "No local hypervisor applies to this machine. You can run VM labs on a Server (ESXi / Proxmox) instead.",
     "cantRunHere": "Installed, but it can't run here.",
+    "hypervNotChosen": "Nothing to do here: this step is for Hyper-V, and you chose {name}.",
+    "hypervReady": "Hyper-V is on, and your account can manage it.",
     "installedHere": "Installed on this machine.",
     "canInstall": "Cyber CTF can install it for you.",
     "vendorSite": "Install it from the vendor's site.",

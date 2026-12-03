@@ -1,12 +1,13 @@
-import { Container, Cpu, Crosshair, FlaskConical, Package, Server, type LucideIcon } from "lucide-react";
+import { Container, Cpu, Crosshair, FlaskConical, Package, Play, Server, ShieldCheck, type LucideIcon } from "lucide-react";
 import { type SystemReport, type WslState } from "@/lib/tauri";
 import { translate, type MessageKey, type Vars } from "@/lib/i18n";
 import { localHypervisors } from "@/features/machine/hypervisors";
 import { ENGINES, Engine, enginesFor } from "@/features/machine/setup-steps/engines";
-import { engineActions, vagrantActions } from "@/features/machine/setup-steps/plan";
+import { engineActions, getActions, vagrantActions } from "@/features/machine/setup-steps/plan";
+import { needsHypervRights } from "@/features/machine/hypervisor-addons";
 import { MachineSetupState, type SetupInstalls } from "@/features/machine/setup-steps/use-machine-setup";
 
-export type MachineStep = "pkgmgr" | "virtualization" | "docker" | "docker-test" | "attack" | "vm" | "vagrant" | "vm-test";
+export type MachineStep = "pkgmgr" | "virtualization" | "docker" | "engine" | "docker-test" | "attack" | "vm" | "hyperv" | "vagrant" | "vm-test";
 
 /** One lab type's path through the guided setup, for the providers this machine can have: a
  *  container engine, or a hypervisor for VM labs. Each lists only what that type needs. Cloud
@@ -22,15 +23,32 @@ type Tr = (key: MessageKey, vars?: Vars) => string;
 const SHARED: MachineStep[] = ["pkgmgr"];
 
 /** Each path's own steps on any OS, after the shared ones: the container path's WSL step
- *  (`virtualization`) is Windows' alone. */
+ *  (`virtualization`) is Windows' alone, and so is the VM path's Hyper-V step (`hyperv`). Each
+ *  path picks its provider on one step (`docker`, `vm`) and sets it up on the next (`engine`,
+ *  `hyperv`, `vagrant`). */
 const OWN_STEPS: Record<SetupPath, MachineStep[]> = {
-  docker: ["virtualization", "docker", "docker-test", "attack"],
-  vm: ["vm", "vagrant", "vm-test"],
+  docker: ["virtualization", "docker", "engine", "docker-test", "attack"],
+  vm: ["vm", "hyperv", "vagrant", "vm-test"],
 };
 
-/** A path's own steps on this machine (`report`'s OS): Windows gets the WSL step before Docker. */
+/** Whether this machine offers Hyper-V (Windows editions that have it). */
+export const offersHyperv = (report: SystemReport | null) => (report?.vmProviders ?? []).some((p) => !p.remote && p.provider === "hyperv");
+
+/** A path's own steps on this machine (`report`'s OS): Windows gets the WSL step before Docker,
+ *  and, where it offers Hyper-V, Hyper-V's own step after the hypervisor's choice. */
 const ownSteps = (path: SetupPath, report: SystemReport | null): MachineStep[] =>
-  OWN_STEPS[path].filter((s) => s !== "virtualization" || report?.os === "windows");
+  OWN_STEPS[path].filter((s) => (s !== "virtualization" || report?.os === "windows") && (s !== "hyperv" || offersHyperv(report)));
+
+/** Where Hyper-V stands for this flow (the hyperv step): not the hypervisor picked (nothing to do),
+ *  to turn on or waiting for its restart, on but this account may not manage it yet, or ready. */
+export type HypervState = "notChosen" | "off" | "needsRestart" | "needsRights" | "ready";
+
+export function hypervState(report: SystemReport, picked: string | null): HypervState {
+  const choice = setupHypervisor(report, picked);
+  if (choice?.provider !== "hyperv") return "notChosen";
+  if (choice.hypervisor !== true) return getActions(report, "hyperv").at(0)?.kind === "restart" ? "needsRestart" : "off";
+  return needsHypervRights(choice) ? "needsRights" : "ready";
+}
 
 /** The steps of one path, in order: the shared ones, then its own. */
 export const pathSteps = (path: SetupPath, report: SystemReport | null): MachineStep[] => [...SHARED, ...ownSteps(path, report)];
@@ -59,64 +77,32 @@ export function wslState(report: SystemReport | null, setup?: { installs: Pick<S
 }
 export const hasHypervisor = (r: SystemReport | null) => !!r && localHypervisors(r).some((p) => p.hypervisor === true);
 
-/** macOS asks for a few things along the way; say so before the step that triggers each prompt. */
-function onMac(report: SystemReport | null, t: Tr) {
-  return (text: string, headsUp: MessageKey) => (report?.os === "macos" ? `${text} ${t(headsUp)}` : text);
-}
+/** Each step's icon and messages: its title, its description, and the macOS heads-up said after
+ *  it before the step that triggers that prompt. */
+const META: Record<MachineStep, { icon: LucideIcon; title: MessageKey; description: MessageKey; mac?: MessageKey }> = {
+  pkgmgr: { icon: Package, title: "machine.steps.pkgmgr.title", description: "machine.steps.pkgmgr.description" },
+  virtualization: { icon: Cpu, title: "machine.steps.virtualization.title", description: "machine.steps.virtualization.description" },
+  docker: { icon: Container, title: "machine.steps.docker.title", description: "machine.steps.docker.description" },
+  engine: { icon: Play, title: "machine.steps.engine.title", description: "machine.steps.engine.description" },
+  "docker-test": {
+    icon: FlaskConical,
+    title: "machine.steps.dockerTest.title",
+    description: "machine.steps.dockerTest.description",
+    mac: "machine.steps.macLocalNetwork",
+  },
+  attack: { icon: Crosshair, title: "machine.steps.attack.title", description: "machine.steps.attack.description", mac: "machine.steps.macTerminal" },
+  vm: { icon: Server, title: "machine.steps.vm.title", description: "machine.steps.vm.description", mac: "machine.steps.macInstallerVm" },
+  hyperv: { icon: ShieldCheck, title: "machine.steps.hyperv.title", description: "machine.steps.hyperv.description" },
+  vagrant: { icon: Package, title: "machine.steps.vagrant.title", description: "machine.steps.vagrant.description", mac: "machine.steps.macInstaller" },
+  "vm-test": { icon: FlaskConical, title: "machine.steps.vmTest.title", description: "machine.steps.vmTest.description", mac: "machine.steps.macLocalNetwork" },
+};
 
 export function stepMeta(step: MachineStep, report: SystemReport | null, t: Tr = translate): { icon: LucideIcon; title: string; description: string } {
-  const pm = report?.pkgManager.name ?? t("machine.steps.aPackageManager");
-  const withMac = onMac(report, t);
-  switch (step) {
-    case "pkgmgr":
-      return {
-        icon: Package,
-        title: t("machine.steps.pkgmgr.title"),
-        description: t("machine.steps.pkgmgr.description", { pm }),
-      };
-    case "virtualization":
-      return {
-        icon: Cpu,
-        title: t("machine.steps.virtualization.title"),
-        description: t("machine.steps.virtualization.description"),
-      };
-    case "docker":
-      return {
-        icon: Container,
-        title: t("machine.steps.docker.title"),
-        description: report?.os === "windows" ? t("machine.steps.docker.descriptionWindows") : t("machine.steps.docker.description"),
-      };
-    case "attack":
-      return {
-        icon: Crosshair,
-        title: t("machine.steps.attack.title"),
-        description: withMac(t("machine.steps.attack.description"), "machine.steps.macTerminal"),
-      };
-    case "vm":
-      return {
-        icon: Server,
-        title: t("machine.steps.vm.title"),
-        description: withMac(t("machine.steps.vm.description"), "machine.steps.macInstallerVm"),
-      };
-    case "vagrant":
-      return {
-        icon: Package,
-        title: t("machine.steps.vagrant.title"),
-        description: withMac(t("machine.steps.vagrant.description"), "machine.steps.macInstaller"),
-      };
-    case "docker-test":
-      return {
-        icon: FlaskConical,
-        title: t("machine.steps.dockerTest.title"),
-        description: withMac(t("machine.steps.dockerTest.description"), "machine.steps.macLocalNetwork"),
-      };
-    case "vm-test":
-      return {
-        icon: FlaskConical,
-        title: t("machine.steps.vmTest.title"),
-        description: withMac(t("machine.steps.vmTest.description"), "machine.steps.macLocalNetwork"),
-      };
-  }
+  const { icon, title, description, mac } = META[step];
+  // The package manager's step names it; Windows' engine runs on WSL 2, its own description says so.
+  const vars = step === "pkgmgr" ? { pm: report?.pkgManager.name ?? t("machine.steps.aPackageManager") } : undefined;
+  const text = step === "docker" && report?.os === "windows" ? t("machine.steps.docker.descriptionWindows") : t(description, vars);
+  return { icon, title: t(title), description: mac && report?.os === "macos" ? `${text} ${t(mac)}` : text };
 }
 
 /** Install + test state for the setup steps. One per flow, passed to every step body.
@@ -125,7 +111,19 @@ export function stepMeta(step: MachineStep, report: SystemReport | null, t: Tr =
 /** What the flow's forward button does on this step: continue, or move on without it done. */
 type NextKind = "continue" | "restartLater" | "skip" | "done";
 
-function nextKind(step: MachineStep, report: SystemReport | null, setup?: { installs: Pick<SetupInstalls, "wslTurnedOn"> }): NextKind {
+/** What the forward button reads of the flow: the WSL install's progress, and the hypervisor picked. */
+type FlowFacts = { installs: Pick<SetupInstalls, "wslTurnedOn">; hypervisor?: string | null };
+
+function nextKind(step: MachineStep, report: SystemReport | null, setup?: FlowFacts): NextKind {
+  if (step === "hyperv" && report) {
+    // Waiting for its restart: the step's own button restarts, this one moves on without. Not on
+    // yet: VM labs are optional, as on the hypervisor's step. Its account's right is waited for
+    // (canContinue): without it the VM test fails.
+    const state = hypervState(report, setup?.hypervisor ?? null);
+    if (state === "needsRestart") return "restartLater";
+    if (state === "off") return "skip";
+    return "continue";
+  }
   if (step === "virtualization") {
     // Found on: nothing to confirm. Waiting for a restart: the step's own button restarts, this
     // one moves on without. Missing: skip. Only when the check can't tell does the player say.
@@ -142,7 +140,7 @@ function nextKind(step: MachineStep, report: SystemReport | null, setup?: { inst
 }
 
 /** Label for the flow's forward button on this step. */
-export function nextLabel(step: MachineStep, report: SystemReport | null, t: Tr = translate, setup?: { installs: Pick<SetupInstalls, "wslTurnedOn"> }): string {
+export function nextLabel(step: MachineStep, report: SystemReport | null, t: Tr = translate, setup?: FlowFacts): string {
   return t(`machine.steps.next.${nextKind(step, report, setup)}`);
 }
 
@@ -188,7 +186,9 @@ function vagrantReady(report: SystemReport, setup: MachineSetupState): boolean {
 export function canContinue(step: MachineStep, report: SystemReport | null, setup: MachineSetupState): boolean {
   if (!report) return false;
   if (step === "pkgmgr") return report.pkgManager.installed;
-  if (step === "docker") {
+  // The engine is picked here, set up on the next step: the flow waits there.
+  if (step === "docker") return true;
+  if (step === "engine") {
     if (!isDockerReady(report)) return false;
     // A working engine this step has no tile for (Podman) is fine unless another was picked.
     const known = ENGINES.some((e) => e.id === report.dockerEngine);
@@ -197,6 +197,9 @@ export function canContinue(step: MachineStep, report: SystemReport | null, setu
   // A hypervisor is optional, as the step says (VM labs can go to a Server, and one can be added
   // later from the Machine page): the flow never waits on one.
   if (step === "vm") return true;
+  // Hyper-V picked and on, but this account may not manage it: Vagrant (and the VM test) would
+  // fail, so the flow waits for the right (the step's Allow my account, then a new sign-in).
+  if (step === "hyperv") return hypervState(report, setup.hypervisor) !== "needsRights";
   if (step === "vagrant") {
     const choice = chosenHypervisor(report, setup);
     // No local hypervisor set up (VM labs go to a Server): nothing for Vagrant to drive here.
