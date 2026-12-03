@@ -3,7 +3,7 @@ import type { LabsScreen } from "../pages/labs";
 import type { LabScreen } from "../pages/lab";
 
 // A lab from the catalogue to running and back, through the dev mock's lab operations: a start
-// streams a Docker Compose log and leaves the lab running, Stop & remove takes it down
+// streams a Docker Compose log and leaves the lab running, Delete takes it down
 // (`launch=fail` makes the first start fail, `hold=launch` keeps it starting until the test lets
 // it end, see src/lib/dev-mock/scenario.ts).
 
@@ -41,7 +41,7 @@ test.describe("lab flow", () => {
     await release(page, "launch");
 
     // Running: its network, with the lab's machine and the attack box.
-    await expect(page.getByRole("button", { name: "Stop & remove" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
     await expect(app.main).toContainText("Running·on this machine");
     await expect(lab.diagram).toBeVisible();
     await expect(lab.diagramNode("10.43.0.2")).toContainText("web");
@@ -65,9 +65,9 @@ test.describe("lab flow", () => {
     await expect(terminal).toContainText("uid=0(root)");
     await shell.close();
 
-    // Stop & remove asks first, then takes it down.
+    // Delete asks first, then takes it down.
     const asked = answerConfirm(page, true);
-    await page.getByRole("button", { name: "Stop & remove" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
     expect(await asked).toContain("Remove Exposed dashboard?");
     await expect(page.getByRole("button", { name: "Start lab" })).toBeEnabled();
     await expect(app.main).toContainText("Not started");
@@ -88,7 +88,7 @@ test.describe("lab flow", () => {
 
     // Retry asks where to run again, as Start does.
     await (await lab.askWhere("Retry")).start();
-    await expect(page.getByRole("button", { name: "Stop & remove" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
     await expect(app.main.getByText("Failed", { exact: true })).toHaveCount(0);
     await expect(app.main).not.toContainText("port is already allocated");
     await expect(lab.diagram).toBeVisible();

@@ -40,7 +40,8 @@ export function DeploymentPanel({
   marks?: readonly SaidStep[];
   busy: boolean;
   ready: boolean;
-  where: string;
+  /** Where it deploys, while that is news (a start in flight, a failed one). */
+  where?: string;
   operation: LabOperation;
   /** When the run began (its timers count from there). */
   startedAt?: number;

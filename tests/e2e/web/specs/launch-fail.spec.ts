@@ -49,6 +49,6 @@ test.describe("a start that fails, then a retry", () => {
     await expect(app.main).toContainText("Running·on AWS · eu-west-3");
     await expect(app.main).not.toContainText("Failed to start");
     await expect(app.main.getByRole("heading", { level: 3, name: "Cloud services" })).toBeVisible();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
   });
 });

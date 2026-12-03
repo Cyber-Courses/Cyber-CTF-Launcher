@@ -85,7 +85,9 @@ function PortTabs({ tabs, scrollX }: { tabs: Tab[]; scrollX: number }) {
         <span key={tab.id} className="port-tab" style={{ left: tab.left - scrollX }} title={t("diagram.host.portTab", { url: localUrl(tab.port) })}>
           <CopyText text={localUrl(tab.port)}>
             <Plug size={11} />
-            <span className="mono">:{tab.port}</span>
+            <span className="mono">
+              <span className="port-tab-host">localhost</span>:{tab.port}
+            </span>
           </CopyText>
         </span>
       ))}

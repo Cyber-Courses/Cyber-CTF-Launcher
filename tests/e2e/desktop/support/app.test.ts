@@ -146,8 +146,8 @@ describe("a main-pane button by its labels", () => {
         return selector;
       },
     };
-    mainButton(b, "Stop & remove", "Stop & clean up");
-    expect(asked).toEqual(['(//main//button[normalize-space()="Stop & remove" or normalize-space()="Stop & clean up"])[1]']);
+    mainButton(b, "Delete", "Stop & clean up");
+    expect(asked).toEqual(['(//main//button[normalize-space()="Delete" or normalize-space()="Stop & clean up"])[1]']);
   });
 });
 

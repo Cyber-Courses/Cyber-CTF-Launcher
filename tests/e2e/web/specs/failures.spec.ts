@@ -59,7 +59,7 @@ test.describe("failure states", () => {
     const diagram = lab.diagram;
     await expect(diagram).toBeVisible();
     const asked = answerConfirm(page, true);
-    await page.getByRole("button", { name: "Stop & remove" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
     await asked;
 
     // While it stops (held until the test has seen it): the diagram stays (dimmed), the header

@@ -52,7 +52,7 @@ function renderActions() {
 }
 
 const quiet = { running: false, parked: false as const, busy: false, doing: null, setup: null, connectCloud: false };
-const rowProps = { url: null, state: quiet, loggedIn: true, onStop: vi.fn() };
+const rowProps = { state: quiet, loggedIn: true, onStop: vi.fn() };
 
 beforeEach(() => {
   toastsShown();

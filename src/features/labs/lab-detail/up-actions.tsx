@@ -1,11 +1,10 @@
 "use client";
 
-import { ExternalLink, Pause, Play, Power, Square, type LucideIcon } from "lucide-react";
+import { Pause, Play, Power, Square, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tip } from "@/components/ui/tip";
 import type { LabAction, LabState } from "@/features/labs/lab-detail/lab-state";
-import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 // The header's actions for a lab whose machines are built: up (open, pause, shut down, remove)
@@ -24,10 +23,10 @@ function ActionLabel({ pending, icon: Icon, idle, busy }: { pending: boolean; ic
   );
 }
 
-/** A lab that is up: open it, pause or shut it down (when it can), stop and remove it. */
+/** A lab that is up: pause or shut it down (when it can), stop and remove it. What the lab
+ *  itself offers (its web services to open) is the Details card's, not the run's controls. */
 export function RunningActions({
   state: s,
-  url,
   locked,
   parkLocked = locked,
   acting,
@@ -36,7 +35,6 @@ export function RunningActions({
   onRemove,
 }: {
   state: LabState;
-  url: string | null | undefined;
   /** Every action waits for the operation in flight. */
   locked: boolean;
   /** Pause and Shut down also wait for an attack box being added or removed: parking the lab
@@ -50,21 +48,14 @@ export function RunningActions({
   const t = useT();
   return (
     <>
-      {url && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            openExternal(url);
-          }}
-          title={t("labs.detail.openUrl", { url })}
-        >
-          <ExternalLink className="size-3.5" /> {t("labs.detail.openInBrowser")}
-        </Button>
+      {/* One way to set the lab aside and keep it: Pause, or Shut down where it can't be paused. */}
+      {s.canPause ? (
+        <ParkButton key="pause" what="pause" icon={Pause} locked={parkLocked} acting={acting} onAct={onAct} />
+      ) : (
+        s.canShutdown && <ParkButton key="shutdown" what="shutdown" icon={Power} locked={parkLocked} acting={acting} onAct={onAct} />
       )}
-      {s.canPause && <ParkButton key="pause" what="pause" icon={Pause} locked={parkLocked} acting={acting} onAct={onAct} />}
-      {s.canShutdown && <ParkButton key="shutdown" what="shutdown" icon={Power} locked={parkLocked} acting={acting} onAct={onAct} />}
       <Tip key="remove" text={t("labs.detail.removeHint")}>
-        <Button variant="destructive" onClick={onRemove} disabled={locked}>
+        <Button variant="destructive" size="sm" onClick={onRemove} disabled={locked}>
           {s.operation === "stop" && !resetting ? (
             t("labs.detail.stopping")
           ) : (
@@ -104,6 +95,7 @@ function ParkButton({
     <Tip text={t(words.hint)}>
       <Button
         variant="outline"
+        size="sm"
         onClick={() => {
           onAct(what);
         }}
@@ -121,13 +113,14 @@ export function ParkedActions({ locked, busy, onAct, onRemove }: { locked: boole
   return (
     <>
       <Tip key="remove-parked" text={t("labs.detail.removeHint")}>
-        <Button variant="destructive" onClick={onRemove} disabled={locked}>
+        <Button variant="destructive" size="sm" onClick={onRemove} disabled={locked}>
           <Square className="size-3.5" /> {t("labs.detail.stopRemove")}
         </Button>
       </Tip>
       <Tip key="resume" text={t("labs.detail.resumeHint")}>
         <Button
           variant="primary"
+          size="sm"
           onClick={() => {
             onAct("resume");
           }}

@@ -67,7 +67,7 @@ for (const size of [
       await page.getByRole("button", { name: /All labs/ }).click();
       await main.getByRole("button", { name: "Open Invoice portal API", exact: true }).click();
       await expect(lab.diagram).toBeVisible();
-      await expect(page.getByRole("button", { name: "Stop & remove" })).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Delete" })).toBeInViewport();
       expect(await horizontalOverflow(page), "running lab overflows").toEqual([]);
     });
 

@@ -51,7 +51,10 @@ export function DetailsPanel({
           <KeyValue k={t("labs.detail.address")}>
             {/* Shown without the scheme and the trailing slash, so it stays on one line; the full
                 URL is what is copied. */}
-            <CopyValue text={url} label={url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
+            <span className="inline-flex items-center gap-1.5">
+              <CopyValue text={url} label={url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
+              <OpenInBrowser url={url} what={url} />
+            </span>
           </KeyValue>
         )}
       </div>
@@ -96,17 +99,17 @@ function OpenInBrowser({ url, what }: { url: string; what: string }) {
   const t = useT();
   const label = t("labs.detail.openService", { what });
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="xs"
       title={label}
       aria-label={label}
       onClick={() => {
         openExternal(url);
       }}
-      className="inline-grid size-[1.375rem] place-items-center rounded-xs bg-glass text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] transition-colors hover:bg-glass-2 hover:text-foreground"
     >
-      <ExternalLink className="size-3" aria-hidden="true" />
-    </button>
+      <ExternalLink className="size-3" aria-hidden="true" /> {t("labs.row.openButton")}
+    </Button>
   );
 }
 

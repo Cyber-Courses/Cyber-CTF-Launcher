@@ -24,7 +24,7 @@ test.describe("cloud labs", () => {
     const steps = app.main.getByRole("listitem");
     await expect(steps.getByRole("button", { name: /^Set up Terraform/ })).toBeVisible();
     await expect(steps.getByRole("button", { name: /^Create the infrastructure/ })).toBeVisible();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     // Where it runs: the cloud and its region in the header, the account on its services' panel.
     await expect(app.main).toContainText("Running·on AWS · eu-west-3");
     await expect(app.main).toContainText(/Auto-stops at \d{2}:\d{2}( [AP]M)? · in [34]h/);
@@ -42,7 +42,7 @@ test.describe("cloud labs", () => {
     await expect(app.button("Pause")).toHaveCount(0);
 
     const asked = answerConfirm(page, true);
-    await app.button("Stop & remove").click();
+    await app.button("Delete").click();
     expect(await asked).toContain("Remove EC2 SSRF?");
     expect(await asked).toContain("Its cloud services are destroyed in your account");
     await expect(app.button("Start lab")).toBeEnabled();
@@ -91,7 +91,7 @@ test.describe("cloud labs", () => {
     await expect(app.main).toContainText("Running·on AWS · eu-west-3");
     await expect(app.main.getByText("Lab AWS", { exact: true })).toBeVisible();
     const asked = answerConfirm(page, true);
-    await app.button("Stop & remove").click();
+    await app.button("Delete").click();
     expect(await asked).toContain("Remove EC2 SSRF?");
     await expect(app.button("Start lab")).toBeEnabled();
   });

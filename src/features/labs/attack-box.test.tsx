@@ -402,6 +402,22 @@ describe("AttackBoxPanel", () => {
     await expectMaskedPassword(user, PASSWORD);
   });
 
+  it("leads a running box with every way in it has: its screen and its hypervisor's app, each opened by its button", async () => {
+    const user = userEvent.setup();
+    const [onScreen, onNative] = [vi.fn(), vi.fn()];
+    const up = fake({ status: box({ running: true, ip: "10.30.0.77" }), vm: true });
+    const { rerender } = render(<AttackBoxPanel box={up} running host="pve" onScreen={onScreen} nativeApp="VirtualBox" onNative={onNative} />);
+    expect(screen.getByText("running on pve")).toBeTruthy();
+    // No shell yet: the screen and the app are the ways in.
+    expect(screen.queryByRole("button", { name: /shell/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open screen" }));
+    await user.click(screen.getByRole("button", { name: "Open in VirtualBox" }));
+    expect([onScreen.mock.calls.length, onNative.mock.calls.length]).toEqual([1, 1]);
+    // The app known but nothing to open it with, or no way in at all: no button.
+    rerender(<AttackBoxPanel box={up} running host="pve" nativeApp="VirtualBox" />);
+    expect(screen.queryByRole("button", { name: /open/i })).toBeNull();
+  });
+
   it("has no credentials row for a box the launcher keeps no password for, nor for one that isn't up", () => {
     const { rerender } = render(<AttackBoxPanel box={fake({ status: box({ running: true, ip: "10.30.0.77" }) })} running host={null} />);
     expect(screen.queryByText("Credentials")).toBeNull();
