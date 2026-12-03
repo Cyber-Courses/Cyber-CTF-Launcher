@@ -437,9 +437,10 @@ where
 /// The specs fetched this session, by repository and commit: a commit's spec never changes.
 static FETCHED: std::sync::Mutex<std::collections::BTreeMap<(String, String), String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// A lab from its spec's text, unchecked.
+/// A lab from its spec's text, unchecked, allowed what an installed one is ([`granted`]): a lab
+/// with a privileged machine is offered before its install as it runs after it.
 fn parsed(text: &str) -> Result<Lab> {
-    isoloom_spec::parse(text).map(Lab::new).map_err(|e| Error::Invalid(format!("this lab's isoloom.yml: {e}")))
+    isoloom_spec::parse(text).map(|s| Lab::new(s).with_host_access(granted())).map_err(|e| Error::Invalid(format!("this lab's isoloom.yml: {e}")))
 }
 
 /// The `isoloom.yml` at `url`, read through the API client with its size limit.
