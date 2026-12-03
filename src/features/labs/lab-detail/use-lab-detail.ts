@@ -41,6 +41,10 @@ export type LabDetailProps = {
    *  row's name and its engine switch). */
   dockerEngine?: DockerEngine | null;
   dockerEnginesRunning?: DockerEngine[];
+  /** The installed engine to start while none answers (null: none installed; undefined: the
+   *  machine isn't read yet), and the machine's re-read once it started. */
+  startableEngine?: DockerEngine | null;
+  onRecheck?: () => void;
   onBack: () => void;
   onStart: (target: RunTarget) => Promise<void>;
   /** Resolves to the failure (a string) when the stop failed, `CALLED_OFF` when the player called

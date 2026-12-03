@@ -298,6 +298,8 @@
     "noRuntime": "Pas encore d’environnement pour ce lab",
     "signInHint": "Connectez-vous pour démarrer des labs",
     "startLab": "Démarrer le lab",
+    "engineStarting": "Démarrage de {engine}…",
+    "setUpEngine": "Installer un moteur de conteneurs",
     "cancel": "Annuler",
     "start": "Démarrer",
     "localNoteContainers": "Sur votre système, en conteneurs",

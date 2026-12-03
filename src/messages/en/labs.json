@@ -296,6 +296,8 @@
     "noRuntime": "No runtime for this lab yet",
     "signInHint": "Sign in to start labs",
     "startLab": "Start lab",
+    "engineStarting": "Starting {engine}…",
+    "setUpEngine": "Set up a container engine",
     "cancel": "Cancel",
     "start": "Start",
     "localNoteContainers": "On your system, as containers",

@@ -298,6 +298,8 @@
     "noRuntime": "このラボにはまだランタイムがありません",
     "signInHint": "ラボを起動するにはサインインしてください",
     "startLab": "ラボを起動",
+    "engineStarting": "{engine} を起動中…",
+    "setUpEngine": "コンテナエンジンを設定",
     "cancel": "キャンセル",
     "start": "起動",
     "localNoteContainers": "あなたのシステム上でコンテナとして実行",
