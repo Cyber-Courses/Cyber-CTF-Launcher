@@ -67,6 +67,11 @@ function engineActions(r: Machine, engine: DockerEngine): SetupAction[] {
   if (dockerReady(r) && r.dockerEngine === engine) return [];
   if (r.dockerEnginesRunning.includes(engine)) return [{ kind: "useEngine", engine }];
   if (r.dockerDenied && engine === "docker-engine") return [{ kind: "relogin" }];
+  // Docker Desktop on Linux runs its VM on KVM: the kvm group joined since logging in asks for
+  // the new login first (Rust's `desktop_waits_for_kvm_group`).
+  if (engine === "docker-desktop" && r.os === "linux" && r.dockerEnginesInstalled.includes(engine) && r.groupsPending.includes("kvm")) {
+    return [{ kind: "relogin" }];
+  }
   // Only an engine found installed is started; another links out.
   if (r.docker.installed && !dockerReady(r) && r.dockerEnginesInstalled.includes(engine)) return [{ kind: "startEngine", engine }];
   if (engine === recommended(r.os) && !r.docker.installed) return [install(r, "docker")];
