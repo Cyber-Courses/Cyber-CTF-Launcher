@@ -67,6 +67,9 @@ function TabScreen({ tab, report, checkError, auth, openLab, onRefresh, onNaviga
       report={report}
       openLab={openLab}
       onDetailChange={onLabChange}
+      onRecheck={() => {
+        void onRefresh();
+      }}
     />
   ) : checkError ? (
     waiting(t("shell.screen.loading"))

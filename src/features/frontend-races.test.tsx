@@ -108,7 +108,7 @@ describe("lab page actions during a runner service operation", () => {
     });
     detail("lab-w");
     await flush(50);
-    expect(button(/Stop & remove/).hasAttribute("disabled")).toBe(true);
+    expect(button(/Delete/).hasAttribute("disabled")).toBe(true);
   });
 
   it("a refused operation keeps the previous run's log and isn't a failed deploy", async () => {

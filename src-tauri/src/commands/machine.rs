@@ -239,6 +239,13 @@ mod tests {
         assert_eq!(t.handle().webview_windows().len(), 1);
     }
 
+    /// A unit test never reaches the machine's sign-in: the command answers that nothing was
+    /// written, and writes nothing.
+    #[test]
+    fn reopening_at_the_next_sign_in_writes_nothing_from_a_test() {
+        assert!(!reopen_at_next_sign_in());
+    }
+
     /// A picked folder that isn't the OVF Tool is refused, said as such, and nothing is placed.
     #[tokio::test]
     async fn placing_a_folder_without_the_ovf_tool_is_refused() {

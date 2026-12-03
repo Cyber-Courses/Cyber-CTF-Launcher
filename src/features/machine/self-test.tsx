@@ -58,6 +58,7 @@ export function SelfTest({
   auto,
   onResult,
   target,
+  flat = false,
 }: {
   kind: "docker" | "vm";
   title: string;
@@ -65,6 +66,9 @@ export function SelfTest({
   auto?: boolean;
   onResult?: (r: SelfTestResult) => void;
   target?: SelfTestTarget;
+  /** In a setup step, whose own title and lead say what the test is: its status alone above the
+   *  diagram and the steps, no title of its own. */
+  flat?: boolean;
 }) {
   const t = useT();
   const { events, result, run, times, now, runTest } = useSelfTest(kind, auto, onResult, target);
@@ -76,10 +80,12 @@ export function SelfTest({
     // No card around both: the diagram's host card and the steps' panel sit side by side.
     <div data-selftest-result={result}>
       <div className="flex items-center gap-3 pb-3">
-        <div className="min-w-0">
-          <p className="text-[0.8125rem] font-medium text-foreground">{title}</p>
-          <p className="text-[0.75rem] text-muted-foreground">{description}</p>
-        </div>
+        {!flat && (
+          <div className="min-w-0">
+            <p className="text-[0.8125rem] font-medium text-foreground">{title}</p>
+            <p className="text-[0.75rem] text-muted-foreground">{description}</p>
+          </div>
+        )}
         <span className="ml-auto shrink-0">
           <SelfTestStatus result={result} passed={passed} total={rows.length} run={run} now={now} onRun={runTest} />
         </span>

@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { RunTarget } from "@/features/labs/run-target";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/class-names";
@@ -40,5 +42,21 @@ export function Dimmed({ on, children }: { on: boolean; children: ReactNode }) {
     <div className={cn("transition-opacity", on && "pointer-events-none opacity-50")} inert={on || undefined} aria-busy={on || undefined}>
       {children}
     </div>
+  );
+}
+
+/** The same start on random free ports: a port taken by a container started here. */
+export function RandomPortsButton({ disabled, onStart }: { disabled: boolean; onStart: (target: RunTarget) => void }) {
+  const t = useT();
+  return (
+    <Button
+      variant="outline"
+      onClick={() => {
+        onStart({ kind: "local", ports: "random" });
+      }}
+      disabled={disabled}
+    >
+      <Shuffle className="size-3.5" /> {t("labs.detail.retryRandomPorts")}
+    </Button>
   );
 }

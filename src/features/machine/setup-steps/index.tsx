@@ -80,6 +80,7 @@ function DockerTestStep({ report, setup }: { report: SystemReport; setup: Machin
   if (!isDockerReady(report)) return <Skipped title={t("machine.body.nothingToTest")} reason={t("machine.body.noEngine")} />;
   return (
     <SelfTest
+      flat
       kind="docker"
       title={t("machine.selfTest.containerTitle")}
       description={t("machine.body.dockerTestDescription")}
@@ -107,6 +108,7 @@ function VmTestStep({ report, setup }: { report: SystemReport; setup: MachineSet
     );
   return (
     <SelfTest
+      flat
       kind="vm"
       title={t("machine.selfTest.vmTitle")}
       description={t("machine.body.vmTestDescription")}

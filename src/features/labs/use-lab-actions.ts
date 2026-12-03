@@ -5,6 +5,8 @@ import { labRunOptions, type ActiveOperation, type DockerEngine, type Park } fro
 import { getPortMode, type PortMode } from "@/lib/settings";
 import { askPortMode } from "@/features/labs/port-mode-prompt";
 import type { Lab } from "@/features/labs/use-labs";
+import { removeLabFiles } from "@/features/labs/lab-detail/use-remove-lab";
+import { useT } from "@/lib/i18n";
 import { endDeploy, useDeploy, type DeployRun } from "@/features/labs/runs/deploy-runs";
 import { getLastPlace } from "@/features/labs/runs/last-run";
 import {
@@ -101,7 +103,18 @@ export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) =>
     [operate],
   );
 
+  const t = useT();
   const stop = useCallback((lab: Lab) => operate(lab, "stop", stopping(lab)), [operate]);
+  /** Delete: the lab's machines, then its files here; whether it got to the files. They stay when
+   *  the stop failed or was called off (something of the lab may still be up). */
+  const remove = useCallback(
+    async (lab: Lab) => {
+      if ((await stop(lab)) !== null) return false;
+      await removeLabFiles(t, lab);
+      return true;
+    },
+    [stop, t],
+  );
   /** Pause (state saved) or shut down (powered off) a lab, keeping its machines for `resume`. */
   const park = useCallback((lab: Lab, mode: Park) => operate(lab, mode, parking(lab, mode)), [operate]);
   /** Bring a parked lab back as it was: no rebuild, no new launch. */
@@ -109,5 +122,5 @@ export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) =>
   /** Re-run a VM lab's provisioning on one machine (or all), streamed into its deploy log. */
   const provision = useCallback((lab: Lab, machine: string | null) => operate(lab, "provision", provisioning(lab, machine)), [operate]);
 
-  return { runs, launch, stop, park, resume, provision };
+  return { runs, launch, stop, remove, park, resume, provision };
 }

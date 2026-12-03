@@ -36,6 +36,7 @@ export function ProviderTest({
         target={target}
         auto={result === "idle"}
         onResult={onResult}
+        flat
       />
       {result === "ok" && !isDefault && (
         <ChoiceAction>

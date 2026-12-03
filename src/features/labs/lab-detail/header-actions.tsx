@@ -13,7 +13,6 @@ import { useT } from "@/lib/i18n";
 type HeaderActionsProps = {
   mode: Exclude<HeaderMode, "start" | "failed">;
   state: LabState;
-  url: string | null | undefined;
   busy: boolean;
   /** An operation the backend reports in flight on the lab (one started before a window reload,
    *  so not this session's `busy`): every action waits for it. */
@@ -38,7 +37,6 @@ type HeaderActionsProps = {
 export function HeaderActions({
   mode,
   state: s,
-  url,
   busy,
   deploying = false,
   boxBusy = false,
@@ -54,16 +52,7 @@ export function HeaderActions({
   switch (mode) {
     case "running":
       return (
-        <RunningActions
-          state={s}
-          url={url}
-          locked={locked}
-          parkLocked={locked || boxBusy}
-          acting={acting}
-          resetting={resetting}
-          onAct={onAct}
-          onRemove={onRemove}
-        />
+        <RunningActions state={s} locked={locked} parkLocked={locked || boxBusy} acting={acting} resetting={resetting} onAct={onAct} onRemove={onRemove} />
       );
     case "parked":
       return <ParkedActions locked={locked} busy={busy} onAct={onAct} onRemove={onRemove} />;

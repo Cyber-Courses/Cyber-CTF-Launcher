@@ -1,5 +1,7 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { LabBrief } from "@/features/labs/lab-brief";
 import { HeaderLead } from "@/features/labs/lab-detail/header-lead";
@@ -9,9 +11,10 @@ import { costEstimate } from "@/features/labs/cloud-panel";
 import { BackLink } from "@/features/labs/lab-detail/page-parts";
 import { LabDeployment, LabHeaderActions, LabNetwork, labNetworkView, LabNotices, LabObjectives, LabPanels } from "@/features/labs/lab-detail/page-sections";
 import { LabSideRail } from "@/features/labs/lab-detail/side-rail";
-import { confirmRemoveOnPage } from "@/features/labs/confirm-remove";
+import { confirmRemoveOnPage, keepOf } from "@/features/labs/confirm-remove";
 import { LabDetailSkeleton } from "@/features/labs/lab-detail/skeleton";
 import { useEscapeBack } from "@/features/labs/lab-detail/use-escape-back";
+import { useRemoveLab } from "@/features/labs/lab-detail/use-remove-lab";
 import { useLabDetail, type LabDetailProps, type LabPage } from "@/features/labs/lab-detail/use-lab-detail";
 import { useT } from "@/lib/i18n";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -47,10 +50,14 @@ export function LabDetail(props: LabDetailProps) {
         page={page}
         props={props}
         onRemove={() => {
-          // Stop & remove only once the player confirmed it.
-          void confirmRemoveOnPage(t, { title: lab.title, canShutdown: s.canShutdown, cloud: s.isCloud }).then((yes) => {
-            if (yes) void props.onStop();
-          });
+          // Delete only once the player confirmed it.
+          void confirmRemoveOnPage(t, { title: lab.title, keep: keepOf({ pause: s.canPause, shutdown: s.canShutdown }), cloud: s.isCloud }).then(
+            async (yes) => {
+              if (!yes) return;
+              // An imported lab is its files: once they went, it is no longer a lab to show.
+              if ((await (props.onDelete ?? props.onStop)()) === true && lab.imported) props.onBack();
+            },
+          );
         }}
       />
       <LabNotices page={page} props={props} />
@@ -61,11 +68,12 @@ export function LabDetail(props: LabDetailProps) {
         <div className="min-w-0 space-y-5">
           {placement === "top" && deploy}
           <LabPanels page={page} props={props} meta={meta} network={!above} />
-          {placement === "bottom" && deploy}
           {/* The brief first: it sets the scene (and the lab's accounts) the objectives build on.
               It is the catalogue's: an imported lab has none. */}
           {!lab.imported && <LabBrief labId={lab.id} />}
           <LabObjectives page={page} props={props} />
+          {/* A lab that is up: how it was deployed is behind it, so it comes after what to do. */}
+          {placement === "bottom" && deploy}
         </div>
 
         <LabSideRail page={page} props={props} meta={meta} cost={cost} />
@@ -74,17 +82,32 @@ export function LabDetail(props: LabDetailProps) {
   );
 }
 
-/** The header: what the lab is, its state at a glance, and the one thing to do next. */
+/** The header: what the lab is, its state at a glance, and the one thing to do next. An imported
+ *  lab that isn't up keeps a quiet Delete: the way to take it out of the app. A catalogue lab has
+ *  none: its files here are the app's business, not the player's. */
 function LabHeader({ page, props, onRemove }: { page: LabPage; props: LabDetailProps; onRemove: () => void }) {
   const { lab, status, loggedIn } = props;
-  const mode = headerMode(page.s, { loggedIn, canLogin: !!props.onLogin, canResume: !!props.onResume });
+  const { s } = page;
+  const t = useT();
+  const mode = headerMode(s, { loggedIn, canLogin: !!props.onLogin, canResume: !!props.onResume });
+  const files = useRemoveLab(lab, props.onBack);
+  const idle = !(s.running || s.deploying || !!s.parked || s.interrupted || page.busy);
   return (
     <PageHeader
       // Opened from the list (whose row is gone now): the focus starts here, not on <body>.
       focusTitle
       title={lab.title}
-      lead={<HeaderLead lab={lab} state={page.s} status={status} place={page.place} />}
-      actions={<LabHeaderActions mode={mode} page={page} props={props} onRemove={onRemove} />}
+      lead={<HeaderLead lab={lab} state={s} status={status} place={page.place} />}
+      actions={
+        <>
+          {!!lab.imported && idle && (
+            <Button variant="ghost" size="sm" onClick={files.remove} disabled={files.removing}>
+              <Trash2 className="size-3.5" /> {t(files.removing ? "labs.uninstall.removing" : "labs.uninstall.button")}
+            </Button>
+          )}
+          <LabHeaderActions mode={mode} page={page} props={props} onRemove={onRemove} />
+        </>
+      }
     />
   );
 }

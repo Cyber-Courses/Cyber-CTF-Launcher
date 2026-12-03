@@ -20,9 +20,23 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **Guided mode is one path**: the steps in order, one open at a time, each with its own hints,
   ending at the flag with the challenge's hints.
 - **A lab's only challenge is simply shown**, with no arrow to fold it.
-- **Linux: the app's page in the software centre has a description and screenshots.** The
-  `.deb` and `.rpm` now carry the app's store information (GNOME Software, KDE Discover), in the
-  launcher's six languages, where the page was empty.
+- **A running lab's page leads with what to do.** The brief and the objectives come right after
+  the diagram, the deployment after them. The attack box's card opens with its shell button, and
+  says what the box is only until it runs. A lab's web services open from the Details card, each
+  with its own Open button, not from the header or the list's row, and the diagram's published
+  ports read `localhost:3200`.
+- **A lab ends two ways: Pause or Delete.** The header offers Pause (Shut down only where a lab
+  can't be paused) and Delete, which was "Stop & remove". Delete takes the lab's machines, then
+  its files on this computer, after one question: the "On this computer" card and its Remove lab
+  button are gone. A lab that isn't up has no Delete: the app's copy of it is the app's business.
+  An imported lab keeps one, the way to take it out of the app, and its page closes once deleted.
+- **The attack box's shell window has the system's title bar height**, its title in the app's
+  own font.
+- **Leftover files are collected.** A copy of a lab that couldn't be deleted when it was removed
+  or updated (a file in it open in another program), an install that never finished and the
+  offline source of a lab no longer here are deleted when the app starts and every five minutes
+  after, not only at the next removal of the same lab. An installed lab is never touched.
+- **A brief that opens with a heading no longer starts with a gap.**
 
 ### Fixed
 
@@ -36,6 +50,20 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   waited for. An account that can't use `/dev/kvm` is told the command that joins the `kvm` group
   instead, and the engine step shows that command under Docker Desktop, as it does Docker
   Engine's. An engine that can't be started is named ("Podman"), not given by its id.
+- **A lab with a privileged machine starts before it is installed.** CI/CD Goat stopped at
+  Preparing with "refused unless whoever runs it allows `privileged`": a lab not yet installed was
+  read without the permissions an installed one gets.
+- **The quit prompt belongs to the main window.** Closing any other window asked whether to quit,
+  and closing twice turned the prompt off for the rest of the session. An app finishing in the
+  background stays open once its window is shown again, the Dock icon brings the window back on
+  macOS, and a second launch shows a hidden or minimised window.
+- **Auto-stop removes the lab's attack box with it.** The attack box stayed set up after the lab
+  was destroyed, so the next start added a machine nobody asked for. Auto-stop also looked for the
+  lab's folder in the wrong place.
+- **An install that fails part-way is still recorded**, so Cleanup offers to remove what it added.
+- **A lab's network diagram no longer blinks** each time a machine changes state.
+- **A typed answer is no longer wiped** when the lab's progress finishes loading.
+- **Removing a lab no longer closes another lab's page** opened meanwhile.
 
 ## [2.0.1] — 2026-12-02
 

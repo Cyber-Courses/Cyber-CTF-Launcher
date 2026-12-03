@@ -154,7 +154,7 @@ describe("Labs catalogue, from the keyboard", () => {
     const { calls } = renderLabs(null, { "plugin:dialog|message": answersDialog(false) });
     const user = userEvent.setup();
     await flush(80);
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(dialogsAsked(calls).map((d) => d.title)).toEqual(["Remove Invoice portal API?"]);
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -259,7 +259,7 @@ describe("Lab page, driven through the Labs screen", () => {
     await flush(80);
     expect(within(deployment()).getAllByText("Ready").length).toBeGreaterThan(0);
     expect(within(deployment()).queryByText("Starting")).toBeNull();
-    expect(screen.getByRole("button", { name: /Stop & remove/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Delete/ })).toBeTruthy();
   });
 
   it("launches once when Start is double-clicked", async () => {
@@ -321,7 +321,7 @@ describe("Lab page, driven through the Labs screen", () => {
     const user = userEvent.setup();
     await flush(80);
     // Confirmed in the system dialog (the test harness's answer).
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush(80);
     expect(calls.find((c) => c.cmd === "lab_stop")?.args).toMatchObject({ id: "lab-invoice", runtime: "DOCKER" });
     expect(within(deployment()).getByText("Failed")).toBeTruthy();
@@ -329,7 +329,7 @@ describe("Lab page, driven through the Labs screen", () => {
     expect(within(deployment()).getByText("docker: permission denied while trying to connect to the Docker daemon socket")).toBeTruthy();
     expect(screen.getAllByText("docker: permission denied while trying to connect to the Docker daemon socket")).toHaveLength(2);
     // Still running per its status: the player can try again.
-    expect(screen.getByRole("button", { name: /Stop & remove/ }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: /Delete/ }).hasAttribute("disabled")).toBe(false);
   });
 
   it("pauses a VM lab running here, saying Pausing… on that button only, then shows it paused with Resume", async () => {
@@ -365,7 +365,7 @@ describe("Lab page, driven through the Labs screen", () => {
     await flush(LOG_BATCH);
     expect(calls.find((c) => c.cmd === "lab_park")?.args).toMatchObject({ id: "lab-goad", runtime: "VM", mode: "pause" });
     expect(screen.getByRole("button", { name: /Pausing…/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Stop & remove/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: /Delete/ }).hasAttribute("disabled")).toBe(true);
     expect(within(deployment()).getByText("Pausing")).toBeTruthy();
     expect(within(deployment()).getByText("Save the machines' state")).toBeTruthy();
     parked = true;
@@ -488,7 +488,7 @@ describe("Lab page, driven through the Labs screen", () => {
     const { calls, onDetailChange } = renderLabs("invoice-portal-api", { "plugin:dialog|message": answersDialog(false) });
     const user = userEvent.setup();
     await flush(80);
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     expect(dialogsAsked(calls).map((d) => d.title)).toEqual(["Remove Invoice portal API?"]);
     expect(screen.getByRole("heading", { name: "Invoice portal API" })).toBeTruthy();

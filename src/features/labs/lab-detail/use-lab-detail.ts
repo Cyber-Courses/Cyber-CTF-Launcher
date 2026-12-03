@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useEngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import type { AttackBox } from "@/features/labs/use-attack-box";
 import { useLabCheck } from "@/features/labs/lab-health";
 import type { RunTarget } from "@/features/labs/run-target";
@@ -41,11 +42,18 @@ export type LabDetailProps = {
    *  row's name and its engine switch). */
   dockerEngine?: DockerEngine | null;
   dockerEnginesRunning?: DockerEngine[];
+  /** The installed engine to start while none answers (null: none installed; undefined: the
+   *  machine isn't read yet), and the machine's re-read once it started. */
+  startableEngine?: DockerEngine | null;
+  onRecheck?: () => void;
   onBack: () => void;
   onStart: (target: RunTarget) => Promise<void>;
   /** Resolves to the failure (a string) when the stop failed, `CALLED_OFF` when the player called
    *  it off when asked: Reset then doesn't start the lab again. */
   onStop: () => Promise<unknown>;
+  /** Delete: stops the lab, then removes its files from this computer (none: it only stops).
+   *  Resolves to true once it got to the files: an imported lab's page then closes. */
+  onDelete?: () => Promise<unknown>;
   /** Pause (state saved) or shut down (powered off), machines kept for `onResume`. */
   onPark?: (mode: Park) => Promise<unknown>;
   onResume?: () => Promise<unknown>;
@@ -114,6 +122,19 @@ function useLabReset(onStop: LabDetailProps["onStop"], onStart: LabDetailProps["
   return { resetting, reset };
 }
 
+/** Where the lab runs, said the same way by the header, Details and the diagram's host card.
+ *  While it isn't up (starting, or a start that failed), where this start heads: the status still
+ *  names the last run's place until the runner records the new one. */
+function labPlace(
+  s: Pick<ReturnType<typeof useLabPageState>, "running" | "parked" | "interrupted" | "isDocker">,
+  status: LabDetailProps["status"],
+  run: ReturnType<typeof useRunTarget>,
+  engine: LabDetailProps["dockerEngine"] | null,
+) {
+  const heading = !s.running && !s.parked && !s.interrupted ? targetPlace(run.runOn, s.isDocker, engine ?? null) : null;
+  return heading ?? placeOf(status, s.isDocker, engine ?? null, run.hosts);
+}
+
 /** Everything the lab page reads: its derived state, where it starts, its actions in flight, the
  *  attack box, the health check, the observers, the objectives and Reset. */
 export function useLabDetail(p: LabDetailProps) {
@@ -153,12 +174,9 @@ export function useLabDetail(p: LabDetailProps) {
   const restart = () => restartTarget(status, run.hosts, runtime, run.runOn, run.perMachine?.provider ?? null);
   const { resetting, reset } = useLabReset(p.onStop, p.onStart, restart, clearCheck);
   const startOn = (target: RunTarget) => void p.onStart(target);
-  // Where it runs, said the same way by the header, Details and the diagram's host card. While
-  // it isn't up (starting, or a start that failed), where this start heads: the status still
-  // names the last run's place until the runner records the new one.
-  const recorded = placeOf(status, s.isDocker, p.dockerEngine ?? null, run.hosts);
-  const heading = !s.running && !s.parked && !s.interrupted ? targetPlace(run.runOn, s.isDocker, p.dockerEngine ?? null) : null;
-  const place = heading ?? recorded;
+  const place = labPlace(s, status, run, p.dockerEngine ?? null);
+  // The engine's start the header offers while no engine answers, and its note under the header.
+  const engine = useEngineActions(() => p.onRecheck?.());
   return {
     s,
     busy: deploy.busy,
@@ -178,6 +196,7 @@ export function useLabDetail(p: LabDetailProps) {
     reset,
     startOn,
     place,
+    engine,
   };
 }
 

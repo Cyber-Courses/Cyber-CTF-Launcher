@@ -106,7 +106,10 @@ export function useAttackBox(labId: string, { running, holding = false, runtime 
   // The lab network the box joins: the learner's pick (null: the seat the lab declares, else its
   // first network).
   const [network, setNetwork] = useState<string | null>(null);
-  const { status, setStatus, refresh } = useAttackBoxStatus(labId, runtime, active);
+  const { status: read, setStatus, refresh } = useAttackBoxStatus(labId, runtime, active);
+  // A lab that isn't up has no box up: what was last read of it (kept through a failed read, as
+  // after a Delete, whose lab is gone) isn't shown as still running.
+  const status = running || holding ? read : null;
   const { busy, log, run } = useAttackBoxRun(refresh);
   // Until the status says, the lab's declared runtime stands in: a VM lab's box is a VM.
   const vm = status?.vm ?? runtime === "VM";

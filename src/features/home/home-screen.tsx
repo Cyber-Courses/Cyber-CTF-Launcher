@@ -75,11 +75,11 @@ function useRowContext(
   o: OverviewLabs,
   { report, loggedIn, onLogin, openLab }: { report: SystemReport | null; loggedIn: boolean; onLogin?: () => Promise<boolean>; openLab: (slug: string) => void },
 ): RowContext {
-  const { stop, resume } = o.actions;
+  const { remove, resume } = o.actions;
   const onOpen = useStableCallback((lab: Lab) => {
     openLab(lab.slug);
   });
-  const onStop = useStableCallback((lab: Lab) => void stop(lab));
+  const onStop = useStableCallback((lab: Lab) => void remove(lab));
   const onResume = useStableCallback((lab: Lab) => void resume(lab));
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {

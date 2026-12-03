@@ -182,7 +182,7 @@ describe("Labs list", () => {
     const user = userEvent.setup();
     render(<Labs {...props} />);
     await flush(80);
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush(50);
     expect(commands(calls).filter((c) => c === "plugin:dialog|message" || c === "lab_stop")).toEqual(["plugin:dialog|message", "lab_stop"]);
     expect(calls.find((c) => c.cmd === "lab_stop")?.args).toMatchObject({ id: "lab-invoice", runtime: "DOCKER" });

@@ -126,7 +126,7 @@ fn remove_files(base: &Path, id: &str, rename: impl Fn(&Path, &Path) -> std::io:
 
 /// Deletes `path`, a folder with what is in it or a file; a link is deleted, never followed. One
 /// already gone is fine.
-fn delete(path: &Path) -> std::io::Result<()> {
+pub(super) fn delete(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => remove_dir_if_present(path),
         Ok(_) => remove_if_present(path),

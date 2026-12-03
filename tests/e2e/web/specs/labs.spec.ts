@@ -89,7 +89,7 @@ test.describe("labs", () => {
     await expect(app.title).toHaveText("Invoice portal API");
 
     const asked = answerConfirm(page, false);
-    await page.getByRole("button", { name: "Stop & remove" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
     expect(await asked).toContain("Remove Invoice portal API?");
     await expect(app.title).toHaveText("Invoice portal API");
     await expect(lab.diagram).toBeVisible();
