@@ -104,6 +104,23 @@ describe("the setup window follows the core's plan", () => {
     expect(text()).toContain("You were added to the libvirt group since you logged in: log out and back in (or restart) for it to apply.");
   });
 
+  it("offers the restart libvirt's new group waits for, and the VM test waits for it instead of failing", async () => {
+    const calls = installTauri();
+    const user = userEvent.setup();
+    render(<PlanStep step="vm" report={setupShape("debianLibvirtAwaitsRelogin")} />);
+    await user.click(button(/restart computer/i));
+    await flush();
+    expect(dialogsAsked(calls)[0]?.message).toContain("Open apps close without saving");
+    expect(commands(calls)).toContain("machine_reboot");
+    cleanup();
+    const test = installTauri();
+    render(<PlanStep step="vm-test" report={setupShape("debianLibvirtAwaitsRelogin")} />);
+    await flush();
+    expect(text()).toContain("log out and back in (or restart) for it to apply");
+    expect(button(/restart computer/i)).toBeTruthy();
+    expect(commands(test)).not.toContain("machine_selftest");
+  });
+
   it("offers the restart Docker Desktop's kvm group waits for on Linux, asked first, instead of a start", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
