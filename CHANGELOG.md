@@ -31,6 +31,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   button are gone. A stopped lab that still has files here keeps a quiet Delete beside Start.
 - **The attack box's shell window has the system's title bar height**, its title in the app's
   own font.
+- **Leftover files are collected.** A copy of a lab that couldn't be deleted when it was removed
+  or updated (a file in it open in another program), an install that never finished and the
+  offline source of a lab no longer here are deleted when the app starts and every five minutes
+  after, not only at the next removal of the same lab. An installed lab is never touched.
 - **A brief that opens with a heading no longer starts with a gap.**
 
 ### Fixed

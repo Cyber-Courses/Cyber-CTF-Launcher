@@ -327,6 +327,7 @@ fn setup(app: &mut App) {
     let agent = account::agent::Deps::new(dirs.clone(), contexts, agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
     tauri::async_runtime::spawn(account::agent::run(agent));
     spawn_reaper(app.handle().clone());
+    spawn_leftovers(platform::AppDirs::from(app.handle()));
 }
 
 /// The in-app updater, only when this copy updates itself: a package manager's copy updates
@@ -375,6 +376,19 @@ fn spawn_reaper(app: AppHandle) {
             let dirs = platform::AppDirs::from(&app);
             let report = move |title: &str, body: &str| notify(&app, title, body);
             Box::pin(runtime::reap_expired_labs(&dirs, &report)).await;
+        }
+    }));
+}
+
+/// Collects what removals, updates and imports left under the data folder: once on startup, then
+/// every 5 minutes, so a copy a program held open goes once that program lets go of it.
+fn spawn_leftovers(dirs: platform::AppDirs) {
+    tauri::async_runtime::spawn(every_pass(REAP_EVERY, move || {
+        let dirs = dirs.clone();
+        async move {
+            if let Err(e) = crate::labs::leftovers::collect(&dirs).await {
+                log::warn!("leftovers: the pass couldn't run: {e}");
+            }
         }
     }));
 }

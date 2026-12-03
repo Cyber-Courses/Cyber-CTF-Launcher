@@ -17,6 +17,7 @@ mod archive;
 pub(crate) mod ctf;
 pub(crate) mod imported;
 mod launch_env;
+pub(crate) mod leftovers;
 mod offline;
 pub(crate) mod remove;
 
