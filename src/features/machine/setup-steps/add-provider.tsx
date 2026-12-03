@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -15,6 +15,7 @@ import { osName } from "@/features/machine/machine-status";
 import type { DockerEngine, Provider, SystemReport } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 import { PendingInstallConsent } from "@/features/machine/install-asks";
+import { useFitWindow } from "@/lib/use-fit-window";
 
 /** What this machine could run but doesn't have yet, as the picker opened: the container engines
  *  of this OS the machine check didn't find, and the hypervisors it can use that aren't installed.
@@ -32,8 +33,8 @@ function candidates(report: SystemReport): { engines: DockerEngine[]; hypervisor
 
 /** "Add a provider", in two steps: pick one of what this machine can run but doesn't have, then
  *  that provider's own way in (its install or vendor page, its log, then its own test and "Use
- *  by default"). Nothing left to install: says so. The guided lab-type setup is the first run's,
- *  not this button's. */
+ *  by default"). Nothing left to install: says so. The window fits it, step by step, and
+ *  centres it when made taller. The guided lab-type setup is the first run's, not this button's. */
 export function AddProvider({ report, onRefresh, onClose }: { report: SystemReport; onRefresh: () => void; onClose: () => void }) {
   const t = useT();
   const setup = useMachineSetup(report, onRefresh);
@@ -47,9 +48,11 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
   const engine = adding && picked?.kind === "engine" ? engines.find((e) => e.id === picked.id) : undefined;
   const hypervisor = adding && picked?.kind === "hypervisor" ? hypervisors.find((p) => p.provider === picked.id) : undefined;
   const step = engine ?? hypervisor;
+  const main = useRef<HTMLElement>(null);
+  useFitWindow(main);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-2 pb-6">
+      <main ref={main} className="mx-auto my-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-2 pb-6">
         <PageHeader
           title={<>{t.rich("machine.add.title", { em: (s) => <em>{s}</em> })}</>}
           lead={t(step ? "machine.add.howLead" : "machine.add.lead", { os })}
@@ -108,7 +111,7 @@ function Footer({
 }) {
   const t = useT();
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
       {onBack ? (
         <Button variant="outline" size="sm" onClick={onBack} disabled={busy}>
           <ArrowLeft className="size-3.5" /> {t("machine.setup.back")}

@@ -19,7 +19,11 @@ import { useT } from "@/lib/i18n";
  *  default" (the Settings choice). `p` is the hypervisor as the live machine check reports it. */
 export function AddHypervisorRow({ p, report, setup }: { p: ProviderStatus; report: SystemReport; setup: MachineSetupState }) {
   const t = useT();
-  const installed = p.hypervisor === true;
+  // An install still running (the hypervisor's own, or what Vagrant needs): the machine check may
+  // already see its program, but it isn't done until the install ends; no test before that.
+  const ids: (string | null)[] = [p.provider, "vagrant", p.plugin, UTILITY];
+  const working = setup.installs.installing !== null && ids.includes(setup.installs.installing);
+  const installed = p.hypervisor === true && setup.installs.installing !== p.provider;
   return (
     <div className="space-y-3 border-t border-border px-4 py-3 first:border-t-0">
       <div className="flex items-center gap-3 text-left">
@@ -32,8 +36,8 @@ export function AddHypervisorRow({ p, report, setup }: { p: ProviderStatus; repo
       </div>
       {!installed && <GetHypervisor choice={p} report={report} setup={setup} />}
       {installed && <VagrantRequirements choice={p} report={report} setup={setup} />}
-      {installed && vagrantActions(report, p.provider).length === 0 && <Ready p={p} setup={setup} />}
-      <Log setup={setup} of={[p.provider, "vagrant", p.plugin, UTILITY]} />
+      {installed && !working && vagrantActions(report, p.provider).length === 0 && <Ready p={p} setup={setup} />}
+      <Log setup={setup} of={ids} />
     </div>
   );
 }

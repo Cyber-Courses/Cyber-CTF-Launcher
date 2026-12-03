@@ -42,16 +42,23 @@ pub fn open(app: &AppHandle, step: Option<&str>, provider: Option<Provider>) -> 
         let _ = existing.set_focus();
         return Ok(());
     }
+    let (height, min_height) = heights(step);
     let builder = window::builder(app, LABEL, page(step, provider)).map(|b| {
         b.title("Set up this machine")
-            // Tall enough for the longest step (the attack-machine toolset choice pushed its
-            // buttons below the fold at 760), clamped to the screen so it never opens off-screen;
-            // the body scrolls if a step is still taller. The minimum keeps a shrunk window usable.
-            .inner_size(760.0, window::height_fitting(app, 920.0))
-            .min_inner_size(640.0, window::height_fitting(app, 760.0))
+            .inner_size(760.0, window::height_fitting(app, height))
+            .min_inner_size(640.0, window::height_fitting(app, min_height))
             .resizable(true)
     });
     window::open_over_main(app, builder, "the setup window")
+}
+
+/// The window's height and its minimum, opened at `step`. The guided steps: tall enough for the
+/// longest one (the attack-machine toolset choice pushed its buttons below the fold at 760),
+/// clamped to the screen so it never opens off-screen; the body scrolls if a step is still
+/// taller. "Add a provider": a short list of providers to pick from, so a window that fits it,
+/// with no empty half below.
+fn heights(step: Option<&str>) -> (f64, f64) {
+    if step == Some("add") { (620.0, 480.0) } else { (920.0, 760.0) }
 }
 
 #[cfg(test)]
@@ -77,6 +84,14 @@ mod tests {
             [r#"{"step":"docker-test","provider":null}"#, r#"{"step":"add","provider":null}"#, r#"{"step":"vagrant","provider":"vmware_desktop"}"#]
         );
         assert_eq!(t.handle().webview_windows().len(), 1);
+    }
+
+    #[test]
+    fn add_a_provider_opens_shorter_than_the_guided_steps() {
+        assert!(super::heights(Some("add")).0 < super::heights(None).0);
+        assert_eq!(super::heights(Some("docker")), super::heights(None));
+        let (h, min) = super::heights(Some("add"));
+        assert!(min <= h);
     }
 
     #[test]

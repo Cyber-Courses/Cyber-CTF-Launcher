@@ -17,7 +17,9 @@ import { useT } from "@/lib/i18n";
  *  a re-check), its log, and once the machine check finds it, its own test and "Use by default". */
 export function AddEngineRow({ engine, report, setup }: { engine: Engine; report: SystemReport; setup: MachineSetupState }) {
   const t = useT();
-  const found = report.dockerEngines.find((e) => e.engine === engine.id);
+  // The engine's install still running: the machine check may already see it, but it isn't done
+  // until the install ends; no test before that.
+  const found = setup.installs.installing === "docker" ? undefined : report.dockerEngines.find((e) => e.engine === engine.id);
   const actions = useEngineActions(setup.onRefresh);
   return (
     <div className="space-y-3 border-t border-border px-4 py-3 first:border-t-0">

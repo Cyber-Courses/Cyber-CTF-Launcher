@@ -245,6 +245,24 @@ describe("MachineSetup window", () => {
     expect(getVmProvider()).toBe("libvirt");
   });
 
+  it("a hypervisor whose install is still running offers no test, even once the check sees it", async () => {
+    // The install never ends here: its package is in, its setup still asks for the password.
+    installTauri({ install_dependency: () => new Promise(() => {}) });
+    const user = userEvent.setup();
+    const vbox = hv({ provider: "virtualbox", hypervisor: false, available: false });
+    const before = withNeeds({ ...freshDebian(), vagrant: { installed: true, version: "2.4.9" }, vmProviders: [vbox] });
+    const { rerender } = render(<MachineSetup report={before} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+    await flush();
+    await addPick(user, "VirtualBox");
+    await user.click(button(/install virtualbox/i));
+    await agreeToInstall(user);
+    await flush();
+    const seen = withNeeds({ ...before, vmProviders: [{ ...vbox, hypervisor: true, available: true }] });
+    rerender(<MachineSetup report={seen} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+    await flush();
+    expect(screen.queryByRole("button", { name: /^test$/i })).toBeNull();
+  });
+
   for (const [name, report] of MACHINES) {
     it(`shows what ${name} needs at each step`, async () => {
       const calls = installTauri({ system_check: () => report });
