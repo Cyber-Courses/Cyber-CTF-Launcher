@@ -176,11 +176,13 @@ pub(crate) async fn forget_gone_with<F: Future<Output = Result<Option<isothrum::
         return Ok(());
     }
     let Ok(dir) = lab_dir(dirs, id) else { return Ok(()) };
-    let Some(run) = open(dir).await? else { return Ok(()) };
+    let Some(run) = open(dir.clone()).await? else { return Ok(()) };
     match run.is_gone().await {
         Ok(true) => {
             log("Nothing of this lab is left where it ran (removed outside Cyber CTF): clearing its record.".into());
-            run.down(log).await
+            run.down(log).await?;
+            // As after a Stop: the attack box added to the lab goes with its run.
+            super::attack_box::remove(&dir)
         }
         Ok(false) => Ok(()),
         Err(e) => {
