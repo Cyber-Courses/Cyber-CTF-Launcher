@@ -152,6 +152,7 @@ const selftest: BrowserHandler = async (args) => {
 /** The machine commands of the preview. */
 export const machineHandlers: Record<string, BrowserHandler> = {
   system_check: systemCheck,
+  reopen_at_next_sign_in: () => Promise.resolve(false),
   hyperv_join_admins: async () => {
     await sleep(300);
     return null;

@@ -12,13 +12,14 @@ import { SelfTest, type SelfTestResult } from "@/features/machine/self-test";
 import { getLastTest } from "@/lib/settings";
 import { type SystemReport } from "@/lib/tauri";
 import { AttackStep } from "@/features/machine/setup-steps/attack-step";
-import { EngineStep } from "@/features/machine/setup-steps/engine-step";
+import { EngineSetupStep, EngineStep } from "@/features/machine/setup-steps/engine-step";
 import { Outcome, Skipped } from "@/features/machine/setup-steps/parts";
 import { PackageManagerStep } from "@/features/machine/setup-steps/pkgmgr-step";
 import { MachineStep, PATHS, type SetupPath, chosenHypervisor, hasHypervisor, isDockerReady } from "@/features/machine/setup-steps/steps";
 import { useVmProvider } from "@/lib/use-vm-provider";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import { VmStep } from "@/features/machine/setup-steps/vm-steps";
+import { HypervStep } from "@/features/machine/setup-steps/hyperv-step";
 import { VagrantStep } from "@/features/machine/setup-steps/vagrant-step";
 import { WslStep } from "@/features/machine/setup-steps/wsl-step";
 import { useT } from "@/lib/i18n";
@@ -41,7 +42,7 @@ export function MachineStepBody({ step, report, setup }: { step: MachineStep; re
 }
 
 /** The steps that install a tool: under `DisableToolInstalls` they say why their buttons are off. */
-const INSTALLING_STEPS: ReadonlySet<MachineStep> = new Set<MachineStep>(["virtualization", "docker", "vm", "vagrant"]);
+const INSTALLING_STEPS: ReadonlySet<MachineStep> = new Set<MachineStep>(["virtualization", "engine", "vm", "hyperv", "vagrant"]);
 
 /** One step's own content. */
 function StepContent({ step, report, setup }: { step: MachineStep; report: SystemReport; setup: MachineSetupState }) {
@@ -52,10 +53,14 @@ function StepContent({ step, report, setup }: { step: MachineStep; report: Syste
       return <WslStep report={report} setup={setup} />;
     case "docker":
       return <EngineStep report={report} setup={setup} />;
+    case "engine":
+      return <EngineSetupStep report={report} setup={setup} />;
     case "attack":
       return <AttackStep report={report} />;
     case "vm":
       return <VmStep report={report} setup={setup} />;
+    case "hyperv":
+      return <HypervStep report={report} setup={setup} />;
     case "vagrant":
       return <VagrantStep report={report} setup={setup} />;
     case "docker-test":

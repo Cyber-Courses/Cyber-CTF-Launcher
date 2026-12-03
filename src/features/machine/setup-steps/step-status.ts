@@ -1,6 +1,7 @@
 import { hasHypervisor, isDockerReady, pathSteps, setupHypervisor, wslState, type MachineStep, type SetupPath } from "@/features/machine/setup-steps/steps";
 import { cantRun } from "@/features/machine/hypervisors";
 import { vagrantActions } from "@/features/machine/setup-steps/plan";
+import { needsHypervRights } from "@/features/machine/hypervisor-addons";
 import type { LastTest } from "@/lib/settings";
 import type { SystemReport } from "@/lib/tauri";
 
@@ -23,11 +24,16 @@ type Facts = {
 const DONE: Record<MachineStep, (f: Facts) => boolean> = {
   pkgmgr: ({ report }) => report.pkgManager.installed,
   virtualization: ({ report }) => wslState(report) === "ready",
+  // An engine runs: neither its choice nor its setup is left to do.
   docker: ({ report }) => isDockerReady(report),
+  engine: ({ report }) => isDockerReady(report),
   "docker-test": ({ last }) => last.docker?.result === "ok",
   attack: () => true,
   // Installed, and able to run here (no /dev/kvm, not in the kvm group: the Health rows say why).
-  vm: ({ report, hv }) => hasHypervisor(report) && !(hv?.hypervisor === true && cantRun(report, hv)),
+  // Hyper-V that this account may not manage yet is the hyperv step's to finish.
+  vm: ({ report, hv }) => hasHypervisor(report) && !(hv?.hypervisor === true && cantRun(report, hv) && !needsHypervRights(hv)),
+  // Nothing to do unless Hyper-V is the pick: then on, and this account may manage it.
+  hyperv: ({ hv }) => hv?.provider !== "hyperv" || (hv.hypervisor === true && !needsHypervRights(hv)),
   // Vagrant has nothing to drive until that hypervisor is installed: Vagrant itself, then.
   vagrant: ({ report, hv }) => (hv?.hypervisor === true ? vagrantActions(report, hv.provider).length === 0 : report.vagrant.installed),
   "vm-test": ({ last }) => last.vm?.result === "ok",

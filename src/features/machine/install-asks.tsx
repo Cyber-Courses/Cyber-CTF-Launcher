@@ -183,7 +183,7 @@ export function InstallHint({ asks }: { asks: readonly Interaction[] | null }) {
 }
 
 /** The live hint's box: what is asked of the player right now, a line each. */
-export function LiveHint({ said }: { said: readonly string[] }) {
+function LiveHint({ said }: { said: readonly string[] }) {
   const t = useT();
   return (
     <div

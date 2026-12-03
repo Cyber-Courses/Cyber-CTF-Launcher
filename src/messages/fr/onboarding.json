@@ -10,9 +10,11 @@
     "pkgmgr": "Gestionnaire de paquets",
     "virtualization": "Virtualisation",
     "docker": "Moteur de conteneurs",
+    "engine": "Configurer le moteur",
     "dockerTest": "Test conteneurs",
     "attack": "Machine d'attaque",
     "vm": "Machines virtuelles (facultatif)",
+    "hyperv": "Hyper-V (facultatif)",
     "vagrant": "Vagrant (facultatif)",
     "vmTest": "Test VM (facultatif)",
     "done": "Terminé"

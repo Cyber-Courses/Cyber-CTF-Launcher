@@ -22,7 +22,7 @@ import { StepActions, StepHeader, StepProgress } from "@/features/onboarding/onb
 import { DoneStep, SignInStep, WelcomeStep } from "@/features/onboarding/onboarding-steps";
 import { useOnboardingAuth } from "@/features/onboarding/use-onboarding";
 import { useMachineReport, type MachineReport } from "@/features/machine/use-machine-report";
-import { useStepper } from "@/lib/use-stepper";
+import { useResumedStepper } from "@/features/onboarding/use-resumed-stepper";
 import { useT } from "@/lib/i18n";
 
 export function Onboarding({ onComplete }: { onComplete: () => void }) {
@@ -32,7 +32,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   // The machine steps are the same ones the "Set up this machine" window shows, every path in a row.
   const setup = useMachineSetup(machine.report, machine.refreshReport);
   const steps = onboardingSteps(machineSteps(machine.report));
-  const { pos, next, back } = useStepper(steps.length);
+  const { pos, next, back } = useResumedStepper(steps, machine.report !== null);
   const step = steps[pos];
   const icon = isMachineStep(step) && machine.report !== null ? stepMeta(step, machine.report, t).icon : undefined;
 

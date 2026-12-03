@@ -1,5 +1,6 @@
 "use client";
 
+import { Children } from "react";
 import { cn } from "@/lib/class-names";
 import { useT } from "@/lib/i18n";
 
@@ -8,8 +9,10 @@ import { useT } from "@/lib/i18n";
 const BADGE = { "in use": "inUse", running: "running", installed: "installed", recommended: "recommended" } as const;
 
 export function ChoiceGrid({ children }: { children: React.ReactNode }) {
+  // A lone option keeps a two-column card's width, centred, instead of hugging the left column.
+  const lone = Children.toArray(children).length === 1;
   return (
-    <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
+    <div role="radiogroup" className={cn("grid gap-2", lone ? "sm:mx-auto sm:w-[calc(50%-0.25rem)]" : "sm:grid-cols-2")}>
       {children}
     </div>
   );

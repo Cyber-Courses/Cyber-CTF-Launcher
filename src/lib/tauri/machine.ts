@@ -76,6 +76,10 @@ export const machineOpenSetup = (step?: string, provider?: Provider) => invokeUn
  *  the note Windows shows meanwhile. Windows only. */
 export const machineRestart = (reason: string, feature: WindowsFeature) => invokeUnit("machine_restart", { reason, feature });
 
+/** Opens this app once at the next sign-in (Windows' RunOnce, a macOS LaunchAgent, a Linux
+ *  autostart entry), while the setup waits for a restart or a new login; whether it was written. */
+export const reopenAtNextSignIn = () => invoke<boolean>("reopen_at_next_sign_in");
+
 /** Assisted one-click install of a lab dependency, streaming the installer output. */
 /** Installs `dependency`, streaming its log and what each step asks of the player. It accepts
  *  nothing on their behalf. */
