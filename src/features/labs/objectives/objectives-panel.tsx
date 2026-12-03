@@ -19,10 +19,19 @@ export interface ObjectiveActions {
   revealHint: (key: string, index: number) => Promise<void>;
 }
 
-/** Which rows are open (the ones `initial` returns at first), and a toggle for one. */
-function useOpenRows(initial: () => string[]) {
+/** Which rows are open (the ones `initial` returns at first), and a toggle for one. Once the
+ *  player's progress is in (`settled`), the rows are picked again from it, unless the player has
+ *  opened or folded one meanwhile: nothing they typed is lost to a remount. */
+function useOpenRows(initial: () => string[], settled: boolean) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(initial()));
+  const [touched, setTouched] = useState(false);
+  const [seen, setSeen] = useState(settled);
+  if (settled && !seen) {
+    setSeen(true);
+    if (!touched) setOpen(new Set(initial()));
+  }
   const toggle = (key: string) => {
+    setTouched(true);
     setOpen((s) => {
       const next = new Set(s);
       if (next.has(key)) next.delete(key);
@@ -83,16 +92,19 @@ function ObjectivesProgress({ progress }: { progress: LabProgress }) {
 export function ObjectivesPanel({
   challenges,
   progress,
+  progressRead = true,
   signedIn,
   actions,
 }: {
   challenges: Challenge[];
   progress: LabProgress;
+  /** Whether `progress` is the player's, read (false: not in yet, shown as none solved). */
+  progressRead?: boolean;
   signedIn: boolean;
   actions: ObjectiveActions;
 }) {
   const t = useT();
-  const [open, toggle] = useOpenRows(() => initiallyOpen(challenges, progress.solved));
+  const [open, toggle] = useOpenRows(() => initiallyOpen(challenges, progress.solved), progressRead);
   const alone = challenges.length === 1;
   return (
     <Panel>

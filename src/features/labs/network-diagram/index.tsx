@@ -14,6 +14,7 @@ import { HostHeader, hasPortTabs } from "@/features/labs/network-diagram/host-he
 import type { Place } from "@/features/labs/place";
 import { FitWidthControls, fitShellSize, useFitWidth } from "@/features/labs/network-diagram/fit-width";
 import { topology } from "@/features/labs/network-diagram/topology";
+import { MachineStates } from "@/features/labs/network-diagram/machine-states";
 
 // The lab network diagram. Facts come from Docker (networks, interfaces, ports) or the lab's
 // declarations (services); ELK lays them out (topology.ts -> layout.ts), React Flow draws them
@@ -22,9 +23,9 @@ import { topology } from "@/features/labs/network-diagram/topology";
 // machine on several (a pivot) sits between them in attack order. The attack box is a host on
 // the network it joined. Published ports are tabs on the card's bottom edge (the host's wall).
 
-/** What the diagram draws, as one string: it is laid out again only when this changes (not on
- *  every status poll). The labels are drawn in the current language: a language change re-lays
- *  them out too. */
+/** What the diagram lays out, as one string: it is laid out again only when this changes (not on
+ *  every status poll, nor when a machine's state does: its card reads that live, `MachineStates`).
+ *  The labels are drawn in the current language: a language change re-lays them out too. */
 export function topologySig(locale: string, machines: Machine[], networks: LabNetwork[], attacker: Attacker) {
   return (
     `${locale}#` +
@@ -39,7 +40,7 @@ function machineSig(m: Machine): string {
   const interfaces = m.interfaces.map((i) => `${i.network}=${i.ip}`).join(",");
   const services = m.services.map((v) => `${v.name}=${v.kind}/${v.ports.join("+")}`).join(",");
   const ports = m.ports.map((p) => `${String(p.published)}-${String(p.target)}`).join(",");
-  return `${m.name}:${m.state}:${m.ip}:${m.infra ? "infra" : ""}:${interfaces}:${services}:${ports}`;
+  return `${m.name}:${m.ip}:${m.infra ? "infra" : ""}:${interfaces}:${services}:${ports}`;
 }
 
 /** The shell's size for the graph (`graph`, the drawing's size plus its vertical margins; the
@@ -90,6 +91,12 @@ function PortTabs({ tabs, scrollX }: { tabs: Tab[]; scrollX: number }) {
       ))}
     </div>
   );
+}
+
+/** Each machine's state by its name, the same map until one changes. */
+function useMachineStates(machines: Machine[]) {
+  const sig = JSON.stringify(machines.map((m) => [m.name, m.state]));
+  return useMemo(() => new Map(JSON.parse(sig) as [string, string][]), [sig]);
 }
 
 type DiagramProps = {
@@ -155,9 +162,11 @@ export function NetworkDiagram({ machines, networks = [], attacker = null, place
           }}
         >
           <div className="topology-canvas" style={{ width: canvas || "100%" }}>
-            <ReactFlowProvider key={sig}>
-              <Flow topo={topo} onSize={onSize} onTabs={setTabs} width={canvas} height={height} />
-            </ReactFlowProvider>
+            <MachineStates.Provider value={useMachineStates(machines)}>
+              <ReactFlowProvider key={sig}>
+                <Flow topo={topo} onSize={onSize} onTabs={setTabs} width={canvas} height={height} />
+              </ReactFlowProvider>
+            </MachineStates.Provider>
           </div>
         </div>
         <PortTabs tabs={tabs} scrollX={scrollX} />
