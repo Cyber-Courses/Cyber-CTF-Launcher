@@ -30,7 +30,6 @@ permissions = [
   "allow-installed-tools",
   "allow-lab-check",
   "allow-lab-cloud-preview",
-  "allow-lab-installed",
   "allow-lab-launch",
   "allow-lab-launch-local",
   "allow-lab-park",

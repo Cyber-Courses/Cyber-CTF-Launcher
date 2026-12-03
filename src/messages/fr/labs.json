@@ -482,7 +482,6 @@
     "removing": "Retrait…",
     "confirmTitle": "Retirer {title} de cet ordinateur ?",
     "confirmBodyImported": "Cyber CTF supprime sa copie du lab et tout ce qu'il garde pour lui ici : ses traces d'exécution, ses fichiers générés et ses journaux de déploiement. Le dossier d'où vous l'avez importé reste tel quel.",
-    "confirmBodyCatalogue": "Cyber CTF supprime les fichiers téléchargés du lab et tout ce qu'il garde pour lui ici : ses traces d'exécution, ses fichiers générés et ses journaux de déploiement. Votre progression reste dans votre compte Cyber CTF, et le prochain démarrage télécharge le lab de nouveau.",
     "confirm": "Supprimer",
     "removed": "{title} retiré",
     "removedImported": "Le dossier d'où vous l'avez importé n'a pas été touché.",

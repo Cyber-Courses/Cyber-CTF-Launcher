@@ -482,7 +482,6 @@
     "removing": "Removendo…",
     "confirmTitle": "Remover {title} deste computador?",
     "confirmBodyImported": "O Cyber CTF apaga a cópia do lab e tudo o que guarda dele aqui: registros de execução, arquivos gerados e logs de implantação. A pasta de onde você o importou fica como está.",
-    "confirmBodyCatalogue": "O Cyber CTF apaga os arquivos baixados do lab e tudo o que guarda dele aqui: registros de execução, arquivos gerados e logs de implantação. Seu progresso continua na sua conta Cyber CTF, e a próxima inicialização baixa o lab de novo.",
     "confirm": "Excluir",
     "removed": "{title} removido",
     "removedImported": "A pasta de onde você o importou não foi alterada.",

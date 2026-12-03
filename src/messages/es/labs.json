@@ -482,7 +482,6 @@
     "removing": "Quitando…",
     "confirmTitle": "¿Quitar {title} de este equipo?",
     "confirmBodyImported": "Cyber CTF borra su copia del lab y todo lo que guarda de él aquí: sus registros de ejecución, archivos generados y registros de despliegue. La carpeta desde la que lo importaste queda tal cual.",
-    "confirmBodyCatalogue": "Cyber CTF borra los archivos descargados del lab y todo lo que guarda de él aquí: sus registros de ejecución, archivos generados y registros de despliegue. Tu progreso sigue en tu cuenta de Cyber CTF, y el próximo inicio vuelve a descargar el lab.",
     "confirm": "Eliminar",
     "removed": "{title} quitado",
     "removedImported": "La carpeta desde la que lo importaste no se ha tocado.",

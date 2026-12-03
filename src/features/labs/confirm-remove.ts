@@ -3,7 +3,7 @@ import type { T } from "@/lib/i18n";
 
 // Delete deletes a lab's machines (or, on a cloud, its services): asked first, in the
 // system's dialog, from the lab's page and from a list row alike. Removing a stopped lab from this
-// computer (its files, not its machines: there are none by then) is asked the same way.
+// computer (an imported lab that isn't up: its copy here is the lab) is asked the same way.
 
 /** What keeps a lab's machines instead of deleting them, where it runs (null: nothing does). */
 type Keep = "pause" | "shutdown" | null;
@@ -33,12 +33,11 @@ export function confirmRemoveOnRow(t: T, { title, keep, cloud }: { title: string
   });
 }
 
-/** Removing a stopped lab from this computer. `imported`: says the folder it came from is kept;
- *  a catalogue lab's says the account keeps its progress. */
-export function confirmRemoveLab(t: T, { title, imported }: { title: string; imported: boolean }) {
+/** Deleting an imported lab that isn't up: says the folder it came from is kept. */
+export function confirmRemoveLab(t: T, { title }: { title: string }) {
   return confirmDestructive({
     title: t("labs.uninstall.confirmTitle", { title }),
-    message: t(imported ? "labs.uninstall.confirmBodyImported" : "labs.uninstall.confirmBodyCatalogue"),
+    message: t("labs.uninstall.confirmBodyImported"),
     confirm: t("labs.uninstall.confirm"),
   });
 }
