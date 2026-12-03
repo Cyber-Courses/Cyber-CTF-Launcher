@@ -72,4 +72,21 @@ describe("lab-store", () => {
     setScanRunning([]);
     expect(getLabState().scanRunning.size).toBe(0);
   });
+
+  it("a lab doesn't read as running once Docker is down, and does again when a read says so", async () => {
+    const { refreshStatus, takeLabEvent, getLabState } = await freshStore();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const first = refreshStatus(lab);
+    replies[0].resolve({ ...status(true), controls: ["stop"] } as unknown as LabStatus);
+    await first;
+    takeLabEvent({ kind: "status", labId: "lab-1", status: null, error: { code: "dockerNotRunning", message: "Docker isn't running" } } as never);
+    expect(getLabState().statuses["lab-1"]).toMatchObject({ running: false, controls: [] });
+    expect(getLabState().statusErrors["lab-1"]).toBeDefined();
+    // Another failure keeps the last status as it was: only Docker being down says the lab is down.
+    const second = refreshStatus(lab, { fresh: true });
+    replies[1].resolve(status(true));
+    await second;
+    takeLabEvent({ kind: "status", labId: "lab-1", status: null, error: { code: "other", message: "unreadable" } } as never);
+    expect(getLabState().statuses["lab-1"].running).toBe(true);
+  });
 });

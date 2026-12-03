@@ -12,6 +12,7 @@ import { CloudLaunchNote, useCloudConsent, type CloudPreviewRead } from "@/featu
 import { cloudNames } from "@/features/labs/lab-runtime";
 import { joinOr } from "@/features/labs/lab-readiness";
 import { serverOpenSetup, type DockerEngine } from "@/lib/tauri";
+import type { EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import { StartEngineButton } from "@/features/labs/lab-detail/start-engine-button";
 import { tell } from "@/lib/failure";
 import { useT, type T } from "@/lib/i18n";
@@ -29,7 +30,7 @@ type StartLabProps = {
   /** While no engine answers: the engine to start (see `startableEngine`; null when none is
    *  installed, undefined when the machine isn't read yet), and the machine's re-read once it
    *  started. */
-  engineStart?: { engine?: DockerEngine | null; onRecheck?: () => void };
+  engineStart?: { engine?: DockerEngine | null; actions?: EngineActions };
   onStart: (target: RunTarget) => void;
   /** The last start failed: the same button, as Retry. */
   retry?: boolean;
@@ -66,8 +67,8 @@ export function StartLabButton({
   const rt = lab.runtime;
   // Containers here are its only place and no engine answers: its start would fail at once, so
   // the engine's start comes first (with servers or a VM here, Start still asks where).
-  if (isDocker && !cloud && dockerRunning === false && !run.hasChoice && engineStart.engine !== undefined)
-    return <StartEngineButton engine={engineStart.engine} onRecheck={engineStart.onRecheck} />;
+  if (isDocker && !cloud && dockerRunning === false && !run.hasChoice && engineStart.engine !== undefined && engineStart.actions)
+    return <StartEngineButton engine={engineStart.engine} actions={engineStart.actions} />;
   if (cloud && !cloud.supported) return <p className="max-w-xs text-[0.8125rem] text-muted-foreground">{t("labs.detail.cloudServicesUnsupported")}</p>;
   if (cloud && run.cloudAccounts.length === 0) return <ConnectCloudButton providers={rt?.providers ?? []} />;
   return (

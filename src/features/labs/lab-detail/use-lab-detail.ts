@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useEngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import type { AttackBox } from "@/features/labs/use-attack-box";
 import { useLabCheck } from "@/features/labs/lab-health";
 import type { RunTarget } from "@/features/labs/run-target";
@@ -162,6 +163,8 @@ export function useLabDetail(p: LabDetailProps) {
   const startOn = (target: RunTarget) => void p.onStart(target);
   // Where it runs, said the same way by the header, Details and the diagram's host card.
   const place = placeOf(status, s.isDocker, p.dockerEngine ?? null, run.hosts);
+  // The engine's start the header offers while no engine answers, and its note under the header.
+  const engine = useEngineActions(() => p.onRecheck?.());
   return {
     s,
     busy: deploy.busy,
@@ -181,6 +184,7 @@ export function useLabDetail(p: LabDetailProps) {
     reset,
     startOn,
     place,
+    engine,
   };
 }
 
