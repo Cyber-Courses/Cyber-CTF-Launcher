@@ -484,7 +484,6 @@
     "removing": "Wird entfernt…",
     "confirmTitle": "{title} von diesem Computer entfernen?",
     "confirmBodyImported": "Cyber CTF löscht seine Kopie des Labs und alles, was es hier dafür aufbewahrt: Ausführungsdaten, erzeugte Dateien und Deploy-Logs. Der Ordner, aus dem du es importiert hast, bleibt unverändert.",
-    "confirmBodyCatalogue": "Cyber CTF löscht die heruntergeladenen Dateien des Labs und alles, was es hier dafür aufbewahrt: Ausführungsdaten, erzeugte Dateien und Deploy-Logs. Dein Fortschritt bleibt in deinem Cyber CTF-Konto, und der nächste Start lädt das Lab erneut herunter.",
     "confirm": "Löschen",
     "removed": "{title} entfernt",
     "removedImported": "Der Ordner, aus dem du es importiert hast, wurde nicht angerührt.",

@@ -51,9 +51,13 @@ export function LabDetail(props: LabDetailProps) {
         props={props}
         onRemove={() => {
           // Delete only once the player confirmed it.
-          void confirmRemoveOnPage(t, { title: lab.title, keep: keepOf({ pause: s.canPause, shutdown: s.canShutdown }), cloud: s.isCloud }).then((yes) => {
-            if (yes) void (props.onDelete ?? props.onStop)();
-          });
+          void confirmRemoveOnPage(t, { title: lab.title, keep: keepOf({ pause: s.canPause, shutdown: s.canShutdown }), cloud: s.isCloud }).then(
+            async (yes) => {
+              if (!yes) return;
+              // An imported lab is its files: once they went, it is no longer a lab to show.
+              if ((await (props.onDelete ?? props.onStop)()) === true && lab.imported) props.onBack();
+            },
+          );
         }}
       />
       <LabNotices page={page} props={props} />
@@ -78,15 +82,15 @@ export function LabDetail(props: LabDetailProps) {
   );
 }
 
-/** The header: what the lab is, its state at a glance, and the one thing to do next. A lab that
- *  is stopped but still has files here (a start that failed, a lab stopped before Delete took
- *  its files too) keeps a quiet Delete for them. */
+/** The header: what the lab is, its state at a glance, and the one thing to do next. An imported
+ *  lab that isn't up keeps a quiet Delete: the way to take it out of the app. A catalogue lab has
+ *  none: its files here are the app's business, not the player's. */
 function LabHeader({ page, props, onRemove }: { page: LabPage; props: LabDetailProps; onRemove: () => void }) {
   const { lab, status, loggedIn } = props;
   const { s } = page;
   const t = useT();
   const mode = headerMode(s, { loggedIn, canLogin: !!props.onLogin, canResume: !!props.onResume });
-  const files = useRemoveLab(lab, s.phase, props.onBack);
+  const files = useRemoveLab(lab, props.onBack);
   const idle = !(s.running || s.deploying || !!s.parked || s.interrupted || page.busy);
   return (
     <PageHeader
@@ -96,7 +100,7 @@ function LabHeader({ page, props, onRemove }: { page: LabPage; props: LabDetailP
       lead={<HeaderLead lab={lab} state={s} status={status} place={page.place} />}
       actions={
         <>
-          {files.installed && idle && (
+          {!!lab.imported && idle && (
             <Button variant="ghost" size="sm" onClick={files.remove} disabled={files.removing}>
               <Trash2 className="size-3.5" /> {t(files.removing ? "labs.uninstall.removing" : "labs.uninstall.button")}
             </Button>

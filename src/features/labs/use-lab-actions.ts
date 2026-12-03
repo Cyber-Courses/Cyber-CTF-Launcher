@@ -105,11 +105,13 @@ export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) =>
 
   const t = useT();
   const stop = useCallback((lab: Lab) => operate(lab, "stop", stopping(lab)), [operate]);
-  /** Delete: the lab's machines, then its files here. The files stay when the stop failed or was
-   *  called off (something of the lab may still be up). */
+  /** Delete: the lab's machines, then its files here; whether it got to the files. They stay when
+   *  the stop failed or was called off (something of the lab may still be up). */
   const remove = useCallback(
     async (lab: Lab) => {
-      if ((await stop(lab)) === null) await removeLabFiles(t, lab);
+      if ((await stop(lab)) !== null) return false;
+      await removeLabFiles(t, lab);
+      return true;
     },
     [stop, t],
   );

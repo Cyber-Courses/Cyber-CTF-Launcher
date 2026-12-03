@@ -50,7 +50,8 @@ export type LabDetailProps = {
   /** Resolves to the failure (a string) when the stop failed, `CALLED_OFF` when the player called
    *  it off when asked: Reset then doesn't start the lab again. */
   onStop: () => Promise<unknown>;
-  /** Delete: stops the lab, then removes its files from this computer (none: it only stops). */
+  /** Delete: stops the lab, then removes its files from this computer (none: it only stops).
+   *  Resolves to true once it got to the files: an imported lab's page then closes. */
   onDelete?: () => Promise<unknown>;
   /** Pause (state saved) or shut down (powered off), machines kept for `onResume`. */
   onPark?: (mode: Park) => Promise<unknown>;

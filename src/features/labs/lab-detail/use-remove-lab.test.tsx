@@ -13,13 +13,12 @@ describe("useRemoveLab", () => {
   it("asks once and removes once when started again while the removal runs", async () => {
     let finish: (v: unknown) => void = () => undefined;
     const calls = installTauri({
-      lab_installed: () => true,
       lab_remove: () =>
         new Promise((resolve) => {
           finish = resolve;
         }),
     });
-    const { result } = renderHook(() => useRemoveLab(testLab("lab-sqli"), "", vi.fn()));
+    const { result } = renderHook(() => useRemoveLab(testLab("lab-sqli"), vi.fn()));
     await act(flush);
     act(() => {
       result.current.remove();

@@ -489,11 +489,18 @@ describe("useLabActions: launch", () => {
 describe("useLabActions: operations on a built lab", () => {
   it("deletes a lab: its machines, then its files here; the files stay when the stop fails", async () => {
     const { calls, hook } = setup({ lab_remove: () => ({ left: [] }) });
-    await act(() => hook.result.current.remove(vmLab));
+    let reached = false;
+    await act(async () => {
+      reached = await hook.result.current.remove(vmLab);
+    });
+    expect(reached).toBe(true);
     expect(commands(calls).filter((c) => c === "lab_stop" || c === "lab_remove")).toEqual(["lab_stop", "lab_remove"]);
 
     const failing = setup({ lab_stop: () => rejectWith("still held"), lab_remove: () => ({ left: [] }) });
-    await act(() => failing.hook.result.current.remove({ ...vmLab, id: "act-vm-kept" }));
+    await act(async () => {
+      reached = await failing.hook.result.current.remove({ ...vmLab, id: "act-vm-kept" });
+    });
+    expect(reached).toBe(false);
     expect(commands(failing.calls)).not.toContain("lab_remove");
   });
 
