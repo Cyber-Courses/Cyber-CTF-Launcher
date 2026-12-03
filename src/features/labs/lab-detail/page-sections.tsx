@@ -164,7 +164,7 @@ export function LabDeployment({ page }: { page: LabPage }) {
       {...s.deployLog}
       busy={s.deploying}
       ready={s.running && !s.tearingDown}
-      where={deployDestination(t, page.place, run.runOn, run.hosts)}
+      where={s.running && !s.deploying ? undefined : deployDestination(t, page.place, run.runOn, run.hosts)}
       operation={s.operation ?? s.lastOperation}
       startedAt={s.startedAt}
       liveStep={s.liveStep}

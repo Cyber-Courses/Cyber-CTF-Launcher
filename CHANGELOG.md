@@ -20,6 +20,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **Guided mode is one path**: the steps in order, one open at a time, each with its own hints,
   ending at the flag with the challenge's hints.
 - **A lab's only challenge is simply shown**, with no arrow to fold it.
+- **A running lab's page leads with what to do.** The brief and the objectives come right after
+  the diagram, the deployment after them. The attack box's card opens with its shell button, and
+  says what the box is only until it runs. Open in browser names the port it opens, Stop & remove
+  stands apart from Pause and Shut down, and the diagram's published ports read `localhost:3200`.
 - **Linux: the app's page in the software centre has a description and screenshots.** The
   `.deb` and `.rpm` now carry the app's store information (GNOME Software, KDE Discover), in the
   launcher's six languages, where the page was empty.

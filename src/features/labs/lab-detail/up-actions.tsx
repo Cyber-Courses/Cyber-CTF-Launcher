@@ -24,6 +24,15 @@ function ActionLabel({ pending, icon: Icon, idle, busy }: { pending: boolean; ic
   );
 }
 
+/** The port in `url`, when it names one. */
+function urlPort(url: string): string {
+  try {
+    return new URL(url).port;
+  } catch {
+    return "";
+  }
+}
+
 /** A lab that is up: open it, pause or shut it down (when it can), stop and remove it. */
 export function RunningActions({
   state: s,
@@ -59,10 +68,14 @@ export function RunningActions({
           title={t("labs.detail.openUrl", { url })}
         >
           <ExternalLink className="size-3.5" /> {t("labs.detail.openInBrowser")}
+          {/* Which address, for a lab with more than one. */}
+          {urlPort(url) && <span className="font-mono text-[0.6875rem] text-muted-foreground">:{urlPort(url)}</span>}
         </Button>
       )}
       {s.canPause && <ParkButton key="pause" what="pause" icon={Pause} locked={parkLocked} acting={acting} onAct={onAct} />}
       {s.canShutdown && <ParkButton key="shutdown" what="shutdown" icon={Power} locked={parkLocked} acting={acting} onAct={onAct} />}
+      {/* Apart from the rest: the one action here that can't be taken back. */}
+      <span key="gap" className="mx-1 h-5 w-px bg-border" aria-hidden />
       <Tip key="remove" text={t("labs.detail.removeHint")}>
         <Button variant="destructive" onClick={onRemove} disabled={locked}>
           {s.operation === "stop" && !resetting ? (
