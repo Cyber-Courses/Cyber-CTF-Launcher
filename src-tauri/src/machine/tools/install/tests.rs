@@ -282,6 +282,35 @@ async fn a_dependency_this_os_does_not_install_is_refused_in_the_log_before_runn
     assert!(uninstall::installed_tools(t.dirs()).await.is_empty());
 }
 
+/// Regression: an install whose plan failed after it had installed the tool returned before
+/// recording it, so Cleanup never listed the tool and its removal was refused as "not ours".
+#[tokio::test]
+async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
+    let t = TestApp::new();
+    let installed = Arc::new(AtomicBool::new(false));
+    let there = Arc::clone(&installed);
+    let _tools = fake(FakeProcesses::model(move |call| {
+        if matches!(call.program.as_str(), "apt-get" | "dnf") && call.args == ["--version"] {
+            return Reply::ok("apt 2.9.8 (amd64)");
+        }
+        if let Some(reply) = listed(call, there.load(Ordering::Relaxed)) {
+            return reply;
+        }
+        if call.program == "terraform" {
+            return if there.load(Ordering::Relaxed) { Reply::ok("Terraform v1.9.8") } else { Reply::fail(1, "terraform: not found") };
+        }
+        // The step installs it, then fails.
+        there.store(true, Ordering::Relaxed);
+        Reply::fail(1, "E: Sub-process /usr/bin/dpkg returned an error code (1)")
+    }));
+    if plan(Dependency::Terraform).await.is_err() {
+        return; // nothing to install through on this host
+    }
+    install_dependency(t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap_err();
+    let ours: Vec<_> = uninstall::installed_tools(t.dirs()).await.into_iter().map(|t| t.dependency).collect();
+    assert_eq!(ours, [Dependency::Terraform], "what it added is Cyber CTF's to remove");
+}
+
 #[tokio::test]
 async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
     let t = TestApp::new();
