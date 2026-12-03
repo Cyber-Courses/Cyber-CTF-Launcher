@@ -8,14 +8,20 @@ const states = (kind: "docker" | "vm", events: Partial<Record<string, SelfTestEv
 
 describe("testPicture", () => {
   it("draws the VM test as one machine, the container test as two, on the test's network", () => {
-    const vm = testPicture("vm", {}, ["test-vm"], "test");
+    const vm = testPicture("vm", at("boot", "running"), ["test-vm"], "test");
     expect(vm.machines.map((m) => [m.name, m.interfaces])).toEqual([["test-vm", [{ network: "test", ip: "" }]]]);
     expect(vm.networks).toEqual([{ name: "test", subnet: "", internal: false }]);
-    expect(testPicture("docker", {}, ["a", "b"], "test").machines).toHaveLength(2);
+    expect(testPicture("docker", at("start", "running"), ["a", "b"], "test").machines).toHaveLength(2);
+  });
+
+  it("builds itself as the run goes: the network alone until the step that makes the machines", () => {
+    const before = testPicture("docker", { ...at("engine", "ok"), ...at("pull", "running") }, ["a", "b"], "test");
+    expect(before.machines).toEqual([]);
+    expect(before.networks).toEqual([{ name: "test", subnet: "", internal: false }]);
+    expect(testPicture("vm", at("box", "ok"), ["vm"], "test").machines).toEqual([]);
   });
 
   it("follows the run: not there, starting, running, then gone once cleaned up", () => {
-    expect(states("vm", {})).toEqual(["created"]);
     expect(states("vm", at("boot", "running"))).toEqual(["starting"]);
     expect(states("vm", at("boot", "ok"))).toEqual(["running"]);
     expect(states("vm", { ...at("boot", "ok"), ...at("cleanup", "ok") })).toEqual(["exited"]);

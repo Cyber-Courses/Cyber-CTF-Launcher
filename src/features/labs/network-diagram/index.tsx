@@ -98,9 +98,11 @@ type DiagramProps = {
   attacker?: Attacker;
   /** Where the lab runs: the host card's logo and name (null: this machine, unnamed). */
   place?: Place | null;
+  /** Always fitted to the card's width, never scrolled (a setup self-test beside its log). */
+  fitted?: boolean;
 };
 
-export function NetworkDiagram({ machines, networks = [], attacker = null, place = null }: DiagramProps) {
+export function NetworkDiagram({ machines, networks = [], attacker = null, place = null, fitted = false }: DiagramProps) {
   const sig = topologySig(useLocale(), machines, networks, attacker);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- sig captures everything drawn
   const topo = useMemo(() => topology(machines, networks, attacker), [sig]);
@@ -112,10 +114,10 @@ export function NetworkDiagram({ machines, networks = [], attacker = null, place
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [scrollX, setScrollX] = useState(0);
   // Wider than the card at a readable zoom: it scrolls, unless the player chose to fit it.
-  const [fit, setFit] = useFitWidth();
+  const [chosen, setFit] = useFitWidth();
   const natural = shellSize(graph, width);
   const wide = natural.canvas - width > 1;
-  const { canvas, height } = fit && wide ? fitShellSize(graph, width) : natural;
+  const { canvas, height } = (fitted || chosen) && wide ? fitShellSize(graph, width) : natural;
   // A wider window can leave less (or nothing) to scroll: the browser clamps the scroller's
   // offset without always firing a scroll event, so read it back, or the fades and the port tabs
   // would keep the old offset.
@@ -129,13 +131,15 @@ export function NetworkDiagram({ machines, networks = [], attacker = null, place
       <HostHeader
         place={place}
         tools={
-          <FitWidthControls
-            wide={wide}
-            fit={fit}
-            onFit={setFit}
-            moreRight={canvas - width - scrollX > 1}
-            onScrollMore={() => scroller.current?.scrollBy({ left: Math.round(width * 0.8), behavior: "smooth" })}
-          />
+          fitted ? null : (
+            <FitWidthControls
+              wide={wide}
+              fit={chosen}
+              onFit={setFit}
+              moreRight={canvas - width - scrollX > 1}
+              onScrollMore={() => scroller.current?.scrollBy({ left: Math.round(width * 0.8), behavior: "smooth" })}
+            />
+          )
         }
       />
       <div
@@ -145,7 +149,7 @@ export function NetworkDiagram({ machines, networks = [], attacker = null, place
         // Fades on the sides that have more to scroll to, so a wide lab reads as scrollable.
         data-more-left={scrollX > 1 || undefined}
         data-more-right={canvas - width - scrollX > 1 || undefined}
-        data-fit={(fit && wide) || undefined}
+        data-fit={((fitted || chosen) && wide) || undefined}
       >
         <div
           ref={scroller}

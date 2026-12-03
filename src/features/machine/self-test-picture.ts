@@ -19,10 +19,21 @@ function machineState(kind: "docker" | "vm", events: Events): string {
   return made === "running" ? "starting" : "created";
 }
 
-/** The picture of a `kind` test at this point of its run: `names` are its machines' (two
- *  containers, or one VM), `network` its lab network's. */
+/** The picture of a `kind` test at this point of its run, built up as its steps go: its lab
+ *  network (`network`) from the start, its machines (`names`: two containers, or one VM) once the
+ *  step that makes them has begun. */
 export function testPicture(kind: "docker" | "vm", events: Events, names: readonly string[], network: string): TestPicture {
   const state = machineState(kind, events);
-  const machines = names.map((name) => ({ name, state, ip: "", ports: [], interfaces: [{ network, ip: "" }], services: [], infra: false, console: null }));
+  const made = events[MADE_BY[kind]] !== undefined;
+  const machines = (made ? names : []).map((name) => ({
+    name,
+    state,
+    ip: "",
+    ports: [],
+    interfaces: [{ network, ip: "" }],
+    services: [],
+    infra: false,
+    console: null,
+  }));
   return { machines, networks: [{ name: network, subnet: "", internal: false }] };
 }

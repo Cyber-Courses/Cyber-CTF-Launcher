@@ -162,7 +162,8 @@
       "containerA": "prueba-a",
       "containerB": "prueba-b",
       "network": "test"
-    }
+    },
+    "steps": "Pasos"
   },
   "setup": {
     "checking": "Comprobando esta máquina…",

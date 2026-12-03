@@ -162,7 +162,8 @@
       "containerA": "test-a",
       "containerB": "test-b",
       "network": "test"
-    }
+    },
+    "steps": "Schritte"
   },
   "setup": {
     "checking": "Dieser Rechner wird geprüft…",

@@ -162,7 +162,8 @@
       "containerA": "test-a",
       "containerB": "test-b",
       "network": "test"
-    }
+    },
+    "steps": "ステップ"
   },
   "setup": {
     "checking": "このマシンを確認中…",
