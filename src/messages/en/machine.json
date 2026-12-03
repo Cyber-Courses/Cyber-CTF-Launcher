@@ -315,7 +315,6 @@
     "starting": "Starting {engine}… the first start can take a minute.",
     "notRunning": "{engine} is installed but not running.",
     "get": "Get {name}",
-    "startingButton": "Starting…",
     "startingDockerDesktop": "If Docker Desktop shows its Subscription Service Agreement, accept it in its window: Cyber CTF never accepts it for you.",
     "start": "Start {engine}",
     "canInstall": "Cyber CTF can install {name} for you.",

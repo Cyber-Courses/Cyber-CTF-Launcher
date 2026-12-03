@@ -315,7 +315,6 @@
     "starting": "{engine} を起動中… 初回の起動には 1 分ほどかかる場合があります。",
     "notRunning": "{engine} はインストールされていますが、起動していません。",
     "get": "{name} を入手",
-    "startingButton": "起動中…",
     "startingDockerDesktop": "Docker Desktop が Subscription Service Agreement を表示したら、そのウィンドウで同意してください。Cyber CTF が代わりに同意することはありません。",
     "start": "{engine} を起動",
     "canInstall": "Cyber CTF が {name} をインストールできます。",

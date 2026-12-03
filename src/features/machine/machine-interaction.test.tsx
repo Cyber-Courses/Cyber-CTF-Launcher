@@ -80,7 +80,8 @@ describe("engine step: switching and starting", () => {
     await user.dblClick(start);
     await flush();
     expect(count(calls, "docker_start_engine")).toBe(1);
-    expect(disabled(button(/starting…/i))).toBe(true);
+    // The panel is the progress while it starts: nothing left to press again.
+    expect(screen.queryByRole("button", { name: /start docker desktop/i })).toBeNull();
     expect(text()).toContain("the first start can take a minute");
   });
 
