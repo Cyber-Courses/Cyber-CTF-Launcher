@@ -5,6 +5,7 @@ import type { Provider } from "@/lib/tauri";
 import {
   installDependency,
   installVagrantPlugin,
+  machineReboot,
   machineRestart,
   machineSelftestPrefetch,
   shareVirtualization,
@@ -195,7 +196,16 @@ function useRestart() {
       tell(translate("machine.body.wsl.restartFailed"))(e);
     });
   };
-  return { restarting, restart };
+  /** Restarts Linux now, for a group joined since the session started (kvm). */
+  const reboot = () => {
+    if (restarting) return;
+    setRestarting(true);
+    machineReboot().catch((e: unknown) => {
+      setRestarting(false);
+      tell(translate("machine.engine.reboot.failed"))(e);
+    });
+  };
+  return { restarting, restart, reboot };
 }
 
 /** Install and test state for the setup steps. One per flow, passed to every step body. */
@@ -217,7 +227,7 @@ export function useMachineSetup(report: SystemReport | null, onRefresh: () => un
   return {
     /** The installs the steps run, their log and their failures (`useInstalls`). */
     installs,
-    /** The Windows restart that finishes WSL 2 or Hyper-V (`useRestart`). */
+    /** The Windows restart that finishes WSL 2 or Hyper-V, and the Linux one a new group waits for (`useRestart`). */
     restarts: restart,
     dockerTest,
     setDockerTest,

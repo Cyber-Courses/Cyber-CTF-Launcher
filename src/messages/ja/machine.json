@@ -329,7 +329,15 @@
     "linuxPostInstall": "Docker Engine のインストール後、ユーザーが実行できるようにしてサービスを起動します：",
     "linuxDesktopKvm": "Docker Desktop は仮想マシン上で動作します。Linux では、まずユーザーに KVM へのアクセス権が必要です：",
     "linuxRelog": "その後、一度ログアウトしてから再ログインしてください。",
-    "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。"
+    "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。",
+    "reboot": {
+      "kvm": "このセッションの開始後にアカウントが kvm グループに追加されました。{engine} が KVM を使えるよう、コンピューターを再起動してください。",
+      "now": "コンピューターを再起動",
+      "restarting": "コンピューターを再起動しています…",
+      "confirmTitle": "今すぐコンピューターを再起動しますか？",
+      "confirmBody": "開いているアプリは保存されずに閉じます。先に作業を保存してください。再度サインインしたら Cyber CTF を開き直してください。完了済みの項目は完了と表示されます。",
+      "failed": "コンピューターを再起動できませんでした"
+    }
   },
   "vm": {
     "noHypervisor": "このマシンに適用できるローカルのハイパーバイザーはありません。VM ラボは代わりにサーバー（ESXi / Proxmox）で実行できます。",

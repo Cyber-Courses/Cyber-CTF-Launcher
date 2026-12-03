@@ -329,7 +329,15 @@
     "linuxPostInstall": "Depois que o Docker Engine for instalado, permita que seu usuário o rode e inicie o serviço:",
     "linuxDesktopKvm": "O Docker Desktop roda em uma máquina virtual: no Linux, seu usuário precisa primeiro de acesso ao KVM:",
     "linuxRelog": "Depois saia da sessão e entre de novo.",
-    "trademarks": "Docker e o logotipo do Docker são marcas registradas da Docker, Inc. Os nomes das outras engines pertencem aos respectivos donos. O Cyber CTF não é afiliado a nenhum deles."
+    "trademarks": "Docker e o logotipo do Docker são marcas registradas da Docker, Inc. Os nomes das outras engines pertencem aos respectivos donos. O Cyber CTF não é afiliado a nenhum deles.",
+    "reboot": {
+      "kvm": "Sua conta entrou no grupo kvm depois que esta sessão começou. Reinicie o computador para que o {engine} possa usar o KVM.",
+      "now": "Reiniciar o computador",
+      "restarting": "Seu computador está reiniciando…",
+      "confirmTitle": "Reiniciar o computador agora?",
+      "confirmBody": "Os apps abertos fecham sem salvar: salve seu trabalho antes. Depois de entrar de novo, abra o Cyber CTF outra vez: o que já foi feito aparece como feito.",
+      "failed": "Não foi possível reiniciar o computador"
+    }
   },
   "vm": {
     "noHypervisor": "Nenhum hypervisor local se aplica a esta máquina. Você pode rodar labs de VM num Servidor (ESXi / Proxmox).",

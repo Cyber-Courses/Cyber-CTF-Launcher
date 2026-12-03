@@ -329,7 +329,15 @@
     "linuxPostInstall": "After Docker Engine installs, let your user run it and start the service:",
     "linuxDesktopKvm": "Docker Desktop runs in a virtual machine: on Linux, your user needs access to KVM first:",
     "linuxRelog": "Then log out and back in.",
-    "trademarks": "Docker and the Docker logo are trademarks of Docker, Inc. Other engine names belong to their respective owners. Cyber CTF isn't affiliated with any of them."
+    "trademarks": "Docker and the Docker logo are trademarks of Docker, Inc. Other engine names belong to their respective owners. Cyber CTF isn't affiliated with any of them.",
+    "reboot": {
+      "kvm": "Your account joined the kvm group after this session started. Restart your computer so {engine} can use KVM.",
+      "now": "Restart computer",
+      "restarting": "Your computer is restarting…",
+      "confirmTitle": "Restart your computer now?",
+      "confirmBody": "Open apps close without saving: save your work first. After you sign back in, open Cyber CTF again: what’s already done shows as done.",
+      "failed": "Couldn’t restart your computer"
+    }
   },
   "vm": {
     "noHypervisor": "No local hypervisor applies to this machine. You can run VM labs on a Server (ESXi / Proxmox) instead.",

@@ -51,6 +51,12 @@ pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFea
     wsl::machine_restart(AppDirs::from(&app), reason, feature).await
 }
 
+/// Restarts this Linux computer now, for a group joined since the session started (kvm).
+#[tauri::command]
+pub async fn machine_reboot() -> Result<()> {
+    crate::machine::system::reboot::machine_reboot().await
+}
+
 /// Makes `engine` Docker's current context.
 #[tauri::command]
 pub async fn docker_use_engine(engine: String) -> Result<()> {

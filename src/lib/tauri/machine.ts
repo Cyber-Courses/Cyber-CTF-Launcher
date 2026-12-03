@@ -75,6 +75,8 @@ export const machineOpenSetup = (step?: string, provider?: Provider) => invokeUn
 /** Restarts Windows in a few seconds, to finish turning `feature` on (WSL 2, Hyper-V); `reason` is
  *  the note Windows shows meanwhile. Windows only. */
 export const machineRestart = (reason: string, feature: WindowsFeature) => invokeUnit("machine_restart", { reason, feature });
+/** Restarts this Linux computer now (`systemctl reboot`), for a group joined since the session started. */
+export const machineReboot = () => invokeUnit("machine_reboot");
 
 /** Assisted one-click install of a lab dependency, streaming the installer output. */
 /** Installs `dependency`, streaming its log and what each step asks of the player. It accepts
