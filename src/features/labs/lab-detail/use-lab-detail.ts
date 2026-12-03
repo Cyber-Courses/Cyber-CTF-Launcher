@@ -10,7 +10,7 @@ import { useCloudPreview } from "@/features/labs/cloud-panel";
 import { removing, restartTarget } from "@/features/labs/lab-detail/lab-state";
 import { labRuntime } from "@/features/labs/lab-runtime";
 import { CALLED_OFF } from "@/features/labs/lab-operations";
-import { placeOf } from "@/features/labs/place";
+import { placeOf, targetPlace } from "@/features/labs/place";
 import { useObjectives } from "@/features/labs/objectives/use-objectives";
 import { useLabPageState } from "@/features/labs/lab-detail/use-lab-page-state";
 import { useLabScreen } from "@/features/labs/lab-detail/use-lab-screen";
@@ -153,8 +153,12 @@ export function useLabDetail(p: LabDetailProps) {
   const restart = () => restartTarget(status, run.hosts, runtime, run.runOn, run.perMachine?.provider ?? null);
   const { resetting, reset } = useLabReset(p.onStop, p.onStart, restart, clearCheck);
   const startOn = (target: RunTarget) => void p.onStart(target);
-  // Where it runs, said the same way by the header, Details and the diagram's host card.
-  const place = placeOf(status, s.isDocker, p.dockerEngine ?? null, run.hosts);
+  // Where it runs, said the same way by the header, Details and the diagram's host card. While
+  // it isn't up (starting, or a start that failed), where this start heads: the status still
+  // names the last run's place until the runner records the new one.
+  const recorded = placeOf(status, s.isDocker, p.dockerEngine ?? null, run.hosts);
+  const heading = !s.running && !s.parked && !s.interrupted ? targetPlace(run.runOn, s.isDocker, p.dockerEngine ?? null) : null;
+  const place = heading ?? recorded;
   return {
     s,
     busy: deploy.busy,
