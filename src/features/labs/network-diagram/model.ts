@@ -64,9 +64,11 @@ export const publishHandle = (published: number) => `pub-${String(published)}`;
  *  ports. Container ports none of them claims are left out: they are the image's own EXPOSE
  *  defaults (a MySQL image exposes 3306/33060 even when the lab's database listens on 3207),
  *  not lab services, and listing them as "other ports" only sends the player to doors that
- *  aren't open. With nothing declared, one row: what the machine is, its look, every port. */
+ *  aren't open. With nothing declared, one row: what the machine is, its look, every port; none
+ *  when it would name nothing (a plain "service" with no port, as a setup self-test's containers). */
 export function serviceRows(m: Machine, ports: Port[], fallback: ServiceType): ServiceRow[] {
   const declared = m.services;
+  if (declared.length === 0 && ports.length === 0 && fallback === "service") return [];
   if (declared.length === 0) return [{ title: serviceLabel(fallback), type: fallback, label: serviceLabel(fallback), ports }];
   const byTarget = (n: number) => ports.find((p) => (p.target || p.published) === n) ?? { published: 0, target: n };
   return declared.map((d) => ({ title: d.name, type: declaredType(d.kind), label: d.kind || serviceLabel("service"), ports: d.ports.map(byTarget) }));

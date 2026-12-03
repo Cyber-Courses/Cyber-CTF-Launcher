@@ -259,6 +259,13 @@ describe("model helpers: edges", () => {
     expect(serviceType("seed-data")).toBe("worker");
   });
 
+  it("draws no service row that would name nothing: a plain service with no declared service and no port", () => {
+    const m = { name: "test-a", state: "running", ip: "", ports: [], interfaces: [], services: [], infra: false, console: null } as unknown as Machine;
+    expect(serviceRows(m, [], "service")).toEqual([]);
+    // What the machine is (by its name) is still worth a row.
+    expect(serviceRows(m, [], "cache").map((r) => r.title)).toEqual(["cache"]);
+  });
+
   it("a declared kind outside the known looks keeps its own word on the row", () => {
     const m = machine("x", { services: [{ name: "ldap", kind: "Directory", ports: [389] }] });
     const [row] = serviceRows(m, [{ published: 0, target: 389 }], "service");

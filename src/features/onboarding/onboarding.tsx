@@ -24,6 +24,7 @@ import { useOnboardingAuth } from "@/features/onboarding/use-onboarding";
 import { useMachineReport, type MachineReport } from "@/features/machine/use-machine-report";
 import { useResumedStepper } from "@/features/onboarding/use-resumed-stepper";
 import { useT } from "@/lib/i18n";
+import { cn } from "@/lib/class-names";
 
 export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const t = useT();
@@ -37,7 +38,8 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const icon = isMachineStep(step) && machine.report !== null ? stepMeta(step, machine.report, t).icon : undefined;
 
   return (
-    <OnboardingFrame onSkip={step === "done" ? null : onComplete}>
+    // The tests draw their diagram beside their steps, as the setup window does: a wider column.
+    <OnboardingFrame onSkip={step === "done" ? null : onComplete} wide={step === "docker-test" || step === "vm-test"}>
       {/* The mark, then the step position: dots and a mono "3 / 9 · Step name". */}
       <div className="flex shrink-0 flex-col items-center">
         <CtfMark className="size-12" />
@@ -56,8 +58,9 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   );
 }
 
-/** The window: a draggable title bar with Skip (`onSkip`, none on the last step), and the step column. */
-function OnboardingFrame({ onSkip, children }: { onSkip: (() => void) | null; children: ReactNode }) {
+/** The window: a draggable title bar with Skip (`onSkip`, none on the last step), and the step
+ *  column (`wide` for a test's diagram and steps side by side). */
+function OnboardingFrame({ onSkip, wide = false, children }: { onSkip: (() => void) | null; wide?: boolean; children: ReactNode }) {
   const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
@@ -71,10 +74,13 @@ function OnboardingFrame({ onSkip, children }: { onSkip: (() => void) | null; ch
 
       {/* One fixed-height column (centred in a tall window): the step scrolls inside it and its
           footer is pinned to the bottom, so the buttons stay in view and in place from step to
-          step. The scroller spans the window, so its scrollbar sits on the window's edge. */}
+          step. The scroller spans the window, so its scrollbar sits on the window's edge. A large
+          window (a maximized one) gets a larger column, so a test's diagram and steps fit. */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="my-auto flex max-h-[50rem] min-h-0 flex-1 flex-col overflow-y-auto px-6 [scrollbar-gutter:stable_both-edges]">
-          <div className="mx-auto flex min-h-full w-full max-w-lg flex-col pt-6">{children}</div>
+        <div className="my-auto flex max-h-[50rem] min-h-0 [@media(min-height:64rem)]:max-h-[68rem] flex-1 flex-col overflow-y-auto px-6 [scrollbar-gutter:stable_both-edges]">
+          <div className={cn("mx-auto flex min-h-full w-full flex-col pt-6 transition-[max-width]", wide ? "max-w-2xl xl:max-w-4xl" : "max-w-lg xl:max-w-xl")}>
+            {children}
+          </div>
         </div>
       </div>
     </div>

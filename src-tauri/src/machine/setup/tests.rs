@@ -139,6 +139,12 @@ fn a_docker_daemon_refusing_this_account_asks_for_a_new_login_last() {
 }
 
 #[test]
+fn docker_desktop_on_linux_asks_for_the_new_login_its_kvm_group_waits_for() {
+    let r = shapes::debian_desktop_waits_for_kvm();
+    assert_eq!(r.setup.engines.iter().find(|e| e.engine == Engine::DockerDesktop).unwrap().actions, [Action::Relogin]);
+}
+
+#[test]
 fn installed_libvirt_needs_only_its_plugin_and_one_that_cant_run_is_passed_over() {
     let r = shapes::debian_libvirt_without_plugin();
     assert_eq!(steps(&plan_of(&r, &wanted(&[SetupPath::Vm], &[Provider::Libvirt]))), ["plugin:vagrant-libvirt: plugin vagrant-libvirt"]);

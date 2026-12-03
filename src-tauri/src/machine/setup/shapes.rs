@@ -176,6 +176,16 @@ pub(crate) fn debian_docker_denied() -> SystemReport {
     })
 }
 
+/// Debian with Docker Desktop installed and stopped, the account in the kvm group since it logged
+/// in: Docker Desktop's VM opens `/dev/kvm`, so the new login comes before its start.
+pub(crate) fn debian_desktop_waits_for_kvm() -> SystemReport {
+    with(bare_debian(), false, |r| {
+        r.docker = found("Docker version 28.4.0, build d8eb465");
+        r.docker_engines_installed = vec![Engine::DockerDesktop];
+        r.groups_pending = vec!["kvm".into()];
+    })
+}
+
 /// Debian with libvirt and Vagrant installed, the vagrant-libvirt plugin not yet.
 pub(crate) fn debian_libvirt_without_plugin() -> SystemReport {
     with(bare_debian(), false, |r| hypervisor(r, Provider::Libvirt, false))
@@ -321,6 +331,7 @@ pub(crate) fn all() -> Vec<(&'static str, SystemReport)> {
         ("windowsHypervWaitsForRestart", windows_hyperv_waits_for_restart()),
         ("bareDebian", bare_debian()),
         ("debianDockerDenied", debian_docker_denied()),
+        ("debianDesktopWaitsForKvm", debian_desktop_waits_for_kvm()),
         ("debianLibvirtWithoutPlugin", debian_libvirt_without_plugin()),
         ("debianLibvirtWithoutKvm", debian_libvirt_without_kvm()),
         ("debianLibvirtAwaitsRelogin", debian_libvirt_awaits_relogin()),

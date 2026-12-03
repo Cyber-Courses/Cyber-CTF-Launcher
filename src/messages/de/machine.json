@@ -162,6 +162,12 @@
       "containerA": "test-a",
       "containerB": "test-b",
       "network": "test"
+    },
+    "steps": "Schritte",
+    "diagram": {
+      "waiting": "Das Test-Lab erscheint hier, sobald es startet.",
+      "removed": "Test-Lab entfernt: Auf diesem Rechner bleibt nichts zurück.",
+      "notStarted": "Das Test-Lab ist nicht gestartet."
     }
   },
   "setup": {
@@ -337,7 +343,15 @@
     "linuxDesktopKvm": "Docker Desktop läuft in einer virtuellen Maschine: Unter Linux braucht dein Benutzer zuerst Zugriff auf KVM:",
     "linuxRelog": "Melde dich dann ab und wieder an.",
     "trademarks": "Docker und das Docker-Logo sind Marken von Docker, Inc. Andere Engine-Namen gehören ihren jeweiligen Inhabern. Cyber CTF ist mit keinem davon verbunden.",
-    "ready": "{engine} läuft, und Container-Labs verwenden sie."
+    "ready": "{engine} läuft, und Container-Labs verwenden sie.",
+    "reboot": {
+      "kvm": "Dein Konto ist der Gruppe kvm beigetreten, nachdem diese Sitzung begonnen hat. Starte den Computer neu, damit {engine} KVM nutzen kann.",
+      "now": "Computer neu starten",
+      "restarting": "Dein Computer wird neu gestartet…",
+      "confirmTitle": "Computer jetzt neu starten?",
+      "confirmBody": "Offene Apps werden ohne Speichern geschlossen: Speichere zuerst deine Arbeit. Nach der Anmeldung öffnet sich Cyber CTF wieder bei diesem Schritt.",
+      "failed": "Der Computer konnte nicht neu gestartet werden"
+    }
   },
   "vm": {
     "noHypervisor": "Für diesen Rechner gibt es keinen passenden lokalen Hypervisor. Du kannst VM-Labs stattdessen auf einem Server (ESXi / Proxmox) ausführen.",

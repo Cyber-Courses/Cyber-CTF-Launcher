@@ -23,6 +23,10 @@ import { HypervStep } from "@/features/machine/setup-steps/hyperv-step";
 import { VagrantStep } from "@/features/machine/setup-steps/vagrant-step";
 import { WslStep } from "@/features/machine/setup-steps/wsl-step";
 import { useT } from "@/lib/i18n";
+import { ChoiceAction } from "@/components/ui/choice-card";
+import { getActions } from "@/features/machine/setup-steps/plan";
+import { RestartForGroup } from "@/features/machine/setup-steps/restart-for-group";
+import { unavailableText } from "@/features/machine/unavailable";
 
 /** The body of one setup step (no header, no nav: the flow draws those). */
 export function MachineStepBody({ step, report, setup }: { step: MachineStep; report: SystemReport; setup: MachineSetupState }) {
@@ -91,7 +95,16 @@ function VmTestStep({ report, setup }: { report: SystemReport; setup: MachineSet
   const t = useT();
   const preferred = useVmProvider();
   if (!hasHypervisor(report)) return <Skipped title={t("machine.body.nothingToTest")} reason={t("machine.body.noHypervisor")} />;
-  const provider = chosenHypervisor(report, setup)?.provider ?? null;
+  const choice = chosenHypervisor(report, setup);
+  const provider = choice?.provider ?? null;
+  // Its group joined since the session started (libvirt): the test waits for the restart that
+  // applies it, rather than booting a VM that can't start yet.
+  if (choice?.reason && report.os === "linux" && provider && getActions(report, provider).at(0)?.kind === "relogin")
+    return (
+      <ChoiceAction>
+        <RestartForGroup setup={setup} message={unavailableText(choice.reason, t)} />
+      </ChoiceAction>
+    );
   return (
     <SelfTest
       kind="vm"

@@ -3,7 +3,7 @@ import type { SystemReport } from "./SystemReport";
 
 /** Machines as the machine check reports them, with the setup options the core works out for each (Rust's
  *  `machine::setup::shapes`): what the setup window's tests render it on. */
-export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | "windowsDockerStopped" | "windowsHypervWaitsForRestart" | "bareDebian" | "debianDockerDenied" | "debianLibvirtWithoutPlugin" | "debianLibvirtWithoutKvm" | "debianLibvirtAwaitsRelogin" | "debianQemuAwaitsRelogin" | "debianQemuWithoutMkisofs" | "debianLibvirtWithoutVirtiofsd" | "debianQemuWithoutVirtiofsd" | "bareFedora" | "bareArch" | "macDockerWithoutVagrant" | "macTwoEngines" | "macVmwareWithoutItsParts" | "macReady", SystemReport> = {
+export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | "windowsDockerStopped" | "windowsHypervWaitsForRestart" | "bareDebian" | "debianDockerDenied" | "debianDesktopWaitsForKvm" | "debianLibvirtWithoutPlugin" | "debianLibvirtWithoutKvm" | "debianLibvirtAwaitsRelogin" | "debianQemuAwaitsRelogin" | "debianQemuWithoutMkisofs" | "debianLibvirtWithoutVirtiofsd" | "debianQemuWithoutVirtiofsd" | "bareFedora" | "bareArch" | "macDockerWithoutVagrant" | "macTwoEngines" | "macVmwareWithoutItsParts" | "macReady", SystemReport> = {
   "bareWindows": {
     "os": "windows",
     "arch": "x86_64",
@@ -1553,6 +1553,331 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "actions": [
             {
               "kind": "relogin"
+            }
+          ]
+        },
+        {
+          "engine": "colima",
+          "actions": [
+            {
+              "kind": "manual",
+              "interactions": [
+                {
+                  "kind": "downloadByHand",
+                  "vendor": "Colima",
+                  "url": "https://github.com/abiosoft/colima"
+                }
+              ],
+              "reason": "vendor",
+              "dependency": null,
+              "url": "https://github.com/abiosoft/colima"
+            }
+          ]
+        }
+      ],
+      "hypervisor": "virtualbox",
+      "hypervisors": [
+        {
+          "provider": "virtualbox",
+          "get": [
+            {
+              "kind": "install",
+              "dependency": "virtualbox",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                }
+              ]
+            }
+          ],
+          "vagrant": [
+            {
+              "kind": "install",
+              "dependency": "vagrant",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "provider": "vmware_desktop",
+          "get": [
+            {
+              "kind": "manual",
+              "interactions": [
+                {
+                  "kind": "downloadByHand",
+                  "vendor": "Broadcom",
+                  "url": "https://support.broadcom.com/group/ecx/productdownloads?subfamily=VMware%20Workstation%20Pro&freeDownloads=true"
+                }
+              ],
+              "reason": "vendor",
+              "dependency": null,
+              "url": "https://support.broadcom.com/group/ecx/productdownloads?subfamily=VMware%20Workstation%20Pro&freeDownloads=true"
+            }
+          ],
+          "vagrant": [
+            {
+              "kind": "install",
+              "dependency": "vagrant",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "provider": "libvirt",
+          "get": [
+            {
+              "kind": "install",
+              "dependency": "libvirt",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                },
+                {
+                  "kind": "relogin"
+                }
+              ]
+            }
+          ],
+          "vagrant": [
+            {
+              "kind": "install",
+              "dependency": "vagrant",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                }
+              ]
+            },
+            {
+              "kind": "plugin",
+              "plugin": "vagrant-libvirt"
+            }
+          ]
+        },
+        {
+          "provider": "qemu",
+          "get": [
+            {
+              "kind": "install",
+              "dependency": "qemu",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                },
+                {
+                  "kind": "relogin"
+                }
+              ]
+            }
+          ],
+          "vagrant": [
+            {
+              "kind": "install",
+              "dependency": "vagrant",
+              "interactions": [
+                {
+                  "kind": "adminPassword",
+                  "via": "pkexec"
+                }
+              ]
+            },
+            {
+              "kind": "plugin",
+              "plugin": "vagrant-qemu"
+            }
+          ]
+        }
+      ],
+      "ownInstalls": []
+    }
+  },
+  "debianDesktopWaitsForKvm": {
+    "os": "linux",
+    "arch": "x86_64",
+    "pkgManager": {
+      "name": "apt",
+      "installed": true,
+      "version": "apt 2.9.8 (amd64)"
+    },
+    "docker": {
+      "installed": true,
+      "version": "Docker version 28.4.0, build d8eb465"
+    },
+    "dockerRunning": false,
+    "dockerDenied": false,
+    "dockerDeniedHint": null,
+    "dockerEngine": null,
+    "dockerEnginesRunning": [],
+    "dockerEngines": [],
+    "dockerEnginesInstalled": [
+      "docker-desktop"
+    ],
+    "dockerCompose": {
+      "installed": false,
+      "version": null
+    },
+    "vagrant": {
+      "installed": false,
+      "version": null
+    },
+    "terraform": {
+      "installed": false,
+      "version": null
+    },
+    "ovftool": {
+      "installed": false,
+      "version": null
+    },
+    "ovftoolLocation": null,
+    "cloudClis": {
+      "aws": {
+        "installed": false,
+        "version": null
+      },
+      "azure": {
+        "installed": false,
+        "version": null
+      },
+      "gcloud": {
+        "installed": false,
+        "version": null
+      }
+    },
+    "vmProviders": [
+      {
+        "provider": "virtualbox",
+        "remote": false,
+        "available": false,
+        "hypervisor": false,
+        "plugin": null,
+        "pluginInstalled": true,
+        "utility": null,
+        "needs": [
+          "vagrant"
+        ],
+        "reason": {
+          "code": "vagrantMissing"
+        },
+        "accountLacks": null
+      },
+      {
+        "provider": "vmware_desktop",
+        "remote": false,
+        "available": false,
+        "hypervisor": false,
+        "plugin": "vagrant-vmware-desktop",
+        "pluginInstalled": false,
+        "utility": "missing",
+        "needs": [
+          "vagrant",
+          "vmwareUtility",
+          "plugin"
+        ],
+        "reason": {
+          "code": "vagrantMissing"
+        },
+        "accountLacks": null
+      },
+      {
+        "provider": "libvirt",
+        "remote": false,
+        "available": false,
+        "hypervisor": false,
+        "plugin": "vagrant-libvirt",
+        "pluginInstalled": false,
+        "utility": null,
+        "needs": [
+          "vagrant",
+          "plugin"
+        ],
+        "reason": {
+          "code": "vagrantMissing"
+        },
+        "accountLacks": null
+      },
+      {
+        "provider": "qemu",
+        "remote": false,
+        "available": false,
+        "hypervisor": false,
+        "plugin": "vagrant-qemu",
+        "pluginInstalled": false,
+        "utility": null,
+        "needs": [
+          "vagrant",
+          "plugin"
+        ],
+        "reason": {
+          "code": "vagrantMissing"
+        },
+        "accountLacks": null
+      },
+      {
+        "provider": "vmware_esxi",
+        "remote": true,
+        "available": false,
+        "hypervisor": null,
+        "plugin": "vagrant-vmware-esxi",
+        "pluginInstalled": false,
+        "utility": null,
+        "needs": [
+          "vagrant",
+          "plugin"
+        ],
+        "reason": {
+          "code": "vagrantMissing"
+        },
+        "accountLacks": null
+      }
+    ],
+    "readyHypervisors": [],
+    "wsl": null,
+    "groupsPending": [
+      "kvm"
+    ],
+    "setup": {
+      "wsl": [],
+      "recommendedEngine": "docker-engine",
+      "engine": "docker-engine",
+      "engines": [
+        {
+          "engine": "docker-desktop",
+          "actions": [
+            {
+              "kind": "relogin"
+            }
+          ]
+        },
+        {
+          "engine": "docker-engine",
+          "actions": [
+            {
+              "kind": "manual",
+              "interactions": [
+                {
+                  "kind": "downloadByHand",
+                  "vendor": "Docker Engine",
+                  "url": "https://docs.docker.com/engine/install/"
+                }
+              ],
+              "reason": "vendor",
+              "dependency": null,
+              "url": "https://docs.docker.com/engine/install/"
             }
           ]
         },

@@ -162,6 +162,12 @@
       "containerA": "teste-a",
       "containerB": "teste-b",
       "network": "test"
+    },
+    "steps": "Etapas",
+    "diagram": {
+      "waiting": "O lab de teste aparece aqui quando inicia.",
+      "removed": "Lab de teste removido: nada ficou nesta máquina.",
+      "notStarted": "O lab de teste não iniciou."
     }
   },
   "setup": {
@@ -337,7 +343,15 @@
     "linuxDesktopKvm": "O Docker Desktop roda em uma máquina virtual: no Linux, seu usuário precisa primeiro de acesso ao KVM:",
     "linuxRelog": "Depois saia da sessão e entre de novo.",
     "trademarks": "Docker e o logotipo do Docker são marcas registradas da Docker, Inc. Os nomes das outras engines pertencem aos respectivos donos. O Cyber CTF não é afiliado a nenhum deles.",
-    "ready": "{engine} está rodando, e os labs de contêiner a usam."
+    "ready": "{engine} está rodando, e os labs de contêiner a usam.",
+    "reboot": {
+      "kvm": "Sua conta entrou no grupo kvm depois que esta sessão começou. Reinicie o computador para que o {engine} possa usar o KVM.",
+      "now": "Reiniciar o computador",
+      "restarting": "Seu computador está reiniciando…",
+      "confirmTitle": "Reiniciar o computador agora?",
+      "confirmBody": "Os apps abertos fecham sem salvar: salve seu trabalho antes. Depois de entrar de novo, o Cyber CTF abre outra vez nesta etapa.",
+      "failed": "Não foi possível reiniciar o computador"
+    }
   },
   "vm": {
     "noHypervisor": "Nenhum hypervisor local se aplica a esta máquina. Você pode rodar labs de VM num Servidor (ESXi / Proxmox).",

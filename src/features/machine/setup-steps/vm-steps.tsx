@@ -15,6 +15,7 @@ import { unavailableText } from "@/features/machine/unavailable";
 import { openExternal } from "@/lib/failure";
 import { confirmDestructive } from "@/lib/confirm";
 import { useT, type T } from "@/lib/i18n";
+import { RestartForGroup } from "@/features/machine/setup-steps/restart-for-group";
 import { DownloadByHand, downloadOf } from "@/features/machine/download-by-hand";
 import { needsHypervRights } from "@/features/machine/hypervisor-addons";
 
@@ -56,6 +57,11 @@ export function VmStep({ report, setup }: { report: SystemReport; setup: Machine
           just joined): why, as the Machine page says. */}
       {first?.kind === "shareVirtualization" ? (
         <ShareVirtualization choice={choice} setup={setup} />
+      ) : first?.kind === "relogin" && report.os === "linux" && choice.reason ? (
+        // libvirt's group, joined since the session started: the restart that applies it.
+        <ChoiceAction>
+          <RestartForGroup setup={setup} message={unavailableText(choice.reason, t)} />
+        </ChoiceAction>
       ) : choice.hypervisor === true && needsHypervRights(choice) ? null /* the Hyper-V step's */ : (
         (cantRun(report, choice) || first?.kind === "relogin") &&
         choice.reason && (

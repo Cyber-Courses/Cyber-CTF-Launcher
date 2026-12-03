@@ -2460,9 +2460,16 @@ areas:
           - linux
         host: true
         commands:
+          - machine_reboot
           - machine_restart
         tests:
           unit:
+            - src-tauri/src/machine/system/reboot.rs > linux_restarts_through_systemd
+            - src-tauri/src/machine/system/reboot.rs > a_refused_restart_says_so
+            - src-tauri/src/machine/system/reboot.rs > restarting_this_way_is_refused_off_linux
+            - src/features/machine/setup-steps/follows-the-plan.test.tsx > offers the restart Docker Desktop's kvm group waits for on Linux, asked first, instead of a start
+            - src/features/machine/setup-steps/follows-the-plan.test.tsx > restarts for the kvm group only on the system dialog's yes
+            - src/features/machine/setup-steps/follows-the-plan.test.tsx > offers the restart libvirt's new group waits for, and the VM test waits for it instead of failing
             - src-tauri/src/machine/system/wsl/tests.rs > a_restart_is_scheduled_once_whoever_asks
             - src-tauri/src/machine/system/wsl/tests.rs > a_failed_restart_takes_back_what_it_wrote_and_can_be_tried_again
             - src-tauri/src/machine/system/wsl/tests.rs > the_app_reopens_by_its_path_or_its_store_package

@@ -171,14 +171,14 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
   const state = useContext(MachineStates).get(data.hostname) ?? data.state;
   const running = state === "running";
   return (
-    <div className="topology-node computer-node">
+    <div className="topology-node computer-node" data-off={!running && state !== "starting" && state !== "created" ? "" : undefined}>
       <PortHandles accent={meta.color} sides={pivot} />
       <div className="computer-header">
         <div className="computer-name">
           <Monitor size={15} />
           <span className="mono">{data.hostname}</span>
         </div>
-        <span className={running ? "running" : "running idle"} data-state={running ? "running" : "idle"}>
+        <span className={running ? "running" : "running idle"} data-state={running ? "running" : state === "starting" ? "starting" : "idle"}>
           <i /> {stateLabel(t, state, running)}
         </span>
       </div>
@@ -193,15 +193,18 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
           ))}
         </div>
       ) : (
-        <div className="computer-ip mono">{isIp(ip) ? <CopyText text={ip}>{ip}</CopyText> : ip || t("diagram.computer.resolving")}</div>
+        // No address: no line, as no service gets no row (a "resolving" might never end).
+        ip && <div className="computer-ip mono">{isIp(ip) ? <CopyText text={ip}>{ip}</CopyText> : ip}</div>
       )}
       {/* With declared services, what the machine is moves up here: the rows below name the services. */}
-      {data.rows.length > 1 || data.rows[0]?.title !== data.kind ? <div className="computer-image mono">{data.kind}</div> : null}
-      <div className="service-rows">
-        {data.rows.map((r) => (
-          <ServiceChip key={r.title} row={r} ip={ip} />
-        ))}
-      </div>
+      {data.rows.length > 1 || (data.rows.length === 1 && data.rows[0].title !== data.kind) ? <div className="computer-image mono">{data.kind}</div> : null}
+      {data.rows.length > 0 && (
+        <div className="service-rows">
+          {data.rows.map((r) => (
+            <ServiceChip key={r.title} row={r} ip={ip} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

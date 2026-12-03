@@ -59,6 +59,7 @@ const COMMANDS: &[&str] = &[
     "linger_quit",
     "machine_metrics",
     "machine_open_setup",
+    "machine_reboot",
     "machine_restart",
     "reopen_at_next_sign_in",
     "machine_selftest",

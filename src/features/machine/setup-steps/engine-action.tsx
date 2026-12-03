@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type SystemReport } from "@/lib/tauri";
 import { type Engine } from "@/features/machine/setup-steps/engines";
+import { RestartForGroup } from "@/features/machine/setup-steps/restart-for-group";
 import { BusyLabel } from "@/features/machine/setup-steps/parts";
 import { GetButton, StartEngine } from "@/features/machine/setup-steps/start-engine";
 import { engineActions } from "@/features/machine/setup-steps/plan";
@@ -31,8 +32,9 @@ export function EngineAction(props: ActionProps) {
   switch (action?.kind) {
     case "useEngine":
       return <SwitchEngine {...props} />;
-    case "startEngine":
     case "relogin":
+      return props.choice.id === "docker-desktop" && props.report.os === "linux" ? <RestartForKvm {...props} /> : <StartEngine {...props} />;
+    case "startEngine":
       return <StartEngine {...props} />;
     case "install":
       return <InstallEngine {...props} />;
@@ -41,6 +43,13 @@ export function EngineAction(props: ActionProps) {
     default:
       return null;
   }
+}
+
+/** Docker Desktop on Linux waits for the kvm group the account joined since its session started:
+ *  the step offers the restart instead of a start that can't work yet. */
+function RestartForKvm({ setup, choice }: ActionProps) {
+  const t = useT();
+  return <RestartForGroup setup={setup} message={t("machine.engine.reboot.kvm", { engine: choice.name })} />;
 }
 
 function SwitchEngine({ report, choice, engines, actions }: ActionProps) {

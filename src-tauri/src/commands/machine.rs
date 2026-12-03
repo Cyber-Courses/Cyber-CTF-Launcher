@@ -52,6 +52,12 @@ pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFea
     wsl::machine_restart(AppDirs::from(&app), reason, feature).await
 }
 
+/// Restarts this Linux computer now, for a group joined since the session started (kvm).
+#[tauri::command]
+pub async fn machine_reboot() -> Result<()> {
+    crate::machine::system::reboot::machine_reboot().await
+}
+
 /// Opens this app once at the next sign-in, while the setup waits for a restart or a new login
 /// (see [`reopen::register`]); whether it was written.
 #[tauri::command]
@@ -275,6 +281,7 @@ mod tests {
         assert!(serde_json::to_value(&report).unwrap().is_object());
         let _ = machine_metrics().await;
         assert!(machine_restart(app(), "WSL 2".into(), WindowsFeature::Wsl).await.is_err() || cfg!(windows));
+        assert!(!reopen_at_next_sign_in(), "a unit test never registers a reopen");
         assert!(docker_use_engine("colima".into()).await.is_err());
         assert!(docker_start_engine("colima".into()).await.is_err());
         assert_eq!(image_download_size("not an image!".into()).await, None, "refused before any registry is asked");
