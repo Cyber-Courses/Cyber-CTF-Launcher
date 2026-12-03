@@ -478,17 +478,14 @@ describe("LabRow", () => {
     expect(screen.queryByRole("button", { name: "Open Invoice portal API" })).toBeNull();
   });
 
-  it("opens a running lab's URL and asks before stopping it", async () => {
+  it("offers a running lab only Delete, which asks first: what it serves opens from its page", async () => {
     let yes = false;
     const calls = installTauri({ "plugin:dialog|message": (a) => answersDialog(yes)(a) });
     const user = userEvent.setup();
     const h = renderRow({ status: running() });
     expect(screen.getByText("Running")).toBeTruthy();
     expect(screen.getByText("Medium")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /^Open$/ }));
-    await flush();
-    expect(calls.find((c) => c.cmd.includes("opener"))?.args).toMatchObject({ url: "http://127.0.0.1:8080" });
-    expect(h.onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^Open$/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     const [asked] = dialogsAsked(calls);
@@ -661,8 +658,8 @@ describe("LabRow", () => {
     expect(open.textContent).toBe("Invoice portal API");
     expect(open.querySelector("button, a, [role=button], [tabindex]")).toBeNull();
     expect(document.querySelector("[role=button]")).toBeNull();
-    const [openUrl, stop] = [screen.getByRole("button", { name: /^Open$/ }), screen.getByRole("button", { name: "Delete" })];
-    expect(open.contains(openUrl) || open.contains(stop)).toBe(false);
+    const stop = screen.getByRole("button", { name: "Delete" });
+    expect(open.contains(stop)).toBe(false);
     // Its ::after stretches over the row (the positioned box); the actions are drawn above it.
     expect(open.className).toContain("after:absolute");
     expect(open.closest(".relative")?.contains(stop)).toBe(true);
@@ -672,8 +669,6 @@ describe("LabRow", () => {
     expect(document.activeElement).toBe(open);
     await user.keyboard("{Enter}");
     expect(h.onOpen).toHaveBeenCalledTimes(1);
-    await user.tab();
-    expect(document.activeElement).toBe(openUrl);
     await user.tab();
     expect(document.activeElement).toBe(stop);
     await user.keyboard("{Enter}");

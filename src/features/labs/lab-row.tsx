@@ -117,7 +117,6 @@ function RowLine(props: LabRowProps & { onAskStop: () => void }) {
       {/* Starting happens on the lab's own page, where you pick where to run; the row opens it. */}
       <span className="relative z-[1] flex items-center justify-end gap-1.5">
         <RowAction
-          url={status?.url ?? null}
           state={{ running, parked, busy, doing, setup, connectCloud }}
           loggedIn={props.loggedIn}
           onLogin={props.onLogin}

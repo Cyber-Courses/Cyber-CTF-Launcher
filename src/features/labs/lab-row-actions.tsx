@@ -1,10 +1,10 @@
 "use client";
 
 import { type ButtonHTMLAttributes } from "react";
-import { ExternalLink, LogIn, Wrench } from "lucide-react";
+import { LogIn, Wrench } from "lucide-react";
 import { machineOpenSetup, serverOpenSetup, type LabStatus } from "@/lib/tauri";
 import { Button } from "@/components/ui/button";
-import { openExternal, tell } from "@/lib/failure";
+import { tell } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 // A lab list row's action (see LabRow).
@@ -29,8 +29,6 @@ type RowActionState = {
 };
 
 type RowActionProps = {
-  /** The running lab's address, for Open. */
-  url: string | null;
   state: RowActionState;
   loggedIn: boolean;
   onLogin?: () => Promise<boolean>;
@@ -41,11 +39,11 @@ type RowActionProps = {
   onResume?: () => void;
 };
 
-/** The row action: Open and Stop while it runs, Resume when parked, setup or sign-in when needed. */
+/** The row action: Delete while it runs, Resume when parked, setup or sign-in when needed. */
 export function RowAction(p: RowActionProps) {
   const t = useT();
   const { running, parked, busy, doing, setup, connectCloud } = p.state;
-  if (running) return <RunningActions url={p.url} busy={busy} doing={doing} onStop={p.onStop} />;
+  if (running) return <RunningActions busy={busy} doing={doing} onStop={p.onStop} />;
   if (parked) return <ParkedActions parked={parked} busy={busy} doing={doing} onResume={p.onResume} />;
   if (setup) return <SetupAction setup={setup} connectCloud={connectCloud} />;
   const { onLogin, onSignedIn } = p;
@@ -67,25 +65,14 @@ export function RowAction(p: RowActionProps) {
   return null;
 }
 
-/** A running lab: Open (when it has a URL) and Stop. */
-function RunningActions({ url, busy, doing, onStop }: { url: string | null; busy: boolean; doing: string | null; onStop: () => void }) {
+/** A running lab: Delete. What it serves opens from its page, which lists each service. */
+function RunningActions({ busy, doing, onStop }: { busy: boolean; doing: string | null; onStop: () => void }) {
   const t = useT();
+  // The row has room for one word; the button's full name (the lab page's) is its label.
   return (
-    <>
-      {url && (
-        <RowButton
-          onClick={() => {
-            openExternal(url);
-          }}
-        >
-          <ExternalLink className="size-3" /> {t("labs.row.openButton")}
-        </RowButton>
-      )}
-      {/* The row has room for one word; the button's full name (the lab page's) is its label. */}
-      <RowButton danger onClick={onStop} disabled={busy} title={t("labs.detail.stopRemove")} aria-label={doing ? undefined : t("labs.detail.stopRemove")}>
-        {doing ?? t("labs.row.stop")}
-      </RowButton>
-    </>
+    <RowButton danger onClick={onStop} disabled={busy} title={t("labs.detail.stopRemove")} aria-label={doing ? undefined : t("labs.detail.stopRemove")}>
+      {doing ?? t("labs.row.stop")}
+    </RowButton>
   );
 }
 

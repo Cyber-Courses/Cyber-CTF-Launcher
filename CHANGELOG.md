@@ -23,7 +23,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **A running lab's page leads with what to do.** The brief and the objectives come right after
   the diagram, the deployment after them. The attack box's card opens with its shell button, and
   says what the box is only until it runs. A lab's web services open from the Details card, each
-  with its own Open button, and the diagram's published ports read `localhost:3200`.
+  with its own Open button, not from the header or the list's row, and the diagram's published
+  ports read `localhost:3200`.
 - **A lab ends two ways: Pause or Delete.** The header offers Pause (Shut down only where a lab
   can't be paused) and Delete, which was "Stop & remove". Delete takes the lab's machines, then
   its files on this computer, after one question: the "On this computer" card and its Remove lab
