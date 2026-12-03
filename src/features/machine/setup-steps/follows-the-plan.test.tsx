@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { providerLabel } from "@/features/machine/hypervisors";
-import { ENGINE_STEPS, PlanStep, PlanSteps, radioWith, setupShape, turnOnWsl } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, PlanStep, PlanSteps, installHyperv, radioWith, setupShape, turnOnWsl } from "@/features/machine/machine-test-kit";
 import { offersHyperv, type MachineStep } from "@/features/machine/setup-steps/steps";
 import type { SetupAction } from "@/lib/tauri";
 import { SETUP_SHAPES } from "@/lib/tauri/generated/SetupShapes";
@@ -74,10 +74,7 @@ describe("the setup window follows the core's plan", () => {
     // Picked on the hypervisor's step, turned on in Hyper-V's own step.
     render(<PlanSteps steps={["vm", "hyperv"]} report={setupShape("bareWindows")} />);
     await user.click(radioWith("Hyper-V"));
-    await user.click(button(/install hyper-v/i));
-    await agreeToInstall(user);
-    await flush();
-    expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "hyperv" });
+    await installHyperv(user, calls);
     cleanup();
     render(<PlanSteps steps={["vm", "hyperv"]} report={setupShape("windowsHypervWaitsForRestart")} />);
     await user.click(radioWith("Hyper-V"));

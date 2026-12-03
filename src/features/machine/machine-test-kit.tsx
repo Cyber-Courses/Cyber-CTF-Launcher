@@ -55,6 +55,24 @@ export async function installDockerDesktop(user: ReturnType<typeof userEvent.set
   expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "docker" });
 }
 
+/** Presses "Install Hyper-V": the launcher asks for Hyper-V's install (`calls` records it). */
+export async function installHyperv(user: ReturnType<typeof userEvent.setup>, calls: Call[]) {
+  await user.click(button(/install hyper-v/i));
+  await agreeToInstall(user);
+  await flush();
+  expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "hyperv" });
+}
+
+/** Presses "Allow my account": this account joins Hyper-V Administrators, and the machine is
+ *  read again (`onRefresh`). */
+export async function allowMyAccount(user: ReturnType<typeof userEvent.setup>, calls: Call[], onRefresh: () => unknown) {
+  await user.click(button(/allow my account/i));
+  await flush();
+  expect(calls.some((c) => c.cmd === "hyperv_join_admins")).toBe(true);
+  expect(document.body.textContent).toContain("Sign out of Windows and back in");
+  expect(onRefresh).toHaveBeenCalledOnce();
+}
+
 /** A machine the core built for the setup's tests (Rust's `machine::setup::shapes`), a copy of
  *  its own to change. */
 export const setupShape = (name: keyof typeof SETUP_SHAPES): SystemReport => structuredClone(SETUP_SHAPES[name]);

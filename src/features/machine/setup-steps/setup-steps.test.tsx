@@ -24,7 +24,7 @@ import {
 import { answersDialog, commands, dialogsAsked, installTauri, progressLines, rejectWith, stream } from "@/test/tauri";
 import { agreeToInstall } from "@/test/install-consent";
 import { button, flush, settle } from "@/test/ui";
-import { ENGINE_STEPS, StepBodies, installDockerDesktop, radioWith, turnOnWsl } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, StepBodies, allowMyAccount, installDockerDesktop, installHyperv, radioWith, turnOnWsl } from "@/features/machine/machine-test-kit";
 
 const text = () => document.body.textContent;
 
@@ -585,11 +585,7 @@ describe("Hyper-V step", () => {
     );
     expect(text()).toContain("Vagrant drives Hyper-V only for an administrator or a member of Hyper-V Administrators");
     expect(canContinue("hyperv", report, must(setup))).toBe(false);
-    await user.click(button(/allow my account/i));
-    await flush();
-    expect(calls.some((c) => c.cmd === "hyperv_join_admins")).toBe(true);
-    expect(text()).toContain("Sign out of Windows and back in");
-    expect(onRefresh).toHaveBeenCalledOnce();
+    await allowMyAccount(user, calls, onRefresh);
   });
 
   it("turns Hyper-V on when it is off, which can be skipped", async () => {
@@ -607,10 +603,7 @@ describe("Hyper-V step", () => {
       />,
     );
     expect(canContinue("hyperv", report, must(setup))).toBe(true);
-    await user.click(button(/install hyper-v/i));
-    await agreeToInstall(user);
-    await flush();
-    expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "hyperv" });
+    await installHyperv(user, calls);
   });
 
   it("says Hyper-V is ready once on and allowed, and that there is nothing to do for another hypervisor", () => {
