@@ -18,12 +18,12 @@ const NetworkDiagram = lazy(() => import("@/features/labs/network-diagram").then
 
 /** What the test is doing, drawn as a lab's diagram is: its machines on its lab network, on this
  *  computer, each lit once the run has started it and dimmed again once it is removed. */
-function TestDiagram({ kind, events }: { kind: "docker" | "vm"; events: Partial<Record<string, SelfTestEvent>> }) {
+function TestDiagram({ kind, events, flat }: { kind: "docker" | "vm"; events: Partial<Record<string, SelfTestEvent>>; flat?: boolean }) {
   const t = useT();
   const names = kind === "vm" ? [t("machine.selfTest.picture.vm")] : [t("machine.selfTest.picture.containerA"), t("machine.selfTest.picture.containerB")];
   const picture = testPicture(kind, events, names, t("machine.selfTest.picture.network"));
   return (
-    <div className="border-b border-border p-3" data-testid="selftest-diagram">
+    <div className={flat ? "pb-2" : "border-b border-border p-3"} data-testid="selftest-diagram">
       <Suspense
         fallback={
           <div className="hostcard" aria-busy="true">
@@ -74,7 +74,8 @@ function checklist(kind: "docker" | "vm", events: Partial<Record<string, SelfTes
 
 /** A runnable setup self-test with a live checklist, of what labs use or of one `target` engine
  *  or hypervisor. Runs on mount when `auto`, unless a run of this kind and target is already
- *  going (it then shows that one). */
+ *  going (it then shows that one). `flat`: straight in a setup step's panel, which already says
+ *  what the test is: no card of its own, no title, its status on one row above the diagram. */
 export function SelfTest({
   kind,
   title,
@@ -82,6 +83,7 @@ export function SelfTest({
   auto,
   onResult,
   target,
+  flat = false,
 }: {
   kind: "docker" | "vm";
   title: string;
@@ -89,27 +91,31 @@ export function SelfTest({
   auto?: boolean;
   onResult?: (r: SelfTestResult) => void;
   target?: SelfTestTarget;
+  flat?: boolean;
 }) {
   const t = useT();
   const { events, result, run, times, now, runTest } = useSelfTest(kind, auto, onResult, target);
   const rows = checklist(kind, events, t);
   const passed = rows.filter(({ step }) => events[step]?.state === "ok").length;
+  const status = <SelfTestStatus result={result} passed={passed} total={rows.length} run={run} now={now} onRun={runTest} />;
   return (
     // data-selftest-result: the run's state for the desktop specs, which can't read it from the
     // status (its words share their element with the elapsed time).
-    <div data-selftest-result={result} className="overflow-hidden rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)]">
-      <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
-        <div className="min-w-0">
-          <p className="text-[0.8125rem] font-medium text-foreground">{title}</p>
-          <p className="text-[0.75rem] text-muted-foreground">{description}</p>
+    <div data-selftest-result={result} className={flat ? undefined : "overflow-hidden rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)]"}>
+      {flat ? (
+        <div className="flex items-center justify-end pb-2">{status}</div>
+      ) : (
+        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="text-[0.8125rem] font-medium text-foreground">{title}</p>
+            <p className="text-[0.75rem] text-muted-foreground">{description}</p>
+          </div>
+          <span className="ml-auto shrink-0">{status}</span>
         </div>
-        <span className="ml-auto shrink-0">
-          <SelfTestStatus result={result} passed={passed} total={rows.length} run={run} now={now} onRun={runTest} />
-        </span>
-      </div>
-      {result !== "idle" && <TestDiagram kind={kind} events={events} />}
+      )}
+      {result !== "idle" && <TestDiagram kind={kind} events={events} flat={flat} />}
       {result !== "idle" && (
-        <ul className="py-1.5">
+        <ul className={flat ? undefined : "py-1.5"}>
           {rows.map(({ step, label }) => (
             <li key={step}>
               <SelfTestStep label={label} event={events[step]} time={times[step]} result={result} run={run} now={now} />
