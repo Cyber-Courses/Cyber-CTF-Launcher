@@ -181,6 +181,21 @@ fn the_vagrant_folder_is_the_vagrant_targets() {
 }
 
 #[test]
+fn a_dropped_instance_runs_the_lab_as_written_and_docker_picks_one_again() {
+    let labs = std::env::temp_dir().join(format!("cyberctf-labs-{}", rand::random::<u32>()));
+    let a = labs.join("a");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::write(a.join("isoloom.yml"), SPEC).unwrap();
+    assert_eq!(ensure_instance(&labs, &a, &[]).unwrap(), 1);
+    drop_instance(&labs, &a).unwrap();
+    assert_eq!(instance(&a), None);
+    assert_eq!(vagrant_dir(&a), a.join(".isoloom/vagrant"));
+    drop_instance(&labs, &a).unwrap();
+    assert_eq!(recheck_instance(&labs, &a, &[]).unwrap(), 1);
+    std::fs::remove_dir_all(labs).unwrap();
+}
+
+#[test]
 fn an_instance_skips_numbers_whose_blocks_docker_already_has() {
     let labs = std::env::temp_dir().join(format!("cyberctf-labs-{}", rand::random::<u32>()));
     let a = labs.join("a");

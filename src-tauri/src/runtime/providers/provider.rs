@@ -150,6 +150,13 @@ impl Provider {
         self == Provider::Qemu
     }
 
+    /// Whether its VM networks are this computer's, one per address block (libvirt's bridges,
+    /// VMware's vmnets, Parallels' networks), not each copy's own: Isoloom refuses an instance of
+    /// a lab there, so the lab runs as written (`launch::start_vms`).
+    pub fn networks_are_the_computers(self) -> bool {
+        matches!(self, Provider::Libvirt | Provider::VmwareDesktop | Provider::Parallels)
+    }
+
     /// Cloud accounts (billed to the player), as opposed to the player's own servers.
     pub fn is_cloud(self) -> bool {
         Self::CLOUDS.contains(&self)
