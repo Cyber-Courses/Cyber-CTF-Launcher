@@ -485,7 +485,11 @@
     "busy": "Wird eingerichtet: Ihr Bildschirm öffnet sich, sobald das erledigt ist.",
     "unavailable": "Gerade kein Bildschirm: {why}",
     "vnc": "Ihr Bildschirm, in einem Fenster",
-    "rdp": "Ihr Remotedesktop, in deiner Remotedesktop-App"
+    "rdp": "Ihr Remotedesktop, in deiner Remotedesktop-App",
+    "browserWarnsTitle": "Dein Browser wird vor {server} warnen",
+    "browserWarnsBody": "{server} nutzt ein selbstsigniertes Zertifikat, dem Cyber CTF über den von dir bestätigten Fingerabdruck vertraut. Dein Browser kennt es nicht und warnt, bevor die Seite öffnet. Fahre nur fort, wenn der Browser denselben SHA-256-Fingerabdruck zeigt (in Firefox: Erweitert, dann Zertifikat anzeigen). Melde dich danach bei Proxmox VE an.",
+    "fingerprint": "SHA-256-Fingerabdruck",
+    "browserWarnsOpen": "Im Browser öffnen"
   },
   "uninstall": {
     "button": "Löschen",

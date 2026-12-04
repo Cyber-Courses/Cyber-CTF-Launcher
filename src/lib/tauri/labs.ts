@@ -4,6 +4,7 @@ import { awaitOperation } from "@/lib/tauri/run-events";
 
 export type { ActiveOperation } from "@/lib/tauri/run-events";
 import type {
+  BrowserWarns,
   CloudPreview,
   AttackStatus,
   ImportedLab,
@@ -83,6 +84,7 @@ export type {
   LabStatus,
   LabTool,
   Park,
+  BrowserWarns,
   Runtime,
   ScreenConnection,
   SharedFolder,
@@ -213,8 +215,10 @@ export const terminalWindow = (id: string, runtime: Runtime, title: string) => i
 export const screenWindow = (id: string, runtime: Runtime, machine: string, title: string) => invokeUnit("screen_window", { id, runtime, machine, title });
 
 /** Opens lab `id`'s running VM `machine` in its hypervisor's own app ("Open in VirtualBox"), or its
- *  web console in the browser. */
-export const screenOpenNative = (id: string, runtime: Runtime, machine: string) => invokeUnit("screen_open_native", { id, runtime, machine });
+ *  web console in the browser. A web console the browser will warn about (a server's self-signed
+ *  certificate) isn't opened until `confirmed`: what to say of it comes back instead. */
+export const screenOpenNative = (id: string, runtime: Runtime, machine: string, confirmed = false) =>
+  invoke<BrowserWarns | null>("screen_open_native", { id, runtime, machine, confirmed });
 
 /** The screen of the calling screen window's machine: VNC through the window's bridge, or RDP for the
  *  system's client. */

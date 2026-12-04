@@ -116,6 +116,17 @@ impl Reached {
     }
 }
 
+/// A server's web console the browser will warn about: its certificate is self-signed, trusted by
+/// the launcher only by the fingerprint the player confirmed, which the browser doesn't know.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrowserWarns {
+    /// The server's name, as saved.
+    pub(crate) server: String,
+    /// The SHA-256 fingerprint of its certificate, the one the player confirmed.
+    pub(crate) fingerprint: String,
+}
+
 /// What the screen window is told of its machine's screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]

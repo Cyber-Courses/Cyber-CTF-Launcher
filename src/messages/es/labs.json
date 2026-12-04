@@ -485,7 +485,11 @@
     "busy": "Se está preparando: su pantalla se abre cuando termine.",
     "unavailable": "Sin pantalla por ahora: {why}",
     "vnc": "Su pantalla, en una ventana",
-    "rdp": "Su Escritorio remoto, en tu aplicación de Escritorio remoto"
+    "rdp": "Su Escritorio remoto, en tu aplicación de Escritorio remoto",
+    "browserWarnsTitle": "Tu navegador mostrará una advertencia sobre {server}",
+    "browserWarnsBody": "{server} usa un certificado autofirmado, en el que Cyber CTF confía por la huella que confirmaste. Tu navegador no lo conoce y avisa antes de abrir la página. Continúa solo si el navegador muestra esta misma huella SHA-256 (en Firefox: Avanzado y luego Ver certificado). Después, inicia sesión en Proxmox VE.",
+    "fingerprint": "Huella SHA-256",
+    "browserWarnsOpen": "Abrir en el navegador"
   },
   "uninstall": {
     "button": "Eliminar",

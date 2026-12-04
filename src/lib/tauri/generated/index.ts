@@ -8,6 +8,7 @@ export type * from "./AttackStatus";
 export type * from "./AuthStatus";
 export type * from "./AzureSubscription";
 export type * from "./Bridge";
+export type * from "./BrowserWarns";
 export type * from "./Change";
 export type * from "./CloudClis";
 export type * from "./CloudLoginProvider";
