@@ -137,6 +137,21 @@ fn a_steps_failure_says_what_ran_out_and_what_to_do() {
             Code::ElevationFailed { reason: "the prompt was declined".into() },
             Some("Hyper-V needs administrator rights, and they couldn't be had (the prompt was declined). Start the lab again and accept the prompt."),
         ),
+        // The Vagrantfile's own UAC prompt (Hyper-V's port relay), declined: said as Hyper-V's
+        // elevation refused, not as Vagrant's output.
+        (
+            report(
+                "tool_failed",
+                step,
+                Some(
+                    json!({ "kind": "tool_failed", "reason": "`vagrant` failed: Hyper-V: the administrator prompt to relay the published ports was declined (exited with code 1)" }),
+                ),
+            ),
+            Code::ElevationFailed { reason: "the prompt to relay the lab's ports was declined".into() },
+            Some(
+                "Hyper-V needs administrator rights, and they couldn't be had (the prompt to relay the lab's ports was declined). Start the lab again and accept the prompt.",
+            ),
+        ),
         (
             report("not_ready", None, Some(json!({ "kind": "not_ready", "condition": "tcp 127.0.0.1:8080", "detail": "connection refused" }))),
             Code::LabNotReady { detail: "connection refused".into() },
