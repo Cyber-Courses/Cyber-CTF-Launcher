@@ -509,6 +509,20 @@ describe("attack box step", () => {
     expect(text()).toContain("Using a custom image from Settings: ghcr.io/me/box");
     expect(text()).not.toContain("It runs on your container engine");
   });
+
+  it("keeps the shared folder to one line, its conditions in its tooltip, and the Terminal note to macOS's small print", async () => {
+    installTauri({ image_download_size: () => 1_200_000_000 });
+    const mac = render(<Step step="attack" report={{ ...readyReport(), os: "macos" }} />);
+    await flush();
+    expect(text()).toContain("Seen at /shared in the attack box: tools in, loot out.");
+    expect(text()).not.toContain("It stays when a lab is removed");
+    expect(screen.getByText("Shared folder").closest("label")?.getAttribute("title")).toContain("It stays when a lab is removed");
+    expect(text()).toContain("control Terminal");
+    mac.unmount();
+    render(<Step step="attack" report={{ ...readyReport(), os: "linux" }} />);
+    await flush();
+    expect(text()).not.toContain("control Terminal");
+  });
 });
 
 /* ------------------------------------------------------------------ hypervisor and Vagrant */

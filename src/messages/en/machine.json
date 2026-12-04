@@ -238,7 +238,7 @@
     },
     "attack": {
       "title": "Attack machine",
-      "description": "The machine you attack labs from: a container that starts next to each lab, on its network. Pick a toolset; you can change it later in Settings."
+      "description": "The machine you attack labs from, started next to each lab. Pick a toolset; you can change it later in Settings."
     },
     "vm": {
       "title": "Virtual machines",

@@ -90,7 +90,7 @@ const META: Record<MachineStep, { icon: LucideIcon; title: MessageKey; descripti
     description: "machine.steps.dockerTest.description",
     mac: "machine.steps.macLocalNetwork",
   },
-  attack: { icon: Crosshair, title: "machine.steps.attack.title", description: "machine.steps.attack.description", mac: "machine.steps.macTerminal" },
+  attack: { icon: Crosshair, title: "machine.steps.attack.title", description: "machine.steps.attack.description" },
   vm: { icon: Server, title: "machine.steps.vm.title", description: "machine.steps.vm.description", mac: "machine.steps.macInstallerVm" },
   hyperv: { icon: ShieldCheck, title: "machine.steps.hyperv.title", description: "machine.steps.hyperv.description" },
   vagrant: { icon: Package, title: "machine.steps.vagrant.title", description: "machine.steps.vagrant.description", mac: "machine.steps.macInstaller" },

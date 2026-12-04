@@ -54,10 +54,17 @@ export function AttackStep({ report }: { report: SystemReport }) {
           {t.rich("machine.attack.custom", { mono: (s) => <span className="font-mono text-[0.6875rem] text-foreground">{s}</span> }, { image })}
         </p>
       )}
-      <AutoStartSwitch />
-      <SharedFolderControl framed />
-      {!isDockerReady(report) && <p className="text-left text-[0.75rem] text-muted-foreground">{t("machine.attack.needsEngine")}</p>}
-      <p className="text-left text-[0.75rem] text-muted-foreground">{t("machine.attack.firstStart")}</p>
+      {/* The two options side by side, each a short line: the shared folder's conditions are in
+          its tooltip, not three lines under its name. */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <AutoStartSwitch />
+        <SharedFolderControl framed short />
+      </div>
+      <p className="text-left text-[0.75rem] text-muted-foreground">
+        {[!isDockerReady(report) && t("machine.attack.needsEngine"), t("machine.attack.firstStart"), report.os === "macos" && t("machine.steps.macTerminal")]
+          .filter(Boolean)
+          .join(" ")}
+      </p>
     </div>
   );
 }
@@ -67,7 +74,7 @@ function AutoStartSwitch() {
   const t = useT();
   const [auto, setAuto] = useState(() => getAutoAttackBox());
   return (
-    <div className="flex items-center justify-between gap-3 rounded-control bg-glass px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)]">
+    <div className="flex h-full items-center justify-between gap-3 rounded-control bg-glass px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)]">
       <label htmlFor="attack-auto-start" className="min-w-0 cursor-pointer">
         <span className="block text-[0.8125rem] font-medium text-foreground">{t("machine.attack.autoStart")}</span>
         <span className="block text-[0.75rem] text-muted-foreground">{t("machine.attack.autoStartHint")}</span>

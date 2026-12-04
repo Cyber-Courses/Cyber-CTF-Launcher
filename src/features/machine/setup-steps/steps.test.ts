@@ -187,7 +187,8 @@ describe("step words and picks", () => {
   it("names the package manager, adds the macOS heads-up only there, and the Windows engine text only there", () => {
     expect(stepMeta("pkgmgr", bareReport({ pkgManager: { name: "brew", installed: false, version: null } }), t).description).toContain('"brew"');
     expect(stepMeta("pkgmgr", null, t).description).toContain("machine.steps.aPackageManager");
-    expect(stepMeta("attack", bareReport({ os: "macos" }), t).description).toBe("machine.steps.attack.description machine.steps.macTerminal");
+    // The attack step's Terminal note is its own small print, not the intro's (a lighter screen).
+    expect(stepMeta("attack", bareReport({ os: "macos" }), t).description).toBe("machine.steps.attack.description");
     expect(stepMeta("attack", bareReport({ os: "linux" }), t).description).toBe("machine.steps.attack.description");
     expect(stepMeta("docker", bareReport({ os: "windows" }), t).description).toBe("machine.steps.docker.descriptionWindows");
     expect(stepMeta("vm-test", bareReport({ os: "macos" }), t).description).toContain("machine.steps.macLocalNetwork");
