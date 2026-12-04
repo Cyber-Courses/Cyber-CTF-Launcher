@@ -18,6 +18,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **In Light, the attack box's shell reads on its light background.** Its colours were a dark
+  terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
+  Light, keeps any text readable whatever colour a program asks for, and follows a change of
+  appearance while it is open.
+- **In Light, the main button is a light-mode button**: a deep emerald with white text and a
+  short shadow, where it kept the dark modes' glossy fill and glow.
 - **A machine's screen window opens a step off the last one**, not exactly over it: two screens
   still loading looked like one that had started over.
 - **A lab with a single objective shows it as the card itself**: "Objective", the question, the
