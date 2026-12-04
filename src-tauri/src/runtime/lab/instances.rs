@@ -43,6 +43,18 @@ pub fn recheck_instance(labs: &Path, dir: &Path, in_use: &[String]) -> Result<u8
     }
 }
 
+/// Takes the lab's instance number away, so it runs as written (`.isoloom/`): its VMs on a
+/// hypervisor whose networks are the computer's, where Isoloom refuses an instance. Its number
+/// only keeps its Docker blocks clear of other labs', and a later start on Docker picks one again
+/// ([`recheck_instance`]).
+pub fn drop_instance(labs: &Path, dir: &Path) -> Result<()> {
+    let _picking = lock_instances(labs)?;
+    match std::fs::remove_file(dir.join(INSTANCE_MARKER)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
 /// Held (an OS lock on `<labs>/.instances.lock`, across processes) while an instance is picked
 /// and saved: two labs installing at once read the same free number otherwise.
 fn lock_instances(labs: &Path) -> Result<std::fs::File> {

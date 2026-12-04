@@ -1,22 +1,21 @@
 "use client";
 
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type SystemReport } from "@/lib/tauri";
 import { type Engine } from "@/features/machine/setup-steps/engines";
+import { RestartForGroup } from "@/features/machine/setup-steps/restart-for-group";
 import { BusyLabel } from "@/features/machine/setup-steps/parts";
+import { GetButton, StartEngine } from "@/features/machine/setup-steps/start-engine";
 import { engineActions } from "@/features/machine/setup-steps/plan";
 import { type EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
-import { StartProgress } from "@/features/machine/setup-steps/start-progress";
-import { cn } from "@/lib/class-names";
-import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 // What the engine step offers for the picked engine when it isn't the one in use (its notes while
 // Docker isn't ready: engine-hints).
 
-type ActionProps = {
+export type ActionProps = {
   report: SystemReport;
   setup: MachineSetupState;
   choice: Engine;
@@ -33,8 +32,9 @@ export function EngineAction(props: ActionProps) {
   switch (action?.kind) {
     case "useEngine":
       return <SwitchEngine {...props} />;
-    case "startEngine":
     case "relogin":
+      return props.choice.id === "docker-desktop" && props.report.os === "linux" ? <RestartForKvm {...props} /> : <StartEngine {...props} />;
+    case "startEngine":
       return <StartEngine {...props} />;
     case "install":
       return <InstallEngine {...props} />;
@@ -43,6 +43,13 @@ export function EngineAction(props: ActionProps) {
     default:
       return null;
   }
+}
+
+/** Docker Desktop on Linux waits for the kvm group the account joined since its session started:
+ *  the step offers the restart instead of a start that can't work yet. */
+function RestartForKvm({ setup, choice }: ActionProps) {
+  const t = useT();
+  return <RestartForGroup setup={setup} message={t("machine.engine.reboot.kvm", { engine: choice.name })} />;
 }
 
 function SwitchEngine({ report, choice, engines, actions }: ActionProps) {
@@ -67,45 +74,6 @@ function SwitchEngine({ report, choice, engines, actions }: ActionProps) {
           {t("machine.engine.use", { engine: choice.name })}
         </BusyLabel>
       </Button>
-    </>
-  );
-}
-
-/** Starts the installed engine. Docker Desktop shows Docker's agreement at its first start, which
- *  the player accepts in its own window (nothing accepts it for them): a live hint says so while
- *  it starts, and while it waits for them. */
-function StartEngine({ choice, actions }: ActionProps) {
-  const t = useT();
-  const { starting } = actions;
-  const startError = actions.startError(choice.id);
-  const waiting = actions.waitingForAgreement(choice.id);
-  // While it starts, the panel is the progress itself: no disabled button saying it again.
-  if (starting) {
-    const lines = [t("machine.engine.starting", { engine: choice.name })];
-    if (choice.id === "docker-desktop") lines.push(t("machine.engine.startingDockerDesktop"));
-    return <StartProgress lines={lines} busy />;
-  }
-  return (
-    <>
-      {waiting ? (
-        <StartProgress lines={[t("machine.asks.now.agreementWaiting", { app: choice.name })]} busy={false} />
-      ) : (
-        <span className={cn("text-[0.8125rem]", startError ? "text-destructive" : "text-muted-foreground")}>
-          {startError ?? t("machine.engine.notRunning", { engine: choice.name })}
-        </span>
-      )}
-      <span className="flex shrink-0 gap-2">
-        {startError && <GetButton engine={choice} />}
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => {
-            actions.start(choice.id);
-          }}
-        >
-          {t("machine.engine.start", { engine: choice.name })}
-        </Button>
-      </span>
     </>
   );
 }
@@ -148,21 +116,6 @@ function GetEngine({ setup, choice, distribution }: ActionProps & { distribution
         <RecheckButton setup={setup} />
       </span>
     </>
-  );
-}
-
-function GetButton({ engine }: { engine: Engine }) {
-  const t = useT();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => {
-        openExternal(engine.url);
-      }}
-    >
-      <ExternalLink className="size-3.5" /> {t("machine.engine.get", { name: engine.name })}
-    </Button>
   );
 }
 

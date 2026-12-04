@@ -37,8 +37,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   its files on this computer, after one question: the "On this computer" card and its Remove lab
   button are gone. A lab that isn't up has no Delete: the app's copy of it is the app's business.
   An imported lab keeps one, the way to take it out of the app, and its page closes once deleted.
-- **The attack box's shell window has the system's title bar height**, its title in the app's
-  own font.
+- **The attack box's shell window and a machine's screen window have the system's title bar
+  height**, their titles in the app's own font.
 - **Leftover files are collected.** A copy of a lab that couldn't be deleted when it was removed
   or updated (a file in it open in another program), an install that never finished and the
   offline source of a lab no longer here are deleted when the app starts and every five minutes
@@ -52,6 +52,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   VM a container: it now shows the box being added, as what the lab runs as.
 - **No attacker shell before the lab's start is done.** A container lab's box runs before the
   lab's start ends, and its card offered the shell while the page still said "Starting".
+- **The labs' states keep being told after an internal error.** The loops that follow the
+  labs' statuses, the runner service and the website agent each ended for good on one such
+  error, leaving the pages stale until a restart; they now go on, as the auto-stop already did.
+- **A removed imported lab can't come back in the list**, nor a newly imported one be missing:
+  the list is read afresh after a removal or an import, never from a read started before it.
 - **A lab whose attack box starts with it shows the box's step at once.** Once its machines were
   up, a launch read the run twice more (where it is reachable, for the website alone, and whether
   the box was in), a minute and more each on Hyper-V, before the box's step showed: the page said

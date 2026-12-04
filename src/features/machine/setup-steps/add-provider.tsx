@@ -1,18 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { Check } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeft, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { localHypervisors } from "@/features/machine/hypervisors";
-import { AddEngineRow } from "@/features/machine/setup-steps/add-engine-row";
-import { AddHypervisorRow } from "@/features/machine/setup-steps/add-hypervisor-row";
+import { AddProviderPick, type Picked } from "@/features/machine/setup-steps/add-provider-pick";
+import { AddEngineRow, engineTarget } from "@/features/machine/setup-steps/add-engine-row";
+import { AddHypervisorRow, hypervisorTarget } from "@/features/machine/setup-steps/add-hypervisor-row";
+import { ProviderTest } from "@/features/machine/setup-steps/add-ready";
 import { enginesFor, type Engine } from "@/features/machine/setup-steps/engines";
-import { useMachineSetup } from "@/features/machine/setup-steps/use-machine-setup";
+import { useEngineActions } from "@/features/machine/setup-steps/use-engine-actions";
+import { useMachineSetup, type MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import { osName } from "@/features/machine/machine-status";
-import type { DockerEngine, Provider, SystemReport } from "@/lib/tauri";
-import { useT } from "@/lib/i18n";
+import type { SelfTestResult } from "@/features/machine/self-test";
+import type { DockerEngine, Provider, ProviderStatus, SystemReport } from "@/lib/tauri";
+import { useT, type MessageKey } from "@/lib/i18n";
+import { useVmProvider } from "@/lib/use-vm-provider";
+import { useFitWindow } from "@/lib/use-fit-window";
+import { cn } from "@/lib/class-names";
 import { PendingInstallConsent } from "@/features/machine/install-asks";
 
 /** What this machine could run but doesn't have yet, as the picker opened: the container engines
@@ -29,50 +36,171 @@ function candidates(report: SystemReport): { engines: DockerEngine[]; hypervisor
   };
 }
 
-/** "Add a provider": the container engines and hypervisors this machine can run but doesn't
- *  have, each with its install, its log, then its own test and "Use by default". Nothing left
- *  to install: says so. The guided lab-type setup is the first run's, not this button's. */
+/** The window's steps, in order: pick a provider, add it, test it. */
+const STEPS = ["pick", "add", "test"] as const;
+type Step = (typeof STEPS)[number];
+const LEADS: Record<Step, MessageKey> = { pick: "machine.add.lead", add: "machine.add.howLead", test: "machine.add.testLead" };
+
+/** "Add a provider", in three steps as the first setup has them: pick one of what this machine can
+ *  run but doesn't have, then that provider's own way in (its install or vendor page, its log),
+ *  then its test, and once it passes "Use by default". Nothing left to install: says so. The
+ *  window fits each step, and centres it when made taller. The guided lab-type setup is the first
+ *  run's, not this button's. */
 export function AddProvider({ report, onRefresh, onClose }: { report: SystemReport; onRefresh: () => void; onClose: () => void }) {
   const t = useT();
   const setup = useMachineSetup(report, onRefresh);
   const [list] = useState(() => candidates(report));
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [step, setStep] = useState<Step>("pick");
+  const [result, setResult] = useState<SelfTestResult>("idle");
+  const main = useRef<HTMLElement>(null);
+  // The test step: wide enough for its diagram beside its steps, as the first setup's.
+  useFitWindow(main, { width: step === "test" ? 1040 : 760 });
   const os = osName(report.os);
   const engines = list.engines.map((id) => enginesFor(report).find((e) => e.id === id)).filter((e): e is Engine => !!e);
   const hypervisors = list.hypervisors.map((id) => localHypervisors(report).find((p) => p.provider === id)).filter((p) => !!p);
   const nothing = engines.length === 0 && hypervisors.length === 0;
+  const engine = picked?.kind === "engine" ? engines.find((e) => e.id === picked.id) : undefined;
+  const hypervisor = picked?.kind === "hypervisor" ? hypervisors.find((p) => p.provider === picked.id) : undefined;
+  const at = STEPS.indexOf(step);
+  const go = (to: Step) => () => {
+    setStep(to);
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-6 pt-2 pb-6">
-        <PageHeader title={<>{t.rich("machine.add.title", { em: (s) => <em>{s}</em> })}</>} lead={t("machine.add.lead", { os })} />
-        {nothing && (
-          <Panel className="flex items-center gap-3 px-4 py-4">
-            <Check className="size-4 shrink-0 text-success" />
-            <p className="text-[0.8125rem] text-foreground">{t("machine.add.nothing", { os })}</p>
-          </Panel>
-        )}
-        {engines.length > 0 && (
-          <Panel>
-            <PanelHeader title={t("machine.add.engines")} meta={t("machine.add.enginesMeta")} />
-            {engines.map((e) => (
-              <AddEngineRow key={e.id} engine={e} report={report} setup={setup} />
-            ))}
-          </Panel>
-        )}
-        {hypervisors.length > 0 && (
-          <Panel>
-            <PanelHeader title={t("machine.add.hypervisors")} meta={t("machine.add.hypervisorsMeta")} />
-            {hypervisors.map((p) => (
-              <AddHypervisorRow key={p.provider} p={p} report={report} setup={setup} />
-            ))}
+      <main ref={main} className={cn("mx-auto my-auto flex w-full flex-col gap-5 px-6 pt-2 pb-6", step === "test" ? "max-w-4xl" : "max-w-2xl")}>
+        <PageHeader title={<>{t.rich("machine.add.title", { em: (s) => <em>{s}</em> })}</>} lead={t(LEADS[step], { os })} />
+        {nothing ? <NothingLeft os={os} /> : <Progress at={at} />}
+        {!nothing && step === "pick" && <AddProviderPick report={report} engines={engines} hypervisors={hypervisors} picked={picked} onPick={setPicked} />}
+        {step === "add" && (
+          <Panel key={engine?.id ?? hypervisor?.provider} className="animate-rise-in">
+            {engine && <AddEngineRow engine={engine} report={report} setup={setup} />}
+            {hypervisor && <AddHypervisorRow p={hypervisor} report={report} setup={setup} />}
           </Panel>
         )}
         <PendingInstallConsent installs={setup.installs} />
-        <div className="flex justify-end">
-          <Button variant="primary" size="sm" onClick={onClose} disabled={setup.busy}>
-            {t("machine.setup.done")}
-          </Button>
-        </div>
+        {step === "test" && <TestStep report={report} setup={setup} engine={engine} hypervisor={hypervisor} result={result} onResult={setResult} />}
+        <Footer
+          // A test running: it ends before the window moves (its VM or containers come down).
+          busy={setup.busy || result === "running"}
+          onBack={at > 0 ? go(STEPS[at - 1]) : null}
+          onContinue={nothing || step === "test" ? null : go(STEPS[at + 1])}
+          canContinue={step === "pick" ? !!picked : !!testTarget(report, setup, engine, hypervisor, null)}
+          onClose={onClose}
+        />
       </main>
+    </div>
+  );
+}
+
+/** Everything this machine can run is in: says so, in place of the steps. */
+function NothingLeft({ os }: { os: string }) {
+  const t = useT();
+  return (
+    <Panel className="flex items-center gap-3 px-4 py-4">
+      <Check className="size-4 shrink-0 text-success" />
+      <p className="text-[0.8125rem] text-foreground">{t("machine.add.nothing", { os })}</p>
+    </Panel>
+  );
+}
+
+/** What the test step runs on, once the picked provider is in (and an engine runs); null before. */
+function testTarget(
+  report: SystemReport,
+  setup: MachineSetupState,
+  engine: Engine | undefined,
+  hypervisor: ProviderStatus | undefined,
+  preferred: string | null,
+) {
+  if (engine) return engineTarget(report, engine.id, setup);
+  if (hypervisor) return hypervisorTarget(hypervisor, report, setup, preferred);
+  return null;
+}
+
+/** The picked provider's test, and "Use by default" once it passes: an engine becomes the
+ *  context labs use, a hypervisor the Settings choice. */
+function TestStep({
+  report,
+  setup,
+  engine,
+  hypervisor,
+  result,
+  onResult,
+}: {
+  report: SystemReport;
+  setup: MachineSetupState;
+  engine: Engine | undefined;
+  hypervisor: ProviderStatus | undefined;
+  result: SelfTestResult;
+  onResult: (r: SelfTestResult) => void;
+}) {
+  const preferred = useVmProvider();
+  const actions = useEngineActions(setup.onRefresh);
+  const target = testTarget(report, setup, engine, hypervisor, preferred);
+  if (!target) return null;
+  return (
+    <section className="animate-rise-in">
+      <ProviderTest
+        kind={engine ? "docker" : "vm"}
+        target={target}
+        result={result}
+        onResult={onResult}
+        isDefault={engine ? target.primary === true : preferred === hypervisor?.provider}
+        busy={actions.switching}
+        onUseDefault={() => {
+          if (engine) actions.switchTo(engine.id);
+          else if (hypervisor) setup.setHypervisor(hypervisor.provider);
+        }}
+      />
+    </section>
+  );
+}
+
+/** Where the window is: one segment per step, filled up to the current one (as the first
+ *  setup's). */
+function Progress({ at }: { at: number }) {
+  return (
+    <div className="flex gap-1" aria-hidden>
+      {STEPS.map((s, n) => (
+        <div key={s} className={cn("h-1 flex-1 rounded-full transition-colors", n <= at ? "meter-fill" : "bg-border")} />
+      ))}
+    </div>
+  );
+}
+
+/** Back (past the first step), and Continue to the next step once it can, or Done. */
+function Footer({
+  busy,
+  onBack,
+  onContinue,
+  canContinue,
+  onClose,
+}: {
+  busy: boolean;
+  onBack: (() => void) | null;
+  onContinue: (() => void) | null;
+  canContinue: boolean;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+      {onBack ? (
+        <Button variant="outline" size="sm" onClick={onBack} disabled={busy}>
+          <ArrowLeft className="size-3.5" /> {t("machine.setup.back")}
+        </Button>
+      ) : (
+        <span />
+      )}
+      {onContinue ? (
+        <Button variant="primary" size="sm" onClick={onContinue} disabled={!canContinue || busy}>
+          {t("machine.steps.next.continue")}
+        </Button>
+      ) : (
+        <Button variant="primary" size="sm" onClick={onClose} disabled={busy}>
+          {t("machine.setup.done")}
+        </Button>
+      )}
     </div>
   );
 }

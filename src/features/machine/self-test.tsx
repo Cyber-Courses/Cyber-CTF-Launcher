@@ -1,41 +1,17 @@
 "use client";
 
-import { Suspense, lazy } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Panel, PanelHeader } from "@/components/ui/panel";
 import { StatusDot } from "@/components/ui/status-pill";
-import { testPicture } from "@/features/machine/self-test-picture";
 import { StepRow } from "@/features/machine/step-row";
+import { TestDiagram } from "@/features/machine/self-test-diagram";
 import { useSelfTest, type SelfTestResult, type SelfTestTarget, type Span } from "@/features/machine/use-self-test";
 import { type SelfTestEvent } from "@/lib/tauri";
 import { formatElapsed } from "@/lib/format";
 import { useT, type MessageKey } from "@/lib/i18n";
 
 export type { SelfTestResult, SelfTestTarget } from "@/features/machine/use-self-test";
-
-// The lab diagram (React Flow, then ELK) loads with the first test that draws, as on a lab's page.
-const NetworkDiagram = lazy(() => import("@/features/labs/network-diagram").then((m) => ({ default: m.NetworkDiagram })));
-
-/** What the test is doing, drawn as a lab's diagram is: its machines on its lab network, on this
- *  computer, each lit once the run has started it and dimmed again once it is removed. */
-function TestDiagram({ kind, events, flat }: { kind: "docker" | "vm"; events: Partial<Record<string, SelfTestEvent>>; flat?: boolean }) {
-  const t = useT();
-  const names = kind === "vm" ? [t("machine.selfTest.picture.vm")] : [t("machine.selfTest.picture.containerA"), t("machine.selfTest.picture.containerB")];
-  const picture = testPicture(kind, events, names, t("machine.selfTest.picture.network"));
-  return (
-    <div className={flat ? "pb-2" : "border-b border-border p-3"} data-testid="selftest-diagram">
-      <Suspense
-        fallback={
-          <div className="hostcard" aria-busy="true">
-            <div className="topology-shell" />
-          </div>
-        }
-      >
-        <NetworkDiagram machines={picture.machines} networks={picture.networks} />
-      </Suspense>
-    </div>
-  );
-}
 
 /** The steps each test reports, so the list shows up front instead of growing as it runs. */
 const PLAN: Record<"docker" | "vm", { step: string; label: MessageKey }[]> = {
@@ -74,8 +50,7 @@ function checklist(kind: "docker" | "vm", events: Partial<Record<string, SelfTes
 
 /** A runnable setup self-test with a live checklist, of what labs use or of one `target` engine
  *  or hypervisor. Runs on mount when `auto`, unless a run of this kind and target is already
- *  going (it then shows that one). `flat`: straight in a setup step's panel, which already says
- *  what the test is: no card of its own, no title, its status on one row above the diagram. */
+ *  going (it then shows that one). */
 export function SelfTest({
   kind,
   title,
@@ -91,37 +66,48 @@ export function SelfTest({
   auto?: boolean;
   onResult?: (r: SelfTestResult) => void;
   target?: SelfTestTarget;
+  /** In a setup step, whose own title and lead say what the test is: its status alone above the
+   *  diagram and the steps, no title of its own. */
   flat?: boolean;
 }) {
   const t = useT();
   const { events, result, run, times, now, runTest } = useSelfTest(kind, auto, onResult, target);
   const rows = checklist(kind, events, t);
   const passed = rows.filter(({ step }) => events[step]?.state === "ok").length;
-  const status = <SelfTestStatus result={result} passed={passed} total={rows.length} run={run} now={now} onRun={runTest} />;
   return (
     // data-selftest-result: the run's state for the desktop specs, which can't read it from the
     // status (its words share their element with the elapsed time).
-    <div data-selftest-result={result} className={flat ? undefined : "overflow-hidden rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)]"}>
-      {flat ? (
-        <div className="flex items-center justify-end pb-2">{status}</div>
-      ) : (
-        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
+    // No card around both: the diagram's host card and the steps' panel sit side by side.
+    <div data-selftest-result={result}>
+      <div className="flex items-center gap-3 pb-3">
+        {!flat && (
           <div className="min-w-0">
             <p className="text-[0.8125rem] font-medium text-foreground">{title}</p>
             <p className="text-[0.75rem] text-muted-foreground">{description}</p>
           </div>
-          <span className="ml-auto shrink-0">{status}</span>
-        </div>
-      )}
-      {result !== "idle" && <TestDiagram kind={kind} events={events} flat={flat} />}
+        )}
+        <span className="ml-auto shrink-0">
+          <SelfTestStatus result={result} passed={passed} total={rows.length} run={run} now={now} onRun={runTest} />
+        </span>
+      </div>
       {result !== "idle" && (
-        <ul className={flat ? undefined : "py-1.5"}>
-          {rows.map(({ step, label }) => (
-            <li key={step}>
-              <SelfTestStep label={label} event={events[step]} time={times[step]} result={result} run={run} now={now} />
-            </li>
-          ))}
-        </ul>
+        // As on a lab's page: the diagram's host card, and the steps in a panel of their own beside
+        // it when there is room (below it otherwise). The diagram builds itself as the steps run.
+        <div className="@container">
+          <div className="grid items-start gap-4 @xl:grid-cols-[minmax(0,1fr)_16rem]">
+            <TestDiagram kind={kind} events={events} result={result} />
+            <Panel>
+              <PanelHeader title={t("machine.selfTest.steps")} meta={`${String(passed)}/${String(rows.length)}`} />
+              <ul className="py-1.5">
+                {rows.map(({ step, label }) => (
+                  <li key={step}>
+                    <SelfTestStep label={label} event={events[step]} time={times[step]} result={result} run={run} now={now} />
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+        </div>
       )}
     </div>
   );

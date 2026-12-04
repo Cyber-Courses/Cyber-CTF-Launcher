@@ -39,6 +39,7 @@ export function SignInPopover() {
       <Button
         variant="ghost"
         size="xs"
+        className="h-6"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {

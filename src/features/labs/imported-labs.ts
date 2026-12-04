@@ -47,6 +47,7 @@ const listeners = new Set<() => void>();
 registerReset(() => {
   labs = null;
   reading = null;
+  latest += 1;
 });
 
 function subscribe(cb: () => void) {
@@ -56,10 +57,20 @@ function subscribe(cb: () => void) {
   };
 }
 
-/** Reads the imported labs again (one read at a time), then each one's status. */
-export function refreshImported(): Promise<void> {
-  reading ??= importedLabs()
+/** The newest read started: an older one that answers after it started is dropped. */
+let latest = 0;
+
+/**
+ * Reads the imported labs again, then each one's status. A read under way is joined, unless the
+ * read is `fresh`: asked right after an import or a removal, it always starts, since the one
+ * under way may have listed the labs before that change, and only the newest read is kept.
+ */
+export function refreshImported({ fresh = false }: { fresh?: boolean } = {}): Promise<void> {
+  if (reading && !fresh) return reading;
+  const mine = ++latest;
+  const read = importedLabs()
     .then((list) => {
+      if (mine !== latest) return;
       const next = list.map(importedLab);
       if (!structurallyEqual(labs, next)) {
         labs = next;
@@ -76,9 +87,10 @@ export function refreshImported(): Promise<void> {
       }),
     )
     .finally(() => {
-      reading = null;
+      if (reading === read) reading = null;
     });
-  return reading;
+  reading = read;
+  return read;
 }
 
 /**

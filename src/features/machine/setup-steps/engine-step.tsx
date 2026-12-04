@@ -74,7 +74,15 @@ export function EngineSetupStep({ report, setup }: { report: SystemReport; setup
           </ChoiceAction>
         )
       )}
-      {!ready && <EngineHints report={report} choice={choice} installerOpened={setup.installs.installerOpened} busy={actions.starting} />}
+      {!ready && (
+        <EngineHints
+          report={report}
+          choice={choice}
+          installerOpened={setup.installs.installerOpened}
+          busy={actions.starting}
+          tried={actions.startTried(choice.id)}
+        />
+      )}
       <Log setup={setup} of={["docker"]} />
     </div>
   );

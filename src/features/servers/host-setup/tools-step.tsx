@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { LogConsole } from "@/components/ui/log-console";
 import { Requirement } from "@/features/machine/setup-steps/parts";
-import { PROVIDER_NAMES, installDependency, installVagrantPlugin } from "@/lib/tauri";
-import { progressAsLog } from "@/features/machine/install-asks";
+import { PROVIDER_NAMES, installVagrantPlugin } from "@/lib/tauri";
 import { Step } from "@/features/servers/host-setup/form";
 import { BackNav, ContinueButton } from "@/features/servers/host-setup/step-nav";
+import { InstallToolButton } from "@/features/servers/host-setup/install-tool-button";
 import { OvftoolRequirement } from "@/features/servers/host-setup/ovftool-requirement";
 import type { HostSetup } from "@/features/servers/host-setup/use-host-setup";
 import { useT, type T } from "@/lib/i18n";
@@ -79,7 +79,7 @@ export function ToolsStep({ s }: { s: HostSetup }) {
 function CloudTools({ s }: { s: HostSetup }) {
   const t = useT();
   const { cloudProvider } = s;
-  const { canInstallTools, installTool, cloudCli, cloudCliTool, cloudCliOk, terraformOk } = s.tools;
+  const { cloudCli, cloudCliTool, cloudCliOk, terraformOk } = s.tools;
   return (
     <>
       {cloudCli && (
@@ -87,18 +87,7 @@ function CloudTools({ s }: { s: HostSetup }) {
           ok={cloudCliOk}
           title={t("servers.setup.tools.cliTitle", { cloud: PROVIDER_NAMES[cloudProvider] })}
           detail={cloudCliOk ? (cloudCliTool?.version ?? t("servers.setup.tools.installed")) : t("servers.setup.tools.cliDetail", { cli: cloudCli.program })}
-          action={
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={!canInstallTools}
-              onClick={() => {
-                installTool(`${cloudCli.program} CLI`, (log) => installDependency(cloudCli.dependency, progressAsLog(log)));
-              }}
-            >
-              {t("servers.setup.tools.install", { name: cloudCli.program })}
-            </Button>
-          }
+          action={<InstallToolButton s={s} dependency={cloudCli.dependency} name={cloudCli.program} label={`${cloudCli.program} CLI`} />}
         />
       )}
       <TerraformRequirement s={s} detail={terraformOk ? null : t("servers.setup.tools.terraformCloud")} />
@@ -119,18 +108,7 @@ function EsxiTools({ s }: { s: HostSetup }) {
         ok={vagrantOk}
         title="Vagrant"
         detail={vagrantOk ? (report?.vagrant.version ?? t("servers.setup.tools.installed")) : t("servers.setup.tools.vagrant")}
-        action={
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={!canInstallTools}
-            onClick={() => {
-              installTool("Vagrant", (log) => installDependency("vagrant", progressAsLog(log)));
-            }}
-          >
-            {t("servers.setup.tools.install", { name: "Vagrant" })}
-          </Button>
-        }
+        action={<InstallToolButton s={s} dependency="vagrant" name="Vagrant" />}
       />
       <Requirement
         ok={esxiPluginOk}
@@ -158,24 +136,13 @@ function EsxiTools({ s }: { s: HostSetup }) {
 function TerraformRequirement({ s, detail }: { s: HostSetup; detail: string | null }) {
   const t = useT();
   const { report } = s;
-  const { terraformOk, canInstallTools, installTool } = s.tools;
+  const { terraformOk } = s.tools;
   return (
     <Requirement
       ok={terraformOk}
       title="Terraform"
       detail={detail === null ? (report?.terraform.version ?? t("servers.setup.tools.installed")) : detail}
-      action={
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={!canInstallTools}
-          onClick={() => {
-            installTool("Terraform", (log) => installDependency("terraform", progressAsLog(log)));
-          }}
-        >
-          {t("servers.setup.tools.install", { name: "Terraform" })}
-        </Button>
-      }
+      action={<InstallToolButton s={s} dependency="terraform" name="Terraform" />}
     />
   );
 }

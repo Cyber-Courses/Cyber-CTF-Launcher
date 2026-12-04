@@ -27,7 +27,6 @@
   },
   "published": "publicado",
   "computer": {
-    "resolving": "resolviendo…",
     "noPorts": "sin puertos"
   },
   "states": {

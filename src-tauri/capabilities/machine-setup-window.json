@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "machine-setup-window",
-  "description": "the machine setup window: close itself, drag, notify the main window, and the machine-setup-window commands",
+  "description": "the machine setup window: close itself, drag, fit its height to Add a provider, notify the main window, and the machine-setup-window commands",
   "windows": [
     "machine-setup"
   ],
@@ -14,6 +14,7 @@
     "dialog:allow-open",
     "dialog:allow-message",
     "core:window:allow-set-theme",
+    "core:window:allow-set-size",
     "machine-setup-window"
   ]
 }

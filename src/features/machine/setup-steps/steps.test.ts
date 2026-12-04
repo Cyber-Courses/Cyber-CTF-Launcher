@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SystemReport } from "@/lib/tauri";
 import type { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import type { MessageKey, Vars } from "@/lib/i18n";
-import { hypervisorStatus, readyReport, withNeeds } from "@/test/fixtures";
+import { hypervisorStatus, linuxDockerReport, withNeeds } from "@/test/fixtures";
 
 // steps.ts pulls icons and the setup hook's module only for types; no Tauri runtime needed.
 vi.mock("@/lib/tauri", () => ({}));
@@ -14,15 +14,7 @@ const { canContinue, chosenEngine, chosenHypervisor, machineSteps, nextLabel, ne
 // setup's options as the core works them out.
 const report = (over: Partial<SystemReport> = {}) =>
   withNeeds({
-    ...readyReport(),
-    dockerEngines: [],
-    dockerEnginesRunning: [],
-    os: "linux",
-    arch: "x86_64",
-    docker: { installed: true },
-    dockerRunning: true,
-    dockerEngine: "docker-engine",
-    pkgManager: { name: "apt", installed: true, version: "3.0" },
+    ...linuxDockerReport(),
     vagrant: { installed: false },
     // Linux with nothing installed: VirtualBox and libvirt offered, neither set up.
     vmProviders: [

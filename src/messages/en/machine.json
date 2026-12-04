@@ -162,6 +162,12 @@
       "containerA": "test-a",
       "containerB": "test-b",
       "network": "test"
+    },
+    "steps": "Steps",
+    "diagram": {
+      "waiting": "The test lab appears here as it starts.",
+      "removed": "Test lab removed: nothing left on this machine.",
+      "notStarted": "The test lab didn't start."
     }
   },
   "setup": {
@@ -189,13 +195,16 @@
   },
   "add": {
     "title": "Add a <em>provider</em>",
-    "lead": "What {os} can run but doesn't have yet. Install one, test it, then make it the one labs use.",
+    "lead": "What {os} can run but doesn't have yet. Pick the one you want to add.",
+    "howLead": "Install it. Once it's in, continue to its test.",
+    "testLead": "Test it on this machine, then make it the one labs use.",
     "engines": "Container engines",
     "enginesMeta": "for container labs",
     "hypervisors": "Hypervisors",
     "hypervisorsMeta": "for VM labs",
     "nothing": "Everything {os} can run is installed.",
-    "installed": "Installed. Test it, then make it the default."
+    "installed": "Installed. Continue to test it.",
+    "passed": "It works here. Make it the one labs use?"
   },
   "steps": {
     "aPackageManager": "a package manager",
@@ -337,7 +346,15 @@
     "linuxDesktopKvm": "Docker Desktop runs in a virtual machine: on Linux, your user needs access to KVM first:",
     "linuxRelog": "Then log out and back in.",
     "trademarks": "Docker and the Docker logo are trademarks of Docker, Inc. Other engine names belong to their respective owners. Cyber CTF isn't affiliated with any of them.",
-    "ready": "{engine} is running, and container labs use it."
+    "ready": "{engine} is running, and container labs use it.",
+    "reboot": {
+      "kvm": "Your account joined the kvm group after this session started. Restart your computer so {engine} can use KVM.",
+      "now": "Restart computer",
+      "restarting": "Your computer is restarting…",
+      "confirmTitle": "Restart your computer now?",
+      "confirmBody": "Open apps close without saving: save your work first. After you sign back in, Cyber CTF opens again at this step.",
+      "failed": "Couldn’t restart your computer"
+    }
   },
   "vm": {
     "noHypervisor": "No local hypervisor applies to this machine. You can run VM labs on a Server (ESXi / Proxmox) instead.",
