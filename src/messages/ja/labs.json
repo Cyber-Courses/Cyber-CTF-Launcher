@@ -391,6 +391,7 @@
   },
   "objectives": {
     "title": "目標",
+    "titleOne": "目標",
     "count": {
       "one": "{count} 件の目標",
       "other": "{count} 件の目標"
