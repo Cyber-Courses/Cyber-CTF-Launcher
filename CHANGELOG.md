@@ -45,6 +45,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **The labs' states keep being told after an internal error.** The loops that follow the
+  labs' statuses, the runner service and the website agent each ended for good on one such
+  error, leaving the pages stale until a restart; they now go on, as the auto-stop already did.
+- **A removed imported lab can't come back in the list**, nor a newly imported one be missing:
+  the list is read afresh after a removal or an import, never from a read started before it.
 - **A lab whose attack box starts with it shows the box's step at once.** Once its machines were
   up, a launch read the run twice more (where it is reachable, for the website alone, and whether
   the box was in), a minute and more each on Hyper-V, before the box's step showed: the page said

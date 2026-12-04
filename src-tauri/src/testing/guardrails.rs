@@ -195,11 +195,15 @@ fn sleeps(l: &str) -> bool {
 /// stand-in that is slow on purpose, the poll inside a bounded wait). The two marked "wall clock"
 /// are waits on a time, to replace with the condition they wait for.
 const SLEEP_ALLOWED: &[(&str, &str, &str)] = &[
-    ("app.rs", "tokio::time::sleep(every).await;", "every_pass's own interval: shipped code after the test module"),
-    ("app.rs", "tokio::time::sleep(std::time::Duration::from_millis(5)).await;", "a poll under a 5 s timeout for the passes to count three"),
     ("app/quit.rs", "std::thread::sleep(Duration::from_millis(300));", "wall clock: an absence (the relaunched app doesn't exit) takes time to see"),
     ("account/auth/tests.rs", "tokio::time::sleep(std::time::Duration::from_millis(10)).await;", "a poll under a 5 s timeout for the refresh to be saved"),
     ("cloud_cli/tests.rs", "tokio::time::sleep(Duration::from_millis(100)).await;", "wall clock: the sign-in under way before it is cancelled"),
+    ("platform/sync.rs", "tokio::time::sleep(Duration::from_millis(5)).await;", "a poll under a 5 s timeout for the passes to count"),
+    (
+        "platform/sync.rs",
+        "tokio::time::sleep(Duration::from_millis(50)).await;",
+        "wall clock: an absence (no pass during the wait a pass asked for) takes time to see",
+    ),
     ("run_service/tests.rs", "tokio::time::sleep(Duration::from_millis(10)).await;", "polls for an operation's end and its first statuses, bounded"),
     ("runtime/server/store.rs", "std::thread::sleep(std::time::Duration::from_millis(5));", "an update held a moment, so the threads overlap"),
     ("screen.rs", "tokio::time::sleep(std::time::Duration::from_millis(50)).await;", "a poll, bounded, for a viewer's pid to be reaped"),

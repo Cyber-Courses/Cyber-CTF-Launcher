@@ -33,7 +33,7 @@ export function ImportLab({ hint }: { hint?: string } = {}) {
           labLaunchLocal(picked, setStep)
             .then(() => notify(t("labs.import.started")))
             // Installed now: its page has what its folder defines.
-            .then(() => refreshImported())
+            .then(() => refreshImported({ fresh: true }))
             .catch(tell(t("labs.import.failed")))
             .finally(() => {
               setBusy(false);
