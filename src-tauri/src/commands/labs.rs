@@ -12,8 +12,8 @@ use crate::AppHandle;
 use crate::app::operations;
 use crate::error::{Error, Result};
 use crate::labs::{self, LaunchRequest};
-use crate::platform::AppDirs;
 use crate::platform::config::GitHub;
+use crate::platform::{AppDirs, off_runtime};
 use crate::run_service::{self, AttachPick, OperationId, Request};
 use crate::runtime::attack_box::AttackStatus;
 use crate::runtime::paths::{installed_lab_dir, lab_dir};
@@ -324,12 +324,29 @@ pub async fn attack_box_status(app: AppHandle, id: String, runtime: Runtime) -> 
 pub(crate) async fn box_status_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<AttackStatus> {
     Box::pin(async move {
         let dir = lab_dir(dirs, id)?;
-        match attack_box::locate(dirs, &dir, id, runtime).await? {
-            Some(placed) => placed.status().await,
-            None => Ok(AttackStatus::default()),
+        if let Some(placed) = attack_box::locate(dirs, &dir, id, runtime).await? {
+            return placed.status().await;
         }
+        // No run to read it from (none yet, or a start that failed): the box the lab would get
+        // where it was last started.
+        let at = dirs.clone();
+        let last = off_runtime(move || crate::settings::settings_get(&at)).await.ok().and_then(|s| s.last_places.get(id).cloned());
+        Ok(AttackStatus { vm: box_is_vm(runtime, last.as_ref()), ..AttackStatus::default() })
     })
     .await
+}
+
+/// Whether a lab (declared `runtime`) started at `last` gets a Kali VM as its box rather than a
+/// container: wherever its machines are VMs. A VM lab's always are; a container lab's are on a
+/// local hypervisor, on a server (Proxmox runs every lab's machines as VMs) and in a cloud
+/// account's one-VM-per-machine form.
+fn box_is_vm(runtime: Runtime, last: Option<&Placement>) -> bool {
+    runtime == Runtime::Vm
+        || match last {
+            None | Some(Placement::Docker { .. }) => false,
+            Some(Placement::Vms { .. } | Placement::Server { .. }) => true,
+            Some(Placement::Cloud { per_machine, .. }) => *per_machine,
+        }
 }
 
 /// Adds the attack box to the running lab as a machine of it, on the network the learner picked
@@ -371,7 +388,7 @@ pub async fn lab_attack_shell(app: AppHandle, id: String, runtime: Runtime) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{AttachPick, LabSource, check_image, valid_machine_name};
+    use super::{AttachPick, LabSource, box_is_vm, check_image, valid_machine_name};
     use super::{
         attack_box_attach, attack_box_detach, attack_box_sign_in, attack_box_status, imported_labs, lab_attack_shell, lab_check, lab_installed, lab_launch,
         lab_launch_local, lab_park, lab_placement, lab_provision, lab_remove, lab_resume, lab_run_options, lab_status, lab_stop, lab_tools,
@@ -778,5 +795,17 @@ mod tests {
         }
         assert_eq!(ipc.invoke("imported_labs", json!({})).unwrap(), json!([]));
         assert!(ipc.invoke("run_events", json!({})).unwrap().is_array());
+    }
+
+    #[test]
+    fn a_box_not_yet_in_a_run_is_a_vm_wherever_the_labs_machines_are_vms() {
+        let server = Placement::Server { host: "pve".into() };
+        let local = Placement::Docker { engine: None, default_ports: false };
+        let cloud = |per_machine| Placement::Cloud { account: "aws".into(), per_machine };
+        // A container lab last started on Proxmox: its machines, and so its box, are VMs.
+        assert!(box_is_vm(Runtime::Docker, Some(&server)));
+        assert!(box_is_vm(Runtime::Docker, Some(&cloud(true))) && !box_is_vm(Runtime::Docker, Some(&cloud(false))));
+        assert!(!box_is_vm(Runtime::Docker, Some(&local)) && !box_is_vm(Runtime::Docker, None));
+        assert!(box_is_vm(Runtime::Vm, None) && box_is_vm(Runtime::Vm, Some(&local)));
     }
 }
