@@ -47,7 +47,15 @@
   },
   "labs": {
     "title": "Labs",
-    "description": "Wie Labs auf diesem Rechner starten. Nur auf diesem Computer gespeichert."
+    "description": "Wie Labs auf diesem Rechner starten. Nur auf diesem Computer gespeichert.",
+    "containers": {
+      "title": "Container",
+      "description": "Für Labs, die in Containern laufen."
+    },
+    "vms": {
+      "title": "Virtuelle Maschinen",
+      "description": "Für Labs, die in virtuellen Maschinen laufen."
+    }
   },
   "labPorts": {
     "title": "Lab-Ports",

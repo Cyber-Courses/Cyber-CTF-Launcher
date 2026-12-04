@@ -47,7 +47,15 @@
   },
   "labs": {
     "title": "Labs",
-    "description": "Cómo se inician los labs en esta máquina. Se guarda solo en este ordenador."
+    "description": "Cómo se inician los labs en esta máquina. Se guarda solo en este ordenador.",
+    "containers": {
+      "title": "Contenedores",
+      "description": "Para los labs que se ejecutan en contenedores."
+    },
+    "vms": {
+      "title": "Máquinas virtuales",
+      "description": "Para los labs que se ejecutan en máquinas virtuales."
+    }
   },
   "labPorts": {
     "title": "Puertos de los labs",

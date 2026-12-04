@@ -39,16 +39,13 @@ const TERMS: Partial<Record<string, MessageKey>> = {
 
 /* ------------------------------------------------------------------ labs */
 
+/** What holds for every attack box, container or VM: its shared folder, and starting with each lab. */
 export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
   return (
     <>
-      <AttackImageRow onSaved={onSaved} />
-
       <div className="border-t border-border px-4 py-3.5">
         <SharedFolderControl onSaved={onSaved} />
       </div>
-
-      <DesktopRow onSaved={onSaved} />
 
       <AutoStartRow onSaved={onSaved} />
     </>
@@ -56,7 +53,7 @@ export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
 }
 
 /** The attack box image beside container labs: a preset, or any image the core accepts. */
-function AttackImageRow({ onSaved }: { onSaved: () => void }) {
+export function AttackImageRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
   const sizes = useImageSizes(ATTACK_PRESETS.map((p) => p.image));
   const {
@@ -159,7 +156,7 @@ function ImagePresetSubtitle({ preset: p }: { preset: ImagePreset }) {
 
 /** A VM attack box: headless (the default), or Kali's desktop, which its Screen shows (sizes said:
  *  the larger set-up's download and disk, and the memory it takes). Not for a container box. */
-function DesktopRow({ onSaved }: { onSaved: () => void }) {
+export function AttackDesktopRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
   const [desktop, setDesktop] = useState(() => getAttackDesktop());
   const choose = (on: boolean) => {

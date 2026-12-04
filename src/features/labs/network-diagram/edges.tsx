@@ -2,6 +2,7 @@
 
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type Edge, type EdgeProps } from "@xyflow/react";
 import { GREY, LinkData, Pt } from "@/features/labs/network-diagram/model";
+import { fitRoute } from "@/features/labs/network-diagram/route-fit";
 
 // Links between diagram nodes: ELK's orthogonal routes, drawn with rounded corners.
 
@@ -33,29 +34,16 @@ function labelPoint(pts: Pt[]): Pt {
   return best.at;
 }
 
-/** Draws ELK's route, as a plain cable (no arrowheads: links have no direction). If a node was dragged away from it, falls back to a smooth step. */
+/** Draws ELK's route, as a plain cable (no arrowheads: links have no direction). A route that can't be kept after a drag falls back to a smooth step. */
 function LinkEdge({ id, sourceX: handleX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, data }: EdgeProps<Edge<LinkData>>) {
   const route = data?.route;
   // From the middle of its dot when the dot is in plain sight (leaving to the right).
   const sourceX = handleX - (data?.inset ?? 0);
-  // ELK ends on the border; the handle dot straddles it, a few px off along the link.
-  const near = (a: Pt, x: number, y: number) => Math.abs(a.x - x) < 10 && Math.abs(a.y - y) < 10;
+  // The laid-out route, its ends on the handles (also once a machine was dragged: route-fit.ts).
+  const pts = route ? fitRoute(route, { x: sourceX, y: sourceY }, { x: targetX, y: targetY }) : null;
   let path: string;
   let at: Pt;
-  if (route && route.length >= 2 && near(route[0], sourceX, sourceY) && near(route[route.length - 1], targetX, targetY)) {
-    // Snap the ends onto the handles, dragging the neighbouring bend along so the first and
-    // last segments stay straight (a few px of drift would otherwise kink into an S).
-    const pts = route.map((p) => ({ ...p }));
-    const snap = (end: number, next: number, x: number, y: number) => {
-      const vertical = Math.abs(pts[end].x - pts[next].x) < 0.5;
-      if (pts.length > 2) {
-        if (vertical) pts[next].x = x;
-        else pts[next].y = y;
-      }
-      pts[end] = { x, y };
-    };
-    snap(0, 1, sourceX, sourceY);
-    snap(pts.length - 1, pts.length - 2, targetX, targetY);
+  if (pts) {
     path = roundedPath(pts);
     at = labelPoint(pts);
   } else {

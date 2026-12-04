@@ -63,13 +63,14 @@
   background-color: var(--surface);
 }
 /* A lab wider than the card scrolls sideways; the canvas is its full drawn width. Its scrollbar
-   is drawn stronger than the app's quiet ones, so the overflow reads at a glance. */
+   is drawn a step stronger than the app's quiet ones, so the overflow reads at a glance, yet in
+   the surface's own greys (the full label grey read as a black bar in Light). */
 .topology-scroll {
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
-  scrollbar-color: var(--muted-foreground) transparent;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
 }
 /* The header's view controls for a wide lab (fit-width.tsx): "Scroll for more →", Fit to width. */
 .diagram-tools {

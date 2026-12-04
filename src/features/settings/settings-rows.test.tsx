@@ -7,7 +7,7 @@ import { ManagedSection } from "@/features/settings/managed-section";
 import { AboutSection } from "@/features/settings/about-section";
 import { AccountSection } from "@/features/settings/account-section";
 import { AppearanceSection } from "@/features/settings/appearance-section";
-import { AttackBoxRows } from "@/features/settings/attack-box-rows";
+import { AttackBoxRows, AttackImageRow } from "@/features/settings/attack-box-rows";
 import { HypervisorRow } from "@/features/settings/hypervisor-row";
 import { InstalledToolsPanel } from "@/features/settings/installed-tools-panel";
 import { LabPortsRow } from "@/features/settings/lab-ports-row";
@@ -475,7 +475,7 @@ describe("AttackBoxRows", () => {
     installTauri({ image_download_size: () => 2_500_000_000 });
     const onSaved = vi.fn();
     const user = userEvent.setup();
-    render(<AttackBoxRows onSaved={onSaved} />);
+    render(<AttackImageRow onSaved={onSaved} />);
     await flush();
     expect(text()).toContain("2.5 GB");
     await user.click(radioWith("kalilinux/kali-rolling"));
@@ -485,7 +485,7 @@ describe("AttackBoxRows", () => {
 
   it("shows the pinned default by its repository, not its digest", async () => {
     installTauri();
-    render(<AttackBoxRows onSaved={vi.fn()} />);
+    render(<AttackImageRow onSaved={vi.fn()} />);
     await flush();
     expect(text()).toContain("cyberctf/attack-box (pinned)");
     expect(text()).not.toContain("sha256:");
@@ -505,7 +505,7 @@ describe("AttackBoxRows", () => {
   it("opens with the custom field filled when the saved image is not a preset", () => {
     installTauri();
     setAttackImage("ghcr.io/me/box:1");
-    render(<AttackBoxRows onSaved={vi.fn()} />);
+    render(<AttackImageRow onSaved={vi.fn()} />);
     expect(screen.getByDisplayValue("ghcr.io/me/box:1")).toBeTruthy();
   });
 
