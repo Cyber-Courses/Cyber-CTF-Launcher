@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": " (automático, mude em Configurações)",
-      "vagrantMissing": "Falta o Vagrant ou o plugin Vagrant do hypervisor."
+      "vagrantMissing": "Falta o Vagrant ou o plugin Vagrant do hypervisor.",
+      "kvmHeld": "O KVM ocupa a virtualização da CPU: Corrigir a compartilha com o VirtualBox."
     },
     "details": "Detalhes",
     "detail": {

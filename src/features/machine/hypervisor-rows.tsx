@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tip";
 import { HypervisorLogo } from "@/features/machine/hypervisor-logo";
 import { cantRun, providerLabel, vagrantDrives } from "@/features/machine/hypervisors";
 import { ProviderRow } from "@/features/machine/provider-row";
@@ -124,15 +125,24 @@ function OtherHypervisorRow({ p, onUseServer, ...row }: RowProps & { p: Provider
     );
   // Not "Ready" from an old test, nor "Use by default": labs can't pick it until it is freed.
   if (standing === "held")
-    return (
-      <ProviderRow
-        {...common}
-        status="needsSetup"
-        detail={p.reason ? unavailableText(p.reason, t) : ""}
-        actions={<FixButton step="vm" provider={p.provider} onFix={onFix} />}
-      />
-    );
+    return <ProviderRow {...common} status="needsSetup" detail={<HeldDetail p={p} />} actions={<FixButton step="vm" provider={p.provider} onFix={onFix} />} />;
   return <IdleHypervisorRow p={p} {...row} />;
+}
+
+/** Why a held hypervisor can't run, in one line like the other rows' (KVM's hold: what it is and
+ *  what Fix does), the full explanation on hover and keyboard focus. */
+function HeldDetail({ p }: { p: ProviderStatus }) {
+  const t = useT();
+  if (!p.reason) return null;
+  const full = unavailableText(p.reason, t);
+  if (p.reason.code !== "kvmHoldsVirtualization") return <>{full}</>;
+  return (
+    <Tip text={full} align="start">
+      <span tabIndex={0} className="rounded-sm">
+        {t("machine.screen.vm.kvmHeld")}
+      </span>
+    </Tip>
+  );
 }
 
 /** A ready hypervisor labs don't run on: its own test, on that hypervisor, its own last result,
