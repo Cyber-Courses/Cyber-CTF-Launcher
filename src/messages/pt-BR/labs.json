@@ -485,7 +485,11 @@
     "busy": "Sendo preparada: a tela abre quando terminar.",
     "unavailable": "Sem tela no momento: {why}",
     "vnc": "A tela dela, em uma janela",
-    "rdp": "A Área de Trabalho Remota dela, no seu aplicativo de Área de Trabalho Remota"
+    "rdp": "A Área de Trabalho Remota dela, no seu aplicativo de Área de Trabalho Remota",
+    "browserWarnsTitle": "Seu navegador vai exibir um aviso sobre {server}",
+    "browserWarnsBody": "{server} usa um certificado autoassinado, no qual o Cyber CTF confia pela impressão digital que você confirmou. Seu navegador não o conhece e avisa antes de abrir a página. Continue só se o navegador mostrar esta mesma impressão digital SHA-256 (no Firefox: Avançado e depois Ver certificado). Em seguida, entre no Proxmox VE.",
+    "fingerprint": "Impressão digital SHA-256",
+    "browserWarnsOpen": "Abrir no navegador"
   },
   "uninstall": {
     "button": "Excluir",

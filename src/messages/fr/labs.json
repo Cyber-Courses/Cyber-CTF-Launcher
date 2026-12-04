@@ -485,7 +485,11 @@
     "busy": "En cours de préparation : son écran s'ouvre une fois terminé.",
     "unavailable": "Pas d'écran pour l'instant : {why}",
     "vnc": "Son écran, dans une fenêtre",
-    "rdp": "Son Bureau à distance, dans votre application de Bureau à distance"
+    "rdp": "Son Bureau à distance, dans votre application de Bureau à distance",
+    "browserWarnsTitle": "Votre navigateur va vous avertir pour {server}",
+    "browserWarnsBody": "{server} utilise un certificat auto-signé, auquel Cyber CTF se fie par l'empreinte que vous avez confirmée. Votre navigateur ne le connaît pas : il affiche un avertissement avant d'ouvrir la page. Continuez seulement s'il montre cette même empreinte SHA-256 (dans Firefox : Avancé, puis Afficher le certificat). Connectez-vous ensuite à Proxmox VE.",
+    "fingerprint": "Empreinte SHA-256",
+    "browserWarnsOpen": "Ouvrir dans le navigateur"
   },
   "uninstall": {
     "button": "Supprimer",
