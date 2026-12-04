@@ -3,6 +3,7 @@
 import { type ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/class-names";
+import { useT } from "@/lib/i18n";
 
 // The step list of the guided setup, the self-tests and deploy progress (the mockup's .steps).
 
@@ -54,9 +55,8 @@ export function StepRow({
       <StepCircle state={state} />
       <span className="min-w-0">
         <span className={cn("block", state === "pending" || state === "skip" ? "text-muted-foreground" : "text-foreground")}>{label}</span>
-        {detail && (
-          <span className={cn("block font-mono text-[0.6875rem] break-words", detailTone === "fail" ? "text-destructive" : "text-faint")}>{detail}</span>
-        )}
+        {detail &&
+          (detailTone === "fail" ? <FailDetail detail={detail} /> : <span className="block font-mono text-[0.6875rem] break-words text-faint">{detail}</span>)}
       </span>
       {(meta || action) && (
         <span className="flex shrink-0 items-center gap-2.5">
@@ -65,5 +65,22 @@ export function StepRow({
         </span>
       )}
     </div>
+  );
+}
+
+/** Why a step failed. Cyber CTF's own reasons are one plain line and show as they are; a tool's
+ *  raw output (several lines: Vagrant's, Docker's) gets one plain sentence, the output folded
+ *  under Details for whoever wants it. */
+function FailDetail({ detail }: { detail: ReactNode }) {
+  const t = useT();
+  if (typeof detail !== "string" || !detail.trim().includes("\n")) return <span className="block text-[0.75rem] break-words text-destructive">{detail}</span>;
+  return (
+    <span className="block text-[0.75rem]">
+      <span className="block text-destructive">{t("machine.stepFailed.summary")}</span>
+      <details className="mt-1 text-muted-foreground">
+        <summary className="cursor-pointer hover:text-foreground">{t("machine.stepFailed.details")}</summary>
+        <span className="mt-1 block font-mono text-[0.6875rem] break-words whitespace-pre-wrap text-faint">{detail.trim()}</span>
+      </details>
+    </span>
   );
 }

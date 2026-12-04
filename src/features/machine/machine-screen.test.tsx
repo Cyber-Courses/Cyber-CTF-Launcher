@@ -146,6 +146,16 @@ describe("machine parts", () => {
     expect(text()).toContain("fail detail");
     expect(text()).toContain("2s");
   });
+
+  it("folds a tool's raw output under Details, behind one plain sentence", () => {
+    render(<StepRow state="fail" label="Boot" detail={"Our own plain reason."} detailTone="fail" />);
+    expect(text()).toContain("Our own plain reason.");
+    expect(document.querySelector("details")).toBeNull();
+    render(<StepRow state="fail" label="Box" detail={"The box could not be found.\nURL: https://example.test\nError: 429"} detailTone="fail" />);
+    expect(text()).toContain("This step failed");
+    expect(document.querySelector("details summary")?.textContent).toBe("Details");
+    expect(document.querySelector("details")?.textContent).toContain("Error: 429");
+  });
 });
 
 /* ------------------------------------------------------------------ self-test */

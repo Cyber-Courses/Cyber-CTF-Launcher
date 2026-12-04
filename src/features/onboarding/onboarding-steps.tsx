@@ -27,7 +27,6 @@ export function WelcomeStep({ onNext }: { onNext: () => void }) {
         <Feature icon="container" title={t("onboarding.welcome.labsTitle")} description={t("onboarding.welcome.labsDescription")} />
         <Feature icon="cloud" title={t("onboarding.welcome.whereTitle")} description={t("onboarding.welcome.whereDescription")} />
         <Feature icon="shield" title={t("onboarding.welcome.targetsTitle")} description={t("onboarding.welcome.targetsDescription")} />
-        <Feature icon="plug" title={t("onboarding.welcome.launchTitle")} description={t("onboarding.welcome.launchDescription")} />
       </Panel>
       <StepFooter className="flex justify-center">
         <Button size="lg" className="min-w-48" onClick={onNext}>

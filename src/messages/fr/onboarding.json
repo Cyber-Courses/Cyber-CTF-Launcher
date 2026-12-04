@@ -28,8 +28,6 @@
     "whereDescription": "Sur cette machine, votre propre serveur (Proxmox, ESXi) ou votre compte cloud (AWS, Azure, Google Cloud et d'autres), qui s'arrête tout seul quand vous avez terminé.",
     "targetsTitle": "De vraies cibles",
     "targetsDescription": "Exploitez des systèmes réellement vulnérables depuis une machine d'attaque branchée sur le réseau du lab.",
-    "launchTitle": "Lancez depuis n'importe où",
-    "launchDescription": "Démarrez un lab depuis le site web, même sur votre téléphone ; il tourne sur la machine de votre choix.",
     "start": "Commencer"
   },
   "signin": {

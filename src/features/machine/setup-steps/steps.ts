@@ -6,6 +6,7 @@ import { ENGINES, Engine, enginesFor } from "@/features/machine/setup-steps/engi
 import { engineActions, getActions, vagrantActions } from "@/features/machine/setup-steps/plan";
 import { needsHypervRights } from "@/features/machine/hypervisor-addons";
 import { MachineSetupState, type SetupInstalls } from "@/features/machine/setup-steps/use-machine-setup";
+import { type SelfTestResult } from "@/features/machine/use-self-test";
 
 export type MachineStep = "pkgmgr" | "virtualization" | "docker" | "engine" | "docker-test" | "attack" | "vm" | "hyperv" | "vagrant" | "vm-test";
 
@@ -77,8 +78,8 @@ export function wslState(report: SystemReport | null, setup?: { installs: Pick<S
 }
 export const hasHypervisor = (r: SystemReport | null) => !!r && localHypervisors(r).some((p) => p.hypervisor === true);
 
-/** Each step's icon and messages: its title, its description, and the macOS heads-up said after
- *  it before the step that triggers that prompt. */
+/** Each step's icon and messages: its title, its description, and the macOS heads-up for the
+ *  prompt that step triggers, shown as its small print (`note`). */
 const META: Record<MachineStep, { icon: LucideIcon; title: MessageKey; description: MessageKey; mac?: MessageKey }> = {
   pkgmgr: { icon: Package, title: "machine.steps.pkgmgr.title", description: "machine.steps.pkgmgr.description" },
   virtualization: { icon: Cpu, title: "machine.steps.virtualization.title", description: "machine.steps.virtualization.description" },
@@ -97,22 +98,37 @@ const META: Record<MachineStep, { icon: LucideIcon; title: MessageKey; descripti
   "vm-test": { icon: FlaskConical, title: "machine.steps.vmTest.title", description: "machine.steps.vmTest.description", mac: "machine.steps.macLocalNetwork" },
 };
 
-export function stepMeta(step: MachineStep, report: SystemReport | null, t: Tr = translate): { icon: LucideIcon; title: string; description: string } {
+/** A step's icon, title and one-sentence description, and on macOS the heads-up for the prompt it
+ *  triggers (`note`): small print under the step, not more of its intro. */
+export function stepMeta(
+  step: MachineStep,
+  report: SystemReport | null,
+  t: Tr = translate,
+): { icon: LucideIcon; title: string; description: string; note?: string } {
   const { icon, title, description, mac } = META[step];
   // The package manager's step names it; Windows' engine runs on WSL 2, its own description says so.
   const vars = step === "pkgmgr" ? { pm: report?.pkgManager.name ?? t("machine.steps.aPackageManager") } : undefined;
   const text = step === "docker" && report?.os === "windows" ? t("machine.steps.docker.descriptionWindows") : t(description, vars);
-  return { icon, title: t(title), description: mac && report?.os === "macos" ? `${text} ${t(mac)}` : text };
+  return { icon, title: t(title), description: text, ...(mac && report?.os === "macos" ? { note: t(mac) } : {}) };
 }
 
 /** Install + test state for the setup steps. One per flow, passed to every step body.
  *  Starts each test's download in the background as soon as the machine can run it. */
 
 /** What the flow's forward button does on this step: continue, or move on without it done. */
-type NextKind = "continue" | "restartLater" | "skip" | "done";
+type NextKind = "continue" | "restartLater" | "skip" | "done" | "skipDockerTest" | "skipVmTest";
 
-/** What the forward button reads of the flow: the WSL install's progress, and the hypervisor picked. */
-type FlowFacts = { installs: Pick<SetupInstalls, "wslTurnedOn">; hypervisor?: string | null };
+/** What the forward button reads of the flow: the WSL install's progress, the hypervisor picked,
+ *  and how the self-tests ended. */
+type FlowFacts = { installs: Pick<SetupInstalls, "wslTurnedOn">; hypervisor?: string | null; dockerTest?: SelfTestResult; vmTest?: SelfTestResult };
+
+/** Continue, except past a failed test, which is skipped, not continued from as if it had
+ *  worked: the button says so. */
+function continueOrSkipTest(step: MachineStep, setup?: FlowFacts): NextKind {
+  if (step === "docker-test" && setup?.dockerTest === "fail") return "skipDockerTest";
+  if (step === "vm-test" && setup?.vmTest === "fail") return "skipVmTest";
+  return "continue";
+}
 
 function nextKind(step: MachineStep, report: SystemReport | null, setup?: FlowFacts): NextKind {
   if (step === "hyperv" && report) {
@@ -136,7 +152,7 @@ function nextKind(step: MachineStep, report: SystemReport | null, setup?: FlowFa
   // A hypervisor is optional (VM labs can run on a server): with none set up, the VM steps
   // can be passed by.
   if ((step === "vm" || step === "vagrant" || step === "vm-test") && !hasHypervisor(report)) return "skip";
-  return "continue";
+  return continueOrSkipTest(step, setup);
 }
 
 /** Label for the flow's forward button on this step. */

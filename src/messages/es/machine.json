@@ -224,7 +224,7 @@
       "description": "Cyber CTF instala todo lo demás por ti mediante {pm}, el gestor de paquetes de tu sistema. Solo hay que configurarlo una vez."
     },
     "virtualization": {
-      "title": "Activar la virtualización (WSL 2)",
+      "title": "Virtualización (WSL 2)",
       "description": "Docker Desktop ejecuta contenedores Linux mediante WSL 2. Actívalo una vez: es el paso que más gente se salta en Windows."
     },
     "docker": {
@@ -234,7 +234,7 @@
     },
     "engine": {
       "title": "Configurar el motor",
-      "description": "Cyber CTF instala el motor que elegiste, lo inicia y hace que Docker lo use. Su instalador puede pedir permiso, y algunos motores necesitan reiniciar o volver a iniciar sesión."
+      "description": "Cyber CTF instala el motor que elegiste, lo inicia y hace que Docker lo use."
     },
     "attack": {
       "title": "Máquina de ataque",
@@ -242,29 +242,31 @@
     },
     "vm": {
       "title": "Máquinas virtuales",
-      "description": "Los labs creados con VM completas (dominios de Active Directory, hosts Windows, routers, redes de varios hosts) necesitan un hipervisor, el que prefieras. También puedes añadir uno más tarde desde la página Máquina."
+      "description": "Los labs creados con VM completas (Active Directory, hosts Windows, routers) necesitan un hipervisor. También puedes añadir uno más tarde desde la página Máquina."
     },
     "hyperv": {
       "title": "Hyper-V",
-      "description": "Hyper-V viene con Windows. Cyber CTF lo activa (Windows se reinicia) y luego permite que tu cuenta lo administre, algo que Vagrant necesita: Windows pide permiso una vez, y surte efecto cuando cierras sesión y vuelves a iniciarla."
+      "description": "Hyper-V viene con Windows: Cyber CTF lo activa (un reinicio) y luego permite que tu cuenta lo administre (un nuevo inicio de sesión)."
     },
     "vagrant": {
-      "title": "Aprovisionamiento",
-      "description": "Cyber CTF crea e inicia las máquinas virtuales de cada lab con Vagrant, una herramienta gratuita, en tu hipervisor. La mayoría de hipervisores también necesitan un pequeño complemento (plugin) para ello."
+      "title": "Vagrant",
+      "description": "Vagrant, una herramienta gratuita, crea las máquinas virtuales de cada lab en tu hipervisor; la mayoría de hipervisores también necesitan su plugin."
     },
     "dockerTest": {
-      "title": "Probar labs de contenedores",
+      "title": "Prueba de contenedores",
       "description": "Inicia un pequeño lab de dos contenedores, comprueba que funciona y luego lo borra. Unos 2 MB de descarga."
     },
     "vmTest": {
-      "title": "Probar labs de VM",
-      "description": "Arranca una VM de prueba real, comprueba que funciona y luego la borra. Tarda unos minutos; la primera vez descarga una pequeña imagen de VM (luego queda en caché)."
+      "title": "Prueba de VM",
+      "description": "Arranca una VM de prueba, comprueba que funciona y luego la borra. Unos minutos; la primera vez también descarga su imagen."
     },
     "next": {
       "done": "Ya lo he hecho",
       "skip": "Omitir por ahora",
       "continue": "Continuar",
-      "restartLater": "Reiniciaré más tarde"
+      "restartLater": "Reiniciaré más tarde",
+      "skipDockerTest": "Omitir la prueba de contenedores",
+      "skipVmTest": "Omitir la prueba de VM"
     }
   },
   "body": {
@@ -483,5 +485,9 @@
       "notYet": "{name} aún no está instalado. Termina su instalación y vuelve a comprobar."
     },
     "dockerSignIn": "Después, Docker Desktop te pide que inicies sesión: no necesitas una cuenta de Docker, haz clic en Skip arriba a la derecha de su ventana."
+  },
+  "stepFailed": {
+    "summary": "Este paso falló: la herramienta que ejecutó da el error en Detalles. Corrige lo que indica y vuelve a intentarlo.",
+    "details": "Detalles"
   }
 }

@@ -224,7 +224,7 @@
       "description": "Cyber CTF installiert alles Weitere für dich über {pm}, den Paketmanager deines Systems. Er muss nur einmal eingerichtet werden."
     },
     "virtualization": {
-      "title": "Virtualisierung aktivieren (WSL 2)",
+      "title": "Virtualisierung (WSL 2)",
       "description": "Docker Desktop führt Linux-Container über WSL 2 aus. Schalte es einmal ein; diesen Schritt übersehen unter Windows die meisten."
     },
     "docker": {
@@ -234,37 +234,39 @@
     },
     "engine": {
       "title": "Engine einrichten",
-      "description": "Cyber CTF installiert die gewählte Engine, startet sie und lässt Docker sie verwenden. Ihr Installer fragt eventuell nach einer Erlaubnis, und manche Engines brauchen einen Neustart oder eine neue Anmeldung."
+      "description": "Cyber CTF installiert die gewählte Engine, startet sie und lässt Docker sie verwenden."
     },
     "attack": {
-      "title": "Angriffsmaschine",
+      "title": "Attack box",
       "description": "Die Maschine, von der aus du Labs angreifst, gestartet neben jedem Lab. Wähle ein Toolset; du kannst es später in den Einstellungen ändern."
     },
     "vm": {
       "title": "Virtuelle Maschinen",
-      "description": "Labs aus vollständigen VMs (Active-Directory-Domänen, Windows-Hosts, Router, Multi-Host-Netzwerke) brauchen einen Hypervisor, egal welchen. Du kannst ihn auch später über die Seite Rechner hinzufügen."
+      "description": "Labs aus vollständigen VMs (Active Directory, Windows-Hosts, Router) brauchen einen Hypervisor. Du kannst ihn auch später über die Seite Rechner hinzufügen."
     },
     "hyperv": {
       "title": "Hyper-V",
-      "description": "Hyper-V gehört zu Windows. Cyber CTF schaltet es ein (Windows startet dann neu) und erlaubt deinem Konto anschließend, es zu verwalten, was Vagrant braucht: Windows fragt einmal nach der Erlaubnis, und sie gilt, sobald du dich abmeldest und wieder anmeldest."
+      "description": "Hyper-V gehört zu Windows: Cyber CTF schaltet es ein (ein Neustart) und erlaubt dann deinem Konto, es zu verwalten (eine neue Anmeldung)."
     },
     "vagrant": {
-      "title": "Provisionierung",
-      "description": "Cyber CTF erstellt und startet die virtuellen Maschinen jedes Labs mit Vagrant, einem kostenlosen Tool, auf deinem Hypervisor. Die meisten Hypervisoren brauchen dafür zusätzlich eine kleine Erweiterung (Plugin)."
+      "title": "Vagrant",
+      "description": "Vagrant, ein kostenloses Tool, erstellt die virtuellen Maschinen jedes Labs auf deinem Hypervisor; die meisten Hypervisoren brauchen dazu sein Plugin."
     },
     "dockerTest": {
-      "title": "Container-Labs testen",
+      "title": "Container-Test",
       "description": "Startet ein winziges Lab mit zwei Containern, prüft, ob es funktioniert, und löscht es dann. Etwa 2 MB Download."
     },
     "vmTest": {
-      "title": "VM-Labs testen",
-      "description": "Startet eine echte Test-VM, prüft, ob sie funktioniert, und löscht sie dann. Dauert ein paar Minuten; beim ersten Mal wird ein kleines VM-Image heruntergeladen (danach zwischengespeichert)."
+      "title": "VM-Test",
+      "description": "Startet eine Test-VM, prüft, ob sie funktioniert, und löscht sie dann. Ein paar Minuten; beim ersten Mal wird auch ihr Image heruntergeladen."
     },
     "next": {
       "done": "Erledigt",
       "skip": "Vorerst überspringen",
       "continue": "Weiter",
-      "restartLater": "Ich starte später neu"
+      "restartLater": "Ich starte später neu",
+      "skipDockerTest": "Container-Test überspringen",
+      "skipVmTest": "VM-Test überspringen"
     }
   },
   "body": {
@@ -483,5 +485,9 @@
       "notYet": "{name} ist noch nicht installiert. Schließ die Installation ab und prüfe dann erneut."
     },
     "dockerSignIn": "Danach bittet Docker Desktop dich, dich anzumelden: Ein Docker-Konto ist nicht nötig, klicke oben rechts in seinem Fenster auf Skip."
+  },
+  "stepFailed": {
+    "summary": "Dieser Schritt ist fehlgeschlagen: Das ausgeführte Tool nennt den Fehler unter Details. Behebe ihn, dann versuche es erneut.",
+    "details": "Details"
   }
 }
