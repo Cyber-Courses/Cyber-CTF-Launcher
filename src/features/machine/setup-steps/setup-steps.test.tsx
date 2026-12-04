@@ -61,6 +61,17 @@ describe("package manager step", () => {
     expect(text()).toContain("brew4.4.0");
   });
 
+  it("says when Homebrew finds the Command Line Tools too old, and what to do about it", () => {
+    // Regression: nothing said so until "Install Terraform" failed on it, steps later.
+    installTauri();
+    const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), commandLineToolsOutdated: true }} />);
+    expect(text()).toContain("Command Line Tools");
+    expect(text()).toContain("Software Update");
+    unmount();
+    render(<Step step="pkgmgr" report={readyReport()} />);
+    expect(text()).not.toContain("Command Line Tools");
+  });
+
   it("warns Intel Mac players that Homebrew installs may compile from source, and nobody else", () => {
     const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64" }} />);
     expect(text()).toContain("Intel Mac");

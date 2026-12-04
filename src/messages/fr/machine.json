@@ -277,7 +277,10 @@
       "get": "Obtenir",
       "linux": "Installez le gestionnaire de paquets de votre distribution pour profiter des installations en un clic.",
       "linuxNamed": "Installez le gestionnaire de paquets de votre distribution ({name}) pour profiter des installations en un clic.",
-      "intelMac": "Ce Mac est un Mac Intel. Homebrew ne fournit plus de paquets précompilés pour lui : les installations peuvent compiler depuis les sources et prendre plusieurs minutes de plus."
+      "intelMac": "Ce Mac est un Mac Intel. Homebrew ne fournit plus de paquets précompilés pour lui : les installations peuvent compiler depuis les sources et prendre plusieurs minutes de plus.",
+      "clt": "Command Line Tools",
+      "cltOutdated": "Pas à jour : Homebrew refuse d’installer certains outils (Terraform, tout ce qu’il compile) tant qu’ils ne sont pas mis à jour. Ouvrez Réglages Système > Général > Mise à jour de logiciels, installez « Command Line Tools for Xcode », puis vérifiez à nouveau.",
+      "cltOutdatedShort": "Pas à jour"
     },
     "wsl": {
       "intro": "Cyber CTF active WSL 2 pour vous. Windows demande l'autorisation une fois (l'invite administrateur habituelle), puis un redémarrage est nécessaire.",

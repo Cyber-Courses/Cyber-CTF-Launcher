@@ -116,6 +116,11 @@ wsl: WslReport | null,
  */
 groupsPending: Array<string>, 
 /**
+ * macOS: Homebrew refuses to install some tools (Terraform, a source build) because the
+ * Command Line Tools are older than this macOS's ([`command_line_tools_outdated`]).
+ */
+commandLineToolsOutdated: boolean, 
+/**
  * What each choice of the guided setup takes on this machine ([`crate::machine::setup`]):
  * the setup window renders these, never working them out itself.
  */

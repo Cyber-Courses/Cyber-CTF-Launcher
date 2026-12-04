@@ -22,6 +22,11 @@ export function PackageManagerStep({ report }: { report: SystemReport }) {
       <>
         <div className="overflow-hidden rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)]">
           <Requirement ok title={report.pkgManager.name} detail={report.pkgManager.version ?? t("machine.body.installed")} action={null} />
+          {/* Homebrew's own check (the machine check asks it): said here, before an install
+              minutes into the setup fails on it. */}
+          {report.commandLineToolsOutdated && (
+            <Requirement ok={false} title={t("machine.body.pkgmgr.clt")} detail={t("machine.body.pkgmgr.cltOutdated")} action={null} />
+          )}
         </div>
         {intelMac}
       </>

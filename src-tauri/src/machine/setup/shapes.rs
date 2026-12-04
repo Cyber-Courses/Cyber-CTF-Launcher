@@ -94,6 +94,7 @@ pub(crate) fn bare(os: HostOs, arch: Arch) -> SystemReport {
         ready_hypervisors: Vec::new(),
         wsl,
         groups_pending: Vec::new(),
+        command_line_tools_outdated: false,
         setup: super::Options::empty(),
     };
     r.setup = super::options(&r, false);

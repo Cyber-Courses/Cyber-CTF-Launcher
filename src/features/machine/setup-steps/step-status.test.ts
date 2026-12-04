@@ -61,6 +61,10 @@ describe("where a path stands", () => {
     expect(firstPending("docker", ready({ dockerRunning: false }), { ...none, docker: ok }, null)).toBe("docker");
   });
 
+  it("Homebrew with Command Line Tools too old for it leaves the package manager step to do", () => {
+    expect(firstPending("docker", ready({ commandLineToolsOutdated: true }), { ...none, docker: ok }, null)).toBe("pkgmgr");
+  });
+
   it("a fresh machine starts every path at the package manager, Windows' container path then needs WSL 2", () => {
     for (const path of ["docker", "vm"] as const) expect(firstPending(path, fresh(), none, null), path).toBe("pkgmgr");
     const windows = fresh({ os: "windows", pkgManager: { name: "winget", installed: true, version: "1.9" }, wsl: null });

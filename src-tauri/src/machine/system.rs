@@ -77,6 +77,9 @@ pub struct SystemReport {
     /// The groups this account joined since it logged in (Linux: the docker, libvirt and kvm
     /// groups the installs add it to), which apply from its next login.
     pub groups_pending: Vec<String>,
+    /// macOS: Homebrew refuses to install some tools (Terraform, a source build) because the
+    /// Command Line Tools are older than this macOS's ([`command_line_tools_outdated`]).
+    pub command_line_tools_outdated: bool,
     /// What each choice of the guided setup takes on this machine ([`crate::machine::setup`]):
     /// the setup window renders these, never working them out itself.
     pub setup: crate::machine::setup::Options,
@@ -90,8 +93,11 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
     // A tool installed since the last check (from the app or not) is found without a restart.
     let cx = providers::machine_setup().await;
     crate::platform::env_path::refresh(&cx).await;
-    let (found, (ovftool, ovftool_location)) =
-        tokio::join!(Box::pin(isothrum_machine::check::check(&cx, wsl::marks(&dirs))), crate::machine::tools::ovftool::probe(&cx, data.as_deref()));
+    let (found, (ovftool, ovftool_location), command_line_tools_outdated) = tokio::join!(
+        Box::pin(isothrum_machine::check::check(&cx, wsl::marks(&dirs))),
+        crate::machine::tools::ovftool::probe(&cx, data.as_deref()),
+        command_line_tools_outdated(cx.host.packages)
+    );
     let docker_denied = found.daemon.denied();
     let host = &cx.host;
     let mut report = SystemReport {
@@ -116,12 +122,32 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
         vm_providers: found.providers,
         wsl: found.wsl.map(|w| wsl::report(&dirs, &w)),
         groups_pending: found.groups_pending,
+        command_line_tools_outdated,
         setup: crate::machine::setup::Options::empty(),
     };
     // Hyper-V turned on from here starts at the next restart: until then the setup asks for it.
     let hyperv_restart = host.os == HostOs::Windows && wsl::hyperv_on_this_boot(&dirs);
     report.setup = crate::machine::setup::options(&report, hyperv_restart);
     report
+}
+
+/// What Homebrew's own check prints when the Command Line Tools are older than it installs with
+/// (also the line a refused `brew install` prints: `machine::tools::steps`).
+pub const CLT_TOO_OLD: &str = "Command Line Tools are too outdated";
+
+/// Whether Homebrew (`packages`, when it is this machine's) says the Command Line Tools are too
+/// old to install with, asked of its one check for that (`brew doctor check_clt_minimum_version`,
+/// a third of a second, nothing fetched). An install through a tap's formula (Terraform) or a
+/// source build is refused then, minutes into a setup; asked here, the setup says so first.
+/// Anything else that check fails on, or a Homebrew that doesn't answer, isn't this: false.
+async fn command_line_tools_outdated(packages: Option<isothrum_machine::host::Packages>) -> bool {
+    let Some(isothrum_machine::host::Packages::Homebrew(brew)) = packages else { return false };
+    says_clt_too_old(&crate::platform::exec::run(brew, &["doctor", "check_clt_minimum_version"], None).await)
+}
+
+/// Whether Homebrew's check `answered` that the Command Line Tools are too old.
+fn says_clt_too_old(answered: &crate::error::Result<String>) -> bool {
+    matches!(answered, Err(crate::error::Error::CommandFailed { stderr, .. }) if stderr.contains(CLT_TOO_OLD))
 }
 
 /// An OS the launcher runs on, by its id (`macos`), as isothrum-machine writes it. (The webview's
