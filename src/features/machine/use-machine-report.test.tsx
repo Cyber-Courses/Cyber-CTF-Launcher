@@ -34,4 +34,33 @@ describe("useMachineReport", () => {
     expect(result.current.checkError).toBeNull();
     expect(warned.mock.calls.filter(([what]) => what === "system check:")).toHaveLength(1);
   });
+
+  it("brings the window forward when Docker starts running, not when it already ran", async () => {
+    // The player was in Docker Desktop's own windows (its agreement, its sign-in): the setup goes
+    // on here once the engine runs.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    let running = false;
+    const calls = installTauri({ system_check: () => ({ ...readyReport(), dockerRunning: running }) });
+    const forward = () => calls.filter((c) => c.cmd === "plugin:window|set_focus" || c.cmd === "plugin:window|request_user_attention").map((c) => c.cmd);
+    const { result } = renderHook(() => useMachineReport());
+    await flush();
+    expect(result.current.report?.dockerRunning).toBe(false);
+    expect(forward()).toEqual([]);
+    running = true;
+    await act(() => result.current.refreshReport());
+    await flush();
+    expect(forward()).toEqual(["plugin:window|set_focus", "plugin:window|request_user_attention"]);
+    await act(() => result.current.refreshReport());
+    await flush();
+    expect(forward()).toHaveLength(2);
+  });
+
+  it("leaves the window where it is when Docker already runs at the first check", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const calls = installTauri({ system_check: () => ({ ...readyReport(), dockerRunning: true }) });
+    renderHook(() => useMachineReport());
+    await flush();
+    expect(calls.some((c) => c.cmd === "plugin:window|set_focus")).toBe(false);
+  });
 });

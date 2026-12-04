@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { systemCheck, type SystemReport } from "@/lib/tauri";
 import { usePoll } from "@/lib/use-poll";
 import { machineCheckInterval } from "@/features/machine/check-cadence";
 import { describeError } from "@/lib/errors";
-import { warn } from "@/lib/failure";
+import { ignore, warn } from "@/lib/failure";
 import { useLatest } from "@/lib/use-latest";
 import { useRereadOnFocus } from "@/lib/focus-reread";
 
@@ -49,7 +50,29 @@ export function useMachineReport() {
     onValue: answered,
     onError: failed,
   });
+  useForwardWhenDockerRuns(report);
   return { report, checkError, refreshReport };
+}
+
+/**
+ * Brings the setup's window back to the front when Docker goes from not running to running: the
+ * player was last in the engine's own windows (its installer, its agreement, its sign-in), and the
+ * setup goes on here. Only on that change, never at the first report (Docker already running is no
+ * news), and only when this window isn't the one in front. macOS may keep another app in front,
+ * so the Dock icon also asks for attention once.
+ */
+function useForwardWhenDockerRuns(report: SystemReport | null) {
+  const wasRunning = useRef<boolean | null>(null);
+  const running = report?.dockerRunning ?? null;
+  useEffect(() => {
+    if (running === null) return;
+    const before = wasRunning.current;
+    wasRunning.current = running;
+    if (before !== false || !running || document.hasFocus()) return;
+    const window = getCurrentWindow();
+    void window.setFocus().catch(ignore("the window manager keeps focus where it is"));
+    void window.requestUserAttention(UserAttentionType.Informational).catch(ignore("the system shows no attention request"));
+  }, [running]);
 }
 
 export type MachineReport = ReturnType<typeof useMachineReport>;

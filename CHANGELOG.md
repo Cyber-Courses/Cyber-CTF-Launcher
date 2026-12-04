@@ -55,6 +55,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **Docker Desktop's sign-in is said to be skippable.** After its agreement, Docker Desktop asks
   for a Docker account, which labs don't need: the install's notes, the engine step and a start
   of Docker Desktop now say to click Skip at the top right of its window.
+- **The setup comes back to the front once Docker runs.** After an install the player is in the
+  engine's own windows (Docker Desktop's agreement and sign-in); when the engine starts running,
+  the onboarding or machine setup window comes forward again (on macOS the Dock icon also asks for
+  attention, where macOS keeps another app in front). The windows may now take focus and ask for
+  attention, which the main window's bring-to-front already relied on.
 
 - **In Light, the attack box's shell reads on its light background.** Its colours were a dark
   terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
