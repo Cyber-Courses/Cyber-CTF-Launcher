@@ -33,6 +33,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **A running lab's Deployment card is left out once the launcher has restarted.** How the lab
+  was deployed is kept while the launcher runs; after a restart the card was there with nothing
+  in it. A start, a stop or a failure brings it back.
 - **Container picked while the engine is stopped starts the engine first**, then the lab, once
   it answers. Before, "Where should it run?" started the lab at once, which failed on
   `docker info`. The engine's progress, or why it failed, shows under the header.

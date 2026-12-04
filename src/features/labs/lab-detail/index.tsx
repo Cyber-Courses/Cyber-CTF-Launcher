@@ -36,7 +36,7 @@ export function LabDetail(props: LabDetailProps) {
   if (!ready) return <LabDetailSkeleton />;
 
   const meta = runtimeWord(t, s);
-  const placement = deployPlacement(s, { busy: page.busy, failed: s.deployFailed });
+  const placement = deployPlacement(s, { busy: page.busy, failed: s.deployFailed, logged: s.deployLog.lines.length > 0 });
   // The lab's own hourly estimate, for the aside.
   const cost = s.isCloud ? costEstimate(t, page.preview.preview?.hourlyUsd) : null;
   const deploy = <LabDeployment page={page} />;
