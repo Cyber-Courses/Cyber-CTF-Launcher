@@ -22,7 +22,8 @@ type Facts = {
 
 /** Whether each step is done on this machine. The attack box has a default: always done. */
 const DONE: Record<MachineStep, (f: Facts) => boolean> = {
-  pkgmgr: ({ report }) => report.pkgManager.installed,
+  // Homebrew with Command Line Tools too old for it isn't ready to install with: the step says so.
+  pkgmgr: ({ report }) => report.pkgManager.installed && !report.commandLineToolsOutdated,
   virtualization: ({ report }) => wslState(report) === "ready",
   // An engine runs: neither its choice nor its setup is left to do.
   docker: ({ report }) => isDockerReady(report),

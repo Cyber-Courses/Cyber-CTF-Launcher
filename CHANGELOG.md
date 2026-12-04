@@ -26,6 +26,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   labs → Ask each time. A VM lab's start on this machine then asks which ready hypervisor to run
   on; "Use this for every VM lab" in that question saves the pick and stops the asking.
 
+- **The setup checks macOS's Command Line Tools**: when Homebrew finds them too old to install
+  with, the Package manager step says so and where to update them (System Settings > General >
+  Software Update, with a button that opens it), and the Machine page's details list them as out
+  of date. Before, nothing said so until an install failed on it, steps later.
+
 ### Changed
 
 - **Container picked while the engine is stopped starts the engine first**, then the lab, once
@@ -111,6 +116,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **"Install Terraform failed" on a Mac with old Command Line Tools says what to do**: update
+  them in Software Update, then install again. It ended on "`brew` exited with exit status: 1"
+  under Homebrew's own advice to delete them with `sudo`.
 - **Open in Hyper-V (or another hypervisor's app) says it is opening.** The VM is read first and
   the app given a moment to fail, seconds on Hyper-V, with nothing on screen: the button now
   shows "Opening in Hyper-V…" until the window is handed over, and can't be clicked twice.

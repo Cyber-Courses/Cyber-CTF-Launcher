@@ -792,6 +792,12 @@ describe("MachineDetails", () => {
     expect(text()).toContain("Container enginenot running");
     expect(text()).toContain("Vagrantnot installed");
     expect(text()).toContain("aptnot installed");
+    expect(text()).not.toContain("Command Line Tools");
+  });
+
+  it("lists Command Line Tools too old for Homebrew", () => {
+    render(<MachineDetails report={{ ...readyReport(), commandLineToolsOutdated: true }} hypervisors={[]} hasHypervisor={false} />);
+    expect(text()).toContain("Command Line ToolsOut of date");
   });
 });
 

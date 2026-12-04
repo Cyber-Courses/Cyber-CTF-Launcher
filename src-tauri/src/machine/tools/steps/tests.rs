@@ -197,3 +197,17 @@ fn a_vendors_window_and_its_system_extension_are_the_players_to_finish() {
     assert_eq!(extension, "Then allow Oracle America, Inc.'s system extension in System Settings > Privacy & Security.");
     assert_eq!(asks_said(&Interaction::Relogin), "Sign out and back in once it is done.");
 }
+
+/// Homebrew says the Command Line Tools are too old lines before it exits 1: the failure is that,
+/// in the player's words, not the bare exit status.
+#[tokio::test]
+async fn an_install_homebrew_refuses_for_old_command_line_tools_says_to_update_them() {
+    // Regression: "Install Terraform failed", then only "`/opt/homebrew/bin/brew` exited with
+    // exit status: 1" under Homebrew's own advice (`sudo rm -rf /Library/Developer/…`).
+    let refused = "Error: Your Command Line Tools are too outdated.\nUpdate them from Software Update in System Settings.\nYou should download the Command Line Tools for Xcode 27.0.";
+    let _tools = fake(FakeProcesses::model(move |call| if call.program == "brew" { Reply::fail(1, refused) } else { Reply::missing() }));
+    let mut lines = Vec::new();
+    let err = run_step(&step("brew", &["install", "hashicorp/tap/terraform"]), &mut |l| lines.push(l)).await.unwrap_err();
+    assert_eq!(err.to_string(), BREW_CLT_OUTDATED);
+    assert!(lines.iter().any(|l| l.contains("too outdated")), "Homebrew's own lines stay in the log: {lines:?}");
+}

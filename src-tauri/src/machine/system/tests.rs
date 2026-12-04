@@ -85,3 +85,29 @@ fn the_reports_os_and_cpu_types_are_what_it_writes() {
     let cpus: Vec<String> = isothrum_machine::host::ALL_ARCHES.iter().map(|arch| format!("\"{}\"", crate::platform::cpu_name(*arch))).collect();
     assert_eq!(super::CpuName::inline(&cfg), cpus.join(" | "));
 }
+
+/// Homebrew's one check for the Command Line Tools, asked on a Mac with Homebrew: its "too
+/// outdated" is reported; a pass, any other failure, or no Homebrew, isn't.
+#[tokio::test]
+async fn the_check_says_when_homebrew_finds_the_command_line_tools_too_old() {
+    use isothrum_machine::host::Packages;
+    let brew = Some(Packages::Homebrew("/opt/homebrew/bin/brew"));
+    let root = crate::testing::temp_dir("system-clt");
+    let answering = |reply: fn() -> Reply| {
+        let tools = FakeProcesses::model(move |call| if call.args.first().is_some_and(|a| a == "doctor") { reply() } else { Reply::missing() });
+        Machine::set(Arc::new(tools), host(&root))
+    };
+    let too_old = || Reply::fail(1, "Warning: Your Command Line Tools are too outdated.\nUpdate them from Software Update in System Settings.");
+    {
+        let _machine = answering(too_old);
+        assert!(super::command_line_tools_outdated(brew).await);
+        assert!(!super::command_line_tools_outdated(None).await, "no Homebrew: nothing asked");
+        assert!(!super::command_line_tools_outdated(Some(Packages::Winget)).await);
+    }
+    {
+        let _machine = answering(|| Reply::ok("Your system is ready to brew."));
+        assert!(!super::command_line_tools_outdated(brew).await);
+    }
+    let _machine = answering(|| Reply::fail(1, "Error: Unknown diagnostic check"));
+    assert!(!super::command_line_tools_outdated(brew).await, "another failure isn't this one");
+}

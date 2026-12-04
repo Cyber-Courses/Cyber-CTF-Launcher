@@ -49,6 +49,7 @@ export function MachineDetails({ report, hypervisors, hasHypervisor }: { report:
             />
           ))}
         <DetailRow name={report.pkgManager.name} value={report.pkgManager.installed ? installed : notInstalled} bad={!report.pkgManager.installed} />
+        {report.commandLineToolsOutdated && <DetailRow name={t("machine.body.pkgmgr.clt")} value={t("machine.body.pkgmgr.cltOutdatedShort")} bad />}
       </Panel>
     </details>
   );
