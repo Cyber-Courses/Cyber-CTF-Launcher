@@ -50,7 +50,8 @@
       "noPermission": "Sin permiso",
       "stopped": "Detenido",
       "needsSetup": "Requiere configuración",
-      "cantRunHere": "No puede ejecutarse aquí"
+      "cantRunHere": "No puede ejecutarse aquí",
+      "needsRestart": "Reinicio necesario"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +62,8 @@
       "noPermission": "Su motor está en marcha, pero tu cuenta aún no puede usarlo.",
       "stopped": "Instalado, pero su motor no está en marcha: inícialo para ejecutar labs en él.",
       "needsSetup": "Le falta algo por instalar: Arreglar lo configura.",
-      "cantRunHere": "Instalado, pero esta máquina no puede ejecutarlo: la línea bajo su nombre explica por qué."
+      "cantRunHere": "Instalado, pero esta máquina no puede ejecutarlo: la línea bajo su nombre explica por qué.",
+      "needsRestart": "Configurado, pero solo surte efecto tras reiniciar el equipo."
     },
     "docker": {
       "denied": "Docker está en ejecución, pero este usuario no puede usarlo: añádete al grupo docker y luego cierra sesión y vuelve a entrar.",
@@ -70,7 +72,8 @@
     "vm": {
       "automatic": " (automático, cámbialo en Ajustes)",
       "vagrantMissing": "Falta Vagrant o el plugin de Vagrant del hipervisor.",
-      "kvmHeld": "KVM acapara la virtualización de la CPU: Arreglar la comparte con VirtualBox."
+      "kvmHeld": "KVM acapara la virtualización de la CPU: Arreglar la comparte con VirtualBox.",
+      "kvmSharesAfterRestart": "Reinicie el equipo para que VirtualBox comparta la virtualización con KVM."
     },
     "details": "Detalles",
     "detail": {

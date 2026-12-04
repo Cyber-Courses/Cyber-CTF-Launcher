@@ -50,7 +50,8 @@
       "noPermission": "Keine Berechtigung",
       "stopped": "Gestoppt",
       "needsSetup": "Einrichtung nötig",
-      "cantRunHere": "Kann hier nicht laufen"
+      "cantRunHere": "Kann hier nicht laufen",
+      "needsRestart": "Neustart nötig"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +62,8 @@
       "noPermission": "Die Engine läuft, aber dein Konto darf sie noch nicht nutzen.",
       "stopped": "Installiert, aber die Engine läuft nicht: Starte sie, um Labs darauf auszuführen.",
       "needsSetup": "Etwas, das es braucht, fehlt noch: Beheben richtet es ein.",
-      "cantRunHere": "Installiert, aber dieser Rechner kann es nicht ausführen: Die Zeile unter dem Namen sagt, warum."
+      "cantRunHere": "Installiert, aber dieser Rechner kann es nicht ausführen: Die Zeile unter dem Namen sagt, warum.",
+      "needsRestart": "Eingerichtet, wirkt aber erst nach einem Neustart des Computers."
     },
     "docker": {
       "denied": "Docker läuft, aber dieser Benutzer darf es nicht nutzen: Füge dich der Gruppe docker hinzu, dann melde dich ab und wieder an.",
@@ -70,7 +72,8 @@
     "vm": {
       "automatic": " (automatisch, in den Einstellungen änderbar)",
       "vagrantMissing": "Vagrant oder das Vagrant-Plugin des Hypervisors fehlt.",
-      "kvmHeld": "KVM belegt die Virtualisierung der CPU: Beheben teilt sie mit VirtualBox."
+      "kvmHeld": "KVM belegt die Virtualisierung der CPU: Beheben teilt sie mit VirtualBox.",
+      "kvmSharesAfterRestart": "Starten Sie den Computer neu, damit VirtualBox die Virtualisierung mit KVM teilt."
     },
     "details": "Details",
     "detail": {

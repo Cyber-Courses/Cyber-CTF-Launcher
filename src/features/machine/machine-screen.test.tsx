@@ -15,6 +15,8 @@ import { SelfTest } from "@/features/machine/self-test";
 import { StepRow } from "@/features/machine/step-row";
 import { formatAgo, formatBytes, formatBytesOf, formatUptime } from "@/lib/format";
 import { LOCALES, setLocalePreference } from "@/lib/i18n";
+import { translate } from "@/lib/i18n";
+import { unavailableText } from "@/features/machine/unavailable";
 import { getLastTest, getVmProvider, setAttackImage, setLastTest, setVmProvider, type LastTest } from "@/lib/settings";
 import type { SelfTestEvent, SystemReport } from "@/lib/tauri";
 import { enginesFor } from "@/features/machine/setup-steps/engines";
@@ -520,6 +522,45 @@ describe("HypervisorRows", () => {
     expect(screen.queryByRole("button", { name: /use by default/i })).toBeNull();
     await user.click(button(/^fix$/i));
     expect(onFix).toHaveBeenLastCalledWith("vm", "virtualbox");
+  });
+
+  it("says in full why another held hypervisor can't run, and nothing when it says no reason", () => {
+    installTauri();
+    // libvirt's group joined in this session: a new login applies it.
+    const relogin = hv({ provider: "libvirt", available: false, reason: { code: "newLogin", args: { group: "libvirt" } } });
+    const r = render(rows({ ...readyReport(), os: "linux" as const, groupsPending: ["libvirt"], ...hypervisors([hv({}), relogin]) }));
+    const libvirt = providerRows().find((row) => row.name === "libvirt");
+    expect(libvirt?.status).toBe("Needs setup");
+    expect(libvirt?.detail).toBe(unavailableText({ code: "newLogin", args: { group: "libvirt" } }, translate));
+    r.unmount();
+    render(
+      rows({
+        ...readyReport(),
+        os: "linux" as const,
+        groupsPending: ["libvirt"],
+        ...hypervisors([hv({}), hv({ provider: "libvirt", available: false, reason: null })]),
+      }),
+    );
+    expect(providerRows().find((row) => row.name === "libvirt")).toMatchObject({ status: "Needs setup", detail: "" });
+  });
+
+  it("says what a hypervisor short of its Vagrant plugin lacks, and fixes it at Vagrant's step", () => {
+    installTauri();
+    const reason = { code: "pluginMissing", args: { plugin: "vagrant-libvirt" } } as const;
+    const libvirt = hv({ provider: "libvirt", plugin: "vagrant-libvirt", pluginInstalled: false, available: false, reason });
+    render(rows(withNeeds({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({}), libvirt]) })));
+    expect(providerRows().find((row) => row.name === "libvirt")).toMatchObject({ status: "Needs setup", detail: unavailableText(reason, translate) });
+  });
+
+  it("asks for the restart that finishes VirtualBox's sharing, not for a server", () => {
+    installTauri();
+    const shared = hv({ available: false, reason: { code: "kvmSharesAfterRestart" } });
+    render(rows({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({ provider: "libvirt" }), shared]) }));
+    const vbox = providerRows().find((r) => r.name === "VirtualBox");
+    expect(vbox).toMatchObject({ status: "Restart needed", slot: "" });
+    expect(vbox?.detail.startsWith("Restart the computer to finish letting VirtualBox share virtualization with KVM.")).toBe(true);
+    expect(screen.queryByRole("button", { name: /use a server/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^fix$/i })).toBeNull();
   });
 
   it("fixes a missing Vagrant at its step, and shows nothing with no hypervisor installed", async () => {
