@@ -247,8 +247,18 @@ fn expired_sign_in(cloud: Option<Provider>, reason: &str) -> Error {
 
 /// A step's tool that ran and failed (`reason`, what it said), as the command that failed.
 fn tool_failed(step: &str, reason: &str) -> Error {
+    // Hyper-V's port relay (Windows' port proxy) takes an elevated administrator: a player who
+    // manages Hyper-V as a member of Hyper-V Administrators is asked once by the Vagrantfile,
+    // which says a declined prompt in these words (Isoloom's `IsoloomHyperV::DECLINED`).
+    if reason.contains(RELAY_DECLINED) {
+        return Error::coded(Code::ElevationFailed { reason: "the prompt to relay the lab's ports was declined".into() });
+    }
     Error::CommandFailed { command: format!("lab step {step}"), stderr: reason.to_owned() }
 }
+
+/// What Isoloom's Hyper-V Vagrantfile fails with when the player declines the UAC prompt that
+/// relays the lab's published ports.
+const RELAY_DECLINED: &str = "Hyper-V: the administrator prompt to relay the published ports was declined";
 
 /// Another network's address block in the way (`failed`, the step that failed for it), said as
 /// what to do.
