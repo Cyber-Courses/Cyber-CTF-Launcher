@@ -184,6 +184,13 @@ export const labLaunch = ({ offline = false, ...launch }: LabLaunch, onLog: (lin
  *  the running labs by its derived `local-<name>` id, driven by the ordinary lifecycle commands. */
 export const labLaunchLocal = (path: string, onLog: (line: string) => void) => invokeOperation("lab_launch_local", { path }, onLog);
 
+/** Starts the first lab, the one shipped in the app for the tutorial (imported like a lab from a
+ *  folder, under the id `local-first-lab`); the deploy's log is streamed to `onLog`. */
+export const tutorialStart = (onLog: (line: string) => void) => invokeOperation("tutorial_start", {}, onLog);
+
+/** Whether `answer` is the first lab's flag. */
+export const tutorialCheck = (answer: string) => invoke<boolean>("tutorial_check", { answer });
+
 /** The labs imported from a folder installed here, each with what its own `.ctf/` folder says of
  *  it (title, description, category, difficulty, challenges) and which of those files can't be read. */
 export const importedLabs = () => invoke<ImportedLab[]>("imported_labs");

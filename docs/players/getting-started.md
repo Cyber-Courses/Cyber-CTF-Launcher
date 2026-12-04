@@ -46,6 +46,11 @@ You can come back to any step later from the **Machine** page.
 
 ## 4. Start a lab
 
+New to labs? The setup's last step offers **Do your first lab**, and so does **Overview** until
+you take it or turn it down. It starts a small lab that ships with the launcher (one web server,
+in Docker, no account needed) and points at each step on its page: the attack box, its shell,
+the command that reads the flag, and Pause and Delete. **Skip tutorial** ends it at any step.
+
 1. Open **Labs**. The catalogue lists every lab; filter by **Container** to see the ones Docker
    runs.
 2. Open a lab and select **Start lab**. If the lab can run in more than one place, the launcher

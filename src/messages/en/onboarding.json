@@ -55,6 +55,7 @@
     "description": "You can change any of this later in Settings or This machine.",
     "account": "Account",
     "notSignedIn": "Not signed in (sign in later from Settings)",
-    "browse": "Browse labs"
+    "browse": "Browse labs",
+    "firstLab": "Do your first lab"
   }
 }

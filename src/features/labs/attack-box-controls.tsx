@@ -41,6 +41,7 @@ export function BoxControls({ box }: { box: AttackBox }) {
           variant="outline"
           size="sm"
           className="w-full"
+          data-tour="attack-start"
           onClick={() => {
             void box.start();
           }}

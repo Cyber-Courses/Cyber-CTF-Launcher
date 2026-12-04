@@ -55,6 +55,7 @@
     "description": "Puedes cambiar todo esto más tarde en Ajustes o en Esta máquina.",
     "account": "Cuenta",
     "notSignedIn": "Sin iniciar sesión (inicia sesión más tarde desde Ajustes)",
-    "browse": "Explorar labs"
+    "browse": "Explorar labs",
+    "firstLab": "Haz tu primer lab"
   }
 }

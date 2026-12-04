@@ -3675,6 +3675,25 @@ areas:
           desktop: only Get started, one step forward, then Skip setup; the machine steps and the sign-in step aren't driven on a real machine
         note: The machine-setup steps inside it (installs) are the machine setup's features.
 
+      - id: onboarding.first-lab-tutorial
+        what: The onboarding's summary and Home offer a guided first lab, shipped in the app and started in Docker; a tour lights the attack box, its shell, the flag's command and Pause/Delete, and can be skipped.
+        host: true
+        commands:
+          - tutorial_start
+          - tutorial_check
+        tests:
+          unit:
+            - src/features/tutorial/tutorial.test.tsx
+            - src/features/onboarding/onboarding-first-lab.test.tsx
+            - src-tauri/src/labs/tutorial.rs > the_lab_is_a_lab_folder_whose_id_the_tutorial_knows
+            - src-tauri/src/labs/tutorial.rs > its_page_holds_the_flag_the_check_accepts
+            - src-tauri/src/labs/tutorial.rs > its_page_describes_it_to_the_lab_page
+            - src-tauri/src/labs/tutorial.rs > placing_it_again_replaces_an_older_copy
+        gaps:
+          web: no spec follows the tour in the browser
+          desktop: no spec starts the first lab on a real Docker
+          integration: the first lab's own start (its image, its page) is never run
+
       - id: onboarding.replay
         what: Settings > About can replay the onboarding, which shows again in the main window.
         host: false

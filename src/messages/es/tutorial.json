@@ -1,0 +1,43 @@
+{
+  "label": "Tutorial",
+  "skip": "Omitir el tutorial",
+  "failed": "El primer lab no pudo iniciarse",
+  "offer": {
+    "title": "Haz tu primer lab",
+    "description": "Un lab guiado de dos minutos: inícialo, abre la attack box y lee una flag en un servidor web.",
+    "needsDocker": "Configura Docker primero: el primer lab se ejecuta en contenedores.",
+    "start": "Iniciar el tutorial",
+    "later": "Ahora no"
+  },
+  "starting": {
+    "title": "Iniciando tu primer lab",
+    "body": "El launcher descarga e inicia un pequeño servidor web. El primer inicio tarda uno o dos minutos.",
+    "wait": "Preparando…"
+  },
+  "lab": {
+    "title": "Tu primer lab está en marcha",
+    "body": "Abre su página. Su attack box, la máquina desde la que trabajas, se inicia sola y puede tardar un momento.",
+    "open": "Abrir el lab"
+  },
+  "attackStart": {
+    "title": "Inicia la attack box",
+    "body": "La attack box es la máquina desde la que atacas. Iníciala aquí."
+  },
+  "shell": {
+    "title": "Abre la attack box",
+    "body": "La attack box está lista. Abre su shell: desde ahí trabajas en cada lab."
+  },
+  "flag": {
+    "title": "Lee la flag",
+    "body": "En el shell, pide su página al servidor web con este comando y pega aquí la flag que muestra.",
+    "label": "Flag",
+    "check": "Comprobar",
+    "wrong": "Esa no es. Copia todo el CTF{…} de la página.",
+    "failed": "No se pudo comprobar la flag"
+  },
+  "end": {
+    "title": "Bien hecho",
+    "body": "Eso es un lab: iniciarlo, trabajar desde la attack box, encontrar la flag. Cuando termines con uno, Pausar lo guarda para más tarde y Eliminar lo quita.",
+    "finish": "Terminar"
+  }
+}

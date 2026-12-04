@@ -1,0 +1,43 @@
+{
+  "label": "Tutorial",
+  "skip": "Tutorial überspringen",
+  "failed": "Das erste Lab konnte nicht gestartet werden",
+  "offer": {
+    "title": "Mach dein erstes Lab",
+    "description": "Ein geführtes Lab in zwei Minuten: starte es, öffne die Attack Box und lies ein Flag von einem Webserver.",
+    "needsDocker": "Richte zuerst Docker ein: das erste Lab läuft in Containern.",
+    "start": "Tutorial starten",
+    "later": "Nicht jetzt"
+  },
+  "starting": {
+    "title": "Dein erstes Lab startet",
+    "body": "Der Launcher lädt einen kleinen Webserver herunter und startet ihn. Der erste Start dauert ein bis zwei Minuten.",
+    "wait": "Wird vorbereitet…"
+  },
+  "lab": {
+    "title": "Dein erstes Lab läuft",
+    "body": "Öffne seine Seite. Seine Attack Box, die Maschine, von der aus du arbeitest, startet von selbst und kann einen Moment brauchen.",
+    "open": "Lab öffnen"
+  },
+  "attackStart": {
+    "title": "Starte die Attack Box",
+    "body": "Die Attack Box ist die Maschine, von der aus du angreifst. Starte sie hier."
+  },
+  "shell": {
+    "title": "Öffne die Attack Box",
+    "body": "Die Attack Box ist bereit. Öffne ihre Shell: von dort aus arbeitest du an jedem Lab."
+  },
+  "flag": {
+    "title": "Lies das Flag",
+    "body": "Frage in der Shell den Webserver mit diesem Befehl nach seiner Seite und füge das angezeigte Flag hier ein.",
+    "label": "Flag",
+    "check": "Prüfen",
+    "wrong": "Das ist es nicht. Kopiere das ganze CTF{…} von der Seite.",
+    "failed": "Das Flag konnte nicht geprüft werden"
+  },
+  "end": {
+    "title": "Gut gemacht",
+    "body": "Das ist ein Lab: starten, von der Attack Box aus arbeiten, das Flag finden. Wenn du mit einem fertig bist, behält Pausieren es für später und Löschen entfernt es.",
+    "finish": "Fertig"
+  }
+}

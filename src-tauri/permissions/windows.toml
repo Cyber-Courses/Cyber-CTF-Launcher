@@ -82,6 +82,8 @@ permissions = [
   "allow-shared-folder-set",
   "allow-system-check",
   "allow-terminal-window",
+  "allow-tutorial-check",
+  "allow-tutorial-start",
   "allow-uninstall-dependency",
 ]
 

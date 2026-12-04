@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusDot } from "@/components/ui/status-pill";
 import { Icon } from "@/components/ui/icon";
 import { SignInWait } from "@/features/account/account";
 import { SetupOutcome, type MachineSetupState } from "@/features/machine/setup-steps";
+import { isDockerReady } from "@/features/machine/setup-steps/steps";
 import { Feature, StepActions, StepFooter, StepHeader, SummaryRow } from "@/features/onboarding/onboarding-parts";
 import type { AuthStatus, SystemReport } from "@/lib/tauri";
 import { useT, type T } from "@/lib/i18n";
@@ -149,11 +150,14 @@ export function DoneStep({
   report,
   setup,
   onComplete,
+  onFirstLab,
 }: {
   auth: AuthStatus | null;
   report: SystemReport | null;
   setup: MachineSetupState;
   onComplete: () => void;
+  /** Ends the onboarding into the tutorial: offered where its lab can run (Docker is ready). */
+  onFirstLab?: () => void;
 }) {
   const t = useT();
   return (
@@ -167,7 +171,12 @@ export function DoneStep({
         />
         <SetupOutcome report={report} setup={setup} />
       </div>
-      <StepFooter className="flex justify-center">
+      <StepFooter className="flex flex-wrap justify-center gap-3">
+        {onFirstLab && isDockerReady(report) && (
+          <Button variant="outline" size="lg" className="min-w-48" onClick={onFirstLab}>
+            <GraduationCap className="size-4" /> {t("onboarding.done.firstLab")}
+          </Button>
+        )}
         <Button size="lg" className="min-w-48" onClick={onComplete}>
           {t("onboarding.done.browse")} <ArrowRight className="size-4" />
         </Button>

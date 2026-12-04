@@ -1,0 +1,43 @@
+{
+  "label": "Tutorial",
+  "skip": "Skip tutorial",
+  "failed": "The first lab couldn’t start",
+  "offer": {
+    "title": "Do your first lab",
+    "description": "A two-minute guided lab: start it, open the attack box and read a flag from a web server.",
+    "needsDocker": "Set up Docker first: the first lab runs in containers.",
+    "start": "Start the tutorial",
+    "later": "Not now"
+  },
+  "starting": {
+    "title": "Starting your first lab",
+    "body": "The launcher downloads and starts one small web server. The first start takes a minute or two.",
+    "wait": "Getting ready…"
+  },
+  "lab": {
+    "title": "Your first lab is up",
+    "body": "Open its page. Its attack box, the machine you work from, starts on its own and can take a moment.",
+    "open": "Open the lab"
+  },
+  "attackStart": {
+    "title": "Start the attack box",
+    "body": "The attack box is the machine you attack from. Start it here."
+  },
+  "shell": {
+    "title": "Open the attack box",
+    "body": "The attack box is ready. Open its shell: you work on every lab from there."
+  },
+  "flag": {
+    "title": "Read the flag",
+    "body": "In the shell, ask the web server for its page with this command, then paste the flag it shows here.",
+    "label": "Flag",
+    "check": "Check",
+    "wrong": "Not that one. Copy the whole CTF{…} from the page.",
+    "failed": "The flag couldn’t be checked"
+  },
+  "end": {
+    "title": "Well done",
+    "body": "That is a lab: start it, work from the attack box, find the flag. When you are done with one, Pause keeps it for later and Delete removes it.",
+    "finish": "Finish"
+  }
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import { TutorialOffer } from "@/features/tutorial/tutorial-offer";
+import { TUTORIAL_LAB } from "@/features/tutorial/tutorial-store";
 import { useState } from "react";
 import { LabRow } from "@/features/labs/lab-row";
 import { emulatorReady } from "@/features/labs/lab-runtime";
@@ -165,6 +167,12 @@ export function HomeScreen({ report, checkError = null, onRetryCheck, auth, onNa
       {!report && checkError && onRetryCheck && <CheckFailed error={checkError} onRetry={onRetryCheck} />}
       <UsageStats metrics={metrics} history={history} failed={metricsFailed} />
       {metrics && isLowRam(metrics.memTotal) && <LowRamCallout memTotalBytes={metrics.memTotal} onNavigate={onNavigate} />}
+      <TutorialOffer
+        dockerReady={dockerReady}
+        onOpenLab={() => {
+          openLab(TUTORIAL_LAB);
+        }}
+      />
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <RunningPanel running={runningCount} containers={o.labContainers}>

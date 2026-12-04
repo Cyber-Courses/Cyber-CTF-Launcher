@@ -59,3 +59,27 @@ export function writeStored(key: string, value: string | null) {
     warn(`saving ${key}`)(e);
   }
 }
+
+/** What `useSyncExternalStore` needs to follow the value saved under `key`: `subscribe`, told
+ *  when another window saves it (the `storage` event) and when this one does (`changed`, called
+ *  after a write here: a window gets no `storage` event for its own writes). */
+export function storedValueWatch(key: string) {
+  const listeners = new Set<() => void>();
+  const subscribe = (onChange: () => void) => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === key) onChange();
+    };
+    listeners.add(onChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      listeners.delete(onChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  };
+  const changed = () => {
+    listeners.forEach((l) => {
+      l();
+    });
+  };
+  return { subscribe, changed };
+}

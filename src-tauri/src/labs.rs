@@ -20,6 +20,7 @@ mod launch_env;
 pub(crate) mod leftovers;
 mod offline;
 pub(crate) mod remove;
+pub(crate) mod tutorial;
 
 use archive::extract;
 use launch_env::{EnvVar, launch_env};

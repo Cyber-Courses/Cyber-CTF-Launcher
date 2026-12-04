@@ -55,6 +55,7 @@
     "description": "Du kannst das alles später unter Einstellungen oder Dieser Rechner ändern.",
     "account": "Konto",
     "notSignedIn": "Nicht angemeldet (später in den Einstellungen anmelden)",
-    "browse": "Labs durchsuchen"
+    "browse": "Labs durchsuchen",
+    "firstLab": "Dein erstes Lab machen"
   }
 }

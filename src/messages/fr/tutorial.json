@@ -1,0 +1,43 @@
+{
+  "label": "Tutoriel",
+  "skip": "Passer le tutoriel",
+  "failed": "Le premier lab n’a pas pu démarrer",
+  "offer": {
+    "title": "Faites votre premier lab",
+    "description": "Un lab guidé de deux minutes : démarrez-le, ouvrez l’attack box et lisez un flag sur un serveur web.",
+    "needsDocker": "Configurez d’abord Docker : le premier lab tourne dans des conteneurs.",
+    "start": "Démarrer le tutoriel",
+    "later": "Plus tard"
+  },
+  "starting": {
+    "title": "Démarrage de votre premier lab",
+    "body": "Le launcher télécharge et démarre un petit serveur web. Le premier démarrage prend une minute ou deux.",
+    "wait": "Préparation…"
+  },
+  "lab": {
+    "title": "Votre premier lab est démarré",
+    "body": "Ouvrez sa page. Son attack box, la machine depuis laquelle vous travaillez, démarre toute seule et peut prendre un moment.",
+    "open": "Ouvrir le lab"
+  },
+  "attackStart": {
+    "title": "Démarrez l’attack box",
+    "body": "L’attack box est la machine depuis laquelle vous attaquez. Démarrez-la ici."
+  },
+  "shell": {
+    "title": "Ouvrez l’attack box",
+    "body": "L’attack box est prête. Ouvrez son shell : vous travaillez sur chaque lab depuis là."
+  },
+  "flag": {
+    "title": "Lisez le flag",
+    "body": "Dans le shell, demandez sa page au serveur web avec cette commande, puis collez ici le flag qu’elle affiche.",
+    "label": "Flag",
+    "check": "Vérifier",
+    "wrong": "Ce n’est pas ça. Copiez tout le CTF{…} de la page.",
+    "failed": "Le flag n’a pas pu être vérifié"
+  },
+  "end": {
+    "title": "Bravo",
+    "body": "Voilà un lab : le démarrer, travailler depuis l’attack box, trouver le flag. Quand vous en avez fini avec un lab, Pause le garde pour plus tard et Supprimer l’enlève.",
+    "finish": "Terminer"
+  }
+}

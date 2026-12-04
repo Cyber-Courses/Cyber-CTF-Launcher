@@ -8,6 +8,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **A tutorial: your first lab.** The onboarding's last step and Home offer a guided first lab,
+  which ships in the launcher and needs no account: one small web server, started in Docker. A
+  tour then points at each step on the lab page: the attack box, its shell, the one command that
+  reads the flag, and how a lab ends (Pause or Delete). It can be skipped at any step.
+
 - **A container attack box can have a desktop**: Settings → Labs → Attack box image → Cyber CTF
   Desktop. The box then has a Screen button on the lab page, showing an XFCE desktop as `player`.
   The desktop starts when its screen is first opened and listens inside the container only: no
