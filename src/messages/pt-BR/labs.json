@@ -71,7 +71,7 @@
     "thisMachine": "Esta máquina",
     "running": "Rodando",
     "engineStopped": "Engine parada",
-    "engineStoppedHint": "Inicie sua engine de contêineres (página Máquina)",
+    "engineStoppedHint": "Iniciar a inicia primeiro, depois o laboratório",
     "ready": "Pronta",
     "pickHypervisor": "Qual hipervisor?",
     "perMachineVmHint": "As receitas de VM do laboratório: suas máquinas como máquinas virtuais, não contêineres",

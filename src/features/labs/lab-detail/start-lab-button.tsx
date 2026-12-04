@@ -13,7 +13,7 @@ import { cloudNames } from "@/features/labs/lab-runtime";
 import { joinOr } from "@/features/labs/lab-readiness";
 import { serverOpenSetup, type DockerEngine } from "@/lib/tauri";
 import type { EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
-import { StartEngineButton } from "@/features/labs/lab-detail/start-engine-button";
+import { StartEngineButton, engineFirst } from "@/features/labs/lab-detail/start-engine-button";
 import { tell } from "@/lib/failure";
 import { useT, type T } from "@/lib/i18n";
 
@@ -65,6 +65,7 @@ export function StartLabButton({
   const t = useT();
   const [choosing, setChoosing] = useState(chooseAtOnce);
   const rt = lab.runtime;
+  const start = engineFirst({ isDocker, dockerRunning, engineStart, onStart });
   // Containers here are its only place and no engine answers: its start would fail at once, so
   // the engine's start comes first (with servers or a VM here, Start still asks where).
   if (isDocker && !cloud && dockerRunning === false && !run.hasChoice && engineStart.engine !== undefined && engineStart.actions)
@@ -102,7 +103,7 @@ export function StartLabButton({
           onStart={(target) => {
             setChoosing(false);
             run.steps.resetSteps();
-            onStart(target);
+            start(target);
           }}
         />
       )}

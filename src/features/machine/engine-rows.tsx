@@ -65,7 +65,7 @@ function StartButton({ engine, actions }: { engine: DockerEngine; actions: Engin
       className="whitespace-nowrap"
       disabled={actions.starting}
       onClick={() => {
-        actions.start(engine);
+        void actions.start(engine);
       }}
     >
       <BusyLabel busy={actions.starting} label={t("machine.screen.starting")}>

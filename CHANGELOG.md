@@ -28,6 +28,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **Container picked while the engine is stopped starts the engine first**, then the lab, once
+  it answers. Before, "Where should it run?" started the lab at once, which failed on
+  `docker info`. The engine's progress, or why it failed, shows under the header.
 - **An interrupted lab shows its network diagram**: what the interrupted start left behind,
   under a note to re-run its setup or clean it up. Before, the page showed only that note until
   the clean-up started.

@@ -26,7 +26,7 @@ export function StartEngine({ choice, actions }: ActionProps) {
       size="sm"
       className="shrink-0"
       onClick={() => {
-        actions.start(choice.id);
+        void actions.start(choice.id);
       }}
     >
       {startError ? (

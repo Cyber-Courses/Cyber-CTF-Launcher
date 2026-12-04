@@ -71,7 +71,7 @@
     "thisMachine": "Esta máquina",
     "running": "En ejecución",
     "engineStopped": "Motor detenido",
-    "engineStoppedHint": "Inicia tu motor de contenedores (página Máquina)",
+    "engineStoppedHint": "Iniciar lo inicia primero y después el laboratorio",
     "ready": "Listo",
     "pickHypervisor": "¿Qué hipervisor?",
     "perMachineVmHint": "Las recetas de VM del laboratorio: sus máquinas como máquinas virtuales, no contenedores",
