@@ -88,8 +88,8 @@ mod tests {
 
     #[tokio::test]
     async fn installed_it_is_listed_with_the_imported_labs_before_it_ever_started() {
-        let data = tempfile::tempdir().unwrap();
-        let dirs = AppDirs::new(Some(data.path().to_owned()), None);
+        let t = crate::testing::test_app::TestApp::new();
+        let dirs = t.dirs();
         // Off the real machine: its tools and networks aren't this test's (a runner's own
         // networks took every room the lab could have).
         let _tools = crate::runtime::providers::testing::no_tools();
