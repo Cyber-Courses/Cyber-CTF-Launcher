@@ -7,6 +7,8 @@ import { type SystemReport } from "@/lib/tauri";
 import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
+/** macOS's Software Update pane, in System Settings: where the Command Line Tools are updated. */
+const SOFTWARE_UPDATE = "x-apple.systempreferences:com.apple.Software-Update-Settings.extension";
 const BREW_INSTALL = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
 
 /** The package manager the installs go through: found, or how to get it on this OS. */
@@ -25,7 +27,23 @@ export function PackageManagerStep({ report }: { report: SystemReport }) {
           {/* Homebrew's own check (the machine check asks it): said here, before an install
               minutes into the setup fails on it. */}
           {report.commandLineToolsOutdated && (
-            <Requirement ok={false} title={t("machine.body.pkgmgr.clt")} detail={t("machine.body.pkgmgr.cltOutdated")} action={null} />
+            <Requirement
+              ok={false}
+              title={t("machine.body.pkgmgr.clt")}
+              detail={t("machine.body.pkgmgr.cltOutdated")}
+              action={
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="shrink-0"
+                  onClick={() => {
+                    openExternal(SOFTWARE_UPDATE);
+                  }}
+                >
+                  <ExternalLink className="size-3.5" /> {t("machine.body.pkgmgr.cltOpen")}
+                </Button>
+              }
+            />
           )}
         </div>
         {intelMac}

@@ -280,6 +280,7 @@
       "intelMac": "これは Intel Mac です。Homebrew はもうこの環境向けのビルド済みパッケージを配布していないため、インストール時にソースからコンパイルされ、数分余計にかかることがあります。",
       "clt": "Command Line Tools",
       "cltOutdated": "最新ではありません。更新するまで、Homebrew は一部のツール（Terraform や、ソースからビルドするもの）をインストールできません。「システム設定」>「一般」>「ソフトウェアアップデート」で「Command Line Tools for Xcode」をインストールしてから、もう一度確認してください。",
+      "cltOpen": "ソフトウェアアップデートを開く",
       "cltOutdatedShort": "最新ではありません"
     },
     "wsl": {

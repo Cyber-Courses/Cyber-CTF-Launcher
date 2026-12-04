@@ -280,6 +280,7 @@
       "intelMac": "Ce Mac est un Mac Intel. Homebrew ne fournit plus de paquets précompilés pour lui : les installations peuvent compiler depuis les sources et prendre plusieurs minutes de plus.",
       "clt": "Command Line Tools",
       "cltOutdated": "Pas à jour : Homebrew refuse d’installer certains outils (Terraform, tout ce qu’il compile) tant qu’ils ne sont pas mis à jour. Ouvrez Réglages Système > Général > Mise à jour de logiciels, installez « Command Line Tools for Xcode », puis vérifiez à nouveau.",
+      "cltOpen": "Ouvrir Mise à jour de logiciels",
       "cltOutdatedShort": "Pas à jour"
     },
     "wsl": {

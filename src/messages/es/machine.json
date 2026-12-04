@@ -280,6 +280,7 @@
       "intelMac": "Este es un Mac Intel. Homebrew ya no ofrece paquetes precompilados para él, así que las instalaciones pueden compilar desde el código fuente y tardar varios minutos más.",
       "clt": "Command Line Tools",
       "cltOutdated": "Desactualizadas: Homebrew se niega a instalar algunas herramientas (Terraform, todo lo que compila) hasta que se actualicen. Abre Ajustes del Sistema > General > Actualización de software, instala «Command Line Tools for Xcode» y vuelve a comprobar.",
+      "cltOpen": "Abrir Actualización de software",
       "cltOutdatedShort": "Desactualizadas"
     },
     "wsl": {

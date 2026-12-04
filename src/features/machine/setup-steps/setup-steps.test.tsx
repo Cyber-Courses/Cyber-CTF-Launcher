@@ -61,12 +61,16 @@ describe("package manager step", () => {
     expect(text()).toContain("brew4.4.0");
   });
 
-  it("says when Homebrew finds the Command Line Tools too old, and what to do about it", () => {
+  it("says when Homebrew finds the Command Line Tools too old, and opens Software Update for them", async () => {
     // Regression: nothing said so until "Install Terraform" failed on it, steps later.
-    installTauri();
+    const calls = installTauri();
     const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), commandLineToolsOutdated: true }} />);
     expect(text()).toContain("Command Line Tools");
     expect(text()).toContain("Software Update");
+    // The pane itself, one click away.
+    await userEvent.click(button(/Open Software Update/));
+    const opened = calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url?: string } | undefined)?.url);
+    expect(opened).toEqual(["x-apple.systempreferences:com.apple.Software-Update-Settings.extension"]);
     unmount();
     render(<Step step="pkgmgr" report={readyReport()} />);
     expect(text()).not.toContain("Command Line Tools");

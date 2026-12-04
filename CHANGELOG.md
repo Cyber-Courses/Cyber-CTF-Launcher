@@ -18,8 +18,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 - **The setup checks macOS's Command Line Tools**: when Homebrew finds them too old to install
   with, the Package manager step says so and where to update them (System Settings > General >
-  Software Update), and the Machine page's details list them as out of date. Before, nothing said
-  so until an install failed on it, steps later.
+  Software Update, with a button that opens it), and the Machine page's details list them as out
+  of date. Before, nothing said so until an install failed on it, steps later.
 
 ### Changed
 
