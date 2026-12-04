@@ -8,6 +8,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **A machine's screen window opens a step off the last one**, not exactly over it: two screens
+  still loading looked like one that had started over.
 - **A lab's address in Details stays on one line:** its Open button goes under it when the card
   is too narrow for both, instead of the address breaking in two.
 - **The attack VM desktop setting says when it applies:** to a box added from then on; one already
