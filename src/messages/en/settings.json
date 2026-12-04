@@ -15,7 +15,9 @@
     },
     "language": "Language",
     "languageDescription": "The launcher's language. System follows your computer's.",
-    "languageSystem": "System"
+    "languageSystem": "System",
+    "networkDiagram": "Network diagram",
+    "networkDiagramDescription": "Draws each lab's machines and networks on its page. Some labs keep theirs hidden."
   },
   "tabs": {
     "label": "Settings sections",
@@ -99,6 +101,9 @@
     "noneReady": "None of the installed hypervisors can run VM labs yet. Install its Vagrant add-on below.",
     "automatic": "Automatic",
     "automaticNote": "Uses {name}, the first ready hypervisor.",
+    "ask": "Ask each time",
+    "askNote": "Asks which hypervisor before each VM lab starts here.",
+    "asking": "Each VM lab asks which hypervisor to run on. The VM test runs on {name}.",
     "readyPlugin": "Ready · Vagrant add-on {plugin}",
     "readyBuiltIn": "Ready · built into Vagrant",
     "needsPlugin": "Installed · needs the Vagrant add-on {plugin}",

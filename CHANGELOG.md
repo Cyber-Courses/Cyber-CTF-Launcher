@@ -6,10 +6,34 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The network diagram can be turned off**: Settings → Appearance → Network diagram. Lab pages
+  then leave it out. A lab can also keep its own diagram hidden, when finding the machines is part
+  of the exercise; that needs the catalogue to say so.
+
+- **The hypervisor for VM labs can be asked at each start**: Settings → Labs → Hypervisor for VM
+  labs → Ask each time. A VM lab's start on this machine then asks which ready hypervisor to run
+  on; "Use this for every VM lab" in that question saves the pick and stops the asking.
+
 ### Changed
 
 - **A machine's screen window opens a step off the last one**, not exactly over it: two screens
   still loading looked like one that had started over.
+- **A network's frame follows its machines in the diagram**: drag a machine and its network's
+  frame grows to keep it inside. With several networks, a frame stops before it would cover
+  another network or a machine that isn't on it. A machine can go as far as the card shows, and
+  the drawing is fitted again once it is dropped; a click no longer changes what is drawn on top.
+- **A machine's card no longer shows a dot on its bottom edge**: few links leave from there, and
+  it read as a loose end.
+- **A published port's link starts from the middle of its dot** and is drawn over its card, its
+  label always over the line.
+- **The Overview lists labs that are starting in a "Starting now" card**, one row per lab as
+  Running now has them ("In progress" when an operation isn't a start).
+- **Adding a hypervisor has a step for Vagrant**, as the first setup does: the hypervisor's
+  install and its log on one step, Vagrant and its add-on with theirs on the next.
+- **Adding a provider that comes from its vendor's site shows one card**, not a card inside a
+  card.
 - **A lab's address in Details stays on one line:** its Open button goes under it when the card
   is too narrow for both, instead of the address breaking in two.
 - **The attack VM desktop setting says when it applies:** to a box added from then on; one already
@@ -51,6 +75,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **Open in Hyper-V (or another hypervisor's app) says it is opening.** The VM is read first and
+  the app given a moment to fail, seconds on Hyper-V, with nothing on screen: the button now
+  shows "Opening in Hyper-V…" until the window is handed over, and can't be clicked twice.
 - **The attack box card follows the lab's own add of the box.** Back on the page of a lab whose
   launch was adding its box, the card said "starts with the lab", and called a Hyper-V lab's Kali
   VM a container: it now shows the box being added, as what the lab runs as.

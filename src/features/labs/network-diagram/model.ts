@@ -86,7 +86,13 @@ export function serviceType(name: string): ServiceType {
 
 export type Pt = { x: number; y: number };
 
-export type LinkData = { label?: string; route?: Pt[] };
+export type LinkData = {
+  label?: string;
+  route?: Pt[];
+  /** The link leaves from the middle of its handle's dot, this far in from the dot's outer edge
+   *  (a published port's, drawn over its card: the dot is in plain sight). */
+  inset?: number;
+};
 
 export const GREY = "var(--edge-line)";
 export const GREEN = "var(--success)";

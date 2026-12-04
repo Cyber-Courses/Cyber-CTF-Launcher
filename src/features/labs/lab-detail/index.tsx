@@ -17,6 +17,7 @@ import { useEscapeBack } from "@/features/labs/lab-detail/use-escape-back";
 import { useRemoveLab } from "@/features/labs/lab-detail/use-remove-lab";
 import { useLabDetail, type LabDetailProps, type LabPage } from "@/features/labs/lab-detail/use-lab-detail";
 import { useT } from "@/lib/i18n";
+import { useShowNetworkDiagram } from "@/lib/network-diagram-pref";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 export type { LabDetailProps } from "@/features/labs/lab-detail/use-lab-detail";
@@ -30,6 +31,7 @@ export function LabDetail(props: LabDetailProps) {
   const page = useLabDetail(props);
   const { s } = page;
   const wide = useMediaQuery(WIDE_LAB_PAGE);
+  const [diagramShown] = useShowNetworkDiagram();
 
   if (!ready) return <LabDetailSkeleton />;
 
@@ -40,7 +42,7 @@ export function LabDetail(props: LabDetailProps) {
   const deploy = <LabDeployment page={page} />;
   // On a wide window the diagram takes the page's full width, above the main column and the rail,
   // so a wide lab is drawn whole instead of scrolling sideways beside the rail.
-  const above = diagramAbove(wide, labNetworkView(page, props), placement);
+  const above = diagramAbove(wide, labNetworkView(page, props, diagramShown), placement);
 
   return (
     <div className="animate-rise-in space-y-5">

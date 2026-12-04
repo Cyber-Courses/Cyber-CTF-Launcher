@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useId } from "react";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/class-names";
-import { useFocusTrap } from "@/lib/use-focus-trap";
+import { ModalFrame } from "@/components/ui/modal-frame";
 
 /** What the dialog asks and the two answers it offers. */
 type ConsentDialogProps = {
@@ -49,46 +49,29 @@ export function ConsentDialog({
   tone = "warning",
   icon,
 }: ConsentDialogProps) {
-  const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const bodyId = useId();
-  useFocusTrap(ref, true, onCancel);
   return (
-    <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4 backdrop-blur-[2px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={bodyId}
-        className="surface-glass max-h-[90vh] w-full max-w-[34rem] overflow-y-auto rounded-[1rem] p-5 outline-none"
-      >
-        <div className="flex items-start gap-3">
-          <ToneMark tone={tone} icon={icon} />
-          <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-[0.9375rem] font-medium text-foreground">
-              {title}
-            </h2>
-            <div id={bodyId} className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">
-              {children}
-            </div>
+    <ModalFrame className="max-h-[90vh] max-w-[34rem] overflow-y-auto" onCancel={onCancel} aria-labelledby={titleId} aria-describedby={bodyId}>
+      <div className="flex items-start gap-3">
+        <ToneMark tone={tone} icon={icon} />
+        <div className="min-w-0 flex-1">
+          <h2 id={titleId} className="text-[0.9375rem] font-medium text-foreground">
+            {title}
+          </h2>
+          <div id={bodyId} className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">
+            {children}
           </div>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            {cancelLabel}
-          </Button>
-          <Button variant="default" size="sm" onClick={onConfirm} disabled={confirmDisabled}>
-            {confirmLabel}
-          </Button>
-        </div>
       </div>
-    </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button variant="default" size="sm" onClick={onConfirm} disabled={confirmDisabled}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </ModalFrame>
   );
 }

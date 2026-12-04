@@ -20,6 +20,7 @@ import { QuitGuard } from "@/features/app/quit-guard";
 import { LaunchConfirm } from "@/features/app/launch-confirm";
 import { Onboarding } from "@/features/onboarding/onboarding";
 import { PortModePrompt } from "@/features/labs/port-mode-prompt";
+import { HypervisorPrompt } from "@/features/labs/hypervisor-prompt";
 import { OfflineStartPrompt } from "@/features/labs/offline-start-prompt";
 import { NodeKeysPrompt } from "@/features/servers/node-keys-prompt";
 import { DialogPrompts } from "@/components/destructive-prompt";
@@ -143,6 +144,7 @@ function MainWindow({ nav, system, session, chrome, palette, labTitle, onLabChan
       />
       <QuitGuard />
       <PortModePrompt />
+      <HypervisorPrompt />
       <OfflineStartPrompt />
       <NodeKeysPrompt />
       <DialogPrompts />

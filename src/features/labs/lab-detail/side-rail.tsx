@@ -1,6 +1,6 @@
 "use client";
 
-import { AttackBoxPanel } from "@/features/labs/attack-box-panel";
+import { AttackBoxPanel, type NativeWay } from "@/features/labs/attack-box-panel";
 import { ScreensPanel } from "@/features/labs/screens-panel";
 import { DetailsPanel } from "@/features/labs/lab-detail/details-panel";
 import { removing } from "@/features/labs/lab-detail/lab-state";
@@ -27,7 +27,7 @@ function provisionControl(page: LabPage, busy: boolean) {
 /** The attack box's ways into its screen, once it runs and its start is done: the built-in
  *  viewer where its run offers a screen that answers now, and its hypervisor's own app where this
  *  computer has it. */
-function boxWays({ box, screen }: LabPage): { onScreen?: () => void; nativeApp: string | null; onNative?: () => void } {
+function boxWays({ box, screen }: LabPage): { onScreen?: () => void; native: NativeWay | null } {
   const up = !!box.status?.running && !box.busy;
   const machine = box.status?.machine ?? "";
   const c = box.status?.console ?? null;
@@ -39,12 +39,15 @@ function boxWays({ box, screen }: LabPage): { onScreen?: () => void; nativeApp: 
           screen.open(machine);
         }
       : undefined,
-    nativeApp,
-    onNative: nativeApp
-      ? () => {
-          screen.openNative(machine);
+    native: nativeApp
+      ? {
+          app: nativeApp,
+          open: () => {
+            screen.openNative(machine);
+          },
+          opening: screen.opening === machine,
         }
-      : undefined,
+      : null,
   };
 }
 
@@ -72,8 +75,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
             // box made as a machine of the lab is set up during that start).
             shellReady={!!box.status?.running && !box.busy}
             onScreen={ways.onScreen}
-            nativeApp={ways.nativeApp}
-            onNative={ways.onNative}
+            native={ways.native}
           />
         </Dimmed>
       )}
@@ -102,7 +104,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
 
       {s.running && status && (
         <Dimmed on={removing(s)}>
-          <ScreensPanel machines={status.machines} onOpen={screen.open} onOpenNative={screen.openNative} error={screen.error} />
+          <ScreensPanel machines={status.machines} onOpen={screen.open} onOpenNative={screen.openNative} opening={screen.opening} error={screen.error} />
         </Dimmed>
       )}
       {!p.loggedIn && !lab.imported && <p className="px-1 text-[0.75rem] text-muted-foreground">{t("labs.detail.signInToRun")}</p>}

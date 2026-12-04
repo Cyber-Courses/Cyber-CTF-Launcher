@@ -80,6 +80,22 @@ describe("the screens panel", () => {
     expect(onOpenNative).toHaveBeenCalledWith("mac");
   });
 
+  /** Regression: Open in Hyper-V took seconds (the VM read first, then VMConnect given a moment to
+   *  fail) with nothing on screen, so it looked like it did nothing. */
+  it("says the app is opening until its window is handed over, and can't be clicked again meanwhile", () => {
+    const machines = [
+      machine("web", "running", { protocol: "none", note: null, nativeApp: "Hyper-V" }),
+      machine("database", "running", { protocol: "none", note: null, nativeApp: "Hyper-V" }),
+    ];
+    render(<ScreensPanel machines={machines} onOpen={() => {}} onOpenNative={() => {}} opening="web" />);
+    const web = screen.getByRole<HTMLButtonElement>("button", { name: "Open web in Hyper-V" });
+    expect(web.textContent).toContain("Opening in Hyper-V…");
+    expect(web.disabled).toBe(true);
+    const database = screen.getByRole<HTMLButtonElement>("button", { name: "Open database in Hyper-V" });
+    expect(database.disabled).toBe(false);
+    expect(database.textContent).toContain("Open in Hyper-V");
+  });
+
   it("shows nothing for a lab with no screen to offer, and why a window didn't open", () => {
     const { container } = render(<ScreensPanel machines={[machine("redis", "running", null)]} onOpen={() => {}} />);
     expect(container.textContent).toBe("");

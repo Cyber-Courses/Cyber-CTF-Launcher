@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback } from "react";
-import { labRunOptions, type ActiveOperation, type DockerEngine, type Park } from "@/lib/tauri";
-import { getPortMode, type PortMode } from "@/lib/settings";
+import { labRunOptions, systemCheck, type ActiveOperation, type DockerEngine, type Park, type Provider } from "@/lib/tauri";
+import { getPortMode, getVmProviderAsk, type PortMode } from "@/lib/settings";
+import { askHypervisor } from "@/features/labs/hypervisor-prompt";
 import { askPortMode } from "@/features/labs/port-mode-prompt";
 import type { Lab } from "@/features/labs/use-labs";
 import { removeLabFiles } from "@/features/labs/lab-detail/use-remove-lab";
@@ -53,6 +54,20 @@ async function portsFixed(lab: Lab): Promise<boolean> {
   );
 }
 
+/** The hypervisor a VM lab here starts on when Settings say to ask: the player's pick among the
+ *  ready ones that can run it. None (the rule's: the first ready one) when Settings don't ask,
+ *  there aren't two to choose from, or that can't be read. */
+async function hypervisorHere(lab: Lab): Promise<Provider | null | typeof CANCELLED> {
+  const rt = lab.runtime;
+  if (!getVmProviderAsk() || !rt?.repository || !rt.commit) return null;
+  const read = await Promise.all([labRunOptions(lab.id, rt.runtime, rt.repository, rt.commit), systemCheck()]).catch(() => null);
+  if (!read) return null;
+  const [options, report] = read;
+  const ready = report.readyHypervisors.filter((p) => options.vms.some((path) => path.provider === p));
+  if (ready.length < 2) return null;
+  return (await askHypervisor({ title: lab.title, ready, os: report.os })) ?? CANCELLED;
+}
+
 export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) => Promise<void> | void) {
   // By lab id: none for a lab not run since the app started.
   const { runs }: { runs: Partial<Record<string, DeployRun>> } = useDeploy();
@@ -98,7 +113,14 @@ export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) =>
       const containersHere = lab.runtime.runtime !== "VM" && host == null && !vm;
       const ports = containersHere ? await portsHere(lab, here?.ports) : null;
       if (ports === CANCELLED) return;
-      await operate(lab, "launch", localLaunch(lab, { host, vmProvider: vm?.provider, ports, perMachineVm: vm?.perMachine ?? false, engine: here?.engine }));
+      // A VM lab here with no hypervisor picked: asked when Settings say to. Cancel = no start.
+      const asked = lab.runtime.runtime === "VM" && host == null && !vm ? await hypervisorHere(lab) : null;
+      if (asked === CANCELLED) return;
+      await operate(
+        lab,
+        "launch",
+        localLaunch(lab, { host, vmProvider: vm?.provider ?? asked ?? undefined, ports, perMachineVm: vm?.perMachine ?? false, engine: here?.engine }),
+      );
     },
     [operate],
   );

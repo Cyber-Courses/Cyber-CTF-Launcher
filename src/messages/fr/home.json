@@ -56,8 +56,8 @@
   },
   "deploy": {
     "inProgress": "En cours",
-    "view": "Voir",
-    "running": "en cours"
+    "starting": "Démarrage en cours",
+    "view": "Voir"
   },
   "machine": {
     "title": "Cette machine",

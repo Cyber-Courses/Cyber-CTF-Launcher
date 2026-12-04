@@ -198,6 +198,7 @@
     "title": "<em>Anbieter</em> hinzufügen",
     "lead": "Was {os} ausführen kann, aber noch nicht hat. Wähle den aus, den du hinzufügen möchtest.",
     "howLead": "Installieren Sie es. Sobald es bereit ist, weiter zum Test.",
+    "vagrantLead": "Was Vagrant braucht, um seine VMs zu starten. Danach weiter zum Test.",
     "testLead": "Testen Sie es auf diesem Rechner und machen Sie es dann zu dem, das Labs nutzen.",
     "engines": "Container-Engines",
     "enginesMeta": "für Container-Labs",

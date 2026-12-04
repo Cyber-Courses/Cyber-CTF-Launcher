@@ -71,6 +71,9 @@ pub struct Settings {
     pub attack_desktop: bool,
     /// The hypervisor VM labs run on here; none picks one.
     pub vm_provider: Option<Provider>,
+    /// A VM lab's start here asks which ready hypervisor to run on, each time (off by default).
+    /// On, `vm_provider` is none: asking and a saved hypervisor are one choice, not two.
+    pub vm_provider_ask: bool,
     /// The Docker engine a lab here runs on; none follows the current Docker context.
     pub docker_engine: Option<Engine>,
     /// How a container lab here gets its host ports; none asks at each start.
@@ -97,6 +100,7 @@ impl Default for Settings {
             attack_auto: true,
             attack_desktop: false,
             vm_provider: None,
+            vm_provider_ask: false,
             docker_engine: None,
             port_mode: None,
             vm_form: None,
@@ -120,6 +124,9 @@ pub enum Change {
     AttackDesktop(bool),
     /// The hypervisor VM labs run on here: one of this machine's, never a server or a cloud.
     VmProvider(Option<Provider>),
+    /// Ask which hypervisor at each VM lab's start here. On, it forgets the saved hypervisor;
+    /// saving a hypervisor (or Automatic) turns it off.
+    VmProviderAsk(bool),
     /// The Docker engine a lab here runs on.
     DockerEngine(Option<Engine>),
     /// How a container lab here gets its host ports.
@@ -158,6 +165,7 @@ mod key {
     pub(super) const ATTACK_AUTO: &str = "attack_box.auto";
     pub(super) const ATTACK_DESKTOP: &str = "attack_box.desktop";
     pub(super) const VM_PROVIDER: &str = "labs.vm_provider";
+    pub(super) const VM_PROVIDER_ASK: &str = "labs.vm_provider_ask";
     pub(super) const DOCKER_ENGINE: &str = "labs.docker_engine";
     pub(super) const PORT_MODE: &str = "labs.port_mode";
     pub(super) const VM_FORM: &str = "labs.vm_form";
@@ -200,6 +208,7 @@ pub(crate) fn load(conn: &Connection) -> Result<Settings> {
         attack_auto: lenient(conn, key::ATTACK_AUTO)?.unwrap_or(d.attack_auto),
         attack_desktop: lenient(conn, key::ATTACK_DESKTOP)?.unwrap_or(d.attack_desktop),
         vm_provider: lenient::<Provider>(conn, key::VM_PROVIDER)?.filter(|p| !p.is_remote()),
+        vm_provider_ask: lenient(conn, key::VM_PROVIDER_ASK)?.unwrap_or(d.vm_provider_ask),
         docker_engine: lenient(conn, key::DOCKER_ENGINE)?,
         port_mode: lenient(conn, key::PORT_MODE)?,
         vm_form: lenient(conn, key::VM_FORM)?,
@@ -251,7 +260,14 @@ fn apply(conn: &Connection, change: &Change) -> Result<()> {
             if let Some(p) = provider.filter(|p| p.is_remote()) {
                 return Err(Error::Invalid(format!("{} isn't a hypervisor of this machine", p.label())));
             }
-            kv::set(conn, key::VM_PROVIDER, provider.as_ref())
+            kv::set(conn, key::VM_PROVIDER, provider.as_ref())?;
+            kv::set(conn, key::VM_PROVIDER_ASK, None::<&bool>)
+        }
+        Change::VmProviderAsk(on) => {
+            if *on {
+                kv::set(conn, key::VM_PROVIDER, None::<&Provider>)?;
+            }
+            kv::set(conn, key::VM_PROVIDER_ASK, Some(on))
         }
         Change::DockerEngine(engine) => kv::set(conn, key::DOCKER_ENGINE, engine.as_ref()),
         Change::PortMode(mode) => kv::set(conn, key::PORT_MODE, mode.as_ref()),

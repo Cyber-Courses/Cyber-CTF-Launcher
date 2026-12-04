@@ -178,3 +178,15 @@ fn a_change_reaches_the_webview_in_the_shape_it_reads() {
     assert_eq!(json["attackAuto"], true);
     assert!(json["lastRuns"].as_object().is_some_and(serde_json::Map::is_empty));
 }
+
+#[test]
+fn asking_for_the_hypervisor_and_a_saved_one_are_one_choice() {
+    let t = TestApp::new();
+    let dirs = t.dirs();
+    let s = settings_change(&dirs, &[Change::VmProvider(Some(Provider::Utm)), Change::VmProviderAsk(true)]).unwrap();
+    assert_eq!((s.vm_provider, s.vm_provider_ask), (None, true));
+    let s = settings_change(&dirs, &[Change::VmProvider(Some(Provider::Qemu))]).unwrap();
+    assert_eq!((s.vm_provider, s.vm_provider_ask), (Some(Provider::Qemu), false));
+    let s = settings_change(&dirs, &[Change::VmProviderAsk(true), Change::VmProvider(None)]).unwrap();
+    assert_eq!((s.vm_provider, s.vm_provider_ask), (None, false));
+}

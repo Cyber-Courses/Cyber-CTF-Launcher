@@ -14,6 +14,10 @@ import { useT } from "@/lib/i18n";
 import type { SignIn } from "@/lib/tauri";
 import { isFailedLine } from "@/lib/log-marks";
 
+/** The box's hypervisor's own app this computer has ("VirtualBox"), once the box runs: what
+ *  opens the box in it, and whether it is opening. */
+export type NativeWay = { app: string; open: () => void; opening: boolean };
+
 /** The attack box card in the lab page's side rail. The box is one more machine of the lab,
  *  wherever it runs (`host`: the server or cloud account of a remote lab): a Kali VM among a VM
  *  lab's, a container among a container lab's; shown as the runner reports it. */
@@ -24,8 +28,7 @@ export function AttackBoxPanel({
   onShell,
   shellReady,
   onScreen,
-  nativeApp,
-  onNative,
+  native = null,
 }: {
   box: AttackBox;
   running: boolean;
@@ -34,16 +37,13 @@ export function AttackBoxPanel({
   shellReady?: boolean;
   /** Opens the box's screen (its graphical console), when it has one that opens now. */
   onScreen?: () => void;
-  /** The box's hypervisor's own app this computer has ("VirtualBox"), once the box runs. */
-  nativeApp?: string | null;
-  /** Opens the box in that app. */
-  onNative?: () => void;
+  native?: NativeWay | null;
 }) {
   const t = useT();
   const { status, busy, log, name, vm, signIn } = box;
   const up = !!status?.running;
   const tone = up ? "ok" : busy ? "warn" : "muted";
-  const hasWays = (!!shellReady && !!onShell) || !!onScreen || (!!nativeApp && !!onNative);
+  const hasWays = (!!shellReady && !!onShell) || !!onScreen || !!native;
   return (
     <Panel>
       <PanelHeader
@@ -63,7 +63,7 @@ export function AttackBoxPanel({
       {/* Once it runs (and the lab's start is done), the ways in come first: the card's point. */}
       {up && running && hasWays && (
         <div className="space-y-2 p-4">
-          <WaysIn onShell={shellReady ? onShell : undefined} onScreen={onScreen} nativeApp={nativeApp ?? null} onNative={onNative} />
+          <WaysIn onShell={shellReady ? onShell : undefined} onScreen={onScreen} native={native} />
         </div>
       )}
       <BoxFacts box={box} running={running} host={host} />
@@ -119,7 +119,7 @@ function Credentials({ signIn }: { signIn: SignIn }) {
 }
 
 /** The box's ways in: its shell, its screen when it has one, and its hypervisor's own app. */
-function WaysIn({ onShell, onScreen, nativeApp, onNative }: { onShell?: () => void; onScreen?: () => void; nativeApp: string | null; onNative?: () => void }) {
+function WaysIn({ onShell, onScreen, native }: { onShell?: () => void; onScreen?: () => void; native: NativeWay | null }) {
   const t = useT();
   return (
     <>
@@ -133,9 +133,10 @@ function WaysIn({ onShell, onScreen, nativeApp, onNative }: { onShell?: () => vo
           <Monitor className="size-3.5" /> {t("labs.attackBox.openScreen")}
         </Button>
       )}
-      {nativeApp && onNative && (
-        <Button variant="ghost" size="sm" className="w-full" onClick={onNative}>
-          <AppWindow className="size-3.5" /> {t("labs.attackBox.openNative", { app: nativeApp })}
+      {native && (
+        <Button variant="ghost" size="sm" className="w-full" disabled={native.opening} onClick={native.open}>
+          {native.opening ? <Spinner className="size-3.5" /> : <AppWindow className="size-3.5" />}{" "}
+          {native.opening ? t("labs.screens.openingNative", { app: native.app }) : t("labs.attackBox.openNative", { app: native.app })}
         </Button>
       )}
     </>

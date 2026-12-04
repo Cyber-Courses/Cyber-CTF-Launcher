@@ -115,7 +115,7 @@
     "openRdp": "In {client} öffnen",
     "copyPassword": "Passwort kopieren",
     "closed": "Der Bildschirm wurde geschlossen.",
-    "signIn": "Anmeldung",
+    "signIn": "Zugangsdaten",
     "signInTitle": "Bei der Attack-Box anmelden",
     "signInHint": "Wo ihr Bildschirm ein Passwort verlangt (eine Sperre, eine Anmeldung), melde dich als {user} mit diesem Passwort an.",
     "user": "Benutzer",

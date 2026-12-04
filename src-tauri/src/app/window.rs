@@ -85,7 +85,33 @@ fn window_config(label: &str, url: String, theme: Theme) -> WindowConfig {
 /// A window with the app's look (see [`window_config`]), built from a configuration as the main
 /// window is.
 pub fn builder<'a>(app: &'a AppHandle, label: &str, url: impl Into<String>) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
-    WebviewWindowBuilder::from_config(app, &window_config(label, url.into(), opening_theme(app)))
+    from_config(app, &window_config(label, url.into(), opening_theme(app)))
+}
+
+/// The window `config` describes, its page responses through [`crate::screen::page_csp`]: every
+/// window's, the main one's first, since on Linux the first window's handler serves them all.
+pub fn from_config<'a>(app: &'a AppHandle, config: &WindowConfig) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
+    Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(|request, response| {
+        let uri = request.uri();
+        let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok());
+        if let Some(value) = csp.and_then(|c| crate::screen::page_csp(uri.path(), uri.query(), c)).and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
+            response.headers_mut().insert("Content-Security-Policy", value);
+        }
+    }))
+}
+
+/// Opens the main window, as `tauri.conf.json` describes it (`create: false` there, so it is
+/// built here, with [`from_config`]'s handler).
+pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN)
+        .cloned()
+        .unwrap_or_else(|| WindowConfig { label: MAIN.to_owned(), ..WindowConfig::default() });
+    from_config(app, &config)?.build().map(drop)
 }
 
 /// `builder` attached to the main window when it is open (it stays above it and closes with it).
@@ -177,10 +203,10 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
     }
     let machine = which.machine.clone();
     // Asked twice at once (a double click): the first open owns the window and its session.
-    let Some(port) = crate::screen::start(&label, which).await? else {
+    if crate::screen::start(&label, which).await?.is_none() {
         focus_existing(app, &label);
         return Ok(());
-    };
+    }
     let fail = |e: tauri::Error| Error::Invalid(format!("could not open the screen window: {e}"));
     let at = cascade(&screen_windows(app));
     let built = builder(app, &label, page).map(|b| {
@@ -188,16 +214,8 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
             Some((x, y)) => b.position(x, y),
             None => b,
         };
-        b.title(format!("{machine} · {}", terminal::window_title(title)))
-            .inner_size(1100.0, 720.0)
-            .min_inner_size(480.0, 320.0)
-            .resizable(true)
-            .on_web_resource_request(move |_, response| {
-                let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok()).map(|c| crate::screen::csp_with_bridge(c, port));
-                if let Some(value) = csp.and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
-                    response.headers_mut().insert("Content-Security-Policy", value);
-                }
-            })
+        // Its page's policy lets it reach its session's bridge: `builder`'s `screen::page_csp`.
+        b.title(format!("{machine} · {}", terminal::window_title(title))).inner_size(1100.0, 720.0).min_inner_size(480.0, 320.0).resizable(true)
     });
     let window = match built.and_then(tauri::WebviewWindowBuilder::build) {
         Ok(w) => w,

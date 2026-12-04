@@ -198,6 +198,7 @@
     "title": "Ajouter un <em>fournisseur</em>",
     "lead": "Ce que {os} peut exécuter mais n'a pas encore. Choisissez celui à ajouter.",
     "howLead": "Installez-le. Une fois en place, passez à son test.",
+    "vagrantLead": "Ce dont Vagrant a besoin pour démarrer ses VM. Une fois installé, passez à son test.",
     "testLead": "Testez-le sur cette machine, puis faites-en celui qu'utilisent les labs.",
     "engines": "Moteurs de conteneurs",
     "enginesMeta": "pour les labs conteneurs",

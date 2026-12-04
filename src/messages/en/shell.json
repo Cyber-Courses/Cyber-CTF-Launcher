@@ -115,7 +115,7 @@
     "openRdp": "Open in {client}",
     "copyPassword": "Copy password",
     "closed": "The screen was closed.",
-    "signIn": "Sign-in",
+    "signIn": "Credentials",
     "signInTitle": "Sign in to the attack box",
     "signInHint": "Where its screen asks for a password (a lock, a login), sign in as {user} with this password.",
     "user": "User",
