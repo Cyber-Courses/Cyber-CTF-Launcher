@@ -83,7 +83,11 @@ impl Placed {
             lab::prepare(&self.dir, self.target)?;
             return self.host.update(dirs, log).await.map_err(|f| f.error);
         }
-        let kind = if self.vm { Kind::Vm { desktop: pick.desktop } } else { Kind::Container { image: pick.image } };
+        let kind = match super::desktop_pick(pick.image) {
+            _ if self.vm => Kind::Vm { desktop: pick.desktop },
+            Some(image) => Kind::ContainerDesktop { image },
+            None => Kind::Container { image: pick.image },
+        };
         let shared = self.shared_folder(dirs, log).await?;
         let scripts = ctx.scripts.scripts(dirs, log).await?;
         let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref() })
@@ -136,7 +140,28 @@ impl Placed {
                 status_of(&status, &name, network.as_deref(), declared.as_deref(), self.vm)
             }
         };
-        Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, ..seen })
+        let console = match seen.console {
+            None if seen.running && self.has_desktop()? => Some(crate::runtime::Console::vnc()),
+            console => console,
+        };
+        Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, console, ..seen })
+    }
+
+    /// Whether the box is a container with a desktop the launcher can show: one from the attack
+    /// image's desktop build, in a lab run on this computer (its screen is carried by an `exec`
+    /// into the container, [`Placed::desktop_command`]).
+    fn has_desktop(&self) -> Result<bool> {
+        Ok(!self.vm && self.local() && super::container_desktop(&self.dir)?.is_some())
+    }
+
+    /// The command that carries the screen of the box `machine`, when it is a container with a
+    /// desktop ([`Placed::has_desktop`]); none for any other machine.
+    pub(crate) async fn desktop_command(&self, machine: &str) -> Result<Option<isothrum_runner::ShellCommand>> {
+        if !self.has_desktop()? || super::container_desktop(&self.dir)?.as_deref() != Some(machine) {
+            return Ok(None);
+        }
+        let shell = self.shell_command().await?;
+        super::desktop_command(&shell).map(Some).ok_or_else(|| Error::Invalid("the attack box's desktop can't be reached in this run".into()))
     }
 
     /// The command that opens a shell into the box, as the player's account ([`super::PLAYER`]).
@@ -382,6 +407,23 @@ mod tests {
         let compose = std::fs::read_dir(&shell.cwd).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "yml"));
         let compose: String = compose.map(|p| std::fs::read_to_string(p).unwrap()).collect();
         assert!(compose.contains(&format!("account={PLAYER} shared=/shared password_hash=")), "the box makes its account where it starts: {compose}");
+
+        // A container box with a desktop: its screen goes through the same exec, into the box alone.
+        let placed = |dir: &Path, home: &Path, vm| Placed {
+            host: Host::here(isothrum::Deployment::docker(home, dir, "t").unwrap()),
+            dir: dir.to_path_buf(),
+            target: Target::Docker,
+            vm,
+        };
+        assert_eq!(placed(&dir, &home, false).desktop_command(NAME).await.unwrap(), None, "a headless box has no screen");
+        super::super::remove(&dir).unwrap();
+        let desktop = Kind::ContainerDesktop { image: super::super::DESKTOP_IMAGE };
+        super::super::add(&dir, desktop, Cpu::Lab, None, Inside { scripts: &super::super::test_scripts(), shared: None }).unwrap();
+        lab::prepare(&dir, Target::Docker).unwrap();
+        let screen = placed(&dir, &home, false).desktop_command(NAME).await.unwrap().expect("the desktop's command");
+        assert!(screen.args.join(" ").ends_with(&format!(" exec -T --user {PLAYER} {NAME} cyberctf-desktop connect")), "{:?}", screen.args);
+        assert_eq!(placed(&dir, &home, false).desktop_command("web").await.unwrap(), None, "a target has none");
+        assert_eq!(placed(&dir, &home, true).desktop_command(NAME).await.unwrap(), None, "a VM box's screen is the run's");
 
         let dir = lab("os: debian@12");
         super::super::add(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None, Inside { scripts: &super::super::test_scripts(), shared: None }).unwrap();

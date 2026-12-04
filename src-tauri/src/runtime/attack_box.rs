@@ -99,6 +99,65 @@ pub(crate) fn default_image() -> &'static str {
     &IMAGE
 }
 
+/// The Cyber CTF attack box with a desktop, as Settings names it: the image's `desktop` tag. A box
+/// picked as this runs [`desktop_image`], the build this launcher pins, so the name never goes
+/// stale in a player's settings as the pin moves.
+pub(crate) const DESKTOP_IMAGE: &str = "cyberctf/attack-box:desktop";
+
+/// The desktop build of the attack image, pinned by its digest ([`IMAGE_FILE`]'s `desktop`); none
+/// in a launcher whose pin predates it.
+pub(crate) fn desktop_image() -> Option<&'static str> {
+    static IMAGE: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| desktop_in(IMAGE_FILE));
+    IMAGE.as_deref()
+}
+
+/// The desktop build `pin` (an `attack-box.json`) names.
+fn desktop_in(pin: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        desktop: Option<String>,
+    }
+    serde_json::from_str::<File>(pin).ok().and_then(|f| f.desktop).filter(|d| !d.trim().is_empty())
+}
+
+/// The image a container box picked as `image` runs when that is the Cyber CTF box with a desktop
+/// ([`DESKTOP_IMAGE`], or the pinned build itself): the pinned build, else the tag where this
+/// launcher pins none. None for any other image, which has no desktop the launcher knows of.
+pub(crate) fn desktop_pick(image: &str) -> Option<&str> {
+    desktop_pick_in(image, desktop_image())
+}
+
+/// [`desktop_pick`] with the pinned build given.
+fn desktop_pick_in<'a>(image: &'a str, pinned: Option<&'a str>) -> Option<&'a str> {
+    (image == DESKTOP_IMAGE || Some(image) == pinned).then(|| pinned.unwrap_or(image))
+}
+
+/// The program of the attack image's desktop build that carries its screen: `connect` starts the
+/// desktop when it isn't up, then joins this process's input and output to its VNC server, which
+/// listens inside the container only (that repository's contract, which its smoke test checks).
+const DESKTOP_CONNECT: [&str; 2] = ["cyberctf-desktop", "connect"];
+
+/// The command that carries a container box's screen, from the one that opens its shell
+/// (`shell`, a Compose `exec … sh -c <shell>`): the same `exec`, without a terminal, running
+/// [`DESKTOP_CONNECT`]. None when `shell` isn't such an `exec`.
+pub(crate) fn desktop_command(shell: &isothrum_runner::ShellCommand) -> Option<isothrum_runner::ShellCommand> {
+    let exec = shell.args.iter().position(|a| a == "exec")?;
+    let tail = shell.args.len().checked_sub(3).filter(|at| *at > exec)?;
+    if shell.args.get(tail..tail + 2) != Some(&["sh".to_owned(), "-c".to_owned()][..]) {
+        return None;
+    }
+    let mut command = shell.clone();
+    command.args.truncate(tail);
+    command.args.insert(exec + 1, "-T".to_owned());
+    command.args.extend(DESKTOP_CONNECT.map(str::to_owned));
+    Some(command)
+}
+
+/// The box's name in the lab in `dir` when it is a container with a desktop.
+pub(crate) fn container_desktop(dir: &Path) -> Result<Option<String>> {
+    Ok(if overlay::attack_box_desktop(dir)? { overlay::attack_box(dir)? } else { None })
+}
+
 /// The defaults earlier launchers had: the repository unpinned, its floating `latest` tag and
 /// each earlier pinned digest ([`IMAGE_FILE`]'s `previous`). A player's saved image equal to one
 /// of them follows the current default (`crate::settings`).
@@ -182,6 +241,12 @@ const HIGHEST: u8 = 249;
 pub(crate) enum Kind<'a> {
     /// A container beside the lab's, from `image`, kept up idle.
     Container {
+        /// The image the box's container runs.
+        image: &'a str,
+    },
+    /// A container from the attack image's desktop build (`image`): as [`Kind::Container`], with
+    /// a desktop its Screen shows ([`desktop_command`]).
+    ContainerDesktop {
         /// The image the box's container runs.
         image: &'a str,
     },
@@ -311,7 +376,7 @@ pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, i
         )
     });
     let machine = match (kind, cpu) {
-        (Kind::Container { image }, _) => {
+        (Kind::Container { image } | Kind::ContainerDesktop { image }, _) => {
             format!("{{ {hardware}{shared}app: {{ image: {} }}, networks: {{ {networks} }} }}", yaml_string(image))
         }
         (Kind::Vm { desktop }, cpu) => {
@@ -324,13 +389,14 @@ pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, i
         }
     };
     let mut machine = serde_yaml_ng::from_str::<Value>(&machine).map_err(|e| Error::Invalid(format!("the attack box's spec: {e}")))?;
-    if let (Kind::Container { .. }, Value::Mapping(m)) = (kind, &mut machine) {
+    if let (Kind::Container { .. } | Kind::ContainerDesktop { .. }, Value::Mapping(m)) = (kind, &mut machine) {
         m.insert("command".into(), container_command(scripts).into());
     }
     if let Value::Mapping(m) = &mut machine {
         m.insert("files".into(), Value::Sequence(vec![sign_in::hash_file(&sign_in::new(dir)?)]));
     }
-    let added = overlay::add_machine(dir, &name, machine, overlay::Adding { replaces, attack_box: true });
+    let added =
+        overlay::add_machine(dir, &name, machine, overlay::Adding { replaces, attack_box: true, desktop: matches!(kind, Kind::ContainerDesktop { .. }) });
     if added.is_err() {
         sign_in::forget(dir);
     }

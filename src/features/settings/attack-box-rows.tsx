@@ -7,6 +7,7 @@ import {
   ATTACK_PRESETS,
   CYBERCTF_ATTACK_REPO,
   DEFAULT_ATTACK_IMAGE,
+  DESKTOP_ATTACK_IMAGE,
   getAttackImage,
   getAttackDesktop,
   getAutoAttackBox,
@@ -27,6 +28,7 @@ import { CustomValueForm } from "@/features/settings/custom-value-form";
 /** The presets' notes and terms, by image / box (a preset not listed keeps its English note). */
 const IMAGE_NOTES: Partial<Record<string, MessageKey>> = {
   [DEFAULT_ATTACK_IMAGE]: "settings.attackBox.presets.cyberctf",
+  [DESKTOP_ATTACK_IMAGE]: "settings.attackBox.presets.cyberctfDesktop",
   "kalilinux/kali-rolling": "settings.attackBox.presets.kali",
   "parrotsec/security": "settings.attackBox.presets.parrot",
   "nwodtuhs/exegol:free": "settings.attackBox.presets.exegolFree",
@@ -155,7 +157,8 @@ function ImagePresetSubtitle({ preset: p }: { preset: ImagePreset }) {
 }
 
 /** A VM attack box: headless (the default), or Kali's desktop, which its Screen shows (sizes said:
- *  the larger set-up's download and disk, and the memory it takes). Not for a container box. */
+ *  the larger set-up's download and disk, and the memory it takes). A container box gets its
+ *  desktop from its image instead (the Cyber CTF Desktop preset). */
 export function AttackDesktopRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
   const [desktop, setDesktop] = useState(() => getAttackDesktop());

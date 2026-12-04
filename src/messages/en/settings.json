@@ -76,6 +76,7 @@
     "pinned": "pinned",
     "presets": {
       "cyberctf": "Kali with its standard toolset, ready to use",
+      "cyberctfDesktop": "The same box with an XFCE desktop, which its Screen shows",
       "kali": "Official Kali base, add tools as needed",
       "parrot": "Parrot Security toolset",
       "exegolFree": "Exegol Community: full toolkit, updated after Full; for learning and personal use",
@@ -93,7 +94,7 @@
     "invalidImage": "Use a plain image name such as registry/name:tag: letters, digits and . _ - / : @ only, not starting with a dash.",
     "desktop": {
       "title": "Attack VM desktop",
-      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box is always headless. It applies to a box added from now on: one already in a lab keeps how it was made until it is removed and added again.",
+      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box gets its desktop from the Cyber CTF Desktop image instead. It applies to a box added from now on: one already in a lab keeps how it was made until it is removed and added again.",
       "headless": "Headless",
       "headlessNote": "Tools and a shell only: the smallest set-up.",
       "desktop": "Desktop",

@@ -53,7 +53,13 @@ take results out.
 XFCE desktop, signed in as `player`, on the box's Screen. It needs about 1 GB more to download and
 3 GB more on disk, and the VM gets 4 GB of memory and 2 CPUs. The desktop never locks you out: the
 screen never blanks or locks; should a sign-in prompt still show (after a logout), the box's
-password takes it. A container box has no desktop.
+password takes it.
+
+A container box gets its desktop from its image: pick **Cyber CTF Desktop** under **Settings >
+Labs > Attack box image**. The box then has a **Screen** button on the lab page, which shows an
+XFCE desktop as `player`. The desktop starts the first time you open it and listens inside the
+container only: nothing of it is published on your computer's network. It is there for labs run on
+this computer; any other image has no desktop.
 
 ## A machine's screen
 
