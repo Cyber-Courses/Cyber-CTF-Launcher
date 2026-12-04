@@ -216,6 +216,13 @@ pub(crate) struct VmStart<'a> {
 /// integration tests run exactly this.
 pub(crate) async fn start_vms(home: &Path, dir: &Path, id: &str, start: VmStart<'_>, log: &mut impl FnMut(String)) -> Result<()> {
     let VmStart { provider, inputs } = start;
+    // libvirt, VMware and Parallels make the lab's networks on this computer, one per block:
+    // Isoloom refuses an instance of the lab there, so it runs as written.
+    if provider.networks_are_the_computers()
+        && let Some(labs) = dir.parent()
+    {
+        lab::drop_instance(labs, dir)?;
+    }
     let prepared = lab::prepare(dir, lab::Target::Vagrant)?;
     check_provider(&prepared.lab, lab::Target::Vagrant, provider)?;
     warn_if_low_memory(&prepared.spec, log);

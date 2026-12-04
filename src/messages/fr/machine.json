@@ -162,6 +162,12 @@
       "containerA": "test-a",
       "containerB": "test-b",
       "network": "test"
+    },
+    "steps": "Étapes",
+    "diagram": {
+      "waiting": "Le lab de test apparaît ici à son démarrage.",
+      "removed": "Lab de test supprimé : rien ne reste sur cette machine.",
+      "notStarted": "Le lab de test n’a pas démarré."
     }
   },
   "setup": {
@@ -189,13 +195,16 @@
   },
   "add": {
     "title": "Ajouter un <em>fournisseur</em>",
-    "lead": "Ce que {os} peut exécuter mais n'a pas encore. Installez-en un, testez-le, puis faites-en celui que les labs utilisent.",
+    "lead": "Ce que {os} peut exécuter mais n'a pas encore. Choisissez celui à ajouter.",
+    "howLead": "Installez-le. Une fois en place, passez à son test.",
+    "testLead": "Testez-le sur cette machine, puis faites-en celui qu'utilisent les labs.",
     "engines": "Moteurs de conteneurs",
     "enginesMeta": "pour les labs conteneurs",
     "hypervisors": "Hyperviseurs",
     "hypervisorsMeta": "pour les labs VM",
     "nothing": "Tout ce que {os} peut exécuter est installé.",
-    "installed": "Installé. Testez-le, puis faites-en celui par défaut."
+    "installed": "Installé. Continuez pour le tester.",
+    "passed": "Il fonctionne ici. En faire celui qu'utilisent les labs ?"
   },
   "steps": {
     "aPackageManager": "un gestionnaire de paquets",
@@ -337,7 +346,15 @@
     "linuxDesktopKvm": "Docker Desktop tourne dans une machine virtuelle : sous Linux, votre utilisateur doit d'abord avoir accès à KVM :",
     "linuxRelog": "Puis déconnectez-vous et reconnectez-vous.",
     "trademarks": "Docker et le logo Docker sont des marques de Docker, Inc. Les autres noms de moteurs appartiennent à leurs propriétaires respectifs. Cyber CTF n'est affilié à aucun d'entre eux.",
-    "ready": "{engine} tourne, et les labs conteneurs l'utilisent."
+    "ready": "{engine} tourne, et les labs conteneurs l'utilisent.",
+    "reboot": {
+      "kvm": "Votre compte a rejoint le groupe kvm après le début de cette session. Redémarrez votre ordinateur pour que {engine} puisse utiliser KVM.",
+      "now": "Redémarrer l’ordinateur",
+      "restarting": "Votre ordinateur redémarre…",
+      "confirmTitle": "Redémarrer votre ordinateur maintenant ?",
+      "confirmBody": "Les applications ouvertes se ferment sans enregistrer : enregistrez votre travail d’abord. Une fois reconnecté, Cyber CTF se rouvre à cette étape.",
+      "failed": "Impossible de redémarrer votre ordinateur"
+    }
   },
   "vm": {
     "noHypervisor": "Aucun hyperviseur local ne s'applique à cette machine. Vous pouvez exécuter les labs VM sur un Serveur (ESXi / Proxmox) à la place.",

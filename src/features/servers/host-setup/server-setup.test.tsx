@@ -368,6 +368,21 @@ describe("server tools step", () => {
     expect(argsOf(calls, "plugin:opener|open_url")[0]?.url).toMatch(/broadcom\.com/);
   });
 
+  // Regression: on Linux arm64 (no Vagrant build from HashiCorp) the Install button ran an install
+  // the core refused. A tool the core leaves to the player links to its own install page.
+  it("links to Vagrant's own install where the setup doesn't install it", async () => {
+    const fresh = freshReport();
+    const report = { ...fresh, setup: { ...fresh.setup, ownInstalls: ["vagrant" as const] } };
+    const calls = installTauri();
+    const user = userEvent.setup();
+    await renderSetup({ ...EMPTY_HOST, provider: "vmware_esxi" }, report);
+    await go(user, /^continue$/i);
+    expect(screen.queryByRole("button", { name: /install vagrant/i })).toBeNull();
+    await go(user, /get vagrant/i);
+    expect(argsOf(calls, "plugin:opener|open_url")[0]?.url).toBe("https://developer.hashicorp.com/vagrant/install");
+    expect(argsOf(calls, "install_dependency")).toHaveLength(0);
+  });
+
   it("installs the ESXi plugin once Vagrant is there", async () => {
     const report = readyReport();
     report.vmProviders = report.vmProviders.map((p) => (p.provider === "vmware_esxi" ? { ...p, pluginInstalled: false } : p));

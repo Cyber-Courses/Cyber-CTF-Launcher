@@ -180,12 +180,35 @@ fn the_vagrant_folder_is_the_vagrant_targets() {
     assert_eq!(vagrant_dir(d), PathBuf::from("/l/.isoloom/vagrant"));
 }
 
-#[test]
-fn an_instance_skips_numbers_whose_blocks_docker_already_has() {
-    let labs = std::env::temp_dir().join(format!("cyberctf-labs-{}", rand::random::<u32>()));
+/// A labs folder of the test's own, not made yet.
+fn temp_labs() -> PathBuf {
+    std::env::temp_dir().join(format!("cyberctf-labs-{}", rand::random::<u32>()))
+}
+
+/// A labs folder of the test's own, holding lab `a` (SPEC): the folder, and the lab's.
+fn labs_with_a() -> (PathBuf, PathBuf) {
+    let labs = temp_labs();
     let a = labs.join("a");
     std::fs::create_dir_all(&a).unwrap();
     std::fs::write(a.join("isoloom.yml"), SPEC).unwrap();
+    (labs, a)
+}
+
+#[test]
+fn a_dropped_instance_runs_the_lab_as_written_and_docker_picks_one_again() {
+    let (labs, a) = labs_with_a();
+    assert_eq!(ensure_instance(&labs, &a, &[]).unwrap(), 1);
+    drop_instance(&labs, &a).unwrap();
+    assert_eq!(instance(&a), None);
+    assert_eq!(vagrant_dir(&a), a.join(".isoloom/vagrant"));
+    drop_instance(&labs, &a).unwrap();
+    assert_eq!(recheck_instance(&labs, &a, &[]).unwrap(), 1);
+    std::fs::remove_dir_all(labs).unwrap();
+}
+
+#[test]
+fn an_instance_skips_numbers_whose_blocks_docker_already_has() {
+    let (labs, a) = labs_with_a();
     // SPEC is at 10.30.0.0/24: instance 1 would be 10.31, 2 is 10.32. Another program's
     // network covers 10.31 (a /16 here), so the lab gets 2.
     assert_eq!(ensure_instance(&labs, &a, &["10.31.0.0/16".into(), "172.17.0.0/16".into()]).unwrap(), 2);
@@ -201,10 +224,7 @@ fn an_instance_skips_numbers_whose_blocks_docker_already_has() {
 fn a_stopped_labs_instance_moves_when_its_blocks_are_taken_now() {
     // Regression: the instance was picked once at install, with Docker down (no networks to
     // avoid), and kept for good: the start then failed on "Pool overlaps".
-    let labs = std::env::temp_dir().join(format!("cyberctf-labs-{}", rand::random::<u32>()));
-    let a = labs.join("a");
-    std::fs::create_dir_all(&a).unwrap();
-    std::fs::write(a.join("isoloom.yml"), SPEC).unwrap();
+    let (labs, a) = labs_with_a();
     assert_eq!(ensure_instance(&labs, &a, &[]).unwrap(), 1, "picked blind");
     // Docker now has a network on instance 1's block (10.31): the start moves the lab to 2.
     assert_eq!(recheck_instance(&labs, &a, &["10.31.0.0/24".into()]).unwrap(), 2);
@@ -213,13 +233,13 @@ fn a_stopped_labs_instance_moves_when_its_blocks_are_taken_now() {
     assert_eq!(recheck_instance(&labs, &a, &["10.31.0.0/24".into()]).unwrap(), 2);
     // Without a number yet, one is picked.
     std::fs::remove_file(a.join(INSTANCE_MARKER)).unwrap();
-    assert_eq!(recheck_instance(&labs, &a, &[]).unwrap(), 1);
+    assert_eq!(recheck_instance(&labs, &a, &[]).unwrap(), 1, "none yet: picked");
     std::fs::remove_dir_all(labs).unwrap();
 }
 
 #[test]
 fn labs_picking_their_instances_at_once_get_different_ones() {
-    let labs = std::env::temp_dir().join(format!("cyberctf-labs-{}", rand::random::<u32>()));
+    let labs = temp_labs();
     let dirs: Vec<_> = (0..8).map(|i| labs.join(format!("lab{i}"))).collect();
     for d in &dirs {
         std::fs::create_dir_all(d).unwrap();

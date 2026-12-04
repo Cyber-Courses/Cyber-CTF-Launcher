@@ -214,3 +214,9 @@ async fn the_hypervisors_ready_are_the_vagrant_providers_detected_available_and_
     assert!(esxi.remote && !esxi.available, "{esxi:?}");
     assert_eq!(status(Provider::Proxmox).await, None, "not a Vagrant provider");
 }
+
+#[test]
+fn libvirt_vmware_and_parallels_networks_are_the_computers() {
+    let sharing: Vec<Provider> = Provider::ALL.into_iter().filter(|p| p.networks_are_the_computers()).collect();
+    assert_eq!(sharing, [Provider::VmwareDesktop, Provider::Parallels, Provider::Libvirt]);
+}

@@ -42,6 +42,7 @@ pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntim
         machine::machine_open_setup,
         machine::machine_restart,
         machine::reopen_at_next_sign_in,
+        machine::machine_reboot,
         machine::machine_selftest,
         machine::machine_selftest_prefetch,
         machine::machine_workloads,

@@ -11,7 +11,7 @@ import { useCloudPreview } from "@/features/labs/cloud-panel";
 import { removing, restartTarget } from "@/features/labs/lab-detail/lab-state";
 import { labRuntime } from "@/features/labs/lab-runtime";
 import { CALLED_OFF } from "@/features/labs/lab-operations";
-import { placeOf } from "@/features/labs/place";
+import { placeOf, targetPlace } from "@/features/labs/place";
 import { useObjectives } from "@/features/labs/objectives/use-objectives";
 import { useLabPageState } from "@/features/labs/lab-detail/use-lab-page-state";
 import { useLabScreen } from "@/features/labs/lab-detail/use-lab-screen";
@@ -122,6 +122,19 @@ function useLabReset(onStop: LabDetailProps["onStop"], onStart: LabDetailProps["
   return { resetting, reset };
 }
 
+/** Where the lab runs, said the same way by the header, Details and the diagram's host card.
+ *  While it isn't up (starting, or a start that failed), where this start heads: the status still
+ *  names the last run's place until the runner records the new one. */
+function labPlace(
+  s: Pick<ReturnType<typeof useLabPageState>, "running" | "parked" | "interrupted" | "isDocker">,
+  status: LabDetailProps["status"],
+  run: ReturnType<typeof useRunTarget>,
+  engine: LabDetailProps["dockerEngine"] | null,
+) {
+  const heading = !s.running && !s.parked && !s.interrupted ? targetPlace(run.runOn, s.isDocker, engine ?? null) : null;
+  return heading ?? placeOf(status, s.isDocker, engine ?? null, run.hosts);
+}
+
 /** Everything the lab page reads: its derived state, where it starts, its actions in flight, the
  *  attack box, the health check, the observers, the objectives and Reset. */
 export function useLabDetail(p: LabDetailProps) {
@@ -161,8 +174,7 @@ export function useLabDetail(p: LabDetailProps) {
   const restart = () => restartTarget(status, run.hosts, runtime, run.runOn, run.perMachine?.provider ?? null);
   const { resetting, reset } = useLabReset(p.onStop, p.onStart, restart, clearCheck);
   const startOn = (target: RunTarget) => void p.onStart(target);
-  // Where it runs, said the same way by the header, Details and the diagram's host card.
-  const place = placeOf(status, s.isDocker, p.dockerEngine ?? null, run.hosts);
+  const place = labPlace(s, status, run, p.dockerEngine ?? null);
   // The engine's start the header offers while no engine answers, and its note under the header.
   const engine = useEngineActions(() => p.onRecheck?.());
   return {

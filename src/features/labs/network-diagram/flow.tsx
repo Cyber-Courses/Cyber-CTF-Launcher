@@ -54,7 +54,19 @@ function useElkLayout(topo: Topology, setNodes: (nodes: Node[]) => void, setEdge
       .then(({ boxes, routes, bounds: laid }) => {
         if (!live) return;
         const { zones, bounds: final } = frameLayout(topo, boxes, routes, laid);
-        setNodes([...zones, ...topo.nodes.map((n) => ({ ...n, position: { x: boxes.get(n.id)?.x ?? 0, y: boxes.get(n.id)?.y ?? 0 } }))]);
+        // Each card's place in the drawing's entrance (`--enter`, read by topology.css): left to
+        // right, top to bottom, so the machines come in one after another.
+        const order = [...topo.nodes]
+          .sort((a, b) => (boxes.get(a.id)?.y ?? 0) - (boxes.get(b.id)?.y ?? 0) || (boxes.get(a.id)?.x ?? 0) - (boxes.get(b.id)?.x ?? 0))
+          .map((n) => n.id);
+        setNodes([
+          ...zones,
+          ...topo.nodes.map((n) => ({
+            ...n,
+            position: { x: boxes.get(n.id)?.x ?? 0, y: boxes.get(n.id)?.y ?? 0 },
+            style: { ...n.style, "--enter": order.indexOf(n.id) } as Node["style"],
+          })),
+        ]);
         setEdges(topo.edges.map((e) => ({ ...e, data: { ...e.data, route: routes.get(e.id) } })));
         setBounds(final);
         onSize(final.w, final.h + (final.docked ? 26 : 50));
@@ -111,7 +123,7 @@ export function Flow({
 
   return (
     <ReactFlow
-      className={cn("transition-opacity duration-200", ready ? "opacity-100" : "opacity-0")}
+      className={cn("transition-opacity duration-200", ready ? "topology-ready opacity-100" : "opacity-0")}
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}

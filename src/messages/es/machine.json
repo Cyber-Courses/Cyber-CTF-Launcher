@@ -162,6 +162,12 @@
       "containerA": "prueba-a",
       "containerB": "prueba-b",
       "network": "test"
+    },
+    "steps": "Pasos",
+    "diagram": {
+      "waiting": "El lab de prueba aparece aquí cuando arranca.",
+      "removed": "Lab de prueba eliminado: no queda nada en esta máquina.",
+      "notStarted": "El lab de prueba no arrancó."
     }
   },
   "setup": {
@@ -189,13 +195,16 @@
   },
   "add": {
     "title": "Añadir un <em>proveedor</em>",
-    "lead": "Lo que {os} puede ejecutar pero aún no tiene. Instala uno, pruébalo y luego conviértelo en el que usan los labs.",
+    "lead": "Lo que {os} puede ejecutar pero aún no tiene. Elige el que quieres añadir.",
+    "howLead": "Instálalo. Cuando esté listo, continúa a su prueba.",
+    "testLead": "Pruébalo en esta máquina y luego hazlo el que usan los labs.",
     "engines": "Motores de contenedores",
     "enginesMeta": "para labs de contenedores",
     "hypervisors": "Hipervisores",
     "hypervisorsMeta": "para labs de VM",
     "nothing": "Todo lo que {os} puede ejecutar está instalado.",
-    "installed": "Instalado. Pruébalo y luego hazlo el predeterminado."
+    "installed": "Instalado. Continúa para probarlo.",
+    "passed": "Funciona aquí. ¿Hacerlo el que usan los labs?"
   },
   "steps": {
     "aPackageManager": "un gestor de paquetes",
@@ -337,7 +346,15 @@
     "linuxDesktopKvm": "Docker Desktop se ejecuta en una máquina virtual: en Linux, tu usuario necesita primero acceso a KVM:",
     "linuxRelog": "Luego cierra sesión y vuelve a entrar.",
     "trademarks": "Docker y el logotipo de Docker son marcas comerciales de Docker, Inc. Los demás nombres de motores pertenecen a sus respectivos propietarios. Cyber CTF no está afiliado a ninguno de ellos.",
-    "ready": "{engine} está en marcha y los labs de contenedores lo usan."
+    "ready": "{engine} está en marcha y los labs de contenedores lo usan.",
+    "reboot": {
+      "kvm": "Tu cuenta se unió al grupo kvm después de que empezara esta sesión. Reinicia el ordenador para que {engine} pueda usar KVM.",
+      "now": "Reiniciar el ordenador",
+      "restarting": "Tu ordenador se está reiniciando…",
+      "confirmTitle": "¿Reiniciar el ordenador ahora?",
+      "confirmBody": "Las aplicaciones abiertas se cierran sin guardar: guarda tu trabajo antes. Cuando vuelvas a iniciar sesión, Cyber CTF se abre de nuevo en este paso.",
+      "failed": "No se pudo reiniciar el ordenador"
+    }
   },
   "vm": {
     "noHypervisor": "No hay ningún hipervisor local aplicable a esta máquina. Puedes ejecutar labs de VM en un servidor (ESXi / Proxmox).",

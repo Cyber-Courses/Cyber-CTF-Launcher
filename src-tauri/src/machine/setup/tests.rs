@@ -97,6 +97,8 @@ fn docker_desktop_is_started_only_once_wsl_is_ready() {
     // Installed, WSL still to turn on: Docker Desktop can't start before the restart.
     let mut r = shapes::bare_windows();
     r.docker = Tool { installed: true, version: Some("Docker version 28.4.0".into()) };
+    r.docker_engines = shapes::windows_docker_stopped().docker_engines;
+    r.docker_engines_installed = shapes::windows_docker_stopped().docker_engines_installed;
     r.setup = options(&r, false);
     assert_eq!(steps(&plan_of(&r, &wanted(&[SetupPath::Docker], &[]))), ["wsl: install wsl"]);
     // After the restart: started.
@@ -134,6 +136,12 @@ fn a_docker_daemon_refusing_this_account_asks_for_a_new_login_last() {
     assert_eq!(r.setup.engines.iter().find(|e| e.engine == Engine::Native).unwrap().actions, [Action::Relogin]);
     let p = plan_of(&r, &wanted(&BOTH, &[Provider::Libvirt]));
     assert_eq!(steps(&p), ["libvirt: install libvirt", "vagrant: install vagrant", "plugin:vagrant-libvirt: plugin vagrant-libvirt", "docker: relogin"]);
+}
+
+#[test]
+fn docker_desktop_on_linux_asks_for_the_new_login_its_kvm_group_waits_for() {
+    let r = shapes::debian_desktop_waits_for_kvm();
+    assert_eq!(r.setup.engines.iter().find(|e| e.engine == Engine::DockerDesktop).unwrap().actions, [Action::Relogin]);
 }
 
 #[test]
