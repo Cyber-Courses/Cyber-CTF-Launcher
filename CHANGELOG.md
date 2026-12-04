@@ -8,6 +8,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **In Light, the attack box's shell reads on its light background.** Its colours were a dark
+  terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
+  Light, keeps any text readable whatever colour a program asks for, and follows a change of
+  appearance while it is open.
+- **In Light, the main button is a light-mode button**: a deep emerald with white text and a
+  short shadow, where it kept the dark modes' glossy fill and glow.
 - **The labs list no longer repeats "Start your container engine" on each row** while the engine
   is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
   needs only for what's missing (no engine installed, no permission, no hypervisor).

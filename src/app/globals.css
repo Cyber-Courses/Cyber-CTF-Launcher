@@ -333,6 +333,23 @@
     0 0 0 1px rgb(var(--jewel-rgb) / 0.8),
     0 0.75rem 1.75rem -0.5rem rgb(var(--jewel-rgb) / 0.85);
 }
+/* Light: a deep emerald with white text and a short shadow under it. The dark modes' glossy fill
+ * and wide glow read as a dark-mode button on Paper. */
+:root.light .btn-jewel {
+  color: #ffffff;
+  background: linear-gradient(180deg, #047857, #065f46);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 0 0 1px #065f46,
+    0 1px 2px rgb(6 78 59 / 0.3);
+}
+:root.light .btn-jewel:hover {
+  background: linear-gradient(180deg, #05805d, #047857);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 0 0 1px #065f46,
+    0 0.25rem 0.75rem -0.25rem rgb(6 78 59 / 0.45);
+}
 .btn-glass {
   color: var(--foreground);
   background: var(--glass);
