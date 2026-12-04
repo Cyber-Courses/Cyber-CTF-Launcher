@@ -68,7 +68,8 @@ describe("package manager step", () => {
     expect(text()).toContain("Command Line Tools");
     expect(text()).toContain("Software Update");
     // The pane itself, one click away.
-    await userEvent.click(button(/Open Software Update/));
+    expect(text()).toContain("Out of date");
+    await userEvent.click(button(/Software Update/));
     const opened = calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url?: string } | undefined)?.url);
     expect(opened).toEqual(["x-apple.systempreferences:com.apple.Software-Update-Settings.extension"]);
     unmount();

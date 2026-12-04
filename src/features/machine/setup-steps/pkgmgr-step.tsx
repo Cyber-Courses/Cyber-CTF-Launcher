@@ -26,25 +26,7 @@ export function PackageManagerStep({ report }: { report: SystemReport }) {
           <Requirement ok title={report.pkgManager.name} detail={report.pkgManager.version ?? t("machine.body.installed")} action={null} />
           {/* Homebrew's own check (the machine check asks it): said here, before an install
               minutes into the setup fails on it. */}
-          {report.commandLineToolsOutdated && (
-            <Requirement
-              ok={false}
-              title={t("machine.body.pkgmgr.clt")}
-              detail={t("machine.body.pkgmgr.cltOutdated")}
-              action={
-                <Button
-                  variant="outline"
-                  size="xs"
-                  className="shrink-0"
-                  onClick={() => {
-                    openExternal(SOFTWARE_UPDATE);
-                  }}
-                >
-                  <ExternalLink className="size-3.5" /> {t("machine.body.pkgmgr.cltOpen")}
-                </Button>
-              }
-            />
-          )}
+          {report.commandLineToolsOutdated && <OutdatedTools />}
         </div>
         {intelMac}
       </>
@@ -54,6 +36,34 @@ export function PackageManagerStep({ report }: { report: SystemReport }) {
     <>
       {intelMac}
       <GetPackageManager report={report} />
+    </>
+  );
+}
+
+/** The Command Line Tools found too old: the state and the way to Software Update on one line,
+ *  as the other requirements read, then why it matters and what to install there. */
+function OutdatedTools() {
+  const t = useT();
+  return (
+    <>
+      <Requirement
+        ok={false}
+        title={t("machine.body.pkgmgr.clt")}
+        detail={t("machine.body.pkgmgr.cltOutdatedShort")}
+        action={
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              openExternal(SOFTWARE_UPDATE);
+            }}
+          >
+            <ExternalLink className="size-3.5" /> {t("machine.body.pkgmgr.cltOpen")}
+          </Button>
+        }
+      />
+      {/* Under the title (past the row's dot and gap). */}
+      <p className="-mt-1 pr-4 pb-3 pl-[2.85rem] text-left text-[0.75rem] leading-relaxed text-muted-foreground">{t("machine.body.pkgmgr.cltOutdated")}</p>
     </>
   );
 }

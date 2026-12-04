@@ -279,8 +279,8 @@
       "linuxNamed": "Instale o gerenciador de pacotes da sua distribuição ({name}) para usar as instalações com um clique.",
       "intelMac": "Este é um Mac Intel. O Homebrew não fornece mais pacotes pré-compilados para ele, então as instalações podem compilar do código-fonte e levar vários minutos a mais.",
       "clt": "Command Line Tools",
-      "cltOutdated": "Desatualizadas: o Homebrew se recusa a instalar algumas ferramentas (Terraform, tudo o que ele compila) até que sejam atualizadas. Abra Ajustes do Sistema > Geral > Atualização de Software, instale “Command Line Tools for Xcode” e verifique de novo.",
-      "cltOpen": "Abrir Atualização de Software",
+      "cltOutdated": "O Homebrew não instala algumas ferramentas (Terraform, tudo o que ele compila) até que sejam atualizadas. Em Atualização de Software, instale “Command Line Tools for Xcode” e verifique de novo.",
+      "cltOpen": "Atualização de Software",
       "cltOutdatedShort": "Desatualizadas"
     },
     "wsl": {
