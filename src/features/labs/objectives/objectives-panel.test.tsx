@@ -88,7 +88,7 @@ function renderLab(api: Handler, props: Partial<Parameters<typeof LabDetail>[0]>
 }
 
 const panel = () => {
-  const heading = screen.getByRole("heading", { name: "Objectives" });
+  const heading = screen.getByRole("heading", { name: /^Objectives?$/ });
   return within(heading.closest(".surface-panel") as HTMLElement);
 };
 const mutations = (calls: Call[]) =>
@@ -112,13 +112,50 @@ describe("Objectives panel", () => {
     expect(p.queryByText("Find the service account")).toBeNull();
   });
 
-  it("shows a lab's only challenge open, with nothing to fold it", async () => {
+  it("shows a lab's only challenge as the card itself: no row to fold, no count, no bar", async () => {
     renderLab(backend({ objectives: OBJECTIVES.slice(0, 1), solved: ["find-dashboard"] }));
     await flush();
     const p = panel();
     // Solved too, it stays shown: there is no other row to open instead.
     expect(p.getByText("Which port does the dashboard use?")).toBeTruthy();
     expect(p.queryByRole("button", { name: /Find the dashboard/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Objective" })).toBeTruthy();
+    expect(p.queryByText("Find the dashboard")).toBeNull();
+    expect(p.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("a lab's only challenge keeps its help: its title asked when it has no prompt, its badges, its steps and hints", async () => {
+    const only = { ...OBJECTIVES[1], prompt: "", optional: true, hintCount: 0 };
+    const calls = renderLab(backend({ objectives: [only] }));
+    await flush();
+    const user = userEvent.setup();
+    const p = panel();
+    // No prompt: the title is what is asked. Optional says so; guided only once help was opened.
+    expect(p.getByText("Read the secret")).toBeTruthy();
+    expect(p.getByText("optional")).toBeTruthy();
+    expect(p.queryByText("guided")).toBeNull();
+    await user.click(p.getByRole("button", { name: /Guided mode/ }));
+    await flush();
+    expect(p.getByText("guided")).toBeTruthy();
+    expect(p.getByText("Find the service account")).toBeTruthy();
+    expect(mutations(calls)).toEqual([{ labId: "lab-goat", key: "read-secret", what: "STEPS", index: null }]);
+    // The path goes on step by step: each solve opens the next, down to the flag.
+    await user.type(p.getByLabelText("Answer for Find the service account"), "dashboard{Enter}");
+    await flush();
+    await user.type(p.getByLabelText("Answer for Find the namespace"), "prod{Enter}");
+    await flush();
+    await user.type(p.getByLabelText("Answer for Read the secret"), "s3cr3t{Enter}");
+    await flush();
+    expect(p.getAllByText(/^Correct/).length).toBeGreaterThan(0);
+  });
+
+  it("a lab's only challenge, solved, says Completed in the header and keeps its question", async () => {
+    renderLab(backend({ objectives: OBJECTIVES.slice(0, 1), solved: ["find-dashboard"] }));
+    await flush();
+    const p = panel();
+    expect(p.getByText("Completed")).toBeTruthy();
+    expect(p.getByText("Lab completed: every required challenge is solved.")).toBeTruthy();
+    expect(p.getByText("Which port does the dashboard use?")).toBeTruthy();
   });
 
   it("a longer list opens on the first challenge not solved yet, also when progress comes after the challenges", async () => {
@@ -246,7 +283,7 @@ describe("Objectives panel", () => {
     const user = userEvent.setup();
     const p = panel();
     expect(p.getByText("What is the password in db-credentials?")).toBeTruthy();
-    expect(p.getByText("0/1 required")).toBeTruthy();
+    expect(p.queryByText("0/1 required")).toBeNull();
     expect(p.queryByRole("button", { name: /Guided mode/ })).toBeNull();
     await user.type(p.getByLabelText("Answer for Objective"), "42{Enter}");
     await flush();

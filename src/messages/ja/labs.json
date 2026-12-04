@@ -391,6 +391,7 @@
   },
   "objectives": {
     "title": "目標",
+    "titleOne": "目標",
     "count": {
       "one": "{count} 件の目標",
       "other": "{count} 件の目標"
@@ -476,6 +477,7 @@
     "open": "画面",
     "openOf": "{machine} の画面を開く",
     "openNative": "{app} で開く",
+    "opening": "開いています…",
     "openingNative": "{app} で開いています…",
     "openNativeOf": "{machine} を {app} で開く",
     "none": "画面なし: {why}",

@@ -20,6 +20,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 - **A machine's screen window opens a step off the last one**, not exactly over it: two screens
   still loading looked like one that had started over.
+- **A lab with a single objective shows it as the card itself**: "Objective", the question, the
+  answer and its help, without a row to fold, a "0/1 required" count or a progress bar.
+- **One Screen button whatever shows the screen.** A VM whose screen only its hypervisor's app
+  shows (Hyper-V's VMConnect) gets the same Screen button as the others, which opens it there;
+  "Open in …" stays beside the Screen where both show it. In the Screens card and on the attack
+  box card.
 - **A network's frame follows its machines in the diagram**: drag a machine and its network's
   frame grows to keep it inside. With several networks, a frame stops before it would cover
   another network or a machine that isn't on it. A machine can go as far as the card shows, and

@@ -391,6 +391,7 @@
   },
   "objectives": {
     "title": "Objetivos",
+    "titleOne": "Objetivo",
     "count": {
       "one": "{count} objetivo",
       "other": "{count} objetivos"
@@ -476,6 +477,7 @@
     "open": "Pantalla",
     "openOf": "Abrir la pantalla de {machine}",
     "openNative": "Abrir en {app}",
+    "opening": "Abriendo…",
     "openingNative": "Abriendo en {app}…",
     "openNativeOf": "Abrir {machine} en {app}",
     "none": "Sin pantalla: {why}",

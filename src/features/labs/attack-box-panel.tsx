@@ -133,7 +133,15 @@ function WaysIn({ onShell, onScreen, native }: { onShell?: () => void; onScreen?
           <Monitor className="size-3.5" /> {t("labs.attackBox.openScreen")}
         </Button>
       )}
-      {native && (
+      {/* The app's own button beside the built-in screen; where only the app shows it, the Screen
+          button opens it. */}
+      {native && !onScreen && (
+        <Button variant="outline" size="sm" className="w-full" disabled={native.opening} onClick={native.open}>
+          {native.opening ? <Spinner className="size-3.5" /> : <Monitor className="size-3.5" />}{" "}
+          {native.opening ? t("labs.screens.opening") : t("labs.attackBox.openScreen")}
+        </Button>
+      )}
+      {native && onScreen && (
         <Button variant="ghost" size="sm" className="w-full" disabled={native.opening} onClick={native.open}>
           {native.opening ? <Spinner className="size-3.5" /> : <AppWindow className="size-3.5" />}{" "}
           {native.opening ? t("labs.screens.openingNative", { app: native.app }) : t("labs.attackBox.openNative", { app: native.app })}
