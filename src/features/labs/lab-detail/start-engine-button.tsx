@@ -8,6 +8,7 @@ import { engineName } from "@/features/machine/setup-steps/engines";
 import { BusyLabel } from "@/features/machine/setup-steps/parts";
 import { StartProgress } from "@/features/machine/setup-steps/start-progress";
 import type { EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
+import type { RunTarget } from "@/features/labs/run-target";
 import { machineOpenSetup, type DockerEngine, type SystemReport } from "@/lib/tauri";
 import { tell } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
@@ -45,7 +46,7 @@ export function StartEngineButton({ engine, actions }: { engine: DockerEngine | 
       variant="primary"
       disabled={actions.starting}
       onClick={() => {
-        actions.start(engine);
+        void actions.start(engine);
       }}
     >
       <BusyLabel busy={actions.starting} label={t("labs.detail.engineStarting", { engine: name })}>
@@ -74,4 +75,33 @@ export function EngineStartNote({ engine, actions }: { engine?: DockerEngine | n
       <StartProgress lines={lines} busy={actions.starting} />
     </Panel>
   );
+}
+
+/** The lab's start, its engine's first when it runs in containers here while no engine answers
+ *  (Container picked in "Where should it run?" while the engine is stopped): the engine starts
+ *  (its progress, or why it failed, said under the header), then the lab, once it answers. An
+ *  engine picked by name in the dialog answers already; no engine to start (none installed, or
+ *  the machine not read yet): the lab's own start says why. */
+export function engineFirst({
+  isDocker,
+  dockerRunning,
+  engineStart,
+  onStart,
+}: {
+  isDocker: boolean;
+  dockerRunning: boolean | null;
+  engineStart?: { engine?: DockerEngine | null; actions?: EngineActions };
+  onStart: (target: RunTarget) => void;
+}): (target: RunTarget) => void {
+  const { engine, actions } = engineStart ?? {};
+  return (target) => {
+    const here = isDocker && target.kind === "local" && !target.engine;
+    if (!here || dockerRunning !== false || !engine || !actions) {
+      onStart(target);
+      return;
+    }
+    void actions.start(engine).then((started) => {
+      if (started) onStart(target);
+    });
+  };
 }

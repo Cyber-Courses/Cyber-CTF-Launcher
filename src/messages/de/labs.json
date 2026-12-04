@@ -71,7 +71,7 @@
     "thisMachine": "Dieser Rechner",
     "running": "Läuft",
     "engineStopped": "Engine gestoppt",
-    "engineStoppedHint": "Starte deine Container-Engine (Seite Rechner)",
+    "engineStoppedHint": "Starten startet sie zuerst, dann das Lab",
     "ready": "Bereit",
     "pickHypervisor": "Welcher Hypervisor?",
     "perMachineVmHint": "Die VM-Rezepte des Labs: seine Maschinen als virtuelle Maschinen, nicht als Container",
