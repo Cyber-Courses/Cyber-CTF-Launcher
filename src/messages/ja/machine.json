@@ -50,7 +50,8 @@
       "noPermission": "権限なし",
       "stopped": "停止中",
       "needsSetup": "セットアップが必要",
-      "cantRunHere": "このマシンでは実行不可"
+      "cantRunHere": "このマシンでは実行不可",
+      "needsRestart": "再起動が必要"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +62,8 @@
       "noPermission": "エンジンは動作中ですが、このアカウントではまだ使えません。",
       "stopped": "インストール済みですが、エンジンが停止しています。ラボを実行するには起動してください。",
       "needsSetup": "必要なものがまだインストールされていません。修正でセットアップできます。",
-      "cantRunHere": "インストール済みですが、このマシンでは実行できません。名前の下の行に理由があります。"
+      "cantRunHere": "インストール済みですが、このマシンでは実行できません。名前の下の行に理由があります。",
+      "needsRestart": "設定済みですが、コンピューターの再起動後に有効になります。"
     },
     "docker": {
       "denied": "Docker は起動していますが、このユーザーには使用権限がない可能性があります。自分を docker グループに追加し、一度ログアウトしてから再ログインしてください。",
@@ -70,7 +72,8 @@
     "vm": {
       "automatic": "（自動選択、「設定」で変更可能）",
       "vagrantMissing": "Vagrant またはハイパーバイザー用の Vagrant プラグインがありません。",
-      "kvmHeld": "KVM が CPU の仮想化を使用中です。「修正」で VirtualBox と共有できます。"
+      "kvmHeld": "KVM が CPU の仮想化を使用中です。「修正」で VirtualBox と共有できます。",
+      "kvmSharesAfterRestart": "コンピューターを再起動すると、VirtualBox が KVM と仮想化を共有できるようになります。"
     },
     "details": "詳細",
     "detail": {

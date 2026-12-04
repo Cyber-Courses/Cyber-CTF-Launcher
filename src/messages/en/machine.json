@@ -50,7 +50,8 @@
       "noPermission": "No permission",
       "stopped": "Stopped",
       "needsSetup": "Needs setup",
-      "cantRunHere": "Can't run here"
+      "cantRunHere": "Can't run here",
+      "needsRestart": "Restart needed"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +62,8 @@
       "noPermission": "Its engine is running, but your account may not use it yet.",
       "stopped": "Installed, but its engine isn't running: start it to run labs on it.",
       "needsSetup": "Something it needs isn't installed yet: Fix sets it up.",
-      "cantRunHere": "Installed, but this machine can't run it: the line under its name says why."
+      "cantRunHere": "Installed, but this machine can't run it: the line under its name says why.",
+      "needsRestart": "Set up, but it takes effect only after this computer restarts."
     },
     "docker": {
       "denied": "Docker is running, but this user may not use it: add yourself to the docker group, then log out and back in.",
@@ -70,7 +72,8 @@
     "vm": {
       "automatic": " (automatic, change in Settings)",
       "vagrantMissing": "Vagrant or the hypervisor's Vagrant plugin is missing.",
-      "kvmHeld": "KVM holds the CPU's virtualization: Fix lets VirtualBox share it."
+      "kvmHeld": "KVM holds the CPU's virtualization: Fix lets VirtualBox share it.",
+      "kvmSharesAfterRestart": "Restart the computer to finish letting VirtualBox share virtualization with KVM."
     },
     "details": "Details",
     "detail": {

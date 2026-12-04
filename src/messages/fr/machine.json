@@ -50,7 +50,8 @@
       "noPermission": "Accès refusé",
       "stopped": "Arrêté",
       "needsSetup": "À configurer",
-      "cantRunHere": "Ne peut pas tourner ici"
+      "cantRunHere": "Ne peut pas tourner ici",
+      "needsRestart": "Redémarrage requis"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +62,8 @@
       "noPermission": "Son moteur tourne, mais votre compte ne peut pas encore l'utiliser.",
       "stopped": "Installé, mais son moteur ne tourne pas : démarrez-le pour y lancer des labs.",
       "needsSetup": "Il lui manque quelque chose : Corriger l'installe.",
-      "cantRunHere": "Installé, mais cette machine ne peut pas le faire tourner : la ligne sous son nom dit pourquoi."
+      "cantRunHere": "Installé, mais cette machine ne peut pas le faire tourner : la ligne sous son nom dit pourquoi.",
+      "needsRestart": "Configuré, mais ne prend effet qu'après le redémarrage de l'ordinateur."
     },
     "docker": {
       "denied": "Docker tourne, mais cet utilisateur n'a pas le droit de l'utiliser : ajoutez-vous au groupe docker, puis déconnectez-vous et reconnectez-vous.",
@@ -70,7 +72,8 @@
     "vm": {
       "automatic": " (automatique, modifiable dans Réglages)",
       "vagrantMissing": "Vagrant ou le plugin Vagrant de l'hyperviseur est manquant.",
-      "kvmHeld": "KVM monopolise la virtualisation du processeur : Corriger la partage avec VirtualBox."
+      "kvmHeld": "KVM monopolise la virtualisation du processeur : Corriger la partage avec VirtualBox.",
+      "kvmSharesAfterRestart": "Redémarrez l'ordinateur pour que VirtualBox partage la virtualisation avec KVM."
     },
     "details": "Détails",
     "detail": {

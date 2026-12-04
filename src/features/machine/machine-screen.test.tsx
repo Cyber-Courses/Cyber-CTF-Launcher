@@ -522,6 +522,17 @@ describe("HypervisorRows", () => {
     expect(onFix).toHaveBeenLastCalledWith("vm", "virtualbox");
   });
 
+  it("asks for the restart that finishes VirtualBox's sharing, not for a server", () => {
+    installTauri();
+    const shared = hv({ available: false, reason: { code: "kvmSharesAfterRestart" } });
+    render(rows({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({ provider: "libvirt" }), shared]) }));
+    const vbox = providerRows().find((r) => r.name === "VirtualBox");
+    expect(vbox).toMatchObject({ status: "Restart needed", slot: "" });
+    expect(vbox?.detail.startsWith("Restart the computer to finish letting VirtualBox share virtualization with KVM.")).toBe(true);
+    expect(screen.queryByRole("button", { name: /use a server/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^fix$/i })).toBeNull();
+  });
+
   it("fixes a missing Vagrant at its step, and shows nothing with no hypervisor installed", async () => {
     installTauri();
     const onFix = vi.fn();

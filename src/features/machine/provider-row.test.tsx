@@ -37,6 +37,7 @@ const WORDS: Record<RowStatus, string> = {
   noPermission: "No permission",
   stopped: "Stopped",
   needsSetup: "Needs setup",
+  needsRestart: "Restart needed",
   cantRunHere: "Can't run here",
 };
 
@@ -45,6 +46,7 @@ const TIPS: Record<Exclude<RowStatus, "ready">, string> = {
   noPermission: "Its engine is running, but your account may not use it yet.",
   stopped: "Installed, but its engine isn't running: start it to run labs on it.",
   needsSetup: "Something it needs isn't installed yet: Fix sets it up.",
+  needsRestart: "Set up, but it takes effect only after this computer restarts.",
   cantRunHere: "Installed, but this machine can't run it: the line under its name says why.",
 };
 

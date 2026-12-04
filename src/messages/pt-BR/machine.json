@@ -50,7 +50,8 @@
       "noPermission": "Sem permissão",
       "stopped": "Parado",
       "needsSetup": "Requer configuração",
-      "cantRunHere": "Não roda aqui"
+      "cantRunHere": "Não roda aqui",
+      "needsRestart": "Reinício necessário"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +62,8 @@
       "noPermission": "A engine está rodando, mas sua conta ainda não pode usá-la.",
       "stopped": "Instalado, mas a engine não está rodando: inicie-a para rodar labs nela.",
       "needsSetup": "Falta instalar algo de que ele precisa: Corrigir configura isso.",
-      "cantRunHere": "Instalado, mas esta máquina não consegue rodá-lo: a linha abaixo do nome explica o motivo."
+      "cantRunHere": "Instalado, mas esta máquina não consegue rodá-lo: a linha abaixo do nome explica o motivo.",
+      "needsRestart": "Configurado, mas só vale depois que o computador reiniciar."
     },
     "docker": {
       "denied": "O Docker está rodando, mas este usuário não pode usá-lo: adicione-se ao grupo docker, depois saia da sessão e entre de novo.",
@@ -70,7 +72,8 @@
     "vm": {
       "automatic": " (automático, mude em Configurações)",
       "vagrantMissing": "Falta o Vagrant ou o plugin Vagrant do hypervisor.",
-      "kvmHeld": "O KVM ocupa a virtualização da CPU: Corrigir a compartilha com o VirtualBox."
+      "kvmHeld": "O KVM ocupa a virtualização da CPU: Corrigir a compartilha com o VirtualBox.",
+      "kvmSharesAfterRestart": "Reinicie o computador para o VirtualBox compartilhar a virtualização com o KVM."
     },
     "details": "Detalhes",
     "detail": {
