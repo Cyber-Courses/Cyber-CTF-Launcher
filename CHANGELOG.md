@@ -8,6 +8,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
+  In your terminal. Open attacker shell then opens the system's terminal app instead of the
+  launcher's shell window, which stays the default.
+
 - **A container attack box can have a desktop**: Settings → Labs → Attack box image → Cyber CTF
   Desktop. The box then has a Screen button on the lab page, showing an XFCE desktop as `player`.
   The desktop starts when its screen is first opened and listens inside the container only: no

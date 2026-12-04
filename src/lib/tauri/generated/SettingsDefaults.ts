@@ -6,6 +6,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   "attackImage": null,
   "attackAuto": true,
   "attackDesktop": false,
+  "attackShell": "app",
   "vmProvider": null,
   "vmProviderAsk": false,
   "dockerEngine": null,
