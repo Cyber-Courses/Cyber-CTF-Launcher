@@ -5,7 +5,7 @@
 Every feature the launcher offers its user, area by area, and how well each test tier checks it. The registry is
 [registry.yml](registry.yml); [tests/README.md](../README.md#the-feature-registry) says how a feature or a test is added.
 
-**197 features: 71 Strong, 125 Partial, 1 Unchecked.**
+**198 features: 71 Strong, 126 Partial, 1 Unchecked.**
 
 - A tier: ✔ its tests check the feature's behaviour; ◐ they check part of it (what is missing is under the table); ✖ no test.
 - **Strong**: unit tests, and a tier above that covers it: a real-host one (desktop E2E, integration, setup, package) when the feature depends on the
@@ -53,7 +53,7 @@ Every feature the launcher offers its user, area by area, and how well each test
 | [Cloud accounts](#cloud-accounts)                                             | 11       | 1      | 10      | 0         |
 | [Administrators and networks](#administrators-and-networks)                   | 2        | 0      | 2       | 0         |
 | [Settings](#settings)                                                         | 10       | 7      | 3       | 0         |
-| [Onboarding](#onboarding)                                                     | 2        | 2      | 0       | 0         |
+| [Onboarding](#onboarding)                                                     | 3        | 2      | 1       | 0         |
 | [The app window](#the-app-window)                                             | 10       | 4      | 6       | 0         |
 | [Empty states](#empty-states)                                                 | 3        | 2      | 1       | 0         |
 | [Languages](#languages)                                                       | 3        | 2      | 1       | 0         |
@@ -750,20 +750,23 @@ What the partial and missing tiers leave out:
 
 ## Onboarding
 
-2 features: 2 Strong, 0 Partial, 0 Unchecked.
+3 features: 2 Strong, 1 Partial, 0 Unchecked.
 
-| Feature                                                                                                                                                                                            | Platforms | Unit | Web E2E | Desktop E2E | Integration | Setup | Package | Rig                         | Level      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- | ------- | ----------- | ----------- | ----- | ------- | --------------------------- | ---------- |
-| `onboarding.first-run-wizard` On first launch a wizard walks through Welcome, sign-in (skippable), this machine's setup steps and a summary; Back keeps the place and Skip setup lands on the app. | all       | ✔    | ✔       | ◐           | ✖           | ✖     | ✖       | Linux ·, macOS ·, Windows · | **Strong** |
-| `onboarding.replay` Settings > About can replay the onboarding, which shows again in the main window.                                                                                              | all       | ✔    | ✔       | ✖           | ✖           | ✖     | ✖       | –                           | **Strong** |
+| Feature                                                                                                                                                                                                                                                                                                                   | Platforms | Unit | Web E2E | Desktop E2E | Integration | Setup | Package | Rig                         | Level       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- | ------- | ----------- | ----------- | ----- | ------- | --------------------------- | ----------- |
+| `onboarding.first-run-wizard` On first launch a wizard walks through Welcome, sign-in (skippable), this machine's setup steps and a summary; Back keeps the place and Skip setup lands on the app.                                                                                                                        | all       | ✔    | ✔       | ◐           | ✖           | ✖     | ✖       | Linux ·, macOS ·, Windows · | **Strong**  |
+| `onboarding.first-lab-tutorial` The onboarding's summary and Home offer a guided first lab, shipped in the app; a tour lights its row in Labs, its Start, its network, the attack box (always the Cyber CTF image) and its shell, the objective that takes the flag, its deployment and Pause/Delete, and can be skipped. | all       | ✔    | ✖       | ✖           | ✖           | ✖     | ✖       | –                           | **Partial** |
+| `onboarding.replay` Settings > About can replay the onboarding, which shows again in the main window.                                                                                                                                                                                                                     | all       | ✔    | ✔       | ✖           | ✖           | ✖     | ✖       | –                           | **Strong**  |
 
 What the partial and missing tiers leave out:
 
 - `onboarding.first-run-wizard`: Desktop E2E ◐ only Get started, one step forward, then Skip setup; the machine steps and the sign-in step aren't driven on a real machine; The machine-setup steps inside it (installs) are the machine setup's features.
+- `onboarding.first-lab-tutorial`: Web E2E ✖ no spec follows the tour in the browser; Desktop E2E ✖ no spec starts the first lab on a real Docker; Integration ✖ the first lab's own start (its image, its page) is never run
 
 <details><summary>The tests</summary>
 
 - `onboarding.first-run-wizard`: Unit: `src/features/onboarding/onboarding-interaction.test.tsx`, `src/features/onboarding/onboarding-model.test.ts`, `src/features/onboarding/onboarding-model.edge.test.ts`, `src/lib/onboarded-flag.test.ts`, `src/components/shell-behavior.test.tsx > shows the onboarding on first launch`. Web E2E: `onboarding.spec.ts > machine goes from the welcome to`, `onboarding.spec.ts > Back returns to the previous step and keeps the flow's place`, `onboarding.spec.ts > signing in can be skipped for now`, `onboarding.spec.ts > signing in from the onboarding shows on the summary`, `onboarding.spec.ts > a failed machine check during onboarding says so, and Try again recovers`, `onboarding.spec.ts > waits on its package manager, and Skip setup lands on Labs`. Desktop E2E: `onboarding`. Rig: `desktop-e2e`.
+- `onboarding.first-lab-tutorial`: Unit: `src/features/tutorial/tutorial.test.tsx`, `src/features/onboarding/onboarding-first-lab.test.tsx`, `src-tauri/src/labs/tutorial.rs > the_lab_is_a_lab_folder_whose_id_the_tutorial_knows`, `src-tauri/src/labs/tutorial.rs > its_page_holds_the_flag_the_check_accepts`, `src-tauri/src/labs/tutorial.rs > its_page_describes_it_to_the_lab_page`, `src-tauri/src/labs/tutorial.rs > placing_it_again_replaces_an_older_copy`, `src-tauri/src/labs/tutorial.rs > installed_it_is_listed_with_the_imported_labs_before_it_ever_started`, `src-tauri/src/labs/tutorial.rs > it_gets_the_launchers_own_box_whatever_was_picked`, `src/features/labs/imported-labs.test.tsx > gives the tutorial's lab, which ships in the app, its own Start and an answer field`.
 - `onboarding.replay`: Unit: `src/features/settings/settings-rows.test.tsx > replays the onboarding in the main window`, `src/features/settings/about-failures.test.tsx > says the first run couldn't be replayed when the main window can't be told`, `src/components/shell-behavior.test.tsx > shows the onboarding again when Settings asks`. Web E2E: `onboarding.spec.ts > Replay in Settings shows the onboarding again in the main window`.
 
 </details>

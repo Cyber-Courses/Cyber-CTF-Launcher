@@ -8,6 +8,14 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **A tutorial: your first lab.** The onboarding's last step and Overview offer a guided first
+  lab, which ships in the launcher and needs no account: one small web server, run in Docker. A
+  tour lights each step in turn: the lab's row in Labs, its Start, its network, the attack box
+  and its shell, the objective where the flag is pasted, how it was deployed, and how a lab ends
+  (Pause or Delete). The lab always gets the Cyber CTF attack box, whatever image Settings
+  names, so the tour's command works. It can be skipped at any step. Settings → About →
+  Tutorial offers it again.
+
 - **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
   In your terminal. Open attacker shell then opens the system's terminal app instead of the
   launcher's shell window, which stays the default.

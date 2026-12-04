@@ -1,0 +1,59 @@
+{
+  "label": "Tutorial",
+  "skip": "Tutorial überspringen",
+  "next": "Weiter",
+  "openLab": "Lab öffnen",
+  "failed": "Das erste Lab konnte nicht gestartet werden",
+  "prepareFailed": "Das Tutorial konnte nicht vorbereitet werden",
+  "offer": {
+    "title": "Mach dein erstes Lab",
+    "description": "Ein kurzes geführtes Lab: in Labs finden, starten, die Attack Box öffnen und ein Flag von einem Webserver lesen.",
+    "needsDocker": "Richte zuerst Docker ein: das erste Lab läuft in Containern.",
+    "start": "Tutorial starten",
+    "later": "Nicht jetzt"
+  },
+  "labs": {
+    "title": "Hier sind deine Labs",
+    "body": "Labs zeigt jedes Lab, das du starten kannst. Dein erstes ist hervorgehoben: Klicke darauf, um seine Seite zu öffnen.",
+    "open": "Zu den Labs"
+  },
+  "start": {
+    "title": "Starte das Lab",
+    "body": "Das ist die Seite des Labs: was es ist und was es verlangt. Starte es: Der Launcher führt seine Maschine in Docker auf diesem Computer aus.",
+    "button": "Lab starten"
+  },
+  "starting": {
+    "title": "Dein erstes Lab startet",
+    "body": "Jeder Schritt des Starts erscheint hier: die Maschine des Labs, dann seine Attack Box. Der erste Start lädt beide herunter und dauert ein paar Minuten.",
+    "wait": "Wird vorbereitet…"
+  },
+  "diagram": {
+    "title": "Das Netzwerk des Labs",
+    "body": "Das Lab, wie es läuft: web ist seine einzige Maschine, mit dem Dienst, den sie auf Port 80 anbietet, und die Attack Box ist deine. Dieses Netzwerk hat kein Internet: Nur die beiden Maschinen sind darin."
+  },
+  "box": {
+    "title": "Die Attack Box",
+    "body": "Die Maschine, von der aus du angreifst, mit ihren Werkzeugen. Ihre Adresse im Lab und das Konto zum Anmelden stehen hier, und sie lässt sich einzeln stoppen."
+  },
+  "attackStart": {
+    "title": "Starte die Attack Box",
+    "body": "Die Attack Box ist die Maschine, von der aus du angreifst. Starte sie hier."
+  },
+  "shell": {
+    "title": "Öffne die Attack Box",
+    "body": "Die Attack Box ist bereit. Öffne ihre Shell: von dort aus arbeitest du an jedem Lab."
+  },
+  "flag": {
+    "title": "Lies das Flag",
+    "body": "Frage in der Shell den Webserver mit diesem Befehl nach seiner Seite. Füge dann das angezeigte Flag in das hier hervorgehobene Ziel ein und sende es ab."
+  },
+  "deployment": {
+    "title": "Wie es bereitgestellt wurde",
+    "body": "Richtig. Die Schritte des Starts bleiben hier, jeder mit seinem Protokoll: der Ort zum Nachsehen, wenn ein Lab nicht hochkommt."
+  },
+  "end": {
+    "title": "Gut gemacht",
+    "body": "Das ist ein Lab: starten, von der Attack Box aus arbeiten, das Flag finden. Wenn du mit einem fertig bist, behält Pausieren es für später und Löschen entfernt es.",
+    "finish": "Fertig"
+  }
+}

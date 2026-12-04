@@ -124,7 +124,7 @@ function WaysIn({ onShell, onScreen, native }: { onShell?: () => void; onScreen?
   return (
     <>
       {onShell && (
-        <Button variant="primary" size="sm" className="w-full" onClick={onShell}>
+        <Button variant="primary" size="sm" className="w-full" data-tour="attack-shell" onClick={onShell}>
           <Terminal className="size-3.5" /> {t("labs.attackBox.openShell")}
         </Button>
       )}

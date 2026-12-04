@@ -14,6 +14,7 @@ import machine from "./fr/machine.json";
 import onboarding from "./fr/onboarding.json";
 import servers from "./fr/servers.json";
 import settings from "./fr/settings.json";
+import tutorial from "./fr/tutorial.json";
 import errors from "./fr/errors.json";
 
-export const messages = { common, shell, ui, account, app, cloud, home, labs, diagram, machine, onboarding, servers, settings, errors };
+export const messages = { common, shell, ui, account, app, cloud, home, labs, diagram, machine, onboarding, servers, settings, tutorial, errors };

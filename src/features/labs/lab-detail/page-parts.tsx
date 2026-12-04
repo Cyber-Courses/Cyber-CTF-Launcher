@@ -39,9 +39,9 @@ export function ObjectivePanel({ question, unread }: { question: string | null; 
 
 /** A panel kept in place while the lab is being removed: dimmed and out of reach (inert), so
  *  the page doesn't jump, and back as it was should the removal fail. */
-export function Dimmed({ on, children }: { on: boolean; children: ReactNode }) {
+export function Dimmed({ on, tour, children }: { on: boolean; /** Its name for the tutorial's tour. */ tour?: string; children: ReactNode }) {
   return (
-    <div className={cn("transition-opacity", on && "pointer-events-none opacity-50")} inert={on || undefined} aria-busy={on || undefined}>
+    <div data-tour={tour} className={cn("transition-opacity", on && "pointer-events-none opacity-50")} inert={on || undefined} aria-busy={on || undefined}>
       {children}
     </div>
   );

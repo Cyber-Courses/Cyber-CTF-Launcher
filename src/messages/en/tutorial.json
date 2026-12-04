@@ -1,0 +1,59 @@
+{
+  "label": "Tutorial",
+  "skip": "Skip tutorial",
+  "next": "Next",
+  "openLab": "Open the lab",
+  "failed": "The first lab couldn’t start",
+  "prepareFailed": "The tutorial couldn’t be set up",
+  "offer": {
+    "title": "Do your first lab",
+    "description": "A short guided lab: find it in Labs, start it, open the attack box and read a flag from a web server.",
+    "needsDocker": "Set up Docker first: the first lab runs in containers.",
+    "start": "Start the tutorial",
+    "later": "Not now"
+  },
+  "labs": {
+    "title": "Your labs are here",
+    "body": "Labs lists every lab you can run. Your first one is lit: click it to open its page.",
+    "open": "Go to Labs"
+  },
+  "start": {
+    "title": "Start the lab",
+    "body": "This is the lab’s page: what it is, and what it asks. Start it: the launcher runs its machine in Docker on this computer.",
+    "button": "Start lab"
+  },
+  "starting": {
+    "title": "Starting your first lab",
+    "body": "Each step of the start shows here: the lab’s machine, then its attack box. The first start downloads both and takes a few minutes.",
+    "wait": "Getting ready…"
+  },
+  "diagram": {
+    "title": "The lab’s network",
+    "body": "The lab as it runs: web is its one machine, with the service it offers on port 80, and the attack box is yours. This network has no internet: only the two machines are on it."
+  },
+  "box": {
+    "title": "The attack box",
+    "body": "The machine you attack from, with its tools. Its address in the lab and the account to sign in with are here, and it can be stopped on its own."
+  },
+  "attackStart": {
+    "title": "Start the attack box",
+    "body": "The attack box is the machine you attack from. Start it here."
+  },
+  "shell": {
+    "title": "Open the attack box",
+    "body": "The attack box is ready. Open its shell: you work on every lab from there."
+  },
+  "flag": {
+    "title": "Read the flag",
+    "body": "In the shell, ask the web server for its page with this command. Then paste the flag it shows in the objective lit here, and submit it."
+  },
+  "deployment": {
+    "title": "How it was deployed",
+    "body": "Right. The steps the start went through are kept here, each with its log: the place to look when a lab doesn’t come up."
+  },
+  "end": {
+    "title": "Well done",
+    "body": "That is a lab: start it, work from the attack box, find the flag. When you are done with one, Pause keeps it for later and Delete removes it.",
+    "finish": "Finish"
+  }
+}

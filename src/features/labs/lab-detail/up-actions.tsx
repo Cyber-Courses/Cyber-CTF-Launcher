@@ -55,7 +55,7 @@ export function RunningActions({
         s.canShutdown && <ParkButton key="shutdown" what="shutdown" icon={Power} locked={parkLocked} acting={acting} onAct={onAct} />
       )}
       <Tip key="remove" text={t("labs.detail.removeHint")}>
-        <Button variant="destructive" size="sm" onClick={onRemove} disabled={locked}>
+        <Button variant="destructive" size="sm" data-tour="lab-end" onClick={onRemove} disabled={locked}>
           {s.operation === "stop" && !resetting ? (
             t("labs.detail.stopping")
           ) : (
@@ -96,6 +96,7 @@ function ParkButton({
       <Button
         variant="outline"
         size="sm"
+        data-tour="lab-end"
         onClick={() => {
           onAct(what);
         }}

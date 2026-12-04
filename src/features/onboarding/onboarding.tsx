@@ -26,7 +26,7 @@ import { useResumedStepper } from "@/features/onboarding/use-resumed-stepper";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/class-names";
 
-export function Onboarding({ onComplete }: { onComplete: () => void }) {
+export function Onboarding({ onComplete, onFirstLab }: { onComplete: () => void; onFirstLab?: () => void }) {
   const t = useT();
   const signIn = useOnboardingAuth();
   const machine = useMachineReport();
@@ -52,7 +52,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
           <SignInStep auth={signIn.auth} loggingIn={signIn.loggingIn} loginError={signIn.loginError} onLogin={signIn.login} onBack={back} onNext={next} />
         )}
         {isMachineStep(step) && <MachineStepView step={step} machine={machine} setup={setup} onBack={back} onNext={next} />}
-        {step === "done" && <DoneStep auth={signIn.auth} report={machine.report} setup={setup} onComplete={onComplete} />}
+        {step === "done" && <DoneStep auth={signIn.auth} report={machine.report} setup={setup} onComplete={onComplete} onFirstLab={onFirstLab} />}
       </div>
     </OnboardingFrame>
   );

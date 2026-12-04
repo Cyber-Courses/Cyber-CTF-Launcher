@@ -8,7 +8,7 @@ import { hostsOf } from "@/lib/dev-mock/hosts";
 import { type BrowserHandler, type Context, type Live, labArg, labRuntime, operation, slugOf, statusOf, vagrantMachines } from "@/lib/dev-mock/live";
 import { answer } from "@/lib/dev-mock/sample";
 import type { Args } from "@/lib/dev-mock/types";
-import { SAMPLE_IN_FLIGHT } from "@/lib/dev-mock/labs";
+import { SAMPLE_IN_FLIGHT, firstLab } from "@/lib/dev-mock/labs";
 import type { ActiveOperation } from "@/lib/tauri/run-events";
 import type { LabPlacement } from "@/lib/tauri";
 import type { DeployStep } from "@/lib/tauri/generated";
@@ -257,6 +257,19 @@ const remove: BrowserHandler = (args, { sc, live }) => {
   return { left };
 };
 
+/** The tutorial's first lab installed as an imported lab, not started. */
+const tutorialPrepare: BrowserHandler = (_args, { live }) => {
+  live.here.add(firstLab.id);
+  if (!live.imported.some((l) => l.id === firstLab.id)) live.imported = [...live.imported, firstLab];
+  return null;
+};
+
+/** The tutorial's first lab: installed, then started as a container lab is. */
+const tutorial: BrowserHandler = (args, ctx) => {
+  tutorialPrepare(args, ctx);
+  return launchContainer(firstLab.id, args, ctx.live);
+};
+
 /** The lab commands: their status, what runs and deploys, and the operations on them. */
 export const labHandlers: Record<string, BrowserHandler> = {
   lab_status: (args, { live }) => statusOf(labArg(args), live),
@@ -264,6 +277,8 @@ export const labHandlers: Record<string, BrowserHandler> = {
   machine_workloads: workloads,
   busy_labs: (args, { sc, live }) => [...new Set([...(sc.noDeploying ? [] : (answer("busy_labs", args) as string[])), ...live.ops.keys()])],
   lab_launch: launch,
+  tutorial_start: tutorial,
+  tutorial_prepare: tutorialPrepare,
   lab_stop: stop,
   lab_park: park,
   lab_resume: resume,

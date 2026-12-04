@@ -1,0 +1,59 @@
+{
+  "label": "Tutorial",
+  "skip": "Pular o tutorial",
+  "next": "Avançar",
+  "openLab": "Abrir o lab",
+  "failed": "O primeiro lab não pôde ser iniciado",
+  "prepareFailed": "Não foi possível preparar o tutorial",
+  "offer": {
+    "title": "Faça seu primeiro lab",
+    "description": "Um lab guiado e curto: encontre-o em Labs, inicie-o, abra a attack box e leia uma flag de um servidor web.",
+    "needsDocker": "Configure o Docker primeiro: o primeiro lab roda em contêineres.",
+    "start": "Iniciar o tutorial",
+    "later": "Agora não"
+  },
+  "labs": {
+    "title": "Seus labs estão aqui",
+    "body": "Labs lista todos os labs que você pode rodar. O primeiro está destacado: clique nele para abrir sua página.",
+    "open": "Ir para Labs"
+  },
+  "start": {
+    "title": "Inicie o lab",
+    "body": "Esta é a página do lab: o que ele é e o que pede. Inicie-o: o launcher roda a máquina dele no Docker neste computador.",
+    "button": "Iniciar o lab"
+  },
+  "starting": {
+    "title": "Iniciando seu primeiro lab",
+    "body": "Cada etapa do início aparece aqui: a máquina do lab e depois a attack box. O primeiro início baixa as duas e leva alguns minutos.",
+    "wait": "Preparando…"
+  },
+  "diagram": {
+    "title": "A rede do lab",
+    "body": "O lab como ele roda: web é sua única máquina, com o serviço que oferece na porta 80, e a attack box é a sua. Esta rede não tem internet: só as duas máquinas estão nela."
+  },
+  "box": {
+    "title": "A attack box",
+    "body": "A máquina de onde você ataca, com suas ferramentas. O endereço dela no lab e a conta para entrar estão aqui, e ela pode ser parada sozinha."
+  },
+  "attackStart": {
+    "title": "Inicie a attack box",
+    "body": "A attack box é a máquina de onde você ataca. Inicie-a aqui."
+  },
+  "shell": {
+    "title": "Abra a attack box",
+    "body": "A attack box está pronta. Abra o shell dela: é de lá que você trabalha em cada lab."
+  },
+  "flag": {
+    "title": "Leia a flag",
+    "body": "No shell, peça a página ao servidor web com este comando. Depois cole a flag exibida no objetivo destacado aqui e envie."
+  },
+  "deployment": {
+    "title": "Como foi implantado",
+    "body": "Certo. As etapas do início ficam guardadas aqui, cada uma com seu log: o lugar para olhar quando um lab não sobe."
+  },
+  "end": {
+    "title": "Muito bem",
+    "body": "Isso é um lab: iniciar, trabalhar a partir da attack box, encontrar a flag. Quando terminar um, Pausar o guarda para depois e Excluir o remove.",
+    "finish": "Concluir"
+  }
+}

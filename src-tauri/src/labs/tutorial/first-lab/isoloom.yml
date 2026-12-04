@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://www.isoloom.com/schema/v1.json
+# The launcher's first lab: the one its tutorial starts. One web server whose page holds the flag,
+# read from the attack box with one command (`curl http://web`). Nothing here reaches the internet.
+version: 1
+name: first-lab
+
+networks:
+  lab: { cidr: 10.77.0.0/24, internet: false }
+
+machines:
+  web:
+    os: debian@12
+    networks: { lab: 10 }
+    ports: { web: { port: 80, protocol: http } }
+    app: { image: "nginx:1.27-alpine" }
+    files:
+      - path: /usr/share/nginx/html/index.html
+        content: |
+          Welcome to your first lab.
+
+          You reached the web server from the attack box: that is how every lab starts.
+          Here is your flag:
+
+              CTF{my-first-lab}
+
+checks:
+  - name: the web server answers
+    http: http://web/
+    wait: 1m

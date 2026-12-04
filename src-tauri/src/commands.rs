@@ -17,6 +17,7 @@ mod settings;
 mod setup_window;
 mod shared_folder;
 mod terminal;
+mod tutorial;
 
 use tauri::ipc::Channel;
 
@@ -78,6 +79,9 @@ pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntim
         labs::lab_launch,
         labs::imported_labs,
         labs::lab_launch_local,
+        tutorial::tutorial_start,
+        tutorial::tutorial_check,
+        tutorial::tutorial_prepare,
         labs::lab_installed,
         labs::lab_remove,
         labs::lab_stop,

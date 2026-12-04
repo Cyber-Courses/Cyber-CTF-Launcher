@@ -55,6 +55,7 @@
     "description": "Você pode mudar tudo isso depois em Configurações ou Esta máquina.",
     "account": "Conta",
     "notSignedIn": "Não conectado (entre depois pelas Configurações)",
-    "browse": "Ver labs"
+    "browse": "Ver labs",
+    "firstLab": "Faça seu primeiro lab"
   }
 }

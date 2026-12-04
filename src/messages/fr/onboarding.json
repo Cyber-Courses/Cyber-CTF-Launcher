@@ -55,6 +55,7 @@
     "description": "Vous pourrez modifier tout cela plus tard dans Réglages ou Cette machine.",
     "account": "Compte",
     "notSignedIn": "Non connecté (connectez-vous plus tard depuis les Réglages)",
-    "browse": "Parcourir les labs"
+    "browse": "Parcourir les labs",
+    "firstLab": "Faire votre premier lab"
   }
 }

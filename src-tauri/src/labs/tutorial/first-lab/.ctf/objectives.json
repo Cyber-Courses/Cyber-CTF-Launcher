@@ -1,0 +1,10 @@
+{
+  "objectives": [
+    {
+      "key": "flag",
+      "title": "Read the flag",
+      "prompt": "The lab has one machine, a web server named `web`. From the attack box, ask it for its page: the flag is on it.",
+      "hints": ["In the attack box's shell, run `curl http://web`."]
+    }
+  ]
+}

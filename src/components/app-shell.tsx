@@ -26,6 +26,8 @@ import { NodeKeysPrompt } from "@/features/servers/node-keys-prompt";
 import { DialogPrompts } from "@/components/destructive-prompt";
 import { useActiveOperations } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
+import { TutorialTour } from "@/features/tutorial/tutorial-tour";
+import { TUTORIAL_LAB, beginTutorial } from "@/features/labs/first-lab/tutorial-store";
 import { WindowTitleBar } from "@/components/window-title-bar";
 
 /**
@@ -86,7 +88,7 @@ export function AppShell() {
     return (
       <>
         <LaunchConfirm />
-        <Onboarding onComplete={completeOnboarding} />
+        <Onboarding onComplete={completeOnboarding} onFirstLab={startTutorial(completeOnboarding, navigate)} />
         <DialogPrompts />
         <Toaster />
       </>
@@ -107,6 +109,22 @@ export function AppShell() {
     </>
   );
 }
+
+/** Opens the tutorial's lab page. */
+const firstLabOpener = (navigate: (tab: Tab, slug?: string) => void) => () => {
+  navigate("labs", TUTORIAL_LAB);
+};
+
+/** Opens the Labs list. */
+const labsOpener = (navigate: (tab: Tab, slug?: string) => void) => () => {
+  navigate("labs");
+};
+
+/** Ends the onboarding (`complete`) into the tutorial, which begins on the Labs list. */
+const startTutorial = (complete: () => void, navigate: (tab: Tab, slug?: string) => void) => () => {
+  complete();
+  void beginTutorial(labsOpener(navigate));
+};
 
 type MainWindowProps = {
   nav: ReturnType<typeof useNavigation>;
@@ -143,6 +161,7 @@ function MainWindow({ nav, system, session, chrome, palette, labTitle, onLabChan
         commands={commands}
       />
       <QuitGuard />
+      <TutorialTour onOpenLab={firstLabOpener(navigate)} onOpenLabs={labsOpener(navigate)} />
       <PortModePrompt />
       <HypervisorPrompt />
       <OfflineStartPrompt />

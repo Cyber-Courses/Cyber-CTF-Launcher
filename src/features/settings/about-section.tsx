@@ -7,6 +7,7 @@ import { KeyValue } from "@/components/ui/panel";
 import { Spinner } from "@/components/ui/spinner";
 import { openLogFolder, type AgentInfo, type SystemReport, type UpdateChannel } from "@/lib/tauri";
 import { useLabsBusy } from "@/features/labs/runs/operations";
+import { resetTutorial, useTutorialOffered } from "@/lib/tutorial-flag";
 import { Row, Section } from "@/features/settings/settings-layout";
 import { clearOnboarded } from "@/lib/onboarded-flag";
 import { DiagnosticsRow } from "@/features/settings/diagnostics-row";
@@ -41,6 +42,8 @@ export function AboutSection({
   // reloaded the Settings window, which never shows it).
   function replayOnboarding() {
     clearOnboarded();
+    // The first run offers the tutorial: a replay offers it again too.
+    resetTutorial();
     send(replayOnboardingAsked).catch(tell(t("settings.about.replayFailed")));
     closeIfSettings();
   }
@@ -71,6 +74,7 @@ export function AboutSection({
           </Button>
         }
       />
+      <TutorialRow />
       <Row
         title={t("settings.about.firstRun")}
         description={t("settings.about.firstRunDescription")}
@@ -81,6 +85,23 @@ export function AboutSection({
         }
       />
     </Section>
+  );
+}
+
+/** The tutorial, to offer again once it was done or skipped; nothing to reset while it still is. */
+function TutorialRow() {
+  const t = useT();
+  const offered = useTutorialOffered();
+  return (
+    <Row
+      title={t("settings.about.tutorial")}
+      description={t(offered ? "settings.about.tutorialOffered" : "settings.about.tutorialDescription")}
+      control={
+        <Button variant="ghost" size="xs" disabled={offered} onClick={resetTutorial}>
+          <RotateCcw className="size-3.5" /> {t("settings.about.tutorialReset")}
+        </Button>
+      }
+    />
   );
 }
 

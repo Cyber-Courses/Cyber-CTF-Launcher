@@ -66,7 +66,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
 
       {/* VM labs on a server host have no attacker yet (their networks live on that host). */}
       {!s.isCloud && (s.isDocker || !s.remote) && (
-        <Dimmed on={removing(s)}>
+        <Dimmed on={removing(s)} tour="attack-box">
           <AttackBoxPanel
             box={box}
             running={s.running && (!s.deploying || removing(s))}

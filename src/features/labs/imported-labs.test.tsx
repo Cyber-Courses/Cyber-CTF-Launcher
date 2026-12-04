@@ -91,6 +91,16 @@ describe("an imported lab's page", () => {
     expect(screen.queryByText("Brief")).toBeNull();
   });
 
+  it("gives the tutorial's lab, which ships in the app, its own Start and an answer field", async () => {
+    await openPage(imported({ id: "local-first-lab", name: "first-lab", objectives: [OBJECTIVES[0]] }), stopped);
+    // Started from the app's own copy: no folder to import again.
+    expect(screen.getByRole("button", { name: /Start lab/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Import/ })).toBeNull();
+    // Its flag is the launcher's to check, with no account.
+    expect(screen.getByRole("textbox", { name: "Answer for Read the flag" })).toBeTruthy();
+    expect(screen.queryByText(/Progress is tracked for published labs/)).toBeNull();
+  });
+
   it("has no objectives section when the .ctf folder has only metadata.json", async () => {
     await openPage(imported({ metadata: METADATA }));
     expect(screen.getByRole("heading", { name: "Supplier portal API" })).toBeTruthy();

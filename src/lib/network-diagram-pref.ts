@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { readStored, writeStored } from "@/lib/local-store";
+import { readStored, storedValueWatch, writeStored } from "@/lib/local-store";
 
 // Whether lab pages draw the lab's network: on unless the player turned it off in Settings.
 // Saved on this computer; every window follows a change made in another one (Settings is its own
@@ -10,19 +10,7 @@ import { readStored, writeStored } from "@/lib/local-store";
 const KEY = "cyberctf.networkDiagram";
 const HIDDEN = "hidden";
 
-const listeners = new Set<() => void>();
-
-function subscribe(onChange: () => void) {
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) onChange();
-  };
-  listeners.add(onChange);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener("storage", onStorage);
-  };
-}
+const { subscribe, changed } = storedValueWatch(KEY);
 
 const shown = () => readStored(KEY) !== HIDDEN;
 
@@ -33,9 +21,7 @@ export function useShowNetworkDiagram(): [boolean, (show: boolean) => void] {
     show,
     (next) => {
       writeStored(KEY, next ? null : HIDDEN);
-      listeners.forEach((l) => {
-        l();
-      });
+      changed();
     },
   ];
 }
