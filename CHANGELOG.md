@@ -20,8 +20,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 - **A network's frame follows its machines in the diagram**: drag a machine and its network's
   frame grows to keep it inside. With several networks, a frame stops before it would cover
-  another network or a machine that isn't on it. A machine stays inside the drawing, the view no
-  longer slides while one is dragged, and a click no longer changes what is drawn on top.
+  another network or a machine that isn't on it. A machine can go as far as the card shows, and
+  the drawing is fitted again once it is dropped; a click no longer changes what is drawn on top.
 - **A published port's link starts from the middle of its dot** and is drawn over its card, its
   label always over the line.
 - **The Overview lists labs that are starting in a "Starting now" card**, one row per lab as
@@ -30,6 +30,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   install and its log on one step, Vagrant and its add-on with theirs on the next.
 - **Adding a provider that comes from its vendor's site shows one card**, not a card inside a
   card.
+- **The attack VM desktop setting says when it applies:** to a box added from then on; one already
+  in a lab keeps how it was made until it is removed and added again.
 - **The labs list no longer repeats "Start your container engine" on each row** while the engine
   is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
   needs only for what's missing (no engine installed, no permission, no hypervisor).
@@ -67,6 +69,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **The attack box card follows the lab's own add of the box.** Back on the page of a lab whose
+  launch was adding its box, the card said "starts with the lab", and called a Hyper-V lab's Kali
+  VM a container: it now shows the box being added, as what the lab runs as.
+- **No attacker shell before the lab's start is done.** A container lab's box runs before the
+  lab's start ends, and its card offered the shell while the page still said "Starting".
 - **The labs' states keep being told after an internal error.** The loops that follow the
   labs' statuses, the runner service and the website agent each ended for good on one such
   error, leaving the pages stale until a restart; they now go on, as the auto-stop already did.
