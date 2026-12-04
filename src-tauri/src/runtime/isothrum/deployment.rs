@@ -376,8 +376,13 @@ impl Deployment {
         }
     }
 
-    /// Takes `machine` out of the running lab, ahead of its removal from the lab's files.
+    /// Takes `machine` out of the running lab, ahead of its removal from the lab's files. Nothing
+    /// to do on a Terraform run (Proxmox, a cloud), whose runner refuses it: the update that
+    /// follows applies the module without the machine, which destroys it.
     pub(crate) async fn retire(&self, machine: &str, log: &mut impl FnMut(String)) -> Result<()> {
+        if self.served.format == Format::Terraform {
+            return Ok(());
+        }
         self.change(remote::Act::Retire(machine), log).await
     }
 
