@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Eraser, FlaskConical, Info, Palette, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/class-names";
-import { systemCheck, type AuthStatus } from "@/lib/tauri";
+import { systemCheck, type AuthStatus, type SystemReport } from "@/lib/tauri";
 import { AboutSection } from "@/features/settings/about-section";
 import { AccountSection } from "@/features/settings/account-section";
 import { AppearanceSection } from "@/features/settings/appearance-section";
-import { AttackBoxRows } from "@/features/settings/attack-box-rows";
+import { AttackBoxRows, AttackDesktopRow, AttackImageRow } from "@/features/settings/attack-box-rows";
 import { LabPortsRow } from "@/features/settings/lab-ports-row";
 import { LaunchDefaultsRow } from "@/features/settings/launch-defaults-row";
 import { CleanupSection } from "@/features/settings/cleanup-section";
@@ -94,6 +94,31 @@ function SettingsTabs({ tab, onPick }: { tab: SettingsTab; onPick: (tab: Setting
   );
 }
 
+/** The Labs tab: what holds for every lab, then what is for container labs, then for VM labs.
+ *  Each says "Saved" beside its own title, where the change was made. */
+function LabsSections({ report, onNavigate, onRefresh }: { report: Read<SystemReport>; onNavigate: (tab: "machine") => void; onRefresh: () => void }) {
+  const t = useT();
+  const [labsSaved, flashLabs] = useSavedFlash();
+  const [containersSaved, flashContainers] = useSavedFlash();
+  const [vmsSaved, flashVms] = useSavedFlash();
+  return (
+    <>
+      <Section title={t("settings.labs.title")} description={t("settings.labs.description")} saved={labsSaved}>
+        <LaunchDefaultsRow onSaved={flashLabs} />
+        <AttackBoxRows onSaved={flashLabs} />
+      </Section>
+      <Section title={t("settings.labs.containers.title")} description={t("settings.labs.containers.description")} saved={containersSaved}>
+        <LabPortsRow onSaved={flashContainers} />
+        <AttackImageRow onSaved={flashContainers} />
+      </Section>
+      <Section title={t("settings.labs.vms.title")} description={t("settings.labs.vms.description")} saved={vmsSaved}>
+        <HypervisorRow report={report.value} reportError={report.error} onSaved={flashVms} onNavigate={onNavigate} onRefresh={onRefresh} />
+        <AttackDesktopRow onSaved={flashVms} />
+      </Section>
+    </>
+  );
+}
+
 export function SettingsScreen({
   auth,
   onAuthChange,
@@ -103,9 +128,7 @@ export function SettingsScreen({
   onAuthChange: (status: AuthStatus) => void;
   onNavigate: (tab: "machine") => void;
 }) {
-  const t = useT();
   const { agent, report, version, recheck } = useAboutThisMachine(auth?.loggedIn ?? false);
-  const [labsSaved, flashLabs] = useSavedFlash();
   const [tab, setTab] = useState<SettingsTab>("account");
   const managed = useManagedSettings();
 
@@ -118,14 +141,7 @@ export function SettingsScreen({
 
         {tab === "appearance" && <AppearanceSection />}
 
-        {tab === "labs" && (
-          <Section title={t("settings.labs.title")} description={t("settings.labs.description")} saved={labsSaved}>
-            <LabPortsRow onSaved={flashLabs} />
-            <LaunchDefaultsRow onSaved={flashLabs} />
-            <AttackBoxRows onSaved={flashLabs} />
-            <HypervisorRow report={report.value} reportError={report.error} onSaved={flashLabs} onNavigate={onNavigate} onRefresh={recheck} />
-          </Section>
-        )}
+        {tab === "labs" && <LabsSections report={report} onNavigate={onNavigate} onRefresh={recheck} />}
 
         {tab === "maintenance" && <CleanupSection />}
 

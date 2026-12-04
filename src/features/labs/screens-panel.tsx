@@ -51,8 +51,8 @@ export function ScreensPanel({
       <PanelHeader title={t("labs.screens.title")} />
       <ul className="divide-y divide-border">
         {shown.map((m) => (
-          <li key={m.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
-            <div className="min-w-0">
+          <li key={m.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
+            <div className="min-w-32 flex-1">
               <p className="truncate font-mono text-[0.75rem]">{m.name}</p>
               <ScreenNote machine={m} native={!!onOpenNative && nativeApp(m) !== null} />
             </div>

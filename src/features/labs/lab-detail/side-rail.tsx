@@ -1,6 +1,7 @@
 "use client";
 
 import { AttackBoxPanel, type NativeWay } from "@/features/labs/attack-box-panel";
+import { BrowserWarnsDialog } from "@/features/labs/lab-detail/browser-warns-dialog";
 import { ScreensPanel } from "@/features/labs/screens-panel";
 import { DetailsPanel } from "@/features/labs/lab-detail/details-panel";
 import { removing } from "@/features/labs/lab-detail/lab-state";
@@ -108,6 +109,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
         </Dimmed>
       )}
       {!p.loggedIn && !lab.imported && <p className="px-1 text-[0.75rem] text-muted-foreground">{t("labs.detail.signInToRun")}</p>}
+      {screen.pending && <BrowserWarnsDialog warns={screen.pending} onOpen={screen.confirmNative} onCancel={screen.cancelNative} />}
     </aside>
   );
 }

@@ -46,15 +46,17 @@ fn generate(dir: &Path) {
     write_index(dir);
 }
 
+/// Exports each type with `cfg`, noting the [`Foreign`] ones in `foreign`.
+macro_rules! export {
+    ($cfg:expr, $foreign:expr; $($t:ty),* $(,)?) => {
+        $( export_one::<$t>($cfg, $foreign); )*
+    };
+}
+
 /// Exports every command type and the types they use; the [`Foreign`] ones among them.
 fn export_types(cfg: &Config) -> Foreign {
     let mut foreign = Foreign::default();
-    macro_rules! export {
-        ($($t:ty),* $(,)?) => {
-            $( export_one::<$t>(cfg, &mut foreign); )*
-        };
-    }
-    export!(
+    export!(cfg, &mut foreign;
         account::agent::AgentInfo,
         account::agent::LaunchRequest,
         account::api_operation::ApiOperation,
@@ -104,9 +106,10 @@ fn export_types(cfg: &Config) -> Foreign {
         shared_folder::SharedFolderInfo,
         terminal::TermEvent,
         crate::screen::Connection,
+        crate::screen::BrowserWarns,
+        crate::settings::Settings,
+        crate::settings::Change,
     );
-    export_one::<crate::settings::Settings>(cfg, &mut foreign);
-    export_one::<crate::settings::Change>(cfg, &mut foreign);
     foreign
 }
 

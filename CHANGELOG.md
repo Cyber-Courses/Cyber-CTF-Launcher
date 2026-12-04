@@ -29,6 +29,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   appearance while it is open.
 - **In Light, the main button is a light-mode button**: a deep emerald with white text and a
   short shadow, where it kept the dark modes' glossy fill and glow.
+- **Settings → Labs is three cards**: Labs (what holds for every lab), Containers (lab ports, the
+  attack box image) and Virtual machines (the hypervisor, the attack VM's desktop), each with its
+  own "Saved" mark. They were one long list, container and VM settings mixed.
+- **A dragged machine's link stays on its network's line**: its horizontal run keeps the level the
+  other machines' links run on, where it was redrawn halfway down to the machine.
+- **The network diagram's scrollbar is a softer grey**: in Light it read as a black bar.
 - **A machine's screen window opens a step off the last one**, not exactly over it: two screens
   still loading looked like one that had started over.
 - **A lab with a single objective shows it as the card itself**: "Objective", the question, the

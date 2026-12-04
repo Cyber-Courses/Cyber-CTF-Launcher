@@ -2,7 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { AttackBoxRows } from "@/features/settings/attack-box-rows";
+import { AttackDesktopRow } from "@/features/settings/attack-box-rows";
 import { getAttackDesktop, setAttackDesktop } from "@/lib/settings";
 import { installTauri } from "@/test/tauri";
 import { flush } from "@/test/ui";
@@ -15,7 +15,7 @@ describe("the attack VM desktop setting", () => {
     installTauri();
     const onSaved = vi.fn();
     const user = userEvent.setup();
-    render(<AttackBoxRows onSaved={onSaved} />);
+    render(<AttackDesktopRow onSaved={onSaved} />);
     await flush();
     expect(getAttackDesktop()).toBe(false);
     expect(screen.getByText(/about 1 GB more to download, 3 GB more on its disk, and 4 GB of memory and 2 CPUs/)).toBeTruthy();

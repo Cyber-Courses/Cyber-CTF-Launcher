@@ -485,7 +485,11 @@
     "busy": "Being set up: its screen opens once that's done.",
     "unavailable": "No screen right now: {why}",
     "vnc": "Its screen, in a window",
-    "rdp": "Its Remote Desktop, in your Remote Desktop app"
+    "rdp": "Its Remote Desktop, in your Remote Desktop app",
+    "browserWarnsTitle": "Your browser will warn about {server}",
+    "browserWarnsBody": "{server} uses a self-signed certificate, which Cyber CTF trusts by the fingerprint you confirmed. Your browser doesn't know it, so it warns before the page opens. Continue only if the browser shows this same SHA-256 fingerprint (in Firefox: Advanced, then View Certificate). Then sign in to Proxmox VE.",
+    "fingerprint": "SHA-256 fingerprint",
+    "browserWarnsOpen": "Open in browser"
   },
   "uninstall": {
     "button": "Delete",
