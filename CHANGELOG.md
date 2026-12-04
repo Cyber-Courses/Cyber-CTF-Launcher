@@ -13,6 +13,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   tour then points at each step on the lab page: the attack box, its shell, the one command that
   reads the flag, and how a lab ends (Pause or Delete). It can be skipped at any step.
 
+- **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
+  In your terminal. Open attacker shell then opens the system's terminal app instead of the
+  launcher's shell window, which stays the default.
+
 - **A container attack box can have a desktop**: Settings → Labs → Attack box image → Cyber CTF
   Desktop. The box then has a Screen button on the lab page, showing an XFCE desktop as `player`.
   The desktop starts when its screen is first opened and listens inside the container only: no
@@ -29,6 +33,14 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **Container picked while the engine is stopped starts the engine first**, then the lab, once
+  it answers. Before, "Where should it run?" started the lab at once, which failed on
+  `docker info`. The engine's progress, or why it failed, shows under the header.
+- **An interrupted lab shows its network diagram**: what the interrupted start left behind,
+  under a note to re-run its setup or clean it up. Before, the page showed only that note until
+  the clean-up started.
+- **A stopped container engine has a Start button** on the Machine page, in place of Fix: it
+  starts the engine from its row, which then says how the start goes.
 - **In Light, the attack box's shell reads on its light background.** Its colours were a dark
   terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
   Light, keeps any text readable whatever colour a program asks for, and follows a change of

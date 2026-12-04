@@ -92,6 +92,14 @@
     "autoStart": "Attack box mit dem Lab starten",
     "autoStartDescription": "Startet sie, sobald ein Lab auf diesem Rechner läuft: den Container bei einem Container-Lab, die VM neben einem VM-Lab. Du kannst sie weiterhin im Lab starten oder stoppen.",
     "invalidImage": "Verwende einen einfachen Image-Namen wie registry/name:tag: nur Buchstaben, Ziffern und . _ - / : @, nicht mit einem Bindestrich am Anfang.",
+    "shell": {
+      "title": "Shell der Angriffsbox",
+      "description": "Wo „Angreifer-Shell öffnen“ die Shell der Box öffnet.",
+      "app": "In der App",
+      "appNote": "Das eigene Shell-Fenster des Launchers. Nichts einzurichten.",
+      "system": "In Ihrem Terminal",
+      "systemNote": "Die Terminal-App Ihres Systems: Terminal auf dem Mac, Windows Terminal oder das Ihres Linux-Desktops."
+    },
     "desktop": {
       "title": "Desktop der Angriffs-VM",
       "description": "Eine Angriffsbox als VM läuft ohne Oberfläche oder mit Kalis XFCE-Desktop, den ihr Bildschirm zeigt, als Spieler angemeldet. Eine Box als Container bekommt ihren Desktop stattdessen mit dem Image Cyber CTF Desktop. Gilt für Boxen, die ab jetzt hinzugefügt werden: eine Box, die schon in einem Lab ist, bleibt, wie sie erstellt wurde, bis sie entfernt und neu hinzugefügt wird.",

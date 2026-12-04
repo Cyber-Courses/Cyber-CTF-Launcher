@@ -71,7 +71,7 @@
     "thisMachine": "このマシン",
     "running": "実行中",
     "engineStopped": "エンジン停止中",
-    "engineStoppedHint": "コンテナエンジンを起動してください（「マシン」ページ）",
+    "engineStoppedHint": "開始するとまずエンジンを起動し、その後ラボを起動します",
     "ready": "準備完了",
     "pickHypervisor": "どのハイパーバイザー？",
     "perMachineVmHint": "ラボの VM レシピ：マシンをコンテナではなく仮想マシンとして実行",

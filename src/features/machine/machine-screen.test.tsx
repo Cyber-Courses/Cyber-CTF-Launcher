@@ -289,8 +289,8 @@ describe("EngineRows", () => {
     expect(text()).not.toContain("Podman");
   });
 
-  it("gives every running engine its own test and the stopped one its fix", async () => {
-    const { onToggleTest, onFix } = renderThreeEngines();
+  it("gives every running engine its own test and starts the stopped one from its row", async () => {
+    const { calls, onToggleTest, onFix, onRefresh } = renderThreeEngines();
     const user = userEvent.setup();
     const tests = screen.getAllByRole("button", { name: /^test$/i });
     expect(tests).toHaveLength(2);
@@ -298,8 +298,13 @@ describe("EngineRows", () => {
     expect(onToggleTest).toHaveBeenLastCalledWith("docker:orbstack");
     await user.click(tests[1]);
     expect(onToggleTest).toHaveBeenLastCalledWith("docker:docker-desktop");
-    await user.click(button(/^fix$/i));
-    expect(onFix).toHaveBeenCalledWith("docker", undefined);
+    // Regression: a stopped engine offered Fix (the setup, to press its Start there): Start here.
+    expect(screen.queryByRole("button", { name: /^fix$/i })).toBeNull();
+    await user.click(button(/^\s*start$/i));
+    await flush();
+    expect(calls.find((c) => c.cmd === "docker_start_engine")?.args).toEqual({ engine: "colima" });
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(onFix).not.toHaveBeenCalled();
   });
 
   it("points Docker at another running engine made the default, then re-reads the machine", async () => {
@@ -377,8 +382,9 @@ describe("EngineRows", () => {
       />,
     );
     expect(providerRows()).toMatchObject([{ name: "Docker Desktop", status: "Stopped", slot: "Default" }]);
-    await user.click(button(/^fix$/i));
-    expect(onFix).toHaveBeenCalledWith("docker", undefined);
+    await user.click(button(/^\s*start$/i));
+    await flush();
+    expect(onFix).not.toHaveBeenCalled();
     stopped.unmount();
     // Nothing found: no row at all (Add a provider, in the header, is the way to one).
     const { container } = render(<EngineRows {...base} onFix={onFix} report={freshReport("linux")} last={null} />);

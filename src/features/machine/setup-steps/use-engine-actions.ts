@@ -32,12 +32,15 @@ export function useEngineActions(onRefresh: () => void) {
   // The engine whose start has ended (worked or not): its Linux group notes wait for it.
   const [tried, setTried] = useState<DockerEngine | null>(null);
   const startTried = (engine: DockerEngine) => tried === engine;
-  const start = (engine: DockerEngine) => {
+  // Whether it started: what comes after it (a lab's start) waits for it.
+  const start = (engine: DockerEngine): Promise<boolean> => {
     setStarting(true);
     setStartFailure(null);
-    dockerStartEngine(engine)
+    return dockerStartEngine(engine)
+      .then(() => true)
       .catch((e: unknown) => {
         setStartFailure({ engine, message: describeError(e), waiting: errorCode(e) === "dockerDesktopAgreement" });
+        return false;
       })
       .finally(() => {
         setStarting(false);

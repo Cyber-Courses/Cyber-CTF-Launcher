@@ -32,6 +32,8 @@
     "test": "Test",
     "hideTest": "Hide test",
     "fix": "Fix",
+    "start": "Start",
+    "starting": "Starting…",
     "useServer": "Use a server",
     "useDefault": "Use by default",
     "defaultMark": "Default",

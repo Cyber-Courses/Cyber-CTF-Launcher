@@ -9,10 +9,10 @@ import { CloudNotePanel, CloudPanel } from "@/features/labs/cloud-panel";
 import { DeploymentPanel } from "@/features/labs/lab-detail/deployment-panel";
 import { HeaderActions } from "@/features/labs/lab-detail/header-actions";
 import { deployDestination } from "@/features/labs/lab-detail/labels";
-import { cloudView, networkView, removing, type HeaderMode } from "@/features/labs/lab-detail/lab-state";
+import { cloudView, interruptedNote, networkView, removing, type HeaderMode } from "@/features/labs/lab-detail/lab-state";
 import { FailureNotice, ReapFailedNotice, StatusReadNotice, useOpenServer } from "@/features/labs/lab-detail/failure-notice";
 import { NetworkPanel } from "@/features/labs/lab-detail/network-panel";
-import { Dimmed, RandomPortsButton } from "@/features/labs/lab-detail/page-parts";
+import { Dimmed, InterruptedNotice, RandomPortsButton } from "@/features/labs/lab-detail/page-parts";
 import { ObserversPanel } from "@/features/labs/lab-detail/observers-panel";
 import { useLabState } from "@/features/labs/lab-store";
 import { StartLabButton } from "@/features/labs/lab-detail/start-lab-button";
@@ -94,6 +94,7 @@ export function LabNotices({ page, props: p }: { page: LabPage; props: LabDetail
   const openServer = useOpenServer(p.status?.hostId);
   return (
     <>
+      <InterruptedNotice note={interruptedNote(s, { busy: page.busy, hasMachines: !!p.status?.machines.length })} />
       {failure && failure.key !== dismissed && (
         <FailureNotice
           title={p.lab.title}

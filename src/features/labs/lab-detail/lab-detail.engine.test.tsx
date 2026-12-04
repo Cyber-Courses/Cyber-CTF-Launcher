@@ -9,6 +9,7 @@ import { setupShape } from "@/features/machine/machine-test-kit";
 import { installTauri, rejectWith } from "@/test/tauri";
 import { refreshStatus } from "@/features/labs/lab-store";
 import { button, flush } from "@/test/ui";
+import { must } from "@/components/test-support";
 
 // A container lab that can only run here while no engine answers: the header offers the engine's
 // start (or its setup) instead of a Start lab that would fail at once.
@@ -77,6 +78,34 @@ describe("a container lab while no engine answers", () => {
     renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
     await flush(30);
     expect(startLab()).toBeTruthy();
+  });
+
+  // Regression: with somewhere else to run it, Start asked where, and Container (its engine
+  // stopped) started the lab at once, which failed on `docker info`.
+  /** The page with the engine stopped and the dev mock's servers (so Start asks where), Container
+   *  picked in "Where should it run?" and started; `engine` answers the engine's start. */
+  async function startOnContainers(engine: () => unknown = () => undefined) {
+    const calls = installTauri({ busy_labs: () => [], active_operations: () => [], docker_start_engine: engine });
+    const user = userEvent.setup();
+    const { onStart } = renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
+    await flush(30);
+    await user.click(must(startLab()));
+    await flush(10);
+    await user.click(screen.getByRole("radio", { name: /container/i }));
+    await user.click(button(/^\s*start$/i));
+    await flush();
+    return { calls, onStart };
+  }
+
+  it("starts the engine first when Container is picked while it is stopped, then the lab", async () => {
+    const { calls, onStart } = await startOnContainers();
+    expect(calls.find((c) => c.cmd === "docker_start_engine")?.args).toMatchObject({ engine: "docker-desktop" });
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ kind: "local" }));
+  });
+
+  it("doesn't start the lab when its engine's start failed", async () => {
+    const { onStart } = await startOnContainers(() => rejectWith("it didn't start"));
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   it("says nothing failed when the read only found Docker down: the header offers to start it", async () => {
