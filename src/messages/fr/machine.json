@@ -238,7 +238,7 @@
     },
     "attack": {
       "title": "Machine d'attaque",
-      "description": "La machine depuis laquelle vous attaquez les labs : un conteneur qui démarre à côté de chaque lab, sur son réseau. Choisissez une boîte à outils ; vous pourrez la changer plus tard dans Réglages."
+      "description": "La machine depuis laquelle vous attaquez les labs, démarrée à côté de chaque lab. Choisissez une boîte à outils ; vous pourrez la changer dans les Réglages."
     },
     "vm": {
       "title": "Machines virtuelles",

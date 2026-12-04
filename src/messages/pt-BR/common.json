@@ -36,9 +36,9 @@
     "cyberctfDesktop": "A mesma máquina com área de trabalho XFCE, que a Tela dela mostra",
     "kali": "Base oficial do Kali, adicione ferramentas conforme precisar",
     "parrot": "Conjunto de ferramentas do Parrot Security",
-    "exegolFree": "Exegol Community: kit completo, atualizado depois do Full; para aprendizado e uso pessoal",
+    "exegolFree": "O kit completo do Exegol, edição comunitária",
     "exegolFreeTerms": "Uso não comercial",
-    "exegolFull": "O kit Exegol mais recente; requer um plano Exegol Pro, Team ou Enterprise",
+    "exegolFull": "O kit mais recente do Exegol, com um plano pago",
     "exegolFullTerms": "Plano pago"
   },
   "progress": {

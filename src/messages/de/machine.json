@@ -238,7 +238,7 @@
     },
     "attack": {
       "title": "Angriffsmaschine",
-      "description": "Die Maschine, von der aus du Labs angreifst: ein Container, der neben jedem Lab in dessen Netzwerk startet. Wähle ein Toolset; du kannst es später in den Einstellungen ändern."
+      "description": "Die Maschine, von der aus du Labs angreifst, gestartet neben jedem Lab. Wähle ein Toolset; du kannst es später in den Einstellungen ändern."
     },
     "vm": {
       "title": "Virtuelle Maschinen",
