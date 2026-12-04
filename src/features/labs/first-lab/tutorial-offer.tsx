@@ -6,9 +6,9 @@ import { Panel } from "@/components/ui/panel";
 import { useT } from "@/lib/i18n";
 import { beginTutorial, setTutorial, useTutorial } from "@/features/labs/first-lab/tutorial-store";
 
-/** Home's offer of the tutorial, until it is done or turned down: a guided first lab. It needs
- *  Docker (`dockerReady`: null while the machine is checked): the lab runs in containers.
- *  `onOpenLabs` opens the Labs list, where the tour begins. */
+/** The offer of the tutorial, on Home and above the Labs list, until it is done or turned down: a
+ *  guided first lab. It needs Docker (`dockerReady`: null while the machine is checked): the lab
+ *  runs in containers. `onOpenLabs` opens the Labs list, where the tour begins. */
 export function TutorialOffer({ dockerReady, onOpenLabs }: { dockerReady: boolean | null; onOpenLabs: () => void }) {
   const t = useT();
   const { stage } = useTutorial();

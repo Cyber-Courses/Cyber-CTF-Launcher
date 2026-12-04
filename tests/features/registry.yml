@@ -3678,7 +3678,7 @@ areas:
         note: The machine-setup steps inside it (installs) are the machine setup's features.
 
       - id: onboarding.first-lab-tutorial
-        what: The onboarding's summary and Home offer a guided first lab, shipped in the app; a tour lights its row in Labs, its Start, its network, the attack box (always the Cyber CTF image) and its shell, the objective that takes the flag, its deployment and Pause/Delete, and can be skipped.
+        what: The onboarding's summary, Home and the Labs list offer a guided first lab, shipped in the app; a tour lights its row in Labs, its Start, its network, the attack box (always the Cyber CTF image) and its shell, the objective that takes the flag, its deployment and Pause/Delete, and can be skipped.
         host: true
         commands:
           - tutorial_prepare
@@ -3688,6 +3688,7 @@ areas:
           unit:
             - src/features/tutorial/tutorial.test.tsx
             - src/features/onboarding/onboarding-first-lab.test.tsx
+            - src/features/labs/labs-screen.test.tsx > offers the tutorial above the list, until it is taken or turned down
             - src-tauri/src/labs/tutorial.rs > the_lab_is_a_lab_folder_whose_id_the_tutorial_knows
             - src-tauri/src/labs/tutorial.rs > its_page_holds_the_flag_the_check_accepts
             - src-tauri/src/labs/tutorial.rs > its_page_describes_it_to_the_lab_page

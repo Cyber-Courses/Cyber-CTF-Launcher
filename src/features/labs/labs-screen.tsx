@@ -11,6 +11,8 @@ import { filterLabs, NO_FILTERS, type LabFilters } from "@/features/labs/lab-fil
 import { LabsFilterBar } from "@/features/labs/labs-filter-bar";
 import { LabListSkeleton, LabsCatalogue, LabsHeader, SignInBanner, UnlistedRunning, type RowContext } from "@/features/labs/labs-list";
 import { runningUnlisted } from "@/features/labs/lab-row-state";
+import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
+import { isDockerReady } from "@/features/machine/setup-steps/steps";
 import { ImportedLabs } from "@/features/labs/imported-labs-list";
 import { OpenLab, OpenLabLoading, useDetailTitle, useOpenLab } from "@/features/labs/open-lab";
 import { useLabs, type Lab } from "@/features/labs/use-labs";
@@ -182,6 +184,8 @@ function LabsView(props: ViewProps) {
     <div className={cn("space-y-5", LIST_SCREEN)}>
       <LabsHeader labs={labs} completed={v.completed} isRunning={(l) => isRunning(statuses, l)} loggedIn={loggedIn} />
       {!loggedIn && authReady && onLogin && <SignInBanner onLogin={onLogin} />}
+      {/* Already on the list the tour begins on: nothing to open. */}
+      <TutorialOffer dockerReady={report ? isDockerReady(report) : null} onOpenLabs={() => {}} />
       <ImportedLabs labs={v.imported} ctx={ctx} />
       <LabsFilterBar
         filters={v.filters}

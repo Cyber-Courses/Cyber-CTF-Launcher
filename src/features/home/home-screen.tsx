@@ -1,6 +1,6 @@
 "use client";
 
-import { TutorialOffer } from "@/features/tutorial/tutorial-offer";
+import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
 import { useState } from "react";
 import { LabRow } from "@/features/labs/lab-row";
 import { emulatorReady } from "@/features/labs/lab-runtime";
