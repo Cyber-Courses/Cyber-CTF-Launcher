@@ -76,6 +76,7 @@
     "pinned": "fixiert",
     "presets": {
       "cyberctf": "Kali mit dem Standard-Toolset, sofort einsatzbereit",
+      "cyberctfDesktop": "Dieselbe Box mit XFCE-Desktop, den ihr Bildschirm zeigt",
       "kali": "Offizielle Kali-Basis, Tools nach Bedarf ergänzen",
       "parrot": "Parrot-Security-Toolset",
       "exegolFree": "Exegol Community: komplettes Toolkit, nach Full aktualisiert; zum Lernen und für den privaten Gebrauch",
@@ -101,7 +102,7 @@
     },
     "desktop": {
       "title": "Desktop der Angriffs-VM",
-      "description": "Eine Angriffsbox als VM läuft ohne Oberfläche oder mit Kalis XFCE-Desktop, den ihr Bildschirm zeigt, als Spieler angemeldet. Eine Box als Container läuft immer ohne Oberfläche. Gilt für Boxen, die ab jetzt hinzugefügt werden: eine Box, die schon in einem Lab ist, bleibt, wie sie erstellt wurde, bis sie entfernt und neu hinzugefügt wird.",
+      "description": "Eine Angriffsbox als VM läuft ohne Oberfläche oder mit Kalis XFCE-Desktop, den ihr Bildschirm zeigt, als Spieler angemeldet. Eine Box als Container bekommt ihren Desktop stattdessen mit dem Image Cyber CTF Desktop. Gilt für Boxen, die ab jetzt hinzugefügt werden: eine Box, die schon in einem Lab ist, bleibt, wie sie erstellt wurde, bis sie entfernt und neu hinzugefügt wird.",
       "headless": "Ohne Oberfläche",
       "headlessNote": "Nur Werkzeuge und eine Shell: die kleinste Einrichtung.",
       "desktop": "Desktop",

@@ -19,7 +19,7 @@ describe("the attack VM desktop setting", () => {
     await flush();
     expect(getAttackDesktop()).toBe(false);
     expect(screen.getByText(/about 1 GB more to download, 3 GB more on its disk, and 4 GB of memory and 2 CPUs/)).toBeTruthy();
-    expect(screen.getByText(/A container box is always headless/)).toBeTruthy();
+    expect(screen.getByText(/A container box gets its desktop from the Cyber CTF Desktop image/)).toBeTruthy();
     await user.click(screen.getByText("Desktop"));
     expect(getAttackDesktop()).toBe(true);
     expect(onSaved).toHaveBeenCalled();

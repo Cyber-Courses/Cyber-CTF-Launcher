@@ -15,6 +15,9 @@
 //!   within [`CONNECT_LIMIT`], or a server that says nothing within [`ANSWER_LIMIT`] (a VNC
 //!   server speaks first), closes the viewer's connection saying where it didn't answer: the
 //!   viewer never waits on it for good.
+//! - **A VNC server behind a command** ([`Target::Process`], [`super::process`]): a container
+//!   box's desktop listens inside its container only, and an `exec` into it carries the stream on
+//!   its input and output; relayed as a port's.
 //! - **Proxmox VE's VNC websocket** ([`Target::WebSocket`]): the bridge opens it with the header
 //!   that signs it in (TLS unverified only when the server's connection says so), then relays the
 //!   frames both ways as they are (the viewer's are masked, as Proxmox wants a client's).
@@ -23,7 +26,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::ws;
@@ -45,6 +48,8 @@ pub(crate) enum Target {
         /// confirmed for the server, as its API is.
         trust: crate::runtime::server::tls_pin::Trust,
     },
+    /// A command whose input and output speak VNC (a container box's desktop).
+    Process(isothrum_runner::ShellCommand),
 }
 
 impl std::fmt::Debug for Target {
@@ -53,6 +58,7 @@ impl std::fmt::Debug for Target {
             Target::Tcp(at) => write!(f, "Tcp({at})"),
             // The URL holds the console's ticket, the header its credential.
             Target::WebSocket { trust, .. } => write!(f, "WebSocket {{ trust: {trust:?} }}"),
+            Target::Process(command) => write!(f, "Process({})", command.program),
         }
     }
 }
@@ -224,6 +230,7 @@ async fn serve(mut socket: TcpStream, port: u16, armed: Arc<Mutex<Armed>>) {
             }
             let ended = match target {
                 Target::Tcp(at) => relay_tcp(socket, rest, at).await,
+                Target::Process(command) => super::process::relay(socket, rest, &command).await,
                 Target::WebSocket { url, header, trust } => {
                     let upstream = Upstream { url: &url, header: &header, trust, protocol: accepted.protocol.as_deref() };
                     relay_websocket(socket, rest, &upstream).await
@@ -258,15 +265,32 @@ async fn answering(at: SocketAddr) -> std::result::Result<(TcpStream, Vec<u8>), 
 
 /// Relays the viewer on `socket` (with `pending` bytes already read) to the VNC port `at`; one
 /// that doesn't answer closes the viewer's connection saying why.
-async fn relay_tcp(mut socket: TcpStream, mut pending: Vec<u8>, at: SocketAddr) -> std::io::Result<()> {
-    let (vnc, first) = match answering(at).await {
-        Ok(answered) => answered,
+async fn relay_tcp(mut socket: TcpStream, pending: Vec<u8>, at: SocketAddr) -> std::io::Result<()> {
+    let (vnc, first) = or_close(&mut socket, answering(at).await).await?;
+    let (vnc_in, vnc_out) = vnc.into_split();
+    relay_stream(socket, pending, first, vnc_in, vnc_out).await
+}
+
+/// What a screen `answered`, or the viewer on `socket` closed saying why it didn't.
+pub(super) async fn or_close<T>(socket: &mut TcpStream, answered: std::result::Result<T, String>) -> std::io::Result<T> {
+    match answered {
+        Ok(answered) => Ok(answered),
         Err(why) => {
             let _ = socket.write_all(&ws::close_because(&why)).await;
-            return Err(std::io::Error::other(why));
+            Err(std::io::Error::other(why))
         }
-    };
-    let (mut vnc_in, mut vnc_out) = vnc.into_split();
+    }
+}
+
+/// Relays the viewer on `socket` (with `pending` bytes already read) to a VNC server that said
+/// `first`, read from `vnc_in` and written to `vnc_out`, until either side ends.
+pub(super) async fn relay_stream(
+    socket: TcpStream,
+    mut pending: Vec<u8>,
+    first: Vec<u8>,
+    mut vnc_in: impl AsyncRead + Unpin,
+    mut vnc_out: impl AsyncWrite + Unpin,
+) -> std::io::Result<()> {
     let (mut viewer_in, mut viewer_out) = socket.into_split();
     // One writer to the viewer: the screen and the answers to its pings both go out here, the
     // pongs handed over by the reader below, so no frame is ever written into the middle of

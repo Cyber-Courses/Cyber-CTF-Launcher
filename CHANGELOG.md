@@ -12,6 +12,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   In your terminal. Open attacker shell then opens the system's terminal app instead of the
   launcher's shell window, which stays the default.
 
+- **A container attack box can have a desktop**: Settings → Labs → Attack box image → Cyber CTF
+  Desktop. The box then has a Screen button on the lab page, showing an XFCE desktop as `player`.
+  The desktop starts when its screen is first opened and listens inside the container only: no
+  port of it is published. For labs run on this computer. The entry appears once this launcher
+  pins the desktop build of the attack image.
+
 - **The network diagram can be turned off**: Settings → Appearance → Network diagram. Lab pages
   then leave it out. A lab can also keep its own diagram hidden, when finding the machines is part
   of the exercise; that needs the catalogue to say so.
