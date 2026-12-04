@@ -27,6 +27,9 @@ pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection>
         let which = screen::which(&label)?;
         let dirs = AppDirs::from(window.app_handle());
         let dir = paths::lab_dir(&dirs, &which.id)?;
+        if let Some(desktop) = box_desktop(&dirs, &dir, &which).await? {
+            return screen::connect(&label, Reached::through(desktop), None);
+        }
         let located = host::locate(&dirs, &dir, &which.id, which.runtime).await?.ok_or_else(|| Error::Invalid("this lab doesn't run anywhere".into()))?;
         let trust = match (located.run.site(), &located.conn) {
             (crate::runtime::isothrum::Site::Server(_), Some(conn)) => crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust(),
@@ -40,6 +43,19 @@ pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection>
         screen::connect(&label, reached, client.as_ref())
     })
     .await
+}
+
+/// The command that carries the screen of window `which`'s machine when it is the lab's attack
+/// box as a container with a desktop: no runner console shows a container, so the launcher
+/// reaches its VNC server through the container itself. None for any other machine.
+async fn box_desktop(dirs: &AppDirs, dir: &std::path::Path, which: &Which) -> Result<Option<isothrum_runner::ShellCommand>> {
+    if crate::runtime::attack_box::container_desktop(dir)?.as_deref() != Some(which.machine.as_str()) {
+        return Ok(None);
+    }
+    match crate::runtime::attack_box::locate(dirs, dir, &which.id, which.runtime).await? {
+        Some(placed) => placed.desktop_command(&which.machine).await,
+        None => Ok(None),
+    }
 }
 
 /// Opens lab `id`'s running VM `machine` in its hypervisor's own app ("Open in VirtualBox"): the

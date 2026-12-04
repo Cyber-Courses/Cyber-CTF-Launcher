@@ -109,6 +109,11 @@ pub struct Console {
 }
 
 impl Console {
+    /// A VNC screen the launcher shows itself, with nothing more to say of it.
+    pub(crate) fn vnc() -> Console {
+        Console { protocol: "vnc".to_owned(), note: None, unavailable: None, native_app: None }
+    }
+
     /// The runner's offer of a machine's console, in the lab page's words, with the app this
     /// computer has to open it in (`native_app`, [`crate::screen::native::installed`]).
     pub(crate) fn of(offer: &isothrum_runner::ConsoleOffer, native_app: Option<&str>) -> Console {

@@ -3,6 +3,7 @@ import type { DockerEngine } from "./DockerEngine";
 import type { LabPlacement } from "./LabPlacement";
 import type { PortMode } from "./PortMode";
 import type { Provider } from "./Provider";
+import type { ShellTerminal } from "./ShellTerminal";
 import type { TestRecord } from "./TestRecord";
 import type { VmForm } from "./VmForm";
 
@@ -22,6 +23,10 @@ attackAuto: boolean,
  * A VM attack box gets Kali's desktop (off by default: a shell is enough).
  */
 attackDesktop: boolean, 
+/**
+ * Where the attack box's shell opens (the app's own shell window by default).
+ */
+attackShell: ShellTerminal, 
 /**
  * The hypervisor VM labs run on here; none picks one.
  */

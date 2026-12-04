@@ -6,6 +6,7 @@
 
 pub(crate) mod bridge;
 pub(crate) mod native;
+pub(crate) mod process;
 pub(crate) mod rdp;
 pub(crate) mod ws;
 
@@ -107,6 +108,12 @@ impl Reached {
         };
         let (user, password, note) = (console.user.clone(), console.password.clone(), console.note.clone());
         Ok(Reached { protocol, at, user, password, note, tunnelled: console.tunnelled, keep: None })
+    }
+
+    /// A screen carried by `command`'s input and output (a container box's desktop): VNC with no
+    /// password, the command started when the viewer connects and ended with it.
+    pub(crate) fn through(command: isothrum_runner::ShellCommand) -> Reached {
+        Reached { protocol: Protocol::Vnc, at: bridge::Target::Process(command), user: None, password: None, note: None, tunnelled: false, keep: None }
     }
 
     /// Keeps `guard` (what owns the console's tunnel) for as long as the console is kept: the
@@ -281,7 +288,7 @@ pub(crate) fn connect(label: &str, reached: Reached, client: Option<&rdp::Client
                     password: reached.password.clone(),
                     address: match &reached.at {
                         bridge::Target::Tcp(at) => Some(at.to_string()),
-                        bridge::Target::WebSocket { .. } => None,
+                        bridge::Target::WebSocket { .. } | bridge::Target::Process(_) => None,
                     },
                     user: None,
                     has_password: false,
@@ -601,7 +608,7 @@ mod tests {
         // A self-signed Proxmox is trusted by its confirmed fingerprint; one with a real certificate by the system.
         let trusted = |insecure| match Reached::to(&console("vnc", &proxmox(insecure)), pinned()).unwrap().at {
             bridge::Target::WebSocket { trust, .. } => trust,
-            bridge::Target::Tcp(_) => panic!("Proxmox's console is a websocket"),
+            bridge::Target::Tcp(_) | bridge::Target::Process(_) => panic!("Proxmox's console is a websocket"),
         };
         assert_eq!((trusted(true), trusted(false)), (pinned(), Trust::System));
         let err = Reached::to(&console("none", &loopback), pinned()).err().unwrap();

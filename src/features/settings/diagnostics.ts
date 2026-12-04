@@ -1,5 +1,14 @@
 import type { AgentInfo, Provider, SystemReport } from "@/lib/tauri";
-import { getAttackDesktop, getAttackImage, getAutoAttackBox, getDockerEngine, getLocalVmForm, getPortMode, getVmProvider } from "@/lib/settings";
+import {
+  getAttackDesktop,
+  getAttackImage,
+  getAttackShellSystem,
+  getAutoAttackBox,
+  getDockerEngine,
+  getLocalVmForm,
+  getPortMode,
+  getVmProvider,
+} from "@/lib/settings";
 
 /** The settings the diagnostics report: the attack box image and VM, and the chosen hypervisor. */
 export type DiagnosticsSettings = { attackImage: string; vmProvider: Provider | null };
@@ -36,6 +45,7 @@ export function bundleSettings(agent: AgentInfo | null): Record<string, string> 
     attackImage: getAttackImage(),
     attackBoxAuto: String(getAutoAttackBox()),
     attackDesktop: String(getAttackDesktop()),
+    attackShell: getAttackShellSystem() ? "system" : "app",
     vmProvider: getVmProvider() ?? "automatic",
     dockerEngine: getDockerEngine() ?? "automatic",
     portMode: getPortMode() ?? "automatic",

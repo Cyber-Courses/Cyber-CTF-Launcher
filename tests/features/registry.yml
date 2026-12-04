@@ -1777,6 +1777,20 @@ areas:
           desktop: screens/box-desktop needs CYBERCTF_TEST_BOX_DESKTOP=1 (1 GB more, 4 GB RAM) and a signed-in account; skips without them; settings/attack-desktop only stores the choice
           integration: attack-box-vm is always headless
 
+      - id: attack-box.container-desktop
+        what: Pick the Cyber CTF Desktop image for a container attack box (Settings); its Screen shows an XFCE desktop, carried through the container itself with no published port.
+        host: true
+        tests:
+          unit:
+            - src-tauri/src/runtime/attack_box/tests.rs > the_desktop_build_is_the_one_the_pin_names_and_only_the_cyber_ctf_desktop_box_runs_it
+            - src-tauri/src/runtime/attack_box/tests.rs > the_desktops_command_is_the_shells_exec_without_a_terminal
+            - src-tauri/src/runtime/attack_box/place.rs > the_box_shell_opens_as_the_player_account_on_every_local_form
+            - src-tauri/src/screen/bridge/tests.rs > a_screen_carried_by_a_command_is_relayed_through_its_input_and_output
+            - src/lib/lib.test.ts > offers the Cyber CTF box with a desktop only where the launcher pins its build
+        gaps:
+          desktop: no end-to-end run; a_real_desktop_in_a_container_answers_through_the_bridge (ignored, needs a running desktop box) checks the handshake by hand
+          integration: the image's own smoke test (CyberCTF/attack-box) checks the desktop and its connect command
+
       - id: attack-box.image-setting
         what: Pick the container attack box's image in Settings (presets or a custom one), pinned default migrated.
         host: false
@@ -1830,7 +1844,7 @@ areas:
           integration: attack-box-* use the runner's console command, not the app's PTY window
 
       - id: attack-box.system-terminal
-        what: Open the attack box's shell in the system terminal instead (System terminal button).
+        what: Open the attack box's shell in the system terminal instead (System terminal button), or every time (Settings > Labs > Attack box shell).
         host: true
         commands:
           - lab_attack_shell
@@ -1839,6 +1853,8 @@ areas:
             - src-tauri/src/runtime/terminal_launch.rs > a_terminal_that_macos_wont_let_the_app_open_says_why
             - src-tauri/src/runtime/terminal_launch.rs > no_terminal_says_the_command_to_run_by_hand
             - src-tauri/src/runtime/terminal_launch.rs > the_window_is_titled_as_the_attack_box
+            - src/features/labs/lab-detail/use-lab-shell.test.tsx
+            - src/features/settings/shell-terminal.test.tsx
             - src/features/app/terminal-window.test.tsx > says when the system terminal can
         gaps:
           web: only checks the button is there (lab-flow)

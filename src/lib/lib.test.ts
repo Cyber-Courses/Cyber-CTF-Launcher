@@ -4,6 +4,7 @@ import { formatAgo, formatBytes, formatDuration, formatElapsed, prettyLabId } fr
 import { setLocalePreference } from "@/lib/i18n";
 import {
   ATTACK_PRESETS,
+  attackPresets,
   attackImageLabel,
   CYBERCTF_ATTACK_REPO,
   DEFAULT_ATTACK_IMAGE,
@@ -166,6 +167,14 @@ describe("settings", () => {
     get.mockRestore();
     set.mockRestore();
     remove.mockRestore();
+  });
+
+  it("offers the Cyber CTF box with a desktop only where the launcher pins its build", () => {
+    const withDesktop = attackPresets(true);
+    expect(withDesktop.map((p) => p.image).slice(0, 2)).toEqual([DEFAULT_ATTACK_IMAGE, "cyberctf/attack-box:desktop"]);
+    expect(withDesktop[1].note).toContain("desktop");
+    expect(attackPresets(false).map((p) => p.image)).not.toContain("cyberctf/attack-box:desktop");
+    expect(attackPresets(false)).toHaveLength(withDesktop.length - 1);
   });
 
   it("describes every preset in the current language", () => {

@@ -76,6 +76,7 @@
     "pinned": "pinned",
     "presets": {
       "cyberctf": "Kali with its standard toolset, ready to use",
+      "cyberctfDesktop": "The same box with an XFCE desktop, which its Screen shows",
       "kali": "Official Kali base, add tools as needed",
       "parrot": "Parrot Security toolset",
       "exegolFree": "Exegol Community: full toolkit, updated after Full; for learning and personal use",
@@ -91,9 +92,17 @@
     "autoStart": "Start the attack box with the lab",
     "autoStartDescription": "Starts it as soon as a lab is up on this machine: the container on a container lab, the VM beside a VM lab. You can still start or stop it from the lab.",
     "invalidImage": "Use a plain image name such as registry/name:tag: letters, digits and . _ - / : @ only, not starting with a dash.",
+    "shell": {
+      "title": "Attack box shell",
+      "description": "Where Open attacker shell opens the box's shell.",
+      "app": "In the app",
+      "appNote": "The launcher's own shell window. Nothing to set up.",
+      "system": "In your terminal",
+      "systemNote": "Your system's terminal app: Terminal on a Mac, Windows Terminal, or your Linux desktop's."
+    },
     "desktop": {
       "title": "Attack VM desktop",
-      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box is always headless. It applies to a box added from now on: one already in a lab keeps how it was made until it is removed and added again.",
+      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box gets its desktop from the Cyber CTF Desktop image instead. It applies to a box added from now on: one already in a lab keeps how it was made until it is removed and added again.",
       "headless": "Headless",
       "headlessNote": "Tools and a shell only: the smallest set-up.",
       "desktop": "Desktop",
