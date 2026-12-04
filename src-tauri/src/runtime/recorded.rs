@@ -54,15 +54,16 @@ impl Recorded {
     }
 
     /// The form a lab declared `runtime` runs in: `Vm` for a container lab started as one VM per
-    /// machine (here, or as a cloud account's cloud-vm), else its own `runtime`. Every operation
+    /// machine (here, a cloud account's cloud-vm, or on Proxmox), else its own `runtime`. Every operation
     /// on a started lab follows it, so the webview keeps naming the lab by its catalogue runtime.
     pub(crate) fn form(&self, runtime: Runtime) -> Runtime {
         if runtime == Runtime::Docker && self.per_machine() { Runtime::Vm } else { runtime }
     }
 
-    /// Whether the run is one VM per machine (Isoloom's `vagrant` or `cloud-vm` folder).
+    /// Whether the run is one VM per machine (Isoloom's `vagrant`, `cloud-vm` or `proxmox`
+    /// folder: Proxmox runs every lab's machines as VMs, a container lab's included).
     pub(crate) fn per_machine(&self) -> bool {
-        self.0.as_ref().is_some_and(|r| matches!(lab::target_folder(&r.project), Some("vagrant" | "cloud-vm")))
+        self.0.as_ref().is_some_and(|r| matches!(lab::target_folder(&r.project), Some("vagrant" | "cloud-vm" | "proxmox")))
     }
 
     /// How the run was parked, while it stands parked by a park (not one whose machines were
@@ -173,6 +174,9 @@ mod tests {
         assert_eq!((vms.form(Runtime::Docker), vms.form(Runtime::Cloud), vms.parked()), (Runtime::Vm, Runtime::Cloud, Some(Park::Pause)));
         assert_eq!(Recorded::from(Some(record("vagrant", "parked", None))).parked(), None, "found stopped, not parked by a park");
         assert_eq!(Recorded::from(Some(record("vagrant", "failed", Some("pause")))).parked(), None, "parked no more");
+        // On Proxmox a container lab's machines are VMs too.
+        let proxmox = Recorded::from(Some(record("proxmox", "ready", None)));
+        assert!(proxmox.per_machine() && proxmox.form(Runtime::Docker) == Runtime::Vm);
         let gone = Recorded::from(Some(record("vagrant", "absent", Some("pause"))));
         assert!(gone.record().is_none() && gone.form(Runtime::Docker) == Runtime::Docker && gone.host().is_none());
     }
