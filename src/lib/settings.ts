@@ -20,55 +20,77 @@ export const DEFAULT_ATTACK_IMAGE: string = defaultAttackBox.image;
 /** The Cyber CTF image's repository, without the digest (what the settings show). */
 export const CYBERCTF_ATTACK_REPO = "cyberctf/attack-box";
 
+/** The Cyber CTF box with a desktop, as the settings save it: the image's `desktop` tag, which the
+ *  core runs as the build pinned in `src-tauri/attack-box.json` (`desktop`). Its Screen shows the
+ *  desktop. Offered only by a launcher whose pin names that build. */
+export const DESKTOP_ATTACK_IMAGE = `${CYBERCTF_ATTACK_REPO}:desktop`;
+const desktopPinned = Boolean((defaultAttackBox as { desktop?: string }).desktop);
+
 /** Common attack-box images; the field is free text so any tag/registry still works. Notes and
  *  terms are getters, read in the current language. `terms`: a short usage condition shown as a
  *  badge (e.g. Exegol's plan requirements). `large`: shown as "Large download" only when Docker
  *  Hub gives no size for the image. */
-export const ATTACK_PRESETS: { image: string; label: string; note: string; large?: boolean; terms?: string }[] = [
-  {
-    image: DEFAULT_ATTACK_IMAGE,
-    label: "Cyber CTF",
+export const ATTACK_PRESETS = attackPresets(desktopPinned);
+
+type AttackPreset = { image: string; label: string; note: string; large?: boolean; terms?: string };
+
+/** The presets, the Cyber CTF box with a desktop among them when this launcher pins its build. */
+export function attackPresets(withDesktop: boolean): AttackPreset[] {
+  const desktop: AttackPreset = {
+    image: DESKTOP_ATTACK_IMAGE,
+    label: "Cyber CTF Desktop",
     get note() {
-      return translate("common.attackPresets.cyberctf");
+      return translate("common.attackPresets.cyberctfDesktop");
     },
     large: true,
-  },
-  {
-    image: "kalilinux/kali-rolling",
-    label: "Kali",
-    get note() {
-      return translate("common.attackPresets.kali");
+  };
+  return [
+    {
+      image: DEFAULT_ATTACK_IMAGE,
+      label: "Cyber CTF",
+      get note() {
+        return translate("common.attackPresets.cyberctf");
+      },
+      large: true,
     },
-  },
-  {
-    image: "parrotsec/security",
-    label: "Parrot",
-    get note() {
-      return translate("common.attackPresets.parrot");
+    ...(withDesktop ? [desktop] : []),
+    {
+      image: "kalilinux/kali-rolling",
+      label: "Kali",
+      get note() {
+        return translate("common.attackPresets.kali");
+      },
     },
-  },
-  {
-    image: "nwodtuhs/exegol:free",
-    label: "Exegol Free",
-    get note() {
-      return translate("common.attackPresets.exegolFree");
+    {
+      image: "parrotsec/security",
+      label: "Parrot",
+      get note() {
+        return translate("common.attackPresets.parrot");
+      },
     },
-    get terms() {
-      return translate("common.attackPresets.exegolFreeTerms");
+    {
+      image: "nwodtuhs/exegol:free",
+      label: "Exegol Free",
+      get note() {
+        return translate("common.attackPresets.exegolFree");
+      },
+      get terms() {
+        return translate("common.attackPresets.exegolFreeTerms");
+      },
     },
-  },
-  {
-    image: "nwodtuhs/exegol:full",
-    label: "Exegol Full",
-    get note() {
-      return translate("common.attackPresets.exegolFull");
+    {
+      image: "nwodtuhs/exegol:full",
+      label: "Exegol Full",
+      get note() {
+        return translate("common.attackPresets.exegolFull");
+      },
+      large: true,
+      get terms() {
+        return translate("common.attackPresets.exegolFullTerms");
+      },
     },
-    large: true,
-    get terms() {
-      return translate("common.attackPresets.exegolFullTerms");
-    },
-  },
-];
+  ];
+}
 
 /** The attack box image the learner saved, null when they follow the default (the backend then
  *  runs its own, read from the same `src-tauri/attack-box.json`). The core keeps no earlier
@@ -148,7 +170,7 @@ export const setAutoAttackBox = (on: boolean) => {
 
 /** Whether a VM attack box gets Kali's XFCE desktop (its Screen shows it, the player signed in),
  *  else stays headless (the default: a shell is enough, and the desktop is a larger set-up). A
- *  container box is always headless. */
+ *  container box gets its desktop from its image instead (`DESKTOP_ATTACK_IMAGE`). */
 export const getAttackDesktop = (): boolean => settingsNow().attackDesktop;
 
 export const setAttackDesktop = (on: boolean) => {

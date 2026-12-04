@@ -220,7 +220,24 @@ async fn server_bytes(s: &mut TcpStream, buf: &mut Vec<u8>, n: usize) -> Vec<u8>
 #[ignore = "needs a VNC server with no password: CYBERCTF_TEST_SCREEN_VNC=<loopback host:port>"]
 async fn a_real_vnc_server_answers_through_the_bridge() {
     let at: SocketAddr = std::env::var("CYBERCTF_TEST_SCREEN_VNC").expect("CYBERCTF_TEST_SCREEN_VNC").parse().unwrap();
-    let (_bridge, mut viewer) = viewing(Target::Tcp(at)).await;
+    handshake(Target::Tcp(at)).await;
+}
+
+/// The bridge to a real container box's desktop, carried by `docker exec`: the same handshake.
+/// `CYBERCTF_TEST_SCREEN_COMMAND='docker exec -i --user player <box> cyberctf-desktop connect'
+/// cargo test --lib -- --ignored a_real_desktop`.
+#[tokio::test]
+#[ignore = "needs a container of the attack image's desktop build: CYBERCTF_TEST_SCREEN_COMMAND=<its connect command>"]
+async fn a_real_desktop_in_a_container_answers_through_the_bridge() {
+    let line = std::env::var("CYBERCTF_TEST_SCREEN_COMMAND").expect("CYBERCTF_TEST_SCREEN_COMMAND");
+    let mut words = line.split_whitespace();
+    let command = isothrum_runner::ShellCommand::new(words.next().unwrap(), words, std::env::current_dir().unwrap());
+    handshake(Target::Process(command)).await;
+}
+
+/// The RFB handshake with the VNC server at `target`, through the bridge.
+async fn handshake(target: Target) {
+    let (_bridge, mut viewer) = viewing(target).await;
     let mut buf = Vec::new();
     let version = server_bytes(&mut viewer, &mut buf, 12).await;
     assert!(version.starts_with(b"RFB 003.00"), "{version:?}");
@@ -339,4 +356,46 @@ async fn the_viewers_pong_is_taken_and_a_frame_the_bridge_refuses_ends_the_relay
     let mut rest = Vec::new();
     let _ = viewer.read_to_end(&mut rest).await;
     assert!(rest.is_empty() || rest[0] == 0x88, "the relay ended: {rest:?}");
+}
+
+/// A stand-in for the desktop's command: `script` run by `sh`.
+#[cfg(unix)]
+fn carried_by(script: &str) -> Target {
+    Target::Process(isothrum_runner::ShellCommand::new("sh", ["-c", script], std::env::temp_dir()))
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_screen_carried_by_a_command_is_relayed_through_its_input_and_output() {
+    // Says its version as a VNC server does, then echoes what it reads.
+    let target = carried_by("printf 'RFB 003.008\\n'; exec cat");
+    assert_eq!(format!("{target:?}"), "Process(sh)", "its arguments stay out of the logs");
+    let (_bridge, mut viewer) = viewing(target).await;
+    let mut frame = [0u8; 14];
+    viewer.read_exact(&mut frame).await.unwrap();
+    assert_eq!(&frame, b"\x82\x0cRFB 003.008\n");
+    viewer.write_all(&masked(b"RFB 003.008\n")).await.unwrap();
+    viewer.read_exact(&mut frame).await.unwrap();
+    assert_eq!(&frame, b"\x82\x0cRFB 003.008\n", "the viewer's bytes reached the command's input");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_desktop_that_doesnt_start_closes_the_viewers_connection_saying_why() {
+    let (_bridge, mut viewer) = viewing(carried_by("echo 'cyberctf-desktop: not found' >&2; exit 127")).await;
+    assert_eq!(close_reason(&mut viewer).await, "the attack box's desktop didn't start: cyberctf-desktop: not found");
+    let (_bridge, mut viewer) = viewing(carried_by("exit 1")).await;
+    assert_eq!(close_reason(&mut viewer).await, "the attack box's desktop didn't start");
+    let missing = Target::Process(isothrum_runner::ShellCommand::new("cyberctf-no-such-program", ["x"], std::env::temp_dir()));
+    let (_bridge, mut viewer) = viewing(missing).await;
+    let closed = close_reason(&mut viewer).await;
+    assert!(closed.starts_with("the attack box's desktop couldn't be reached: cyberctf-no-such-program didn't start"), "{closed}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_desktop_that_says_nothing_closes_the_viewers_connection_once_its_time_is_up() {
+    let (_bridge, mut viewer) = viewing(carried_by("exec sleep 30")).await;
+    tokio::time::pause();
+    assert_eq!(close_reason(&mut viewer).await, "the attack box's desktop didn't answer within 90 s");
 }

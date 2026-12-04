@@ -33,6 +33,7 @@
   },
   "attackPresets": {
     "cyberctf": "Kali with its standard toolset, ready to use",
+    "cyberctfDesktop": "The same box with an XFCE desktop, which its Screen shows",
     "kali": "Official Kali base, add tools as needed",
     "parrot": "Parrot Security toolset",
     "exegolFree": "Exegol Community: full toolkit, updated after Full; for learning and personal use",

@@ -76,6 +76,7 @@
     "pinned": "épinglée",
     "presets": {
       "cyberctf": "Kali avec ses outils standards, prête à l'emploi",
+      "cyberctfDesktop": "La même machine avec un bureau XFCE, que son Écran affiche",
       "kali": "Base Kali officielle, ajoutez les outils au besoin",
       "parrot": "Outils Parrot Security",
       "exegolFree": "Exegol Community : boîte à outils complète, mise à jour après Full ; pour l'apprentissage et l'usage personnel",
@@ -93,7 +94,7 @@
     "invalidImage": "Utilisez un nom d'image simple comme registry/name:tag : lettres, chiffres et . _ - / : @ uniquement, sans tiret au début.",
     "desktop": {
       "title": "Bureau de la VM d'attaque",
-      "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur est toujours sans interface. S'applique aux machines ajoutées à partir de maintenant : une machine déjà dans un lab reste telle qu'elle a été créée jusqu'à ce qu'elle soit retirée puis ajoutée à nouveau.",
+      "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur obtient son bureau avec l'image Cyber CTF Desktop. S'applique aux machines ajoutées à partir de maintenant : une machine déjà dans un lab reste telle qu'elle a été créée jusqu'à ce qu'elle soit retirée puis ajoutée à nouveau.",
       "headless": "Sans interface",
       "headlessNote": "Les outils et un shell seulement : l'installation la plus légère.",
       "desktop": "Bureau",

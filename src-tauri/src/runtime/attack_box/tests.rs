@@ -251,7 +251,7 @@ fn each_box_gets_its_own_password_its_hash_in_a_root_only_file_never_on_a_comman
         let hash = file["content"].as_str().unwrap().trim_end().to_owned();
         assert!(hash.starts_with("$6$") && !hash.contains(&password), "{kind:?}: a SHA-512 crypt hash, not the password");
         let setup = match kind {
-            Kind::Container { .. } => layer_machine(&dir)["command"].as_str().unwrap().to_owned(),
+            Kind::Container { .. } | Kind::ContainerDesktop { .. } => layer_machine(&dir)["command"].as_str().unwrap().to_owned(),
             Kind::Vm { .. } => std::fs::read_to_string(dir.join(SETUP_FILE)).unwrap(),
         };
         assert!(setup.contains(&player_account(&test_scripts(), false)), "{kind:?}: the set-up gives the account its password");
@@ -376,4 +376,51 @@ fn a_vm_box_says_its_shared_folder_is_squashed_where_it_is_and_a_container_never
     let command = layer_machine(&dir)["command"].as_str().unwrap().to_owned();
     assert!(command.contains(&account("")) && !command.contains(" shared_squashed=1"), "Docker binds it as it is: {command}");
     remove(&dir).unwrap();
+}
+
+#[test]
+fn the_desktop_build_is_the_one_the_pin_names_and_only_the_cyber_ctf_desktop_box_runs_it() {
+    assert_eq!(desktop_in(r#"{ "image": "a", "desktop": "cyberctf/attack-box@sha256:d" }"#).as_deref(), Some("cyberctf/attack-box@sha256:d"));
+    assert_eq!(desktop_in(r#"{ "image": "a" }"#), None, "a pin that predates the desktop build");
+    assert_eq!(desktop_in(r#"{ "image": "a", "desktop": " " }"#), None);
+    assert_eq!(desktop_in("not json"), None);
+    assert!(crate::platform::exec::valid_image(DESKTOP_IMAGE));
+    if let Some(pinned) = desktop_image() {
+        assert!(pinned.starts_with("cyberctf/attack-box@sha256:") && pinned != default_image(), "{pinned}");
+    }
+    let pinned = Some("cyberctf/attack-box@sha256:d");
+    assert_eq!(desktop_pick_in(DESKTOP_IMAGE, pinned), pinned, "Settings' name runs the pinned build");
+    assert_eq!(desktop_pick_in("cyberctf/attack-box@sha256:d", pinned), pinned);
+    assert_eq!(desktop_pick_in(DESKTOP_IMAGE, None), Some(DESKTOP_IMAGE), "no pin: the tag itself");
+    assert_eq!(desktop_pick_in("kalilinux/kali-rolling", pinned), None, "any other image has no desktop the launcher knows");
+    assert_eq!(desktop_pick(default_image()), None, "the headless build");
+}
+
+#[test]
+fn a_container_box_with_a_desktop_is_remembered_as_one_until_it_is_taken_out() {
+    let dir = crate::runtime::test_support::write_lab(
+        "version: 1\nname: t\nnetworks: { lan: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { app: { image: nginx }, networks: { lan: 10 } }\n",
+    );
+    add_at(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None).unwrap();
+    assert_eq!(container_desktop(&dir).unwrap(), None, "a headless box");
+    remove(&dir).unwrap();
+    add_at(&dir, Kind::ContainerDesktop { image: DESKTOP_IMAGE }, Cpu::Lab, None).unwrap();
+    assert_eq!(container_desktop(&dir).unwrap().as_deref(), Some(NAME));
+    let machine = layer_machine(&dir);
+    assert_eq!(machine["app"]["image"].as_str(), Some(DESKTOP_IMAGE));
+    assert!(machine["command"].as_str().unwrap().ends_with("exec sleep infinity"), "kept up like any container box");
+    assert!(lab::load(&dir).unwrap().machines.contains_key(NAME), "the lab reads with its mark");
+    remove(&dir).unwrap();
+    assert_eq!(container_desktop(&dir).unwrap(), None);
+}
+
+#[test]
+fn the_desktops_command_is_the_shells_exec_without_a_terminal() {
+    let shell = |args: &[&str]| isothrum_runner::ShellCommand::new("docker", args.iter().copied(), std::path::PathBuf::from("/runs/t"));
+    let command = desktop_command(&shell(&["compose", "-p", "t", "exec", "--user", "player", "attackbox", "sh", "-c", "exec bash -l"])).unwrap();
+    assert_eq!(command.args, ["compose", "-p", "t", "exec", "-T", "--user", "player", "attackbox", "cyberctf-desktop", "connect"]);
+    assert_eq!((command.program.as_str(), command.cwd.as_path()), ("docker", Path::new("/runs/t")));
+    assert_eq!(desktop_command(&shell(&["ssh", "attackbox", "-c", "exec sudo -iu player"])), None, "a VM's shell");
+    assert_eq!(desktop_command(&shell(&["compose", "exec", "attackbox", "bash"])), None, "no `sh -c` to replace");
+    assert_eq!(desktop_command(&shell(&["exec", "-c"])), None);
 }

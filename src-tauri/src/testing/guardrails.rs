@@ -111,6 +111,11 @@ const SHELL_ALLOWED: &[(&str, &str, &str)] = &[
         "a lab's check runner, whole as Isoloom generated it (or its command), run in the lab's VM",
     ),
     ("screen/rdp.rs", "vec![\"-c\".into(), file]", "Remmina's -c is its connection file, not a shell"),
+    (
+        "runtime/attack_box.rs",
+        "Some(&[\"sh\".to_owned(), \"-c\".to_owned()][..])",
+        "recognises the `sh -c` of the runner's shell command, to run the desktop's program in its place: no script is built",
+    ),
 ];
 
 /// Whether `-c` on line `l` hands a shell a script that isn't a literal.
@@ -139,6 +144,7 @@ const PARSE_ALLOWED: &[(&str, &str, &str)] = &[
     ("app.rs", "serde_json::from_str(json)", "the webview's stored settings"),
     ("platform/policy.rs", "serde_json::from_str::<serde_json::Value>(text)", "the administrator's policy file"),
     ("runtime/attack_box.rs", "serde_json::from_str::<File>(IMAGE_FILE)", "the bundled attack box image file"),
+    ("runtime/attack_box.rs", "serde_json::from_str::<File>(pin)", "the bundled attack box image file, for its desktop build"),
     ("runtime/attack_box/scripts.rs", "serde_json::from_str(PIN)", "the bundled attack box pin (attack-box.json)"),
     ("runtime/server/secrets.rs", "serde_json::from_str(&raw)", "the app's own secrets file"),
     ("runtime/launch_values.rs", "serde_json::from_str(&raw)", "the values a run was launched with, as the app kept them"),
