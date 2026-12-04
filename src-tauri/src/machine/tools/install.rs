@@ -68,7 +68,9 @@ pub(super) fn refusal(refused: Refusal) -> Error {
             "The guided setup installs {} through apt only for now: install it yourself, then re-check.",
             name_on(dependency, HostOs::Linux)
         )),
-        Refusal::NoHomebrew => Error::Invalid("Homebrew is required. Install it from https://brew.sh, then try again.".into()),
+        Refusal::NoHomebrew => Error::Invalid(
+            "A package manager is required: MacPorts on an Intel Mac (https://www.macports.org/install.php), Homebrew on Apple silicon (https://brew.sh). Install it, then try again.".into(),
+        ),
         Refusal::HomebrewNeeded => Error::Invalid("Homebrew is needed to remove this tool.".into()),
         Refusal::NoVirtualboxImage => Error::Invalid("VirtualBox's installer image is needed to run its uninstaller.".into()),
         Refusal::NotOnWindowsOnArm { provider, .. } => Error::Invalid(format!(

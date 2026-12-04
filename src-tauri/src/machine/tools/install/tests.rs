@@ -168,7 +168,7 @@ fn macos_installs_through_isothrum_machine_and_says_why_not_in_the_players_words
     let without = Host { packages: None, ..MAC.clone() };
     assert_eq!(
         plan_on(Dependency::Docker, &without, None).err().unwrap().to_string(),
-        "Homebrew is required. Install it from https://brew.sh, then try again."
+        "A package manager is required: MacPorts on an Intel Mac (https://www.macports.org/install.php), Homebrew on Apple silicon (https://brew.sh). Install it, then try again."
     );
     assert!(plan_on(Dependency::VmwareUtility, &without, None).is_ok(), "HashiCorp's own package");
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &MAC, None))) {
@@ -332,7 +332,7 @@ async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
     // What the step asks of the player first (Linux's pkexec: the system's password window),
     // then its command.
     let mut first: Vec<String> = steps[0].interactions.iter().map(crate::machine::tools::steps::asks_said).collect();
-    first.push(crate::platform::redact::redact(&isothrum_machine::install::command_line(&steps[0])).into_owned());
+    first.push(crate::machine::tools::steps::step_said(&steps[0]));
     assert!(lines.starts_with(&first), "{first:?} first: {lines:?}");
     assert!(lines.contains(&"Setting up terraform (1.9.8-1) ...".to_string()), "{lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("Done. Re-checking this machine…"));

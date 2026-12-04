@@ -285,7 +285,10 @@
       "clt": "Command Line Tools",
       "cltOutdated": "更新するまで、Homebrew は一部のツール（Terraform や、ソースからビルドするもの）をインストールしません。「ソフトウェアアップデート」で「Command Line Tools for Xcode」をインストールしてから、もう一度確認してください。",
       "cltOpen": "ソフトウェアアップデート",
-      "cltOutdatedShort": "最新ではありません"
+      "cltOutdatedShort": "最新ではありません",
+      "intelMacPorts": "これは Intel Mac です。Homebrew は Intel Mac をサポートしなくなったため、Cyber CTF はここでは MacPorts を使ってインストールします。",
+      "macportsTools": "まず Apple の Command Line Tools をインストールしてください（インストール済みの場合は不要です）：",
+      "macportsRun": "次に、お使いの macOS のバージョン用の MacPorts インストーラーをダウンロードして実行してください。完了したら戻ってきてください。自動的に検出されます。"
     },
     "wsl": {
       "intro": "Cyber CTF が WSL 2 を有効にします。Windows から一度だけ許可を求められ（通常の管理者確認）、その後再起動が必要です。",

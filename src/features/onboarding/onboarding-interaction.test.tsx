@@ -93,8 +93,12 @@ describe("Onboarding: the step list per OS", () => {
   });
 
   it("gives each OS its own way to get a package manager", async () => {
-    await atFirstMachineStep(freshReport("macos"));
+    await atFirstMachineStep({ ...freshReport("macos"), arch: "aarch64" });
     expect(text()).toContain("Homebrew/install");
+    cleanup();
+    await atFirstMachineStep({ ...freshReport("macos"), arch: "x86_64" });
+    expect(text()).toContain("macports.org");
+    expect(text()).not.toContain("Homebrew/install");
     cleanup();
     await atFirstMachineStep(freshReport("windows"));
     expect(text()).toContain("App Installer");

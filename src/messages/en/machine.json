@@ -285,7 +285,10 @@
       "clt": "Command Line Tools",
       "cltOutdated": "Homebrew won’t install some tools (Terraform, anything it builds) until they are updated. In Software Update, install “Command Line Tools for Xcode”, then check again.",
       "cltOpen": "Software Update",
-      "cltOutdatedShort": "Out of date"
+      "cltOutdatedShort": "Out of date",
+      "intelMacPorts": "This is an Intel Mac. Homebrew no longer supports Intel Macs, so Cyber CTF installs through MacPorts here.",
+      "macportsTools": "First, install Apple’s Command Line Tools (skip this if they’re already installed):",
+      "macportsRun": "Then download MacPorts’ installer for your version of macOS and run it. Come back when it’s done, it’s detected automatically."
     },
     "wsl": {
       "intro": "Cyber CTF turns on WSL 2 for you. Windows asks for permission once (the usual admin prompt), then needs a restart.",
