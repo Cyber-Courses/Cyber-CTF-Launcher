@@ -499,9 +499,10 @@ mod tests {
         // Picked: as picked.
         let random = placement::Choice { default_ports: Some(false), ..placement::Choice::default() };
         assert_eq!(place(random).await.unwrap(), Placement::Docker { engine: None, default_ports: false });
-        // A server picked for containers: refused, never moved elsewhere.
+        // A server picked that Isoloom can't run this lab on (an app machine has no VM form on
+        // Proxmox): refused in its words, never moved elsewhere.
         let on_pve = placement::Choice { host: Some("pve".into()), ..placement::Choice::default() };
-        assert_eq!(place(on_pve).await.unwrap_err().to_string(), crate::runtime::launch::CONTAINERS_NOT_ON_SERVERS);
+        assert_eq!(place(on_pve).await.unwrap_err().to_string(), "This lab doesn't run as Proxmox.");
     }
 
     #[tokio::test]

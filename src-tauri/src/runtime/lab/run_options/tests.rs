@@ -36,8 +36,8 @@ fn a_container_lab_runs_where_isoloom_generates_each_form() {
     let per_machine = providers(&o.vms);
     assert!(per_machine.contains(&Provider::Hyperv) && per_machine.contains(&Provider::Utm), "{per_machine:?}");
     assert!(!o.refused.iter().any(|r| r.provider == Some(Provider::Utm) && r.target == "vagrant"), "{:?}", o.refused);
-    // A container lab runs as true containers or true VMs: no server offers it.
-    assert_eq!(o.servers, [] as [RunPath; 0]);
+    // On a server, as its VM form: ESXi through Vagrant, Proxmox through its own target.
+    assert_eq!(paths_of(&o.servers), [(Some(Provider::VmwareEsxi), "vagrant", Some("vmware_esxi")), (Some(Provider::Proxmox), "proxmox", None)]);
     assert_eq!(providers(&o.cloud_docker), Provider::CLOUDS);
     assert_eq!(providers(&o.cloud_vm), Provider::CLOUDS);
     assert_eq!(o.cloud_services, [] as [RunPath; 0]);

@@ -887,6 +887,7 @@ areas:
           unit:
             - src-tauri/src/runtime/placement/tests.rs > the_choice_then_the_saved_preference_then_what_isoloom_allows_and_is_ready_decide
             - src-tauri/src/runtime/placement/tests.rs > what_the_spec_cant_do_or_isnt_ready_is_refused_never_replaced
+            - src-tauri/src/runtime/placement/tests.rs > a_container_lab_runs_on_a_server_as_one_vm_per_machine
             - src-tauri/src/commands/labs.rs > a_lab_is_placed_by_its_spec_the_choice_and_the_saved_preference_never_on_the_default_server_for_containers
             - src-tauri/src/cli/labs.rs > the_flags_pick_what_they_say_and_leave_the_rest_to_the_saved_preference
             - src/features/labs/use-lab-actions.test.tsx > runs a VM lab picked here where the backend's rule places it, sending that placement as it is
