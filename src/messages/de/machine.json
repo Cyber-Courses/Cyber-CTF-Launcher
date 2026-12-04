@@ -32,6 +32,8 @@
     "test": "Testen",
     "hideTest": "Test ausblenden",
     "fix": "Beheben",
+    "start": "Starten",
+    "starting": "Wird gestartet…",
     "useServer": "Server nutzen",
     "useDefault": "Als Standard verwenden",
     "defaultMark": "Standard",
