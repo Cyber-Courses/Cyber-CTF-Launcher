@@ -61,7 +61,7 @@ describe("the screens panel", () => {
     expect(screen.getByText("Being set up: its screen opens once that's done.")).toBeTruthy();
   });
 
-  it("offers Open in the hypervisor's app beside the Screen, for a running VM only", async () => {
+  it("offers Open in the hypervisor's app beside the Screen, for a running VM only; the Screen opens the app where only it shows it", async () => {
     const onOpenNative = vi.fn();
     const user = userEvent.setup();
     const machines = [
@@ -74,26 +74,29 @@ describe("the screens panel", () => {
     expect(screen.getByRole("button", { name: "Open dc01's screen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open dc01 in VirtualBox" }).textContent).toContain("Open in VirtualBox");
     expect(screen.queryByRole("button", { name: "Open ws01 in VirtualBox" })).toBeNull();
-    // No screen here, but its app opens it: the button alone, not why there's no screen.
+    // No built-in screen, but its app shows it: the same Screen button opens the app, no other
+    // button, and not why there's no built-in screen.
     expect(screen.queryByText(/no console set up/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Open mac in Parallels Desktop" }));
+    expect(screen.queryByRole("button", { name: "Open mac in Parallels Desktop" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open mac's screen" }));
     expect(onOpenNative).toHaveBeenCalledWith("mac");
   });
 
   /** Regression: Open in Hyper-V took seconds (the VM read first, then VMConnect given a moment to
    *  fail) with nothing on screen, so it looked like it did nothing. */
-  it("says the app is opening until its window is handed over, and can't be clicked again meanwhile", () => {
+  it("says the screen is opening until the app's window is handed over, and can't be clicked again meanwhile", () => {
     const machines = [
       machine("web", "running", { protocol: "none", note: null, nativeApp: "Hyper-V" }),
       machine("database", "running", { protocol: "none", note: null, nativeApp: "Hyper-V" }),
     ];
     render(<ScreensPanel machines={machines} onOpen={() => {}} onOpenNative={() => {}} opening="web" />);
-    const web = screen.getByRole<HTMLButtonElement>("button", { name: "Open web in Hyper-V" });
-    expect(web.textContent).toContain("Opening in Hyper-V…");
+    const web = screen.getByRole<HTMLButtonElement>("button", { name: "Open web's screen" });
+    expect(web.textContent).toContain("Opening…");
     expect(web.disabled).toBe(true);
-    const database = screen.getByRole<HTMLButtonElement>("button", { name: "Open database in Hyper-V" });
+    const database = screen.getByRole<HTMLButtonElement>("button", { name: "Open database's screen" });
     expect(database.disabled).toBe(false);
-    expect(database.textContent).toContain("Open in Hyper-V");
+    expect(database.textContent).toContain("Screen");
+    expect(screen.queryByRole("button", { name: /in Hyper-V/ })).toBeNull();
   });
 
   it("shows nothing for a lab with no screen to offer, and why a window didn't open", () => {
