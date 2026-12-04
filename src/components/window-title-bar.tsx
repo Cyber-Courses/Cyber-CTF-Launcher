@@ -56,6 +56,19 @@ export function WindowTitleBar({ title, toolbar = false, compact = false, childr
   );
 }
 
+/**
+ * What a compact window says of itself at the start of its bar (a shell's or a screen's state):
+ * the app's font, and it drags the window. Two pixels under the row's middle, where its capitals
+ * are centred on macOS's traffic lights as a system title's are: capitals sit high in their line.
+ */
+export function WindowBarTitle({ children }: { children: ReactNode }) {
+  return (
+    <span data-tauri-drag-region className="mr-auto translate-y-0.5 truncate text-[0.8125rem] font-semibold text-muted-foreground first-letter:uppercase">
+      {children}
+    </span>
+  );
+}
+
 /** Whether the window is maximized, kept up to date as it is resized (maximize, restore, a
  *  double-click on the header, the window manager's own shortcuts). */
 function useMaximized() {

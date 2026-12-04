@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Toaster } from "@/components/ui/toaster";
 import { DevMockGate } from "@/components/dev-mock-gate";
 import { WindowEndedBar } from "@/components/window-ended-bar";
-import { WindowTitleBar } from "@/components/window-title-bar";
+import { WindowBarTitle, WindowTitleBar } from "@/components/window-title-bar";
 import { tell } from "@/lib/failure";
 import { toast } from "@/lib/toast";
 import { useT } from "@/lib/i18n";
@@ -34,10 +34,10 @@ function Screen() {
   const vnc = state.kind === "connecting" || state.kind === "showing" || state.kind === "failed" || state.kind === "ended";
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <WindowTitleBar toolbar className="border-b border-border">
-        <span data-tauri-drag-region className="mr-auto truncate font-mono text-[0.75rem] text-muted-foreground">
+      <WindowTitleBar toolbar compact className="border-b border-border">
+        <WindowBarTitle>
           {machine} · {t(`shell.vmScreen.state.${state.kind}`)}
-        </span>
+        </WindowBarTitle>
         <SignInPopover />
       </WindowTitleBar>
       <div className="relative min-h-0 flex-1 bg-black">

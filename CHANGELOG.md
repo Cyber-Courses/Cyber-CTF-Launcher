@@ -35,8 +35,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   its files on this computer, after one question: the "On this computer" card and its Remove lab
   button are gone. A lab that isn't up has no Delete: the app's copy of it is the app's business.
   An imported lab keeps one, the way to take it out of the app, and its page closes once deleted.
-- **The attack box's shell window has the system's title bar height**, its title in the app's
-  own font.
+- **The attack box's shell window and a machine's screen window have the system's title bar
+  height**, their titles in the app's own font.
 - **Leftover files are collected.** A copy of a lab that couldn't be deleted when it was removed
   or updated (a file in it open in another program), an install that never finished and the
   offline source of a lab no longer here are deleted when the app starts and every five minutes
