@@ -79,8 +79,12 @@ type PageState = ReturnType<typeof useLabPageState>;
  *  A failed launch or resume can leave the machines up (a provisioning step broke): the backend
  *  then reports the lab as not running, so no box starts beside a lab that isn't ready, here as
  *  in the auto-start with each lab. */
-function useLabAttackBox(labId: string, s: PageState, runtime: Runtime) {
-  return useAttackBox(labId, { running: s.running, holding: s.deploying, runtime });
+function useLabAttackBox(labId: string, s: PageState, runtime: Runtime, status: LabStatus | undefined) {
+  // The lab's own operation adding the box (a launch's last step) shows as this page's own add:
+  // after a visit elsewhere the page has no add of its own to show.
+  const adding = s.deploying && s.operation === "attach";
+  const asVms = status ? !s.isDocker || status.perMachine : undefined;
+  return useAttackBox(labId, { running: s.running, holding: s.deploying, runtime, asVms, adding });
 }
 
 /** `value`, held at what it was when `hold` began, for as long as it lasts. */
@@ -153,7 +157,7 @@ export function useLabDetail(p: LabDetailProps) {
   const runtime = labRuntime(rt);
   const shell = useLabShell(lab.id, lab.title, runtime);
   const screen = useLabScreen(lab.id, lab.title, runtime);
-  const box = useShownBox(useLabAttackBox(lab.id, s, runtime), removing(s));
+  const box = useShownBox(useLabAttackBox(lab.id, s, runtime, status), removing(s));
   const [check, clearCheck] = useLabCheck(lab.id, runtime, { running: s.running, downCount: s.down.length });
   const tools = useLabTools(lab.id, s.running && !s.isCloud, runtime);
   // An imported lab's challenges are its own `.ctf/objectives.json`'s, read with the lab: none from the backend.

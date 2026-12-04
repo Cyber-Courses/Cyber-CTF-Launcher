@@ -8,6 +8,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **The attack VM desktop setting says when it applies:** to a box added from then on; one already
+  in a lab keeps how it was made until it is removed and added again.
 - **The labs list no longer repeats "Start your container engine" on each row** while the engine
   is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
   needs only for what's missing (no engine installed, no permission, no hypervisor).
@@ -45,6 +47,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **The attack box card follows the lab's own add of the box.** Back on the page of a lab whose
+  launch was adding its box, the card said "starts with the lab", and called a Hyper-V lab's Kali
+  VM a container: it now shows the box being added, as what the lab runs as.
+- **No attacker shell before the lab's start is done.** A container lab's box runs before the
+  lab's start ends, and its card offered the shell while the page still said "Starting".
 - **A lab whose attack box starts with it shows the box's step at once.** Once its machines were
   up, a launch read the run twice more (where it is reachable, for the website alone, and whether
   the box was in), a minute and more each on Hyper-V, before the box's step showed: the page said
