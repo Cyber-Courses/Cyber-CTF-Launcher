@@ -40,9 +40,18 @@ async function renderScreen() {
   await flush(50);
 }
 
+/** The accounts' overflow menus (Edit and Remove are in them, as on the Servers page). */
+const menus = () => screen.queryAllByRole("button", { name: "More actions" });
+
+/** Picks `item` in the first account's overflow menu. */
+async function pick(user: ReturnType<typeof userEvent.setup>, item: string) {
+  await user.click(menus()[0]);
+  await user.click(screen.getByRole("menuitem", { name: item }));
+}
+
 /** Presses Remove on the one account listed (the system dialog answers as the test set it). */
 async function removeAccount(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Remove" }));
+  await pick(user, "Remove");
   await flush(50);
 }
 
@@ -87,11 +96,11 @@ describe("CloudScreen", () => {
     });
     const user = userEvent.setup();
     await renderScreen();
-    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+    expect(menus()).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: /^Connect / })).toHaveLength(2);
     await removeAccount(user);
     expect(argsOf(calls, "server_remove")).toEqual([{ id: aws.id }]);
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(menus()).toHaveLength(0);
     // The empty state, with every main provider's logo as an avatar, then the one Set up: no
     // Connect row under it, and no other button.
     const empty = screen.getByRole("region", { name: "No cloud account connected" });
@@ -226,22 +235,33 @@ describe("CloudScreen", () => {
     expect(screen.getByText("keychain locked")).toBeTruthy();
   });
 
-  it("opens the cloud setup to edit an account, connect another on its own provider, or set one up", async () => {
+  it("opens the cloud setup to edit an account, or connect another on its own provider", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     await renderScreen();
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await pick(user, "Edit");
     // Regression: Connect on the Azure and Google Cloud rows opened the setup on AWS.
     await user.click(screen.getByRole("button", { name: "Connect Azure" }));
     await user.click(screen.getByRole("button", { name: "Connect Google Cloud" }));
-    await user.click(button(/set up cloud provider/i));
     await flush();
     expect(argsOf(calls, "server_open_setup")).toEqual([
       { id: "aws1", kind: "cloud" },
       { id: null, kind: "cloud", provider: "azure" },
       { id: null, kind: "cloud", provider: "gcp" },
-      { id: null, kind: "cloud" },
     ]);
+    // Regression: the header's Set up was a second way in beside the providers' buttons.
+    expect(screen.queryByRole("button", { name: /set up cloud provider/i })).toBeNull();
+  });
+
+  it("offers Set up in the header once every main provider is connected", async () => {
+    const aws = sampleAws();
+    const all = [aws, { ...aws, id: "az", provider: "azure" as const }, { ...aws, id: "gc", provider: "gcp" as const }];
+    const calls = installTauri({ server_list: () => ({ default: null, hosts: all, budgets: {} }) });
+    const user = userEvent.setup();
+    await renderScreen();
+    await user.click(button(/set up cloud provider/i));
+    await flush();
+    expect(argsOf(calls, "server_open_setup")).toEqual([{ id: null, kind: "cloud" }]);
   });
 
   it("shows why the setup window didn't open", async () => {
@@ -250,7 +270,7 @@ describe("CloudScreen", () => {
     });
     const user = userEvent.setup();
     await renderScreen();
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await pick(user, "Edit");
     await flush();
     expect(screen.getByText("no window")).toBeTruthy();
   });
@@ -260,7 +280,7 @@ describe("CloudScreen", () => {
     const user = userEvent.setup();
     await renderScreen();
     expect(screen.getByRole("region", { name: "No cloud account connected" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(menus()).toHaveLength(0);
     // One "set up" button, in the empty state (none in the header).
     const setUp = screen.getAllByRole("button", { name: /set up cloud provider/i });
     expect(setUp).toHaveLength(1);
@@ -363,7 +383,7 @@ describe("cloud panels", () => {
   it("lists the accounts and nothing else", () => {
     const accounts = [account({}), account({ id: "z", name: "Azure lab", provider: "azure" })];
     render(<AccountsPanel accounts={accounts} tests={{}} budgets={{}} spend={{}} onTest={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />);
-    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
+    expect(menus()).toHaveLength(2);
     expect(screen.queryByText("Google Cloud")).toBeNull();
   });
 

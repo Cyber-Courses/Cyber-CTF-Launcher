@@ -8,6 +8,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **A System theme**: Settings → Appearance → Theme → System follows your computer's light or
+  dark mode, and switches with it.
+
 - **A tutorial: your first lab.** The onboarding's last step, Overview and Labs offer a guided
   first lab, which ships in the launcher and needs no account: one small web server, run in Docker. A
   tour lights each step in turn: the lab's row in Labs, its Start, its network, the attack box
@@ -40,6 +43,32 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   of date. Before, nothing said so until an install failed on it, steps later.
 
 ### Changed
+
+- **Lab rows keep the lab first.** A running lab's row in Overview and Labs offers Pause or Shut
+  down; Delete is a quiet icon beside it, asked first. A lab being started is listed under
+  Running now, not under All labs.
+
+- **A start can be cancelled from the lab's header** (asked first).
+
+- **The network diagram goes above the side rail from 1024 px wide** (was 1536 px), so a wide lab
+  is drawn at a readable size instead of half size beside the rail.
+
+- **Where it runs marks where a start is heading** ("starting here"), and a lab started on a
+  server or in a cloud account no longer says it was built for another CPU.
+
+- **Servers and Cloud match the Machine page**: the default host is marked "Default" with "Use
+  by default" on the others, and a cloud account's Edit and Remove are in its ⋯ menu, as a
+  server's. The Cloud page has one way to connect a provider at a time.
+
+- **Plainer words**: the Labs table says Container, VM or Cloud, not `docker` or `vm`; Account says
+  this machine runs containers and VMs; a ready hypervisor no longer names its Vagrant add-on,
+  and one alone is shown as such, not as a list to pick from. The Shared folder and Attack VM
+  desktop texts are shorter. "Ask again" shows only when there is something to forget.
+
+- **A key under the lab list** says what each status dot means.
+
+- **Details**: published ports show their full address (`127.0.0.1:8080`), and "Runs on" no
+  longer breaks inside the engine's name. Breadcrumbs no longer start with "This machine".
 
 - **A running lab's Deployment card is left out once the launcher has restarted.** How the lab
   was deployed is kept while the launcher runs; after a restart the card was there with nothing
@@ -139,6 +168,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **A brief that opens with a heading no longer starts with a gap.**
 
 ### Fixed
+
+- **Light theme contrast**: the diagram's port tabs, the Servers default mark and the
+  "Starting…" button were under the 4.5:1 minimum.
+
+- **Cancelling a start no longer said "Couldn't start"**, nor cut the stop short.
 
 - **"Install Terraform failed" on a Mac with old Command Line Tools says what to do**: update
   them in Software Update, then install again. It ended on "`brew` exited with exit status: 1"

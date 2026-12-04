@@ -128,4 +128,12 @@ describe("RunOnPicker", () => {
     expect(awsRow.getAttribute("title")).toBe("This lab doesn't support AWS");
     expect(esxiRow.textContent).not.toContain("Not supported by this lab");
   });
+
+  // Regression: a lab deploying to a server didn't say so here, and still said it was built for
+  // another CPU (install QEMU), which a server doesn't need.
+  it("marks the place a start heads to, and drops this machine's CPU note for a server", () => {
+    renderPanel({ native: false, runtime: { ...x86Vm, providers: ["virtualbox", "proxmox"] }, starting: "server" });
+    expect(screen.getByText("starting here").closest("[aria-current]")?.textContent).toMatch(/Your server/);
+    expect(screen.queryByText(/another CPU/)).toBeNull();
+  });
 });

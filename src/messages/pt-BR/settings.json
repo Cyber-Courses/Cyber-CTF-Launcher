@@ -6,12 +6,14 @@
     "themes": {
       "dark": "Escuro",
       "black": "Preto",
-      "light": "Claro"
+      "light": "Claro",
+      "system": "Sistema"
     },
     "themeDescriptions": {
       "dark": "Escuro usa cinzas neutros profundos, que descansam a vista.",
       "black": "Preto usa preto puro, para telas OLED.",
-      "light": "Claro usa tons quentes de papel, para ambientes iluminados."
+      "light": "Claro usa tons quentes de papel, para ambientes iluminados.",
+      "system": "Sistema segue o modo claro ou escuro do seu computador."
     },
     "language": "Idioma",
     "languageDescription": "O idioma do launcher. Sistema segue o do seu computador.",
@@ -102,7 +104,7 @@
     },
     "desktop": {
       "title": "Área de trabalho da VM de ataque",
-      "description": "Uma máquina de ataque em VM roda sem interface, ou com a área de trabalho XFCE do Kali, que a Tela dela mostra, com a sessão do jogador aberta. Uma máquina em contêiner ganha a área de trabalho com a imagem Cyber CTF Desktop. Vale para as máquinas adicionadas a partir de agora: uma que já está em um laboratório continua como foi criada até ser removida e adicionada de novo.",
+      "description": "Sem interface, ou com a área de trabalho do Kali, que a Tela dela mostra. Vale para as máquinas adicionadas a partir de agora.",
       "headless": "Sem interface",
       "headlessNote": "Apenas ferramentas e um shell: a instalação mais leve.",
       "desktop": "Área de trabalho",
@@ -121,8 +123,7 @@
     "ask": "Perguntar sempre",
     "askNote": "Pergunta qual hipervisor antes de cada lab de VM iniciar aqui.",
     "asking": "Cada lab de VM pergunta em qual hipervisor rodar. O teste de VM roda em {name}.",
-    "readyPlugin": "Pronto · complemento Vagrant {plugin}",
-    "readyBuiltIn": "Pronto · integrado ao Vagrant",
+    "readyBuiltIn": "Pronto para labs com VM",
     "needsPlugin": "Instalado · requer o complemento Vagrant {plugin}",
     "notReady": "Instalado · não está pronto para labs de VM",
     "installing": "Instalando…",
@@ -213,7 +214,7 @@
   },
   "sharedFolder": {
     "title": "Pasta compartilhada",
-    "description": "Uma pasta deste computador que sua attack box vê em {mount}: ferramentas entram, o espólio sai. Ela fica quando um lab é removido. Para labs que rodam neste computador (com QEMU, só no Linux; não com Hyper-V nem com um hipervisor que a execução do lab não indique); não em um servidor nem em uma conta de nuvem.",
+    "description": "Sua attack box vê esta pasta em {mount}: ferramentas entram, o espólio sai. Ela fica quando um lab é removido. Só para labs neste computador, não com Hyper-V.",
     "short": "Vista em {mount} na máquina de ataque: ferramentas entram, espólio sai.",
     "pick": "Pasta a compartilhar com a attack box",
     "change": "Alterar…",

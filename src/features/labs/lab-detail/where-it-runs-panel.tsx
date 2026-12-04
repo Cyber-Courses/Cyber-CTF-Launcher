@@ -3,7 +3,7 @@
 import { Cpu } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { StatusDot } from "@/components/ui/status-pill";
-import { runPlaces } from "@/features/labs/lab-runtime";
+import { runPlaces, type PlaceKey } from "@/features/labs/lab-runtime";
 import { PLACE_ICONS } from "@/features/labs/run-place-icons";
 import type { LabAnswer } from "@/features/labs/use-lab-answer";
 import type { LabRuntimeInfo } from "@/features/labs/use-labs";
@@ -43,20 +43,22 @@ function requirementsSummary(t: T, r: LabRequirements): string {
 
 /** One place in the panel: ready (green), configurable (amber, with what to set up), or
  *  unsupported by the lab at all (faint, "n/a"). */
-function PlaceRow({ place, t }: { place: ReturnType<typeof runPlaces>[number]; t: T }) {
+function PlaceRow({ place, t, here }: { place: ReturnType<typeof runPlaces>[number]; t: T; here: boolean }) {
   const { key, state } = place;
   const Icon = PLACE_ICONS[key];
   const ready = state === "ready";
   // Supported by the lab, but the launcher isn't set up for it yet: amber, with what to do.
   const configurable = state === "configurable";
-  const hint = configurable ? SETUP_HINT[key] : undefined;
+  const hint = configurable && !here ? SETUP_HINT[key] : undefined;
   return (
     <div
+      aria-current={here || undefined}
       className="flex items-center gap-2.5 border-t border-border px-4 py-2 text-[0.8125rem] first:border-t-0"
       title={state === "unsupported" ? t("labs.detail.notAvailable") : hint ? t(hint) : undefined}
     >
       <Icon className={cn("size-3.5 shrink-0", ready ? "text-jewel-text" : configurable ? "text-warning" : "text-faint opacity-50")} />
       <span className={state === "unsupported" ? "text-faint" : "text-foreground"}>{t(`labs.places.${key}`)}</span>
+      {here && <span className="ml-auto font-mono text-[0.6875rem] text-jewel-text">{t("labs.detail.startingHere")}</span>}
       {hint && <span className="ml-auto font-mono text-[0.6875rem] text-muted-foreground">{t(hint)}</span>}
       {state === "unsupported" && <span className="ml-auto font-mono text-[0.6875rem] text-faint">{t("labs.detail.na")}</span>}
     </div>
@@ -73,17 +75,21 @@ function Places({
   emulates,
   setup,
   read,
+  starting,
 }: {
   runtime: LabRuntimeInfo;
   hostArch: string;
   emulates: boolean;
   setup: { readyVms: Provider[]; hosts: ServerHost[] };
   read: LabAnswer<LabRunOptions>;
+  starting: PlaceKey | null;
 }) {
   const t = useT();
   if (read.pending) return <p className="px-4 py-2.5 text-[0.8125rem] text-muted-foreground">{t("labs.detail.placesReading")}</p>;
   if (read.error) return <p className="px-4 py-2.5 text-[0.8125rem] text-destructive">{t("labs.detail.placesUnread", { why: read.error })}</p>;
-  return runPlaces(runtime, hostArch, emulates, { ...setup, options: read.value }).map((place) => <PlaceRow key={place.key} place={place} t={t} />);
+  return runPlaces(runtime, hostArch, emulates, { ...setup, options: read.value }).map((place) => (
+    <PlaceRow key={place.key} place={place} t={t} here={place.key === starting} />
+  ));
 }
 
 /** Before it runs, the aside would otherwise be empty for a VM lab: say what the lab is and
@@ -100,6 +106,7 @@ export function WhereItRunsPanel({
   isDocker,
   meta,
   cost = null,
+  starting = null,
 }: {
   labId: string;
   runtime: LabRuntimeInfo;
@@ -116,6 +123,8 @@ export function WhereItRunsPanel({
   meta: string;
   /** A cloud lab's estimated cost (null: none given, or not a cloud lab). */
   cost?: string | null;
+  /** Where a start under way heads (marked in the list), null while none runs. */
+  starting?: PlaceKey | null;
 }) {
   const t = useT();
   const requirements = useLabRequirements(labId, runtime);
@@ -123,7 +132,7 @@ export function WhereItRunsPanel({
     <Panel>
       <PanelHeader title={t("labs.detail.whereItRuns")} meta={meta} />
       <div>
-        <Places runtime={runtime} hostArch={hostArch} emulates={emulates} setup={{ readyVms, hosts }} read={optionsRead} />
+        <Places runtime={runtime} hostArch={hostArch} emulates={emulates} setup={{ readyVms, hosts }} read={optionsRead} starting={starting} />
         {requirements && (
           <div className="flex items-center gap-2.5 border-t border-border px-4 py-2 text-[0.8125rem]">
             <Cpu className="size-3.5 shrink-0 text-faint" />
@@ -136,7 +145,8 @@ export function WhereItRunsPanel({
             {cost ? t("labs.cloud.billedEstimate", { cost }) : t("labs.cloud.billedWhileRunning")}
           </div>
         )}
-        {!native && (
+        {/* Another CPU only matters on this machine: a server or a cloud account runs its own. */}
+        {!native && starting !== "server" && starting !== "cloud" && (
           <div className="flex items-center gap-2.5 border-t border-border px-4 py-2.5 text-[0.75rem] text-muted-foreground">
             <StatusDot tone="warn" /> {isDocker ? t("labs.detail.emulatedContainers") : emulates ? t("labs.detail.emulatedQemu") : t("labs.detail.foreignCpu")}
           </div>

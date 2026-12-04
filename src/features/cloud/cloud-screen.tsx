@@ -28,8 +28,10 @@ export function CloudScreen() {
       <PageHeader
         title={t("cloud.screen.title")}
         lead={t("cloud.screen.lead")}
+        // One way in at a time: the providers not connected yet are offered under the accounts,
+        // so the header's Set up shows only once each is connected (another account on one).
         actions={
-          hosts && hosts.length > 0 ? (
+          hosts && hosts.length > 0 && unconnectedProviders(hosts).length === 0 ? (
             <Button variant="outline" size="sm" onClick={setUp}>
               <Plus className="size-3.5" /> {t("cloud.screen.setUp")}
             </Button>

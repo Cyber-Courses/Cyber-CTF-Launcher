@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -40,7 +41,17 @@ export function DetailsPanel({
     <Panel>
       <PanelHeader title={t("labs.detail.details")} meta={meta} />
       <div>
-        <KeyValue k={t("labs.detail.runsOn")}>{here}</KeyValue>
+        <KeyValue k={t("labs.detail.runsOn")}>
+          {/* Wraps between its parts only: "this machine · Docker Desktop" broke inside the name. */}
+          <span>
+            {here.split(" · ").map((part, i) => (
+              <Fragment key={part}>
+                {i > 0 && " · "}
+                <span className="whitespace-nowrap">{part}</span>
+              </Fragment>
+            ))}
+          </span>
+        </KeyValue>
         {status?.expiresAt && (
           <KeyValue k={t("labs.detail.autoStop")}>
             <AutoStop at={status.expiresAt} />
@@ -58,21 +69,22 @@ export function DetailsPanel({
           </KeyValue>
         )}
       </div>
-      {binds.length > 0 && <PortBinds binds={binds} url={url} here={here} />}
+      {binds.length > 0 && <PortBinds binds={binds} url={url} />}
       {provision && <SetupSection {...provision} machines={(status?.machines ?? []).filter((m) => !m.infra).map((m) => m.name)} />}
     </Panel>
   );
 }
 
-/** The binds spelled out: which service inside the lab answers on which address of this machine,
- *  with that local address one click away, and the sign-in its service ships with. */
-function PortBinds({ binds, url, here }: { binds: ReturnType<typeof publishedBinds>; url: string | null | undefined; here: string }) {
+/** The binds spelled out: which service inside the lab answers on which address (host and port,
+ *  where it said ":8080" alone under a header naming the place), that address one click away, and
+ *  the sign-in its service ships with. */
+function PortBinds({ binds, url }: { binds: ReturnType<typeof publishedBinds>; url: string | null | undefined }) {
   const t = useT();
   return (
     <div className="border-t border-border px-4 py-3">
       <div className="mb-2 flex justify-between gap-3">
         <span className="section-label">{t("labs.detail.insideLab")}</span>
-        <span className="section-label">{t("labs.detail.onHost", { where: here })}</span>
+        <span className="section-label">{t("labs.detail.address")}</span>
       </div>
       <div className="space-y-1.5">
         {binds.map((b) => (
@@ -82,7 +94,7 @@ function PortBinds({ binds, url, here }: { binds: ReturnType<typeof publishedBin
                 {b.machine} :{b.target}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1.5">
-                <CopyValue text={`http://${bindHost(url)}:${String(b.published)}`} label={`:${String(b.published)}`} />
+                <CopyValue text={`http://${bindHost(url)}:${String(b.published)}`} label={`${bindHost(url)}:${String(b.published)}`} />
                 {b.web && <OpenInBrowser url={`http://${bindHost(url)}:${String(b.published)}`} what={`${b.machine} :${String(b.target)}`} />}
               </span>
             </div>

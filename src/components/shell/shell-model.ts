@@ -28,11 +28,11 @@ export const NAV: NavEntry[] = [
 /** Whether `id` names a screen of the sidebar (what another window may ask to show). */
 export const isNavTab = (id: string): id is Tab => NAV.some((n) => n.id === id);
 
-/** Where you are: a lab page reads "Labs / <lab>", Settings "Settings / Settings", any other
- *  screen "This machine / <screen>". */
-export function breadcrumbs(tab: Tab, labTitle: string | null, title: (tab: Tab) => string, thisMachine: string): string[] {
+/** Where you are: a lab page reads "Labs / <lab>", any other screen its own name. Servers and
+ *  Cloud aren't this machine, and Labs run anywhere: no "This machine /" before them. */
+export function breadcrumbs(tab: Tab, labTitle: string | null, title: (tab: Tab) => string): string[] {
   if (tab === "labs" && labTitle) return [title("labs"), labTitle];
-  return [tab === "settings" ? title("settings") : thisMachine, title(tab)];
+  return [title(tab)];
 }
 
 /** The header's engine line: "OrbStack 29.5.3" while Docker runs (null otherwise), and the

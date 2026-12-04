@@ -121,8 +121,8 @@ export function RowColumns({
       <span className="hidden items-center gap-2 font-mono text-[0.6875rem] text-faint @min-[44rem]:flex">
         {rt && (
           <>
-            {/* Fixed to the longest label ("docker") so the place icons line up from row to row. */}
-            <span className="w-[6ch] shrink-0">{runtimeLabel(rt)}</span>
+            {/* Fixed to about the longest label ("Container") so the place icons line up. */}
+            <span className="w-[9ch] shrink-0 truncate">{t(runtimeLabel(rt))}</span>
             <RunPlaceIcons runtime={rt} hostArch={hostArch} emulates={emulates} running={running} status={status} />
           </>
         )}

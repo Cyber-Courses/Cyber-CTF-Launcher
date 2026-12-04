@@ -31,6 +31,8 @@ export function ReadyList({
   onAsk: () => void;
 }) {
   const t = useT();
+  // One hypervisor is no choice: it is said, not offered as a list of one radio.
+  if (ready.length === 1) return <OnlyReady hypervisor={ready[0]} os={os} />;
   return (
     <RadioList label={t("settings.hypervisor.title")} className="mt-3">
       {ready.length > 1 && (
@@ -61,10 +63,24 @@ export function ReadyList({
               {providerLabel(h, os)}
             </span>
           }
-          subtitle={h.plugin ? t("settings.hypervisor.readyPlugin", { plugin: h.plugin }) : t("settings.hypervisor.readyBuiltIn")}
+          subtitle={t("settings.hypervisor.readyBuiltIn")}
         />
       ))}
     </RadioList>
+  );
+}
+
+/** The one ready hypervisor, as a plain row: what VM labs run on. */
+function OnlyReady({ hypervisor: h, os }: { hypervisor: ProviderStatus; os: string | undefined }) {
+  const t = useT();
+  return (
+    <div className="mt-3 flex min-h-[3.25rem] items-center gap-3 rounded-control bg-glass px-3.5 py-2 shadow-[inset_0_0_0_1px_var(--border)]">
+      <HypervisorLogo provider={h.provider} size="sm" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[0.8125rem] font-medium text-foreground">{providerLabel(h, os)}</p>
+        <p className="truncate text-[0.75rem] text-muted-foreground">{t("settings.hypervisor.readyBuiltIn")}</p>
+      </div>
+    </div>
   );
 }
 

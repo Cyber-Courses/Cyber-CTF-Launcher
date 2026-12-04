@@ -3,6 +3,7 @@ import { providerName } from "@/features/machine/hypervisors";
 import { PROVIDER_NAMES, isCloudProvider, type CloudProvider, type DockerEngine, type LabStatus, type RemoteProvider, type ServerHost } from "@/lib/tauri";
 import type { T } from "@/lib/i18n";
 import type { RunTarget } from "@/features/labs/run-target";
+import type { PlaceKey } from "@/features/labs/lab-runtime";
 
 // Where a lab runs, as one fact the page tells the same way everywhere: the header's "on …",
 // Details' "Runs on", the Deployment panel's destination, and the network diagram's host card
@@ -72,4 +73,15 @@ export function placeText(t: T, place: Place): string {
     case "cloud":
       return t("labs.detail.cloudWith", { cloud: name, region: place.region });
   }
+}
+
+/** Which of "Where it runs"' places a start heads to: the saved host `target` names (a server or a
+ *  cloud account), else this machine's engine or hypervisor `place` says. */
+export function startingPlaceKey(target: RunTarget, hosts: ServerHost[], place: Place | null): PlaceKey | null {
+  if (target.kind === "host") {
+    const host = hosts.find((h) => h.id === target.id);
+    return host && isCloudProvider(host.provider) ? "cloud" : "server";
+  }
+  if (!place) return null;
+  return ({ engine: "container", hypervisor: "local_vm", server: "server", cloud: "cloud" } as const satisfies Record<Place["kind"], PlaceKey>)[place.kind];
 }

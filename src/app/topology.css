@@ -632,6 +632,10 @@
 .port-tab svg {
   color: var(--success);
 }
+/* Light: the green on its green tint fell under 4.5:1 at this size; a darker green reads. */
+:root.light .port-tab {
+  color: color-mix(in oklab, var(--success) 78%, black);
+}
 .port-tab .copy-chip {
   gap: 0.3125rem;
 }

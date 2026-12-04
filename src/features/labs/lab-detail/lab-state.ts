@@ -288,9 +288,10 @@ export function deployPlacement(s: LabState, { busy, failed, logged = true }: { 
 /** The lab is being stopped and removed: its panels stay, dimmed and inert, until it is gone. */
 export const removing = (s: LabState) => s.deploying && s.operation === "stop";
 
-/** The window width from which a lab's diagram can leave the main column for the page's full
- *  width (Tailwind's 2xl): narrower, the rail beside it would leave the diagram too little. */
-export const WIDE_LAB_PAGE = "(min-width: 96rem)";
+/** The window width from which a lab's diagram leaves the main column for the page's full width:
+ *  wherever the rail sits beside the main column (Tailwind's lg). It was 2xl, and between them
+ *  the rail left the diagram too little: at 1280px a lab was drawn at half size and still scrolled. */
+export const WIDE_LAB_PAGE = "(min-width: 64rem)";
 
 /** Whether the network diagram spans the page above the main column and the side rail: on a
  *  wide window, once it is drawn, and not while the deployment's steps lead the page (those stay

@@ -335,13 +335,14 @@ describe("HypervisorRow", () => {
     expect(props.onNavigate).toHaveBeenCalledWith("machine");
   });
 
-  it("shows a single ready hypervisor as selected, without Automatic", () => {
+  // Regression: one ready hypervisor was a radio list of one.
+  it("says the single ready hypervisor, with no choice to make", () => {
     installTauri();
     render(<HypervisorRow report={withProviders([hv({})])} {...props} />);
     expect(text()).toContain("VM labs and the VM test run on VirtualBox.");
     expect(text()).not.toContain("Automatic");
-    expect(text()).toContain("Ready · built into Vagrant");
-    expect(screen.getByRole("radio").getAttribute("aria-checked")).toBe("true");
+    expect(text()).toContain("Ready to run VM labs");
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("picks a hypervisor among several, and goes back to automatic", async () => {
@@ -350,7 +351,8 @@ describe("HypervisorRow", () => {
     const report = withProviders([hv({}), hv({ provider: "vmware_desktop", plugin: "vagrant-vmware-desktop" })], { os: "windows" });
     render(<HypervisorRow report={report} {...props} />);
     expect(text()).toContain("Uses VirtualBox, the first ready hypervisor.");
-    expect(text()).toContain("Ready · Vagrant add-on vagrant-vmware-desktop");
+    // No Vagrant add-on names: a ready hypervisor is ready, however Vagrant reaches it.
+    expect(text()).not.toContain("vagrant-vmware-desktop");
     const radios = () => screen.getAllByRole("radio");
     // Ask each time, Automatic, then one row per hypervisor.
     expect(radios()).toHaveLength(4);
@@ -730,7 +732,7 @@ describe("AccountSection", () => {
     expect(text()).toContain("ada@example.com");
     expect(text()).toContain("AL");
     expect(text()).toContain("ada-pc");
-    expect(text()).toContain("runs docker, vagrant");
+    expect(text()).toContain("runs containers, VMs");
   });
 
   it("names a player without a name, and says it is reading the machine's agent", () => {

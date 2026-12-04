@@ -37,8 +37,8 @@
     },
     "isDefaultTitle": "Web サイトからの起動に使うデフォルトのホストです。クリックすると解除します。",
     "makeDefaultTitle": "Web サイトからの起動に使うデフォルトのホストに設定します。",
-    "default": "デフォルト",
-    "setDefault": "デフォルトに設定",
+    "default": "既定",
+    "setDefault": "既定にする",
     "node": "ノード {node}",
     "memFree": "{total} 中 {free} 空き",
     "labsRunning": {

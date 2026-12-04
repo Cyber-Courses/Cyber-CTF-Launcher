@@ -6,12 +6,14 @@
     "themes": {
       "dark": "Sombre",
       "black": "Noir",
-      "light": "Clair"
+      "light": "Clair",
+      "system": "Système"
     },
     "themeDescriptions": {
       "dark": "Sombre utilise des gris neutres profonds, reposants pour les yeux.",
       "black": "Noir utilise un noir pur, pour les écrans OLED.",
-      "light": "Clair utilise des tons papier chaleureux, pour les pièces lumineuses."
+      "light": "Clair utilise des tons papier chaleureux, pour les pièces lumineuses.",
+      "system": "Système suit le mode clair ou sombre de votre ordinateur."
     },
     "language": "Langue",
     "languageDescription": "La langue du launcher. Système suit celle de votre ordinateur.",
@@ -102,7 +104,7 @@
     },
     "desktop": {
       "title": "Bureau de la VM d'attaque",
-      "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur obtient son bureau avec l'image Cyber CTF Desktop. S'applique aux machines ajoutées à partir de maintenant : une machine déjà dans un lab reste telle qu'elle a été créée jusqu'à ce qu'elle soit retirée puis ajoutée à nouveau.",
+      "description": "Sans interface, ou avec le bureau de Kali, que son Écran affiche. S'applique aux machines ajoutées à partir de maintenant.",
       "headless": "Sans interface",
       "headlessNote": "Les outils et un shell seulement : l'installation la plus légère.",
       "desktop": "Bureau",
@@ -121,8 +123,7 @@
     "ask": "Demander à chaque fois",
     "askNote": "Demande quel hyperviseur avant chaque démarrage d'un lab VM ici.",
     "asking": "Chaque lab VM demande sur quel hyperviseur s'exécuter. Le test VM s'exécute sur {name}.",
-    "readyPlugin": "Prêt · extension Vagrant {plugin}",
-    "readyBuiltIn": "Prêt · intégré à Vagrant",
+    "readyBuiltIn": "Prêt pour les labs en VM",
     "needsPlugin": "Installé · nécessite l'extension Vagrant {plugin}",
     "notReady": "Installé · pas prêt pour les labs VM",
     "installing": "Installation…",
@@ -213,7 +214,7 @@
   },
   "sharedFolder": {
     "title": "Dossier partagé",
-    "description": "Un dossier de cet ordinateur que votre attack box voit dans {mount} : les outils y entrent, le butin en sort. Il reste quand un lab est supprimé. Pour les labs qui tournent sur cet ordinateur (avec QEMU, seulement sous Linux ; pas avec Hyper-V, ni avec un hyperviseur que l’exécution du lab ne nomme pas) ; pas sur un serveur ni dans un compte cloud.",
+    "description": "Votre attack box voit ce dossier dans {mount} : les outils y entrent, le butin en sort. Il reste quand un lab est supprimé. Pour les labs sur cet ordinateur seulement, pas avec Hyper-V.",
     "short": "Visible dans {mount} de la machine d’attaque : les outils entrent, le butin sort.",
     "pick": "Dossier à partager avec l'attack box",
     "change": "Changer…",

@@ -1,5 +1,6 @@
 "use client";
 
+import { DotKey } from "@/features/labs/dot-key";
 import type { ComponentProps } from "react";
 import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { needsCloudAccount, setupNeeded } from "@/features/labs/lab-readiness";
 import type { Lab } from "@/features/labs/use-labs";
 import { startFailed, type DeployRun } from "@/features/labs/runs/deploy-runs";
 import { keepsRunningPhase } from "@/features/labs/runs/operations";
-import type { ActiveOperation, LabStatus, ServerHost, SystemReport } from "@/lib/tauri";
+import type { ActiveOperation, LabStatus, Park, ServerHost, SystemReport } from "@/lib/tauri";
 import { tell } from "@/lib/failure";
 import { prettyLabId } from "@/lib/format";
 import { useT } from "@/lib/i18n";
@@ -114,6 +115,7 @@ export type RowContext = {
   emulates: boolean;
   onOpen: (lab: Lab) => void;
   onStop: (lab: Lab) => void;
+  onPark: (lab: Lab, mode: Park) => void;
   onResume: (lab: Lab) => void;
 };
 
@@ -146,6 +148,7 @@ export function catalogueRowProps(lab: Lab, c: RowContext): ComponentProps<typeo
     emulates: c.emulates,
     onOpen: c.onOpen,
     onStop: c.onStop,
+    onPark: c.onPark,
     onResume: c.onResume,
   };
 }
@@ -184,6 +187,7 @@ export function LabsCatalogue({ labs, filtered, running, rest, ctx }: { labs: La
           <div>{rest.map(row)}</div>
         </Panel>
       )}
+      <DotKey />
     </>
   );
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { LogIn, Square } from "lucide-react";
+import { LogIn, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StartTimer } from "@/features/labs/lab-timers";
 import type { HeaderMode, LabAction, LabState } from "@/features/labs/lab-detail/lab-state";
 import { ParkedActions, RunningActions } from "@/features/labs/lab-detail/up-actions";
+import { confirmDestructive } from "@/lib/confirm";
 import { tell } from "@/lib/failure";
 import { operationStatus } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
@@ -59,7 +60,13 @@ export function HeaderActions({
     case "stopping":
       return <StoppingButton />;
     case "starting":
-      return <StartingButton operation={s.operation} startedAt={startedAt} />;
+      return (
+        <>
+          {/* A start of the lab only: a resume or another run of its own isn't the player's to call off here. */}
+          {(s.operation ?? "launch") === "launch" && <CancelStartButton onStop={onStop} />}
+          <StartingButton operation={s.operation} startedAt={startedAt} />
+        </>
+      );
     case "interrupted":
       return <CleanUpButton locked={locked} busy={busy} onStop={onStop} />;
     case "signIn":
@@ -101,11 +108,35 @@ function CleanUpButton({ locked, busy, onStop }: { locked: boolean; busy: boolea
   );
 }
 
+/** Calls a start off, asked first: the stop ends what the start runs, and removes what it set
+ *  up so far. A start had no way out but waiting for it to end (an hour, for a large VM lab). */
+function CancelStartButton({ onStop }: { onStop: HeaderActionsProps["onStop"] }) {
+  const t = useT();
+  return (
+    <Button
+      variant="ghost"
+      onClick={() => {
+        void confirmDestructive({
+          title: t("labs.detail.cancelStartTitle"),
+          message: t("labs.detail.cancelStartBody"),
+          confirm: t("labs.detail.cancelStart"),
+        }).then((yes) => {
+          if (yes) void onStop();
+        });
+      }}
+    >
+      <X className="size-3.5" /> {t("labs.detail.cancelStart")}
+    </Button>
+  );
+}
+
 /** A start in flight: what it is doing (starting, resuming…) and for how long. */
 function StartingButton({ operation, startedAt }: { operation: LabState["operation"]; startedAt?: number }) {
   const t = useT();
+  // A status, not an action: outlined at full strength, where a disabled primary washed out
+  // to an unreadable pale button (in Light below the contrast minimum).
   return (
-    <Button variant="primary" disabled>
+    <Button variant="outline" disabled className="disabled:opacity-100">
       <Spinner className="size-3.5" /> {`${operationStatus(operation ?? "launch", t)}…`} <StartTimer from={startedAt} />
     </Button>
   );

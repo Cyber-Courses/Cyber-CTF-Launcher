@@ -529,7 +529,7 @@ describe("LabRow", () => {
     const user = userEvent.setup();
     const cloudLab: Lab = { ...lab, id: "lab-goat", title: "EC2 SSRF", runtime: { runtime: "CLOUD", architectures: [], providers: ["aws"] } };
     const h = renderRow({ lab: cloudLab, setup: "Needs an account on AWS", connectCloud: true });
-    expect(screen.getByText("cloud")).toBeTruthy();
+    expect(screen.getByText("Cloud")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Connect/ }));
     await flush();
     expect(calls.some((c) => c.cmd === "server_open_setup" && c.args?.kind === "cloud")).toBe(true);
@@ -573,6 +573,7 @@ describe("LabRow", () => {
       emulates: false,
       onOpen: vi.fn(),
       onStop: vi.fn(),
+      onPark: vi.fn(),
       onResume: vi.fn(),
     });
     // Regression: after a reload the row knew only this window's runs, so the service's pause read

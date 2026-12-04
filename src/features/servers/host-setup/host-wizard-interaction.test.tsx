@@ -315,8 +315,8 @@ describe("removing a host or account that still runs labs", () => {
       "the dev mock's AWS account",
     ).name;
     expect(screen.getByText(accountName)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Remove" }));
-    await user.click(button(/^remove$/i));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
     await flush();
     expect(screen.getByText(refused)).toBeTruthy();
     expect(screen.getByText(accountName)).toBeTruthy();
