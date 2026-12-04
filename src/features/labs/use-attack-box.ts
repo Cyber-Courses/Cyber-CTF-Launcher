@@ -99,9 +99,15 @@ function useAttackBoxRun(refresh: () => void) {
  * network to join when the backend offers more than one (`networks`: none when the lab declares
  * where the player sits), `defaultNetwork` until they do. `signIn` is how the player signs in to
  * the running box where it asks for a password. `holding` = a lab operation (start, shut down,
- * stop…) is in flight: nothing is read or attached meanwhile.
+ * stop…) is in flight: nothing is read or attached meanwhile. `asVms`: the lab runs as VMs (a
+ * container lab run as one VM per machine included), what the box is until its status says.
+ * `adding`: the lab's own operation adds the box (its launch, from this page or not): the box is
+ * being set up, as when this page adds it.
  */
-export function useAttackBox(labId: string, { running, holding = false, runtime }: { running: boolean; holding?: boolean; runtime: Runtime }) {
+export function useAttackBox(
+  labId: string,
+  { running, holding = false, runtime, asVms, adding = false }: { running: boolean; holding?: boolean; runtime: Runtime; asVms?: boolean; adding?: boolean },
+) {
   const active = running && !holding;
   // The lab network the box joins: the learner's pick (null: the seat the lab declares, else its
   // first network).
@@ -110,9 +116,11 @@ export function useAttackBox(labId: string, { running, holding = false, runtime 
   // A lab that isn't up has no box up: what was last read of it (kept through a failed read, as
   // after a Delete, whose lab is gone) isn't shown as still running.
   const status = running || holding ? read : null;
-  const { busy, log, run } = useAttackBoxRun(refresh);
-  // Until the status says, the lab's declared runtime stands in: a VM lab's box is a VM.
-  const vm = status?.vm ?? runtime === "VM";
+  const { busy: ours, log, run } = useAttackBoxRun(refresh);
+  const busy = ours || adding;
+  // Until the status says, the form the lab runs in stands in (else its declared runtime): a VM
+  // lab's box is a VM.
+  const vm = status?.vm ?? asVms ?? runtime === "VM";
   // What the box runs, for the panel's label: Kali among VMs, else the attack image.
   const name = vm ? "Kali Linux" : attackImageLabel(getAttackImage());
 

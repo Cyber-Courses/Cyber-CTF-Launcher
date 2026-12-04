@@ -83,7 +83,7 @@
     "invalidImage": "Use a plain image name such as registry/name:tag: letters, digits and . _ - / : @ only, not starting with a dash.",
     "desktop": {
       "title": "Attack VM desktop",
-      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box is always headless.",
+      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box is always headless. It applies to a box added from now on: one already in a lab keeps how it was made until it is removed and added again.",
       "headless": "Headless",
       "headlessNote": "Tools and a shell only: the smallest set-up.",
       "desktop": "Desktop",
