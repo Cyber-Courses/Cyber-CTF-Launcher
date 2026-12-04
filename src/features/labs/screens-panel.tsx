@@ -2,6 +2,7 @@
 
 import { AppWindow, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import type { LabConsole, LabMachine } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
@@ -24,18 +25,22 @@ export function nativeApp(m: LabMachine): string | null {
   return m.state === "running" ? (m.console?.nativeApp ?? null) : null;
 }
 
-/** The lab's machines with a screen (their graphical console), each with a Screen button that
- *  opens it in its own window, or why it has none (the run's words) or waits (not running, or
- *  being set up), and an "Open in …" button where this computer has the hypervisor's own app. */
+/** The lab's machines with a screen (their graphical console), each with a Screen button, or
+ *  why it has none (the run's words) or waits (not running, or being set up). The Screen opens it
+ *  in its own window, else in the hypervisor's own app where only that shows it (Hyper-V's
+ *  VMConnect): the same button whatever shows it. An "Open in …" beside it where both do. */
 export function ScreensPanel({
   machines,
   onOpen,
   onOpenNative,
+  opening = null,
   error,
 }: {
   machines: LabMachine[];
   onOpen: (machine: string) => void;
   onOpenNative?: (machine: string) => void;
+  /** The machine whose hypervisor's app is opening, until its window is handed over. */
+  opening?: string | null;
   error?: string | null;
 }) {
   const t = useT();
@@ -52,19 +57,8 @@ export function ScreensPanel({
               <ScreenNote machine={m} native={!!onOpenNative && nativeApp(m) !== null} />
             </div>
             <div className="flex shrink-0 gap-2">
-              {screenOpens(m) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    onOpen(m.name);
-                  }}
-                  aria-label={t("labs.screens.openOf", { machine: m.name })}
-                >
-                  <Monitor className="size-3.5" /> {t("labs.screens.open")}
-                </Button>
-              )}
-              <NativeButton machine={m} onOpen={onOpenNative} />
+              <ScreenButton machine={m} onOpen={onOpen} onOpenNative={onOpenNative} opening={opening === m.name} />
+              {screenOpens(m) && <NativeButton machine={m} onOpen={onOpenNative} opening={opening === m.name} />}
             </div>
           </li>
         ))}
@@ -74,8 +68,41 @@ export function ScreensPanel({
   );
 }
 
+/** The Screen button: `machine`'s screen in its own window when it opens there, else in its
+ *  hypervisor's own app (`onOpenNative`), opening until that app's window is handed over. */
+function ScreenButton({
+  machine: m,
+  onOpen,
+  onOpenNative,
+  opening,
+}: {
+  machine: LabMachine;
+  onOpen: (machine: string) => void;
+  onOpenNative?: (machine: string) => void;
+  opening: boolean;
+}) {
+  const t = useT();
+  const builtIn = screenOpens(m);
+  const open = builtIn ? onOpen : nativeApp(m) ? onOpenNative : undefined;
+  if (!open) return null;
+  const waits = !builtIn && opening;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={waits}
+      onClick={() => {
+        open(m.name);
+      }}
+      aria-label={t("labs.screens.openOf", { machine: m.name })}
+    >
+      {waits ? <Spinner className="size-3.5" /> : <Monitor className="size-3.5" />} {waits ? t("labs.screens.opening") : t("labs.screens.open")}
+    </Button>
+  );
+}
+
 /** "Open in VirtualBox": `machine` in its hypervisor's own app, where this computer has it. */
-function NativeButton({ machine: m, onOpen }: { machine: LabMachine; onOpen?: (machine: string) => void }) {
+function NativeButton({ machine: m, onOpen, opening }: { machine: LabMachine; onOpen?: (machine: string) => void; opening: boolean }) {
   const t = useT();
   const app = nativeApp(m);
   if (!app || !onOpen) return null;
@@ -83,12 +110,14 @@ function NativeButton({ machine: m, onOpen }: { machine: LabMachine; onOpen?: (m
     <Button
       variant="ghost"
       size="sm"
+      disabled={opening}
       onClick={() => {
         onOpen(m.name);
       }}
       aria-label={t("labs.screens.openNativeOf", { machine: m.name, app })}
     >
-      <AppWindow className="size-3.5" /> {t("labs.screens.openNative", { app })}
+      {opening ? <Spinner className="size-3.5" /> : <AppWindow className="size-3.5" />}{" "}
+      {opening ? t("labs.screens.openingNative", { app }) : t("labs.screens.openNative", { app })}
     </Button>
   );
 }

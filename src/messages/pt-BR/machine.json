@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": " (automático, mude em Configurações)",
-      "vagrantMissing": "Falta o Vagrant ou o plugin Vagrant do hypervisor."
+      "vagrantMissing": "Falta o Vagrant ou o plugin Vagrant do hypervisor.",
+      "kvmHeld": "O KVM ocupa a virtualização da CPU: Corrigir a compartilha com o VirtualBox."
     },
     "details": "Detalhes",
     "detail": {
@@ -197,6 +198,7 @@
     "title": "Adicionar um <em>provedor</em>",
     "lead": "O que o {os} pode rodar mas ainda não tem. Escolha o que você quer adicionar.",
     "howLead": "Instale-o. Quando estiver pronto, continue para o teste.",
+    "vagrantLead": "O que o Vagrant precisa para iniciar as VMs dele. Depois, continue para o teste.",
     "testLead": "Teste-o nesta máquina e depois torne-o o que os labs usam.",
     "engines": "Engines de contêineres",
     "enginesMeta": "para labs de contêiner",

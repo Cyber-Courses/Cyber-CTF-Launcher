@@ -101,6 +101,12 @@
     "defaultHint": "各サービスを固有のポートで公開します（例：CTFd は :8000）。",
     "defaultWarning": "別のアプリがポートをすでに使用している場合があります。その場合は起動が停止し、使用中のものを表示します。"
   },
+  "hypervisorAsk": {
+    "question": "{title} をどのハイパーバイザーで実行しますか？",
+    "where": "VM はこのマシンで起動します。",
+    "remember": "すべての VM ラボでこれを使う",
+    "list": "準備済みのハイパーバイザー"
+  },
   "deploy": {
     "ops": {
       "resume": {
@@ -385,6 +391,7 @@
   },
   "objectives": {
     "title": "目標",
+    "titleOne": "目標",
     "count": {
       "one": "{count} 件の目標",
       "other": "{count} 件の目標"
@@ -470,6 +477,8 @@
     "open": "画面",
     "openOf": "{machine} の画面を開く",
     "openNative": "{app} で開く",
+    "opening": "開いています…",
+    "openingNative": "{app} で開いています…",
     "openNativeOf": "{machine} を {app} で開く",
     "none": "画面なし: {why}",
     "notRunning": "起動すると画面を開けます。",

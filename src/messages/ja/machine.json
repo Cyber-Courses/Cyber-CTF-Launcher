@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": "（自動選択、「設定」で変更可能）",
-      "vagrantMissing": "Vagrant またはハイパーバイザー用の Vagrant プラグインがありません。"
+      "vagrantMissing": "Vagrant またはハイパーバイザー用の Vagrant プラグインがありません。",
+      "kvmHeld": "KVM が CPU の仮想化を使用中です。「修正」で VirtualBox と共有できます。"
     },
     "details": "詳細",
     "detail": {
@@ -197,6 +198,7 @@
     "title": "<em>プロバイダー</em>を追加",
     "lead": "{os} で実行できるのにまだ入っていないもの。追加したいものを選んでください。",
     "howLead": "インストールしてください。完了したら、テストに進みます。",
+    "vagrantLead": "Vagrant が VM を起動するために必要なものです。完了したらテストへ進みます。",
     "testLead": "このマシンでテストしてから、ラボで使うものにします。",
     "engines": "コンテナエンジン",
     "enginesMeta": "コンテナラボ用",

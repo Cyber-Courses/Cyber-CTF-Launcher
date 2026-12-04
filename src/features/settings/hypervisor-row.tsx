@@ -7,7 +7,7 @@ import { LogConsole } from "@/components/ui/log-console";
 import { Spinner } from "@/components/ui/spinner";
 import { labHypervisor, providerLabel } from "@/features/machine/hypervisors";
 import { Row } from "@/features/settings/settings-layout";
-import { getVmProvider, setVmProvider } from "@/lib/settings";
+import { askVmProvider, getVmProvider, getVmProviderAsk, setVmProvider } from "@/lib/settings";
 import type { Provider, ProviderStatus, SystemReport } from "@/lib/tauri";
 import { describeError } from "@/lib/errors";
 import { useT } from "@/lib/i18n";
@@ -97,6 +97,7 @@ function HypervisorChoice({
 }) {
   const t = useT();
   const [provider, setProvider] = useState<Provider | null>(() => getVmProvider());
+  const [asks, setAsks] = useState(() => getVmProviderAsk());
   const { installing, log, installAddon, allowHyperv } = useAddonInstall(onRefresh);
   const installsOff = useToolInstallsOff();
   // Ready = hypervisor + Vagrant + its plugin: VM labs can start on it right now.
@@ -110,19 +111,30 @@ function HypervisorChoice({
   );
   const current = ready.find((h) => h.provider === chosen);
 
+  // With one ready hypervisor there is nothing to ask.
+  const asking = asks && ready.length > 1;
+
   function choose(p: Provider | null) {
     setVmProvider(p);
     setProvider(p);
+    setAsks(false);
     onSaved();
   }
+  function ask() {
+    askVmProvider();
+    setProvider(null);
+    setAsks(true);
+    onSaved();
+  }
+  const name = current ? providerLabel(current, report.os) : "";
 
   return (
     <Row
       stacked
       title={t("settings.hypervisor.title")}
-      description={current ? t("settings.hypervisor.current", { name: providerLabel(current, report.os) }) : t("settings.hypervisor.noneReady")}
+      description={current ? t(asking ? "settings.hypervisor.asking" : "settings.hypervisor.current", { name }) : t("settings.hypervisor.noneReady")}
     >
-      {ready.length > 0 && <ReadyList ready={ready} effective={effective} os={report.os} onChoose={choose} />}
+      {ready.length > 0 && <ReadyList ready={ready} effective={effective} asking={asking} os={report.os} onChoose={choose} onAsk={ask} />}
       {notReady.length > 0 && (
         <NotReadyList
           notReady={notReady}

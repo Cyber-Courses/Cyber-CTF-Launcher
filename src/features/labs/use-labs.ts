@@ -35,6 +35,9 @@ export interface Lab {
   runtime: LabRuntimeInfo | null;
   /** Skills the lab exercises (from the capabilities it targets), for grouping. */
   skills: { id: string; name: string }[];
+  /** The lab asks for its network not to be drawn (finding the machines is part of it): its page
+   *  then has no diagram, whatever the player's setting. Absent unless the catalogue says so. */
+  hideNetworkDiagram?: boolean;
   /** A lab imported from a folder (no catalogue entry, see imported-labs): its challenges as its
    *  `.ctf/objectives.json` lists them (null without one), and the files of its `.ctf/` that
    *  can't be read. Absent for a catalogue lab. */

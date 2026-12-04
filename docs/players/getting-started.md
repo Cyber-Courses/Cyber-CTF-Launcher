@@ -61,7 +61,7 @@ Select **Open attacker shell** for a terminal on it, inside the lab's network. T
 out. Its **Credentials** row has its account, `player`, and a password made for that box: use them
 wherever the box asks you to sign in (its screen, `su`, SSH). Root takes the same password
 (`su -`), and `sudo` asks for none. A
-desktop attack VM's Screen window has the same in its toolbar, under **Sign-in**.
+desktop attack VM's Screen window has the same in its toolbar, under **Credentials**.
 
 Solve the lab's objectives; your progress is saved to your Cyber CTF account.
 

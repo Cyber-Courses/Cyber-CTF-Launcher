@@ -15,7 +15,9 @@
     },
     "language": "Langue",
     "languageDescription": "La langue du launcher. Système suit celle de votre ordinateur.",
-    "languageSystem": "Système"
+    "languageSystem": "Système",
+    "networkDiagram": "Schéma réseau",
+    "networkDiagramDescription": "Dessine les machines et les réseaux de chaque lab sur sa page. Certains labs gardent le leur masqué."
   },
   "tabs": {
     "label": "Sections des réglages",
@@ -83,7 +85,7 @@
     "invalidImage": "Utilisez un nom d'image simple comme registry/name:tag : lettres, chiffres et . _ - / : @ uniquement, sans tiret au début.",
     "desktop": {
       "title": "Bureau de la VM d'attaque",
-      "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur est toujours sans interface.",
+      "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur est toujours sans interface. S'applique aux machines ajoutées à partir de maintenant : une machine déjà dans un lab reste telle qu'elle a été créée jusqu'à ce qu'elle soit retirée puis ajoutée à nouveau.",
       "headless": "Sans interface",
       "headlessNote": "Les outils et un shell seulement : l'installation la plus légère.",
       "desktop": "Bureau",
@@ -99,6 +101,9 @@
     "noneReady": "Aucun des hyperviseurs installés ne peut encore lancer de labs VM. Installez son extension Vagrant ci-dessous.",
     "automatic": "Automatique",
     "automaticNote": "Utilise {name}, le premier hyperviseur prêt.",
+    "ask": "Demander à chaque fois",
+    "askNote": "Demande quel hyperviseur avant chaque démarrage d'un lab VM ici.",
+    "asking": "Chaque lab VM demande sur quel hyperviseur s'exécuter. Le test VM s'exécute sur {name}.",
     "readyPlugin": "Prêt · extension Vagrant {plugin}",
     "readyBuiltIn": "Prêt · intégré à Vagrant",
     "needsPlugin": "Installé · nécessite l'extension Vagrant {plugin}",

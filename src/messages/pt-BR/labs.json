@@ -101,6 +101,12 @@
     "defaultHint": "Cada serviço na sua própria porta, como o CTFd em :8000.",
     "defaultWarning": "Uma porta pode já estar em uso por outro app; a inicialização então para e indica o que a está usando."
   },
+  "hypervisorAsk": {
+    "question": "Em qual hipervisor {title} deve rodar?",
+    "where": "As VMs dele iniciam nesta máquina.",
+    "remember": "Usar este em todos os labs de VM",
+    "list": "Hipervisores prontos"
+  },
   "deploy": {
     "ops": {
       "resume": {
@@ -385,6 +391,7 @@
   },
   "objectives": {
     "title": "Objetivos",
+    "titleOne": "Objetivo",
     "count": {
       "one": "{count} objetivo",
       "other": "{count} objetivos"
@@ -470,6 +477,8 @@
     "open": "Tela",
     "openOf": "Abrir a tela de {machine}",
     "openNative": "Abrir no {app}",
+    "opening": "Abrindo…",
+    "openingNative": "Abrindo no {app}…",
     "openNativeOf": "Abrir {machine} no {app}",
     "none": "Sem tela: {why}",
     "notRunning": "A tela abre quando ela estiver em execução.",

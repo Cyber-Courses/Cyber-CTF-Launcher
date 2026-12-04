@@ -101,6 +101,12 @@
     "defaultHint": "Jeder Dienst auf seinem eigenen Port, etwa CTFd auf :8000.",
     "defaultWarning": "Ein Port ist vielleicht schon von einer anderen App belegt; der Start bricht dann ab und nennt, was ihn benutzt."
   },
+  "hypervisorAsk": {
+    "question": "Auf welchem Hypervisor soll {title} laufen?",
+    "where": "Seine VMs starten auf diesem Rechner.",
+    "remember": "Für jedes VM-Lab verwenden",
+    "list": "Bereite Hypervisoren"
+  },
   "deploy": {
     "ops": {
       "resume": {
@@ -385,6 +391,7 @@
   },
   "objectives": {
     "title": "Ziele",
+    "titleOne": "Ziel",
     "count": {
       "one": "{count} Ziel",
       "other": "{count} Ziele"
@@ -470,6 +477,8 @@
     "open": "Bildschirm",
     "openOf": "Bildschirm von {machine} öffnen",
     "openNative": "In {app} öffnen",
+    "opening": "Wird geöffnet…",
+    "openingNative": "Wird in {app} geöffnet…",
     "openNativeOf": "{machine} in {app} öffnen",
     "none": "Kein Bildschirm: {why}",
     "notRunning": "Ihr Bildschirm öffnet sich, sobald sie läuft.",

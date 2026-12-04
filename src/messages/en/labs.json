@@ -101,6 +101,12 @@
     "defaultHint": "Each service on its own port, like CTFd on :8000.",
     "defaultWarning": "A port may already be taken by another app; the start then stops and names what's using it."
   },
+  "hypervisorAsk": {
+    "question": "Which hypervisor should {title} run on?",
+    "where": "Its VMs start on this machine.",
+    "remember": "Use this for every VM lab",
+    "list": "Ready hypervisors"
+  },
   "deploy": {
     "ops": {
       "resume": {
@@ -385,6 +391,7 @@
   },
   "objectives": {
     "title": "Objectives",
+    "titleOne": "Objective",
     "count": {
       "one": "{count} objective",
       "other": "{count} objectives"
@@ -470,6 +477,8 @@
     "open": "Screen",
     "openOf": "Open {machine}'s screen",
     "openNative": "Open in {app}",
+    "opening": "Opening…",
+    "openingNative": "Opening in {app}…",
     "openNativeOf": "Open {machine} in {app}",
     "none": "No screen: {why}",
     "notRunning": "Its screen opens once it runs.",

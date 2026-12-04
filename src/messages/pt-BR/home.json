@@ -56,8 +56,8 @@
   },
   "deploy": {
     "inProgress": "Em andamento",
-    "view": "Ver",
-    "running": "rodando"
+    "starting": "Iniciando agora",
+    "view": "Ver"
   },
   "machine": {
     "title": "Esta máquina",

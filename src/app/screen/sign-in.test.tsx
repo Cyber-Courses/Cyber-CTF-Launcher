@@ -7,8 +7,8 @@ import { installTauri } from "@/test/tauri";
 import { flush } from "@/test/ui";
 import { expectMaskedPassword } from "@/test/secret";
 
-// The attack box's screen window: its toolbar's Sign-in opens a popover with the account and its
-// password, masked until Show and copied either way; no Sign-in for any other machine.
+// The attack box's screen window: its toolbar's Credentials opens a popover with the account and its
+// password, masked until Show and copied either way; no Credentials for any other machine.
 
 const PASSWORD = "k7mpq-zrt4w-hn8xc-ls2vd";
 
@@ -18,7 +18,7 @@ describe("the screen window's sign-in", () => {
     const user = userEvent.setup();
     render(<SignInPopover />);
     await flush();
-    const open = screen.getByRole("button", { name: /Sign-in/ });
+    const open = screen.getByRole("button", { name: /Credentials/ });
     expect(open.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(open);
@@ -35,6 +35,6 @@ describe("the screen window's sign-in", () => {
     render(<SignInPopover />);
     await flush();
     expect(calls.map((c) => c.cmd)).toContain("screen_sign_in");
-    expect(screen.queryByRole("button", { name: /Sign-in/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Credentials/ })).toBeNull();
   });
 });

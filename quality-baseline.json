@@ -2,8 +2,7 @@
   "rules": {
     "dup/clone": {
       "rs:integration_tests": 1,
-      "rs:screen": 1,
-      "ts:components": 1
+      "rs:screen": 1
     }
   },
   "clippy": {

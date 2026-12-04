@@ -102,6 +102,15 @@ export function setVmProvider(provider: Provider | null) {
   changeSettings({ setting: "vmProvider", value: provider });
 }
 
+/** A VM lab's start here asks which ready hypervisor to run on, each time. */
+export const getVmProviderAsk = (): boolean => settingsNow().vmProviderAsk;
+
+/** Ask at each start (which forgets the saved hypervisor). Saving one, or Automatic, with
+ *  `setVmProvider` stops asking. */
+export function askVmProvider() {
+  changeSettings({ setting: "vmProviderAsk", value: true });
+}
+
 /** An image name the core will run: the core's own pattern (`IMAGE_PATTERN`), plain ASCII name
  *  characters, no leading dash (it would read as a `docker` option). */
 export const validImage = (image: string): boolean => IMAGE_PATTERN.test(image);

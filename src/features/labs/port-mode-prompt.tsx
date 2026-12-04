@@ -1,14 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, Plug } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { RadioList, RadioRow } from "@/components/ui/radio-row";
-import { Switch } from "@/components/ui/switch";
+import { StartQuestion } from "@/features/labs/start-question";
 import { createAsk } from "@/lib/ask";
 import { setPortMode, type PortMode } from "@/lib/settings";
-import { useFocusTrap } from "@/lib/use-focus-trap";
 import { useT } from "@/lib/i18n";
 
 // Before a container lab starts on this machine: random host ports, or the lab's own ones.
@@ -30,59 +28,22 @@ function Dialog({ title }: { title: string }) {
   const t = useT();
   const [mode, setMode] = useState<PortMode>("random");
   const [remember, setRemember] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  // Escape answers "no start".
-  useFocusTrap(ref, true, () => {
-    answer(null);
-  });
-
-  const start = () => {
-    if (remember) setPortMode(mode);
-    answer(mode);
-  };
-
   return (
-    <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4 backdrop-blur-[2px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) answer(null);
+    <StartQuestion
+      titleId="ports-title"
+      heading={<DialogHeading title={title} />}
+      remember={{ label: t("labs.ports.remember"), checked: remember, onChange: setRemember }}
+      onStart={() => {
+        if (remember) setPortMode(mode);
+        answer(mode);
+      }}
+      // Escape, a click outside and Cancel answer "no start".
+      onCancel={() => {
+        answer(null);
       }}
     >
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ports-title"
-        className="surface-glass w-full max-w-[30rem] rounded-[1rem] p-5 outline-none"
-      >
-        <DialogHeading title={title} />
-
-        <PortChoice value={mode} onChange={setMode} className="mt-4" />
-
-        <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground">
-          <span>
-            {t("labs.ports.remember")} <span className="text-faint">{t("labs.ports.rememberHint")}</span>
-          </span>
-          <Switch aria-label={t("labs.ports.remember")} checked={remember} onCheckedChange={setRemember} />
-        </label>
-
-        <div className="mt-5 flex justify-end gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              answer(null);
-            }}
-          >
-            {t("labs.ports.cancel")}
-          </Button>
-          <Button size="sm" onClick={start}>
-            {t("labs.ports.startLab")}
-          </Button>
-        </div>
-      </div>
-    </div>
+      <PortChoice value={mode} onChange={setMode} className="mt-4" />
+    </StartQuestion>
   );
 }
 

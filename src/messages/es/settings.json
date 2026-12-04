@@ -15,7 +15,9 @@
     },
     "language": "Idioma",
     "languageDescription": "El idioma del launcher. Sistema sigue el de tu ordenador.",
-    "languageSystem": "Sistema"
+    "languageSystem": "Sistema",
+    "networkDiagram": "Diagrama de red",
+    "networkDiagramDescription": "Dibuja las máquinas y redes de cada lab en su página. Algunos labs mantienen el suyo oculto."
   },
   "tabs": {
     "label": "Secciones de ajustes",
@@ -83,7 +85,7 @@
     "invalidImage": "Usa un nombre de imagen simple como registry/name:tag: solo letras, cifras y . _ - / : @, sin guion al principio.",
     "desktop": {
       "title": "Escritorio de la VM de ataque",
-      "description": "Una máquina de ataque en VM funciona sin interfaz, o con el escritorio XFCE de Kali, que muestra su Pantalla, con la sesión del jugador iniciada. Una máquina en contenedor siempre funciona sin interfaz.",
+      "description": "Una máquina de ataque en VM funciona sin interfaz, o con el escritorio XFCE de Kali, que muestra su Pantalla, con la sesión del jugador iniciada. Una máquina en contenedor siempre funciona sin interfaz. Se aplica a las máquinas que se añadan a partir de ahora: una que ya está en un laboratorio sigue como se creó hasta que se quite y se vuelva a añadir.",
       "headless": "Sin interfaz",
       "headlessNote": "Solo herramientas y una shell: la instalación más pequeña.",
       "desktop": "Escritorio",
@@ -99,6 +101,9 @@
     "noneReady": "Ninguno de los hipervisores instalados puede ejecutar labs de VM todavía. Instala su complemento de Vagrant abajo.",
     "automatic": "Automático",
     "automaticNote": "Usa {name}, el primer hipervisor listo.",
+    "ask": "Preguntar cada vez",
+    "askNote": "Pregunta qué hipervisor antes de iniciar cada lab de VM aquí.",
+    "asking": "Cada lab de VM pregunta en qué hipervisor ejecutarse. La prueba de VM se ejecuta en {name}.",
     "readyPlugin": "Listo · complemento de Vagrant {plugin}",
     "readyBuiltIn": "Listo · integrado en Vagrant",
     "needsPlugin": "Instalado · necesita el complemento de Vagrant {plugin}",

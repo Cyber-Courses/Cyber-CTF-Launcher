@@ -15,7 +15,9 @@
     },
     "language": "Idioma",
     "languageDescription": "O idioma do launcher. Sistema segue o do seu computador.",
-    "languageSystem": "Sistema"
+    "languageSystem": "Sistema",
+    "networkDiagram": "Diagrama de rede",
+    "networkDiagramDescription": "Desenha as máquinas e redes de cada lab na página dele. Alguns labs mantêm o seu oculto."
   },
   "tabs": {
     "label": "Seções das configurações",
@@ -83,7 +85,7 @@
     "invalidImage": "Use um nome de imagem simples como registry/name:tag: só letras, números e . _ - / : @, sem hífen no início.",
     "desktop": {
       "title": "Área de trabalho da VM de ataque",
-      "description": "Uma máquina de ataque em VM roda sem interface, ou com a área de trabalho XFCE do Kali, que a Tela dela mostra, com a sessão do jogador aberta. Uma máquina em contêiner roda sempre sem interface.",
+      "description": "Uma máquina de ataque em VM roda sem interface, ou com a área de trabalho XFCE do Kali, que a Tela dela mostra, com a sessão do jogador aberta. Uma máquina em contêiner roda sempre sem interface. Vale para as máquinas adicionadas a partir de agora: uma que já está em um laboratório continua como foi criada até ser removida e adicionada de novo.",
       "headless": "Sem interface",
       "headlessNote": "Apenas ferramentas e um shell: a instalação mais leve.",
       "desktop": "Área de trabalho",
@@ -99,6 +101,9 @@
     "noneReady": "Nenhum dos hypervisors instalados consegue rodar labs de VM ainda. Instale o complemento Vagrant dele abaixo.",
     "automatic": "Automático",
     "automaticNote": "Usa {name}, o primeiro hypervisor pronto.",
+    "ask": "Perguntar sempre",
+    "askNote": "Pergunta qual hipervisor antes de cada lab de VM iniciar aqui.",
+    "asking": "Cada lab de VM pergunta em qual hipervisor rodar. O teste de VM roda em {name}.",
     "readyPlugin": "Pronto · complemento Vagrant {plugin}",
     "readyBuiltIn": "Pronto · integrado ao Vagrant",
     "needsPlugin": "Instalado · requer o complemento Vagrant {plugin}",

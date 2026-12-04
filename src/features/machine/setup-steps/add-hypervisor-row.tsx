@@ -14,14 +14,23 @@ import { UTILITY } from "@/features/machine/setup-steps/utility-requirement";
 import type { ProviderStatus, SystemReport } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 
-/** One hypervisor this OS can run but doesn't have: its install (or where to get it, then a
- *  re-check), then what Vagrant needs to drive it (with VMware, HashiCorp's utility too), and once
- *  all is in, that it is (its test is the next step's). `p` is the hypervisor as the live machine
- *  check reports it. */
-export function AddHypervisorRow({ p, report, setup }: { p: ProviderStatus; report: SystemReport; setup: MachineSetupState }) {
+/** One hypervisor this OS can run but doesn't have, a step at a time, each with the log of its
+ *  own installs only: its `install` (or where to get it, then a re-check), then what `vagrant`
+ *  needs to drive it (with VMware, HashiCorp's utility too) and, once all is in, that it is (its
+ *  test is the next step's). `p` is the hypervisor as the live machine check reports it. */
+export function AddHypervisorRow({
+  p,
+  report,
+  setup,
+  part,
+}: {
+  p: ProviderStatus;
+  report: SystemReport;
+  setup: MachineSetupState;
+  part: "install" | "vagrant";
+}) {
   const t = useT();
-  const ids = installIds(p);
-  const installed = p.hypervisor === true && setup.installs.installing !== p.provider;
+  const installed = hypervisorInstalled(p, setup);
   return (
     <div className="space-y-3 border-t border-border px-4 py-3 first:border-t-0">
       <div className="flex items-center gap-3 text-left">
@@ -32,17 +41,21 @@ export function AddHypervisorRow({ p, report, setup }: { p: ProviderStatus; repo
         </div>
         {installed && <StepCircle state="done" />}
       </div>
-      {!installed && <GetHypervisor choice={p} report={report} setup={setup} />}
-      {installed && <VagrantRequirements choice={p} report={report} setup={setup} />}
-      {hypervisorReady(p, report, setup) && (
+      {part === "install" && !installed && <GetHypervisor choice={p} report={report} setup={setup} />}
+      {part === "vagrant" && installed && <VagrantRequirements choice={p} report={report} setup={setup} />}
+      {part === "vagrant" && hypervisorReady(p, report, setup) && (
         <ChoiceAction>
           <span className="text-[0.8125rem] text-muted-foreground">{t("machine.add.installed")}</span>
         </ChoiceAction>
       )}
-      <Log setup={setup} of={ids} />
+      <Log setup={setup} of={part === "install" ? [p.provider] : ["vagrant", p.plugin, UTILITY]} />
     </div>
   );
 }
+
+/** The hypervisor itself is in, and its install has ended (the machine check may see a program
+ *  before its install ends). */
+export const hypervisorInstalled = (p: ProviderStatus, setup: MachineSetupState): boolean => p.hypervisor === true && setup.installs.installing !== p.provider;
 
 /** What a hypervisor's installs are: its own, Vagrant, its plugin, and VMware's utility. */
 const installIds = (p: ProviderStatus): (string | null)[] => [p.provider, "vagrant", p.plugin, UTILITY];

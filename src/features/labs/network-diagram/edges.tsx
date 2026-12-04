@@ -34,8 +34,10 @@ function labelPoint(pts: Pt[]): Pt {
 }
 
 /** Draws ELK's route, as a plain cable (no arrowheads: links have no direction). If a node was dragged away from it, falls back to a smooth step. */
-function LinkEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, data }: EdgeProps<Edge<LinkData>>) {
+function LinkEdge({ id, sourceX: handleX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, data }: EdgeProps<Edge<LinkData>>) {
   const route = data?.route;
+  // From the middle of its dot when the dot is in plain sight (leaving to the right).
+  const sourceX = handleX - (data?.inset ?? 0);
   // ELK ends on the border; the handle dot straddles it, a few px off along the link.
   const near = (a: Pt, x: number, y: number) => Math.abs(a.x - x) < 10 && Math.abs(a.y - y) < 10;
   let path: string;

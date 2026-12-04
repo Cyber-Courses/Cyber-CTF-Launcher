@@ -27,6 +27,11 @@ attackDesktop: boolean,
  */
 vmProvider: Provider | null, 
 /**
+ * A VM lab's start here asks which ready hypervisor to run on, each time (off by default).
+ * On, `vm_provider` is none: asking and a saved hypervisor are one choice, not two.
+ */
+vmProviderAsk: boolean, 
+/**
  * The Docker engine a lab here runs on; none follows the current Docker context.
  */
 dockerEngine: DockerEngine | null, 

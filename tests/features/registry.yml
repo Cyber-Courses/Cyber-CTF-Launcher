@@ -380,17 +380,17 @@ areas:
           desktop: launch/launch-ui only wait for the seeded lab to read running on the Overview; need CYBERCTF_TEST_LOCAL_LAB
 
       - id: catalogue.overview-deploys-and-jump-back
-        what: The Overview's deploy panel names each lab deploying (step, machine, link), and Jump back in lists the labs launched last with how long ago and resumes a parked one.
+        what: The Overview's Starting now card lists each lab with an operation in flight (step, operation, link), and Jump back in lists the labs launched last with how long ago and resumes a parked one.
         host: false
         tests:
           unit:
-            - src/features/home/home-behavior.test.tsx > names the one lab deploying, its step and machine, with a link to it
+            - src/features/home/home-behavior.test.tsx > lists the one lab with an operation, its step and what it is doing, with a link to it
             - src/features/home/home-behavior.test.tsx > lists several deploys, each with its own link
             - src/features/home/home-behavior.test.tsx > resumes a parked lab from Jump back in
             - src/features/home/home-behavior.test.tsx > shows how long ago, and disables Resume while busy or not allowed
             - src/features/home/home-model.test.ts > lists the labs launched last, newest first, not running, at most three
           web:
-            - overview.spec.ts > the deploy panel names the lab deploying, its step and machine, and View opens its page
+            - overview.spec.ts > the Starting now card names the lab starting and its step, and View opens its page
             - overview.spec.ts > Jump back in lists a lab launched before, how long ago, and opens it
             - overview.spec.ts > Jump back in is not shown before any lab was launched here
 
@@ -1715,7 +1715,7 @@ areas:
           - attack-box:docker
           - attack-box:vm
         gaps:
-          desktop: no spec reads the Credentials row or the Sign-in popover in the app
+          desktop: no spec reads the Credentials row or the screen's Credentials popover in the app
           integration: su only; the screen locker, LightDM's login and SSH with the password are never driven
 
       - id: attack-box.shared-folder

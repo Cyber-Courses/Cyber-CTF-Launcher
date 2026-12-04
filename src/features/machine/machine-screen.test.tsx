@@ -503,6 +503,25 @@ describe("HypervisorRows", () => {
     expect(button(/use a server/i)).toBeTruthy();
   });
 
+  it("frees VirtualBox from KVM's hold at the VM step: no stale Ready, no Use by default", async () => {
+    installTauri();
+    setLastTest("vm", "ok", { provider: "virtualbox", primary: false });
+    const onFix = vi.fn();
+    const user = userEvent.setup();
+    const held = hv({ available: false, reason: { code: "kvmHoldsVirtualization" } });
+    render(rows({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({ provider: "libvirt" }), held]) }, null, { onFix }));
+    const vbox = providerRows().find((r) => r.name === "VirtualBox");
+    expect(vbox).toMatchObject({ status: "Needs setup", slot: "" });
+    // One line, like the other rows; the full explanation is its tooltip.
+    expect(vbox?.detail.startsWith("KVM holds the CPU's virtualization: Fix lets VirtualBox share it.")).toBe(true);
+    expect(screen.getAllByRole("tooltip").map((tip) => tip.textContent)).toContainEqual(
+      expect.stringContaining("KVM holds this computer's hardware virtualization"),
+    );
+    expect(screen.queryByRole("button", { name: /use by default/i })).toBeNull();
+    await user.click(button(/^fix$/i));
+    expect(onFix).toHaveBeenLastCalledWith("vm", "virtualbox");
+  });
+
   it("fixes a missing Vagrant at its step, and shows nothing with no hypervisor installed", async () => {
     installTauri();
     const onFix = vi.fn();

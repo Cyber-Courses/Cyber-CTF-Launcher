@@ -101,6 +101,12 @@
     "defaultHint": "Cada servicio en su propio puerto, como CTFd en :8000.",
     "defaultWarning": "Puede que otra app ya ocupe un puerto; entonces el inicio se detiene e indica qué lo ocupa."
   },
+  "hypervisorAsk": {
+    "question": "¿En qué hipervisor debe ejecutarse {title}?",
+    "where": "Sus VM se inician en esta máquina.",
+    "remember": "Usar este para todos los labs de VM",
+    "list": "Hipervisores listos"
+  },
   "deploy": {
     "ops": {
       "resume": {
@@ -385,6 +391,7 @@
   },
   "objectives": {
     "title": "Objetivos",
+    "titleOne": "Objetivo",
     "count": {
       "one": "{count} objetivo",
       "other": "{count} objetivos"
@@ -470,6 +477,8 @@
     "open": "Pantalla",
     "openOf": "Abrir la pantalla de {machine}",
     "openNative": "Abrir en {app}",
+    "opening": "Abriendo…",
+    "openingNative": "Abriendo en {app}…",
     "openNativeOf": "Abrir {machine} en {app}",
     "none": "Sin pantalla: {why}",
     "notRunning": "Su pantalla se abre cuando está en marcha.",

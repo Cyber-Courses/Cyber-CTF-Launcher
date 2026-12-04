@@ -168,6 +168,9 @@ function addMachine(g: Graph, m: Machine, ifaces: LabInterface[], d: (net: strin
   addHostPorts(g, m, id, type);
 }
 
+/** A handle's dot across, in px (`.topology-handle`: 0.5625rem). */
+const HANDLE_DOT = 9;
+
 /** Localhost port bindings: a small node below, linked from the container it forwards to. */
 function addHostPorts(g: Graph, m: Machine, id: string, type: ReturnType<typeof serviceType>) {
   m.ports
@@ -187,7 +190,8 @@ function addHostPorts(g: Graph, m: Machine, id: string, type: ReturnType<typeof 
       // shows keeps the card's own bottom handle.
       const shown = serviceRows(m, m.ports, type).some((r) => r.ports.some((q) => q.published === p.published));
       const e = link(`e-${hp}`, id, hp, GREEN, { dashed: true, label: translate("diagram.published") });
-      g.edges.push(shown ? { ...e, sourceHandle: publishHandle(p.published) } : e);
+      // It leaves from inside the card (the service's box), so it is drawn over the cards.
+      g.edges.push(shown ? { ...e, zIndex: 1, sourceHandle: publishHandle(p.published), data: { ...e.data, inset: HANDLE_DOT / 2 } } : e);
     });
 }
 

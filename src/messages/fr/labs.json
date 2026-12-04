@@ -101,6 +101,12 @@
     "defaultHint": "Chaque service sur son propre port, comme CTFd sur :8000.",
     "defaultWarning": "Un port est peut-être déjà pris par une autre application ; le démarrage s’arrête alors et indique ce qui l’occupe."
   },
+  "hypervisorAsk": {
+    "question": "Sur quel hyperviseur lancer {title} ?",
+    "where": "Ses VM démarrent sur cette machine.",
+    "remember": "Utiliser celui-ci pour tous les labs VM",
+    "list": "Hyperviseurs prêts"
+  },
   "deploy": {
     "ops": {
       "resume": {
@@ -385,6 +391,7 @@
   },
   "objectives": {
     "title": "Objectifs",
+    "titleOne": "Objectif",
     "count": {
       "one": "{count} objectif",
       "other": "{count} objectifs"
@@ -470,6 +477,8 @@
     "open": "Écran",
     "openOf": "Ouvrir l'écran de {machine}",
     "openNative": "Ouvrir dans {app}",
+    "opening": "Ouverture…",
+    "openingNative": "Ouverture dans {app}…",
     "openNativeOf": "Ouvrir {machine} dans {app}",
     "none": "Pas d'écran : {why}",
     "notRunning": "Son écran s'ouvre quand elle tourne.",

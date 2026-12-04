@@ -44,7 +44,7 @@ name and addresses. Taking the box out puts the lab's own machine back.
 password. It also has a password, made for that box when it is added: use it wherever the box
 asks you to sign in (its screen, `su`, SSH). The lab page's **Credentials** row shows it (masked
 until **Show**, copied with a click), and a VM's Screen window has it in its toolbar under
-**Sign-in**. A new box gets a new password; a box added by an earlier version has none.
+**Credentials**. A new box gets a new password; a box added by an earlier version has none.
 
 **The shared folder**: `~/CyberCTF/shared` on your computer is shared with the box. Put tools in,
 take results out.

@@ -67,8 +67,11 @@ export function applyChange(settings: Settings, change: Change): Settings {
       return { ...settings, attackAuto: change.value };
     case "attackDesktop":
       return { ...settings, attackDesktop: change.value };
+    // Asking and a saved hypervisor are one choice (as the core keeps them).
     case "vmProvider":
-      return { ...settings, vmProvider: change.value };
+      return { ...settings, vmProvider: change.value, vmProviderAsk: false };
+    case "vmProviderAsk":
+      return { ...settings, vmProviderAsk: change.value, vmProvider: change.value ? null : settings.vmProvider };
     case "dockerEngine":
       return { ...settings, dockerEngine: change.value };
     case "portMode":

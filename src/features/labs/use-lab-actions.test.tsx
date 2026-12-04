@@ -3,6 +3,7 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OfflineStartPrompt } from "@/features/labs/offline-start-prompt";
+import { HypervisorPrompt } from "@/features/labs/hypervisor-prompt";
 import { PortModePrompt } from "@/features/labs/port-mode-prompt";
 import { NodeKeysPrompt } from "@/features/servers/node-keys-prompt";
 import { useLabActions } from "@/features/labs/use-lab-actions";
@@ -12,8 +13,9 @@ import { getLastPlace, getLastRun, setLastRun } from "@/features/labs/runs/last-
 import { SIGNED_OUT_EVENT } from "@/features/account/signed-out";
 import { setLocalePreference } from "@/lib/i18n";
 import type { CommandError } from "@/lib/errors";
-import { setPortMode, setVmProvider, type PortMode } from "@/lib/settings";
+import { askVmProvider, setPortMode, setVmProvider, type PortMode } from "@/lib/settings";
 import { commands, installTauri, rejects, type Call, type Handler } from "@/test/tauri";
+import { readyReport } from "@/test/fixtures";
 import { flush } from "@/test/ui";
 import { must, startInAct } from "@/components/test-support";
 import { labStatus, rejectWith } from "@/features/labs/labs-test-kit";
@@ -356,6 +358,53 @@ describe("useLabActions: launch", () => {
     await act(() => hook.result.current.launch({ ...sourcedVmLab, id: "act-vm-again" }, null, { provider: "libvirt" }));
     expect(choiceSent(calls)).toMatchObject({ here: true, provider: "libvirt" });
     expect(launchArgs(calls)).toMatchObject({ provider: "libvirt", host: null });
+  });
+
+  describe("with Settings asking which hypervisor", () => {
+    /** A VM lab started here with `ready` hypervisors ready, Settings asking; the question's
+     *  dialog mounted. */
+    async function askedWith(id: string, ready: ("virtualbox" | "parallels")[], overrides: Parameters<typeof installTauri>[0] = {}) {
+      const { calls, hook } = setup({
+        system_check: () => ({ ...readyReport(), readyHypervisors: ready }),
+        lab_placement: (a) => ({ kind: "vms", provider: (a?.choice as { provider: string | null }).provider ?? "virtualbox" }),
+        ...overrides,
+      });
+      askVmProvider();
+      render(<HypervisorPrompt />);
+      const done = startInAct(() => hook.result.current.launch({ ...sourcedVmLab, id }, null, undefined));
+      await flush();
+      return { calls, done, user: userEvent.setup() };
+    }
+
+    it("asks among the ready ones that run the lab, and starts on the one picked", async () => {
+      const { calls, done, user } = await askedWith("act-vm-ask", ["virtualbox", "parallels"]);
+      const rows = screen.getAllByRole("radio");
+      expect(rows).toHaveLength(2);
+      await user.click(rows[1]);
+      await user.click(screen.getByRole("button", { name: "Start lab" }));
+      await act(() => done);
+      expect(choiceSent(calls)).toMatchObject({ here: true, provider: "parallels" });
+      expect(launchArgs(calls)).toMatchObject({ provider: "parallels", host: null });
+    });
+
+    it("starts nothing when the question is cancelled", async () => {
+      const { calls, done, user } = await askedWith("act-vm-ask-no", ["virtualbox", "parallels"]);
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await act(() => done);
+      expect(calls.some((c) => c.cmd === "lab_launch")).toBe(false);
+    });
+
+    it("doesn't ask with one hypervisor ready, a lab without its source, or a machine check that fails: the rule picks", async () => {
+      const one = await askedWith("act-vm-ask-one", ["virtualbox"]);
+      await act(() => one.done);
+      expect(screen.queryByRole("radio")).toBeNull();
+      expect(choiceSent(one.calls, "act-vm-ask-one")).toMatchObject({ here: true, provider: null });
+
+      const unread = await askedWith("act-vm-ask-unread", ["virtualbox", "parallels"], { system_check: rejects({ code: "other", message: "no" }) });
+      await act(() => unread.done);
+      expect(screen.queryByRole("radio")).toBeNull();
+      expect(unread.calls.some((c) => c.cmd === "lab_launch")).toBe(true);
+    });
   });
 
   it("starts a lab with nothing picked where the saved preference places it", async () => {
