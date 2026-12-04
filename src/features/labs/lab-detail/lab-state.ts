@@ -273,9 +273,12 @@ export function cloudView(s: LabState, { busy }: { busy: boolean }): "services" 
 
 /** Where the deployment panel goes: worth showing while a run is in progress, once the lab is
  *  up, or when the last run failed (once a lab is stopped the leftover "✓ Lab is running" logs
- *  are stale). While it starts it comes first; once ready, the diagram does. */
-export function deployPlacement(s: LabState, { busy, failed }: { busy: boolean; failed: boolean }): "top" | "bottom" | null {
+ *  are stale). While it starts it comes first; once ready, the diagram does.
+ *  `logged`: the launcher still has how the lab was deployed; it doesn't once it restarted, and a
+ *  lab that simply runs then has nothing to show there. */
+export function deployPlacement(s: LabState, { busy, failed, logged = true }: { busy: boolean; failed: boolean; logged?: boolean }): "top" | "bottom" | null {
   if (!(s.deploying || s.running || failed)) return null;
+  if (!logged && !s.deploying && !failed) return null;
   // A running lab keeps it under its panels through a stop, pause or shut down too: moved to the
   // top for the run and back after it, the page jumped twice. How it went is said under the
   // header (a failure notice) and in a toast.

@@ -112,7 +112,8 @@ describe("an imported lab's page", () => {
     expect(statusStrip()).not.toMatch(/·\s*·/);
     // What it does have.
     expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
-    expect(screen.getByText("Deployment")).toBeTruthy();
+    // Not how it was deployed: this window didn't deploy it and has no log of it.
+    expect(screen.queryByText("Deployment")).toBeNull();
     // The diagram, its code loaded on first use (slow under a full parallel run).
     expect((await screen.findAllByText(/10\.42\.0\.3/, {}, { timeout: 10_000 })).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Attack box").length).toBeGreaterThan(0);
