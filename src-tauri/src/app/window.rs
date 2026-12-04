@@ -172,9 +172,30 @@ pub fn open_shell(app: &AppHandle, id: &str, runtime: Runtime, title: &str) -> R
     Ok(())
 }
 
+/// How far a new screen window opens from the last one, down and to the right (logical pixels).
+const CASCADE_STEP: f64 = 28.0;
+
+/// Where a new screen window opens when others are (`open`: their top-left corners): a step down
+/// and right of the one furthest along, so no window opens exactly over another (two still
+/// loading looked like one that had started over). None with no other open: the system places it.
+fn cascade(open: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let (x, y) = open.iter().copied().max_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1)))?;
+    Some((x + CASCADE_STEP, y + CASCADE_STEP))
+}
+
+/// The top-left corners of the screen windows that are open, in logical pixels.
+fn screen_windows(app: &AppHandle) -> Vec<(f64, f64)> {
+    let corner = |w: &tauri::WebviewWindow<crate::AppRuntime>| {
+        let at = w.outer_position().ok()?.to_logical::<f64>(w.scale_factor().ok()?);
+        Some((at.x, at.y))
+    };
+    app.webview_windows().iter().filter(|(label, _)| label.starts_with("screen-")).filter_map(|(_, w)| corner(w)).collect()
+}
+
 /// Opens (or focuses) the screen window of `which`'s machine, titled after the lab's `title`: its
 /// session's bridge bound first, and the window's content security policy letting it connect to
-/// that bridge alone (`connect-src ws://127.0.0.1:<port>`); closing it ends the session.
+/// that bridge alone (`connect-src ws://127.0.0.1:<port>`); closing it ends the session. Beside
+/// other screen windows it opens a step off the last one ([`cascade`]).
 pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &str) -> Result<()> {
     let (label, page) = crate::screen::window(&which)?;
     if focus_existing(app, &label) {
@@ -187,7 +208,12 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
         return Ok(());
     }
     let fail = |e: tauri::Error| Error::Invalid(format!("could not open the screen window: {e}"));
+    let at = cascade(&screen_windows(app));
     let built = builder(app, &label, page).map(|b| {
+        let b = match at {
+            Some((x, y)) => b.position(x, y),
+            None => b,
+        };
         // Its page's policy lets it reach its session's bridge: `builder`'s `screen::page_csp`.
         b.title(format!("{machine} · {}", terminal::window_title(title))).inner_size(1100.0, 720.0).min_inner_size(480.0, 320.0).resizable(true)
     });
@@ -219,6 +245,14 @@ pub fn reveal_main(app: &AppHandle) {
 mod tests {
     use super::*;
     use crate::testing::test_app::TestApp;
+
+    #[test]
+    fn a_new_screen_window_opens_a_step_off_the_one_furthest_along() {
+        assert_eq!(cascade(&[]), None, "the first one is the system's to place");
+        assert_eq!(cascade(&[(100.0, 80.0)]), Some((128.0, 108.0)));
+        // Whatever order they are listed in: off the last of the cascade, not over a middle one.
+        assert_eq!(cascade(&[(128.0, 108.0), (100.0, 80.0), (156.0, 136.0)]), Some((184.0, 164.0)));
+    }
 
     #[test]
     fn settings_open_once_in_their_own_window() {

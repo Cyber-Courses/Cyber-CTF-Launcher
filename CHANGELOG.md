@@ -18,6 +18,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **A machine's screen window opens a step off the last one**, not exactly over it: two screens
+  still loading looked like one that had started over.
 - **A lab with a single objective shows it as the card itself**: "Objective", the question, the
   answer and its help, without a row to fold, a "0/1 required" count or a progress bar.
 - **One Screen button whatever shows the screen.** A VM whose screen only its hypervisor's app
