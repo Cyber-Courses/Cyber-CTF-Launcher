@@ -172,7 +172,42 @@ pub(crate) fn window(which: &Which) -> Result<(String, String)> {
         return Err(Error::Invalid(format!("invalid machine name `{}`", which.machine)));
     }
     let page = format!("screen?id={}&runtime={}&machine={}", which.id, which.runtime.tag(), which.machine);
-    Ok((format!("screen-{}:{}", which.id, which.machine), page))
+    Ok((label(&which.id, &which.machine), page))
+}
+
+/// The label of the screen window of lab `id`'s machine `machine`.
+fn label(id: &str, machine: &str) -> String {
+    format!("screen-{id}:{machine}")
+}
+
+/// The screen window a request for a page at `path` with query `query` is for: the label its
+/// query names (`screen?id=…&machine=…`, as [`window`] writes it), none for any other page.
+fn window_of(path: &str, query: Option<&str>) -> Option<String> {
+    if path.trim_end_matches(".html") != "/screen" {
+        return None;
+    }
+    let (mut id, mut machine) = (None, None);
+    for (key, value) in url::form_urlencoded::parse(query?.as_bytes()) {
+        match key.as_ref() {
+            "id" => id = Some(value.into_owned()),
+            "machine" => machine = Some(value.into_owned()),
+            _ => {}
+        }
+    }
+    let (id, machine) = (id?, machine?);
+    (crate::runtime::validate_id(&id).is_ok() && plain(&machine)).then(|| label(&id, &machine))
+}
+
+/// The content security policy `csp` of the page at `path` (with `query`), as every window's
+/// page responses get it (`app::window::from_config`): a screen window's page with its bridge's
+/// address ([`csp_with_bridge`]), the session found by the page's own query ([`window_of`]), not
+/// by which window asks; None for any other page. On Linux the windows share one web context,
+/// where the app's scheme keeps the handler of the first window registered (the main window's)
+/// and drops every later one: a screen window's own never ran there, and its viewer was refused
+/// its bridge ("The operation is insecure").
+pub(crate) fn page_csp(path: &str, query: Option<&str>, csp: &str) -> Option<String> {
+    let port = window_of(path, query).and_then(|label| with_sessions(|s| s.get(&label).map(|s| s.bridge.port())))?;
+    Some(csp_with_bridge(csp, port))
 }
 
 /// The content security policy `csp` with the bridge's own address (`ws://127.0.0.1:<port>`)
@@ -393,6 +428,41 @@ mod tests {
         let csp = "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self'";
         assert_eq!(csp_with_bridge(csp, 4100), "default-src 'self'; connect-src ipc: http://ipc.localhost ws://127.0.0.1:4100; img-src 'self'");
         assert_eq!(csp_with_bridge("default-src 'self'", 4100), "default-src 'self'; connect-src 'self' ws://127.0.0.1:4100");
+    }
+
+    /// Regression: on Linux every window's page came through the main window's handler (one web
+    /// context, the app's scheme registered once), so a screen window's own never added its
+    /// bridge, and its viewer was refused it ("The operation is insecure"). The shared step finds
+    /// the session by the page's query, whichever window's handler runs it.
+    #[tokio::test]
+    async fn every_windows_handler_gives_a_screen_page_its_own_bridge() {
+        let (dc03, dc04) = ("screen-goad:dc03", "screen-goad:dc04");
+        let port3 = start(dc03, which("dc03")).await.unwrap().expect("a new session");
+        let port4 = start(dc04, which("dc04")).await.unwrap().expect("a new session");
+        let base = "default-src 'self'; connect-src ipc: http://ipc.localhost";
+        let served = |uri: &str| {
+            let (path, query) = uri
+                .strip_prefix("tauri://localhost")
+                .unwrap()
+                .split_once('?')
+                .map_or((uri.strip_prefix("tauri://localhost").unwrap(), None), |(p, q)| (p, Some(q)));
+            page_csp(path, query, base).unwrap_or_else(|| base.to_owned())
+        };
+        let (_, page3) = window(&which("dc03")).unwrap();
+        assert_eq!(served(&format!("tauri://localhost/{page3}")), csp_with_bridge(base, port3));
+        assert_eq!(served("tauri://localhost/screen.html?id=goad&runtime=VM&machine=dc04"), csp_with_bridge(base, port4), "each its own");
+        // Another page, a screen without a session, or a query that names no window: as served.
+        for uri in [
+            "tauri://localhost/?window=settings",
+            "tauri://localhost/shell?id=goad&machine=dc03",
+            "tauri://localhost/screen?id=goad&runtime=VM&machine=gone",
+            "tauri://localhost/screen?id=../goad&machine=dc03",
+            "tauri://localhost/screen",
+        ] {
+            assert_eq!(served(uri), base, "{uri}");
+        }
+        close(dc03);
+        close(dc04);
     }
 
     /// Regression: a double click on a machine's screen started its session twice; the second
