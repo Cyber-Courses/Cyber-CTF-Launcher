@@ -470,6 +470,7 @@
     "open": "Pantalla",
     "openOf": "Abrir la pantalla de {machine}",
     "openNative": "Abrir en {app}",
+    "openingNative": "Abriendo en {app}…",
     "openNativeOf": "Abrir {machine} en {app}",
     "none": "Sin pantalla: {why}",
     "notRunning": "Su pantalla se abre cuando está en marcha.",
