@@ -115,7 +115,7 @@
     "openRdp": "Abrir no {client}",
     "copyPassword": "Copiar senha",
     "closed": "A tela foi fechada.",
-    "signIn": "Entrar",
+    "signIn": "Credenciais",
     "signInTitle": "Entrar na attack box",
     "signInHint": "Onde a tela dela pedir uma senha (um bloqueio, um login), entre como {user} com esta senha.",
     "user": "Usuário",

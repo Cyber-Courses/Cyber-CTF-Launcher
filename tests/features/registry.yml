@@ -1715,7 +1715,7 @@ areas:
           - attack-box:docker
           - attack-box:vm
         gaps:
-          desktop: no spec reads the Credentials row or the Sign-in popover in the app
+          desktop: no spec reads the Credentials row or the screen's Credentials popover in the app
           integration: su only; the screen locker, LightDM's login and SSH with the password are never driven
 
       - id: attack-box.shared-folder
