@@ -97,3 +97,16 @@ async fn a_run_gives_its_module_the_runners_key() {
     assert_eq!(run.key_values().await.unwrap(), values, "the same key each time");
     crate::testing::remove_dir(&home);
 }
+
+/// A Terraform run's runner refuses to retire a machine (an apply makes and removes the module's
+/// machines): taking the attack box out of a lab on Proxmox or in a cloud asks nothing of it, and
+/// the update after it, the module without the box, destroys the box's VM.
+#[tokio::test]
+async fn retiring_a_machine_of_a_terraform_run_is_left_to_the_update() {
+    let home = std::env::temp_dir().join(format!("cyberctf-retire-{}", rand::random::<u32>()));
+    let run = Deployment::in_cloud(&home, &home.join("lab"), "t", (Runtime::Docker, "aws"), CloudPlace::default()).unwrap();
+    let mut said = Vec::new();
+    run.retire("attackbox", &mut |l| said.push(l)).await.unwrap();
+    assert!(said.is_empty(), "{said:?}");
+    crate::testing::remove_dir(&home);
+}
