@@ -202,11 +202,11 @@ fn on_host(runtime: Runtime, options: &RunOptions, id: &str, kind: Provider, per
         return Ok(Placement::Cloud { account: id.to_owned(), per_machine: runtime == Runtime::Vm || (runtime == Runtime::Docker && per_machine) });
     }
     match runtime {
-        Runtime::Docker if per_machine => Err(Error::Refused(super::launch::PER_MACHINE_NOT_ON_SERVERS.into())),
-        Runtime::Docker => Err(Error::Refused(super::launch::CONTAINERS_NOT_ON_SERVERS.into())),
         Runtime::Cloud => Err(Error::coded(Code::PickCloudAccount)),
-        Runtime::Vm if offers(&options.servers, kind) => Ok(Placement::Server { host: id.to_owned() }),
-        Runtime::Vm => Err(refused(options, Some(kind), kind.label())),
+        // A server runs a lab's VMs, one per machine: a container lab's VM form, whichever form
+        // was asked for.
+        Runtime::Docker | Runtime::Vm if offers(&options.servers, kind) => Ok(Placement::Server { host: id.to_owned() }),
+        Runtime::Docker | Runtime::Vm => Err(refused(options, Some(kind), kind.label())),
     }
 }
 

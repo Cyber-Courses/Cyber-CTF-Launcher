@@ -121,7 +121,8 @@ export function runPlaces(rt: LabRuntimeInfo, hostArch?: string, emulates = fals
   const localVmSupported = (w.vm || (w.docker && local)) && (!vmForeignCpu || emulates);
   const localVmReady = readyVms.some((p) => localProviders(rt, hostArch, options).includes(p));
   const containerSupported = options ? options.docker !== null : w.docker;
-  // A container lab has no form on a server: its VM edition alone runs there.
+  // On a server a lab runs as VMs: a container lab as its VM form, where the backend offers one
+  // (until its run options are read, the catalogue's VM edition).
   const serverSupported = options ? options.servers.length > 0 : w.vm && rt.providers.some((p) => SERVERS.has(p));
   const serverReady = hosts.some((h) => SERVERS.has(h.provider) && hostSupports(rt, h, options));
   const cloudSupported = options ? cloudPaths(options).length > 0 : rt.providers.some((p) => isCloudProvider(p));

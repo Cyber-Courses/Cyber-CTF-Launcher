@@ -151,10 +151,22 @@ fn what_the_spec_cant_do_or_isnt_ready_is_refused_never_replaced() {
     assert_eq!(code(placed(Runtime::Vm, &vms(), &ready(), &provider(Aws), &none)), Code::PickCloudAccount);
     // A server picked as a hypervisor here.
     assert!(said(placed(Runtime::Vm, &vms(), &ready(), &provider(Proxmox), &none)).contains("pick a server host"));
-    // Containers on a server, one VM per machine on a server.
-    assert_eq!(said(placed(Runtime::Docker, &dual(), &ready(), &host("pve"), &none)), crate::runtime::launch::CONTAINERS_NOT_ON_SERVERS);
+    // A container lab on a server Isoloom doesn't generate it for: refused, in its words.
+    assert_eq!(said(placed(Runtime::Docker, &dual(), &ready(), &host("pve"), &none)), "This lab doesn't run as Proxmox.");
+}
+
+/// A container lab Isoloom generates for a server runs there as its VM form, one VM per machine,
+/// whether containers or one VM per machine was asked for; never there unless picked.
+#[test]
+fn a_container_lab_runs_on_a_server_as_one_vm_per_machine() {
+    let on_servers = RunOptions { servers: paths(&[Proxmox, VmwareEsxi]), ..dual() };
+    let none = Saved::default();
+    let on_pve = Placement::Server { host: "pve".into() };
+    assert_eq!(placed(Runtime::Docker, &on_servers, &ready(), &host("pve"), &none).unwrap(), on_pve);
     let pve_per_machine = Choice { host: Some("pve".into()), per_machine_vm: true, ..Choice::default() };
-    assert_eq!(said(placed(Runtime::Docker, &dual(), &ready(), &pve_per_machine, &none)), crate::runtime::launch::PER_MACHINE_NOT_ON_SERVERS);
+    assert_eq!(placed(Runtime::Docker, &on_servers, &ready(), &pve_per_machine, &none).unwrap(), on_pve);
+    let likes = Saved { default_server: Some(("pve".into(), Proxmox)), ..Saved::default() };
+    assert!(matches!(placed(Runtime::Docker, &on_servers, &ready(), &Choice::default(), &likes).unwrap(), Placement::Docker { .. }));
 }
 
 /// What Isoloom doesn't generate, or the policy turns off, is refused in its words.

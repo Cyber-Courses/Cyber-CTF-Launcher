@@ -292,9 +292,6 @@ fn destination<'a>(dirs: &AppDirs, runtime: Runtime, to: &Destination<'a>) -> Re
             if kind.is_some_and(Provider::is_cloud) {
                 return Err(Error::Refused("this host is a cloud account, not a server".into()));
             }
-            if runtime == Runtime::Docker {
-                containers_run_on(kind)?;
-            }
             Ok(Place::Host(host, false))
         }
         Placement::Cloud { account, per_machine } => {
@@ -313,10 +310,10 @@ fn destination<'a>(dirs: &AppDirs, runtime: Runtime, to: &Destination<'a>) -> Re
 pub(crate) const PER_MACHINE_NOT_ON_SERVERS: &str =
     "One VM per machine runs on this machine or a cloud account: on a server (ESXi, Proxmox), the lab runs as it is published.";
 
-/// A container lab's containers run on this machine's Docker or on a cloud account's VM, not on a
-/// server, which runs VMs only.
+/// A container lab's containers on one VM run on a cloud account, not on a server, which runs the
+/// lab as one VM per machine.
 pub(crate) const CONTAINERS_NOT_ON_SERVERS: &str =
-    "A container lab runs on this machine (on Docker, or as one VM per machine) or in a cloud account, not on a server (ESXi, Proxmox).";
+    "Containers on one VM run in a cloud account: on a server (ESXi, Proxmox), the lab runs as one VM per machine.";
 
 /// How a lab runs on this machine.
 #[derive(Debug, PartialEq)]

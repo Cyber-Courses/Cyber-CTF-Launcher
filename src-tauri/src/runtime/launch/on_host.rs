@@ -18,11 +18,6 @@ pub(super) async fn start_on_server(
     let LabRef { dir, id, runtime } = lab;
     // The per-machine form was checked with the destination (`destination`), before the download.
     let conn = server::connection(dirs, host)?;
-    // So was a container lab's place, which is never a server (ESXi, Proxmox): checked again
-    // before anything is marked, for a start that reaches here another way.
-    if runtime == Runtime::Docker {
-        containers_run_on(Some(conn.provider))?;
-    }
     // GCP labs run in the account's labs project: make sure it exists (one free billing slot).
     if conn.provider == Provider::Gcp {
         log("Checking the Cyber CTF labs project on Google Cloud…".into());
@@ -59,7 +54,7 @@ pub(super) fn per_machine_runs_on(provider: Option<Provider>) -> Result<()> {
 }
 
 /// Whether a container lab's containers run on `provider`: a cloud account's VM (Isoloom's
-/// cloud-docker), not a server (ESXi, Proxmox), which runs VMs only.
+/// cloud-docker), not a server (ESXi, Proxmox), which runs the lab as one VM per machine.
 pub(super) fn containers_run_on(provider: Option<Provider>) -> Result<()> {
     match provider {
         Some(p) if p.is_cloud() => Ok(()),
