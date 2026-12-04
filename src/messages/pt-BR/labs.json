@@ -476,6 +476,7 @@
     "open": "Tela",
     "openOf": "Abrir a tela de {machine}",
     "openNative": "Abrir no {app}",
+    "opening": "Abrindo…",
     "openingNative": "Abrindo no {app}…",
     "openNativeOf": "Abrir {machine} no {app}",
     "none": "Sem tela: {why}",
