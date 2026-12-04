@@ -32,6 +32,8 @@
     "test": "テスト",
     "hideTest": "テストを隠す",
     "fix": "修正",
+    "start": "起動",
+    "starting": "起動中…",
     "useServer": "サーバーを使う",
     "useDefault": "既定にする",
     "defaultMark": "既定",

@@ -231,8 +231,9 @@ export function headerMode(s: LabState, { loggedIn, canLogin, canResume }: { log
 /** The note the network panel shows in place of the diagram (`labs.detail.<note>`). */
 export type NetworkNote = "interruptedProvision" | "interruptedClean" | "pausedNote" | "shutDownNote" | "readingRemote" | "startToSee";
 
-/** The network panel: the diagram once the lab is up (or parked, or an action of this page runs
- *  on it), nothing while it deploys, else a note saying why there is no diagram. */
+/** The network panel: the diagram once the lab is up (or parked, or interrupted with machines
+ *  left, or an action of this page runs on it), nothing while it deploys, else a note saying why
+ *  there is no diagram. */
 export function networkView(
   s: LabState,
   { busy, acting, hasMachines }: { busy: boolean; acting: LabAction | null; hasMachines: boolean },
@@ -243,13 +244,23 @@ export function networkView(
   // Only once the lab is up and no longer deploying: during a build the backend may already
   // report a machine "running" while it's still being provisioned, and a half-resolved diagram is
   // more confusing than helpful. Pausing, resuming or provisioning a lab, and a parked lab, keep
-  // the diagram: its machines exist and their states (paused, off, running) are the point.
-  if (hasMachines && (acting !== null || (!busy && (s.running || s.parked)))) return "diagram";
+  // the diagram: its machines exist and their states (paused, off, running) are the point. So
+  // does an interrupted lab's: what it left behind is drawn, its note above it (`interruptedNote`),
+  // not only once its clean-up starts.
+  if (hasMachines && (acting !== null || (!busy && (s.running || s.parked || s.interrupted)))) return "diagram";
   if (busy || s.starting) return "none";
   if (s.interrupted) return s.canProvision ? "interruptedProvision" : "interruptedClean";
   if (s.parked) return s.parked === "pause" ? "pausedNote" : "shutDownNote";
   if (s.running && s.remote) return "readingRemote";
   return "startToSee";
+}
+
+/** What an interrupted lab's notice says above its diagram (`labs.detail.<note>`): re-run its
+ *  setup or clean it up. None when the network panel says it in place of the diagram (no machines
+ *  reported), while a run is on it, and for a cloud lab (its panel says it). */
+export function interruptedNote(s: LabState, { busy, hasMachines }: { busy: boolean; hasMachines: boolean }): NetworkNote | null {
+  if (!s.interrupted || !hasMachines || busy || s.starting || s.isCloud) return null;
+  return s.canProvision ? "interruptedProvision" : "interruptedClean";
 }
 
 /** A cloud lab's main panel, in place of the network: its services once up, nothing while it

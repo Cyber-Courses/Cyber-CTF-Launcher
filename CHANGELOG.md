@@ -28,6 +28,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **An interrupted lab shows its network diagram**: what the interrupted start left behind,
+  under a note to re-run its setup or clean it up. Before, the page showed only that note until
+  the clean-up started.
+- **A stopped container engine has a Start button** on the Machine page, in place of Fix: it
+  starts the engine from its row, which then says how the start goes.
 - **In Light, the attack box's shell reads on its light background.** Its colours were a dark
   terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
   Light, keeps any text readable whatever colour a program asks for, and follows a change of
