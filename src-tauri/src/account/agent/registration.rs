@@ -12,7 +12,7 @@ use crate::account::{Context, api, auth};
 use crate::error::{Error, Result};
 use crate::platform::AppDirs;
 use crate::platform::policy::{self, Key};
-use crate::platform::sync::OwnedTask;
+use crate::platform::sync::{OwnedTask, every_pass, paced};
 use crate::runtime::server;
 
 /// Upserts this machine as the player's launcher agent and returns the server agent id.
@@ -102,18 +102,19 @@ fn heartbeat_agent(current: &Mutex<Option<Registration>>, user: Option<&str>) ->
     registration(current).as_ref().filter(|r| Some(r.user.as_str()) == user).map(|r| r.agent_id.clone())
 }
 
+/// How long the agent loop waits after a turn that panicked, before the next one.
+const AFTER_PANIC: Duration = Duration::from_secs(30);
+
 /// Heartbeats (~30s) for the current registration, on its own task: claiming and running a lab
 /// can block for a long time (a cloud launch waits on terraform apply, up to tens of minutes),
 /// and the machine must keep reporting that it's online for the whole launch, not drop offline
 /// while busy. It lives as long as what it returns is kept: the agent loop keeps it, so it ends
 /// (and is cancelled) with the loop.
 fn spawn_heartbeat(dirs: AppDirs, account: Context, current: &'static Mutex<Option<Registration>>) -> OwnedTask {
-    OwnedTask::spawn(async move {
-        loop {
-            beat(&dirs, &account, current).await;
-            tokio::time::sleep(Duration::from_secs(30)).await;
-        }
-    })
+    OwnedTask::spawn(every_pass(Duration::from_secs(30), move || {
+        let (dirs, account) = (dirs.clone(), account.clone());
+        async move { beat(&dirs, &account, current).await }
+    }))
 }
 
 /// One heartbeat for the registration in `current`, when it is for the account signed in now.
@@ -141,10 +142,12 @@ pub async fn run(deps: Deps) {
     }
     let current = &REGISTRATION;
     let _heartbeat = spawn_heartbeat(deps.dirs().clone(), deps.account().clone(), current);
-    loop {
-        let wait = cycle(&deps, current).await;
-        tokio::time::sleep(wait).await;
-    }
+    let deps = std::sync::Arc::new(deps);
+    paced(AFTER_PANIC, move || {
+        let deps = std::sync::Arc::clone(&deps);
+        async move { cycle(&deps, current).await }
+    })
+    .await;
 }
 
 /// One turn of the agent loop: registers (again) or forgets the registration as the session

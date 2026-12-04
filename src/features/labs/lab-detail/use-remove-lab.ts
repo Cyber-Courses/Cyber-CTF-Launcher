@@ -34,7 +34,7 @@ export async function removeLabFiles(t: T, lab: Lab) {
   try {
     const removed = await labRemove(lab.id);
     forgetLastRun(lab.id);
-    void (lab.imported ? refreshImported() : refreshStatus(lab, { fresh: true }));
+    void (lab.imported ? refreshImported({ fresh: true }) : refreshStatus(lab, { fresh: true }));
     if (removed.left.length) await sayRemoved(t, lab, removed);
   } catch (e) {
     tell(t("labs.uninstall.failed"))(e);
@@ -66,7 +66,7 @@ export function useRemoveLab(lab: Lab, onRemoved: () => void) {
       const removed = await labRemove(lab.id);
       forgetLastRun(lab.id);
       // Its row goes from the lists.
-      void refreshImported();
+      void refreshImported({ fresh: true });
       await sayRemoved(t, lab, removed);
       if (open.current === lab.id) onRemoved();
     } catch (e) {

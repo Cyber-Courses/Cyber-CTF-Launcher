@@ -8,6 +8,7 @@ use tauri::Manager;
 
 use crate::AppHandle;
 use crate::error::{Error, Result};
+use crate::platform::sync::every_pass;
 use crate::run_service::{LocalRunService, RECONCILE_EVERY, RUN_EVENT, Request, RunService};
 
 /// How long the app waits before following the runner service again once its stream ended.
@@ -54,17 +55,10 @@ pub(crate) fn start(app: &AppHandle) {
     // What another process asks of the runner service (an earlier run of the app, the command
     // line), told as it happens; followed again whenever the service's stream ends.
     let following = Arc::clone(&service);
-    tauri::async_runtime::spawn(async move {
-        loop {
-            following.follow_runner().await;
-            tokio::time::sleep(FOLLOW_AGAIN).await;
-        }
-    });
+    tauri::async_runtime::spawn(every_pass(FOLLOW_AGAIN, move || following.follow_runner()));
     // The watched labs' statuses, reconciled with what runs.
-    tauri::async_runtime::spawn(async move {
-        loop {
-            service.reconcile_once().await;
-            tokio::time::sleep(RECONCILE_EVERY).await;
-        }
-    });
+    tauri::async_runtime::spawn(every_pass(RECONCILE_EVERY, move || {
+        let service = Arc::clone(&service);
+        async move { service.reconcile_once().await }
+    }));
 }
