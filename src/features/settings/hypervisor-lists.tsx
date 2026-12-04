@@ -13,25 +13,33 @@ import { useT } from "@/lib/i18n";
 // The hypervisor setting's lists: the ready hypervisors to pick from, and the installed ones that
 // can't run VM labs yet, with what each needs.
 
-/** The ready hypervisors to pick from, with Automatic first when there are several. */
+/** The ready hypervisors to pick from, with Ask and Automatic first when there are several. */
 export function ReadyList({
   ready,
   effective,
+  asking,
   os,
   onChoose,
+  onAsk,
 }: {
   ready: ProviderStatus[];
   effective: Provider | null;
+  /** Each VM lab's start asks which one (`onAsk` chooses that). */
+  asking: boolean;
   os: string | undefined;
   onChoose: (p: Provider | null) => void;
+  onAsk: () => void;
 }) {
   const t = useT();
   return (
     <RadioList label={t("settings.hypervisor.title")} className="mt-3">
       {ready.length > 1 && (
+        <RadioRow compact selected={asking} onSelect={onAsk} title={t("settings.hypervisor.ask")} subtitle={t("settings.hypervisor.askNote")} />
+      )}
+      {ready.length > 1 && (
         <RadioRow
           compact
-          selected={effective === null}
+          selected={!asking && effective === null}
           onSelect={() => {
             onChoose(null);
           }}
@@ -43,7 +51,7 @@ export function ReadyList({
         <RadioRow
           key={h.provider}
           compact
-          selected={effective === h.provider || (ready.length === 1 && effective === null)}
+          selected={(!asking && effective === h.provider) || (ready.length === 1 && effective === null)}
           onSelect={() => {
             onChoose(h.provider);
           }}

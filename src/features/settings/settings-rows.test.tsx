@@ -17,7 +17,7 @@ import { must } from "@/components/test-support";
 import { openCustomImage, toggleFailingSharedFolder } from "@/features/settings/settings-test-kit";
 import { allowMyAccount } from "@/features/machine/machine-test-kit";
 import { getLocalePreference, setLocalePreference } from "@/lib/i18n";
-import { getAttackImage, getAutoAttackBox, getPortMode, getVmProvider, setAttackImage, setVmProvider } from "@/lib/settings";
+import { getAttackImage, getAutoAttackBox, getPortMode, getVmProvider, getVmProviderAsk, setAttackImage, setVmProvider } from "@/lib/settings";
 import type { ProviderStatus, SystemReport } from "@/lib/tauri";
 import { INSTALLS_OFF, INSTALLS_OFF_NOTE, hypervisorStatus, readyReport } from "@/test/fixtures";
 import { answersDialog, deployingOps, dialogsAsked, installTauri, stream, rejectWith, type Call } from "@/test/tauri";
@@ -336,7 +336,9 @@ describe("HypervisorRow", () => {
     expect(text()).toContain("Uses VirtualBox, the first ready hypervisor.");
     expect(text()).toContain("Ready · Vagrant add-on vagrant-vmware-desktop");
     const radios = () => screen.getAllByRole("radio");
-    expect(radios()[0].getAttribute("aria-checked")).toBe("true");
+    // Ask each time, Automatic, then one row per hypervisor.
+    expect(radios()).toHaveLength(4);
+    expect(screen.getByRole("radio", { name: /automatic/i }).getAttribute("aria-checked")).toBe("true");
     await user.click(screen.getByRole("radio", { name: /VMware Workstation/ }));
     expect(getVmProvider()).toBe("vmware_desktop");
     expect(props.onSaved).toHaveBeenCalledOnce();
@@ -344,6 +346,19 @@ describe("HypervisorRow", () => {
     await user.click(screen.getByRole("radio", { name: /automatic/i }));
     expect(getVmProvider()).toBeNull();
     expect(text()).toContain("run on VirtualBox");
+  });
+
+  it("asks at each VM lab's start when told to, until a hypervisor is picked again", async () => {
+    installTauri();
+    const user = userEvent.setup();
+    setVmProvider("virtualbox");
+    render(<HypervisorRow report={withProviders([hv({}), hv({ provider: "qemu" })])} {...props} />);
+    await user.click(screen.getByRole("radio", { name: /ask each time/i }));
+    expect([getVmProviderAsk(), getVmProvider()]).toEqual([true, null]);
+    expect(text()).toContain("Each VM lab asks which hypervisor to run on.");
+    expect(screen.getByRole("radio", { name: /automatic/i }).getAttribute("aria-checked")).toBe("false");
+    await user.click(screen.getByRole("radio", { name: /QEMU/ }));
+    expect([getVmProviderAsk(), getVmProvider()]).toEqual([false, "qemu"]);
   });
 
   it("falls back to automatic when the saved hypervisor is no longer ready", () => {

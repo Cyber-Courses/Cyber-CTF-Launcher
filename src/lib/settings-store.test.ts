@@ -37,6 +37,19 @@ describe("the settings' copy in a window", () => {
     expect(calls.find((c) => c.cmd === "settings_change")?.args).toEqual({ changes: [{ setting: "attackImage", value: "cyberctf/attack-box:latest" }] });
   });
 
+  it("keeps asking for the hypervisor and a saved one as one choice, as the core does", () => {
+    installTauri({ settings_change: () => new Promise(() => undefined) });
+    changeSettings({ setting: "vmProvider", value: "utm" });
+    expect(settingsNow()).toMatchObject({ vmProvider: "utm", vmProviderAsk: false });
+    changeSettings({ setting: "vmProviderAsk", value: true });
+    expect(settingsNow()).toMatchObject({ vmProvider: null, vmProviderAsk: true });
+    changeSettings({ setting: "vmProviderAsk", value: false });
+    expect(settingsNow()).toMatchObject({ vmProvider: null, vmProviderAsk: false });
+    changeSettings({ setting: "vmProvider", value: "qemu" });
+    changeSettings({ setting: "vmProviderAsk", value: false });
+    expect(settingsNow()).toMatchObject({ vmProvider: "qemu", vmProviderAsk: false });
+  });
+
   it("keeps a change the core refused for this window, logged", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     installTauri({ settings_change: rejects({ code: "other", message: "the launcher's store: read-only" }) });

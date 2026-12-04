@@ -7,6 +7,7 @@ export const SETTINGS_DEFAULTS: Settings = {
   "attackAuto": true,
   "attackDesktop": false,
   "vmProvider": null,
+  "vmProviderAsk": false,
   "dockerEngine": null,
   "portMode": null,
   "vmForm": null,

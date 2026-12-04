@@ -56,8 +56,8 @@
   },
   "deploy": {
     "inProgress": "In Arbeit",
-    "view": "Ansehen",
-    "running": "läuft"
+    "starting": "Startet gerade",
+    "view": "Ansehen"
   },
   "machine": {
     "title": "Dieser Rechner",

@@ -1,6 +1,6 @@
 "use client";
 
-import { Children } from "react";
+import { Children, createContext, use } from "react";
 import { cn } from "@/lib/class-names";
 import { useT } from "@/lib/i18n";
 
@@ -75,7 +75,16 @@ export function Choice({
   );
 }
 
+/** Inside a card already (one option's own row, not a grid of them): the action sits in that
+ *  card as it is, rather than as a second card within it. */
+export const ChoiceActionInCard = createContext(false);
+
 /** What to do for the selected option: install it, get it, or nothing (it's ready). */
 export function ChoiceAction({ children }: { children: React.ReactNode }) {
-  return <div className="surface-panel flex min-h-12 items-center justify-between gap-3 rounded-control px-3.5 py-2.5 text-left">{children}</div>;
+  const inCard = use(ChoiceActionInCard);
+  return (
+    <div className={cn("flex items-center justify-between gap-3 text-left", inCard ? "min-h-8" : "surface-panel min-h-12 rounded-control px-3.5 py-2.5")}>
+      {children}
+    </div>
+  );
 }

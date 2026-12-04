@@ -3,12 +3,13 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChoiceActionInCard } from "@/components/ui/choice-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { localHypervisors } from "@/features/machine/hypervisors";
 import { AddProviderPick, type Picked } from "@/features/machine/setup-steps/add-provider-pick";
 import { AddEngineRow, engineTarget } from "@/features/machine/setup-steps/add-engine-row";
-import { AddHypervisorRow, hypervisorTarget } from "@/features/machine/setup-steps/add-hypervisor-row";
+import { AddHypervisorRow, hypervisorInstalled, hypervisorTarget } from "@/features/machine/setup-steps/add-hypervisor-row";
 import { ProviderTest } from "@/features/machine/setup-steps/add-ready";
 import { enginesFor, type Engine } from "@/features/machine/setup-steps/engines";
 import { useEngineActions } from "@/features/machine/setup-steps/use-engine-actions";
@@ -36,12 +37,19 @@ function candidates(report: SystemReport): { engines: DockerEngine[]; hypervisor
   };
 }
 
-/** The window's steps, in order: pick a provider, add it, test it. */
-const STEPS = ["pick", "add", "test"] as const;
-type Step = (typeof STEPS)[number];
-const LEADS: Record<Step, MessageKey> = { pick: "machine.add.lead", add: "machine.add.howLead", test: "machine.add.testLead" };
+/** The window's steps, in order: pick a provider, add it, then for a hypervisor what Vagrant
+ *  needs to drive it (its own step, as in the first setup: each step's log is its own), test it. */
+type Step = "pick" | "add" | "vagrant" | "test";
+const ENGINE_STEPS: Step[] = ["pick", "add", "test"];
+const HYPERVISOR_STEPS: Step[] = ["pick", "add", "vagrant", "test"];
+const LEADS: Record<Step, MessageKey> = {
+  pick: "machine.add.lead",
+  add: "machine.add.howLead",
+  vagrant: "machine.add.vagrantLead",
+  test: "machine.add.testLead",
+};
 
-/** "Add a provider", in three steps as the first setup has them: pick one of what this machine can
+/** "Add a provider", in steps as the first setup has them: pick one of what this machine can
  *  run but doesn't have, then that provider's own way in (its install or vendor page, its log),
  *  then its test, and once it passes "Use by default". Nothing left to install: says so. The
  *  window fits each step, and centres it when made taller. The guided lab-type setup is the first
@@ -62,20 +70,26 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
   const nothing = engines.length === 0 && hypervisors.length === 0;
   const engine = picked?.kind === "engine" ? engines.find((e) => e.id === picked.id) : undefined;
   const hypervisor = picked?.kind === "hypervisor" ? hypervisors.find((p) => p.provider === picked.id) : undefined;
-  const at = STEPS.indexOf(step);
+  const steps = picked?.kind === "hypervisor" ? HYPERVISOR_STEPS : ENGINE_STEPS;
+  const at = steps.indexOf(step);
   const go = (to: Step) => () => {
     setStep(to);
   };
+  // Each step moves on once its own part is in: the provider, then (a hypervisor) Vagrant's.
+  const canContinue =
+    step === "pick" ? !!picked : step === "add" && hypervisor ? hypervisorInstalled(hypervisor, setup) : !!testTarget(report, setup, engine, hypervisor, null);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]">
       <main ref={main} className={cn("mx-auto my-auto flex w-full flex-col gap-5 px-6 pt-2 pb-6", step === "test" ? "max-w-4xl" : "max-w-2xl")}>
         <PageHeader title={<>{t.rich("machine.add.title", { em: (s) => <em>{s}</em> })}</>} lead={t(LEADS[step], { os })} />
-        {nothing ? <NothingLeft os={os} /> : <Progress at={at} />}
+        {nothing ? <NothingLeft os={os} /> : <Progress steps={steps} at={at} />}
         {!nothing && step === "pick" && <AddProviderPick report={report} engines={engines} hypervisors={hypervisors} picked={picked} onPick={setPicked} />}
-        {step === "add" && (
-          <Panel key={engine?.id ?? hypervisor?.provider} className="animate-rise-in">
-            {engine && <AddEngineRow engine={engine} report={report} setup={setup} />}
-            {hypervisor && <AddHypervisorRow p={hypervisor} report={report} setup={setup} />}
+        {(step === "add" || step === "vagrant") && (
+          <Panel key={`${step}-${engine?.id ?? hypervisor?.provider ?? ""}`} className="animate-rise-in">
+            <ChoiceActionInCard value>
+              {engine && <AddEngineRow engine={engine} report={report} setup={setup} />}
+              {hypervisor && <AddHypervisorRow p={hypervisor} report={report} setup={setup} part={step === "add" ? "install" : "vagrant"} />}
+            </ChoiceActionInCard>
           </Panel>
         )}
         <PendingInstallConsent installs={setup.installs} />
@@ -83,9 +97,9 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
         <Footer
           // A test running: it ends before the window moves (its VM or containers come down).
           busy={setup.busy || result === "running"}
-          onBack={at > 0 ? go(STEPS[at - 1]) : null}
-          onContinue={nothing || step === "test" ? null : go(STEPS[at + 1])}
-          canContinue={step === "pick" ? !!picked : !!testTarget(report, setup, engine, hypervisor, null)}
+          onBack={at > 0 ? go(steps[at - 1]) : null}
+          onContinue={nothing || step === "test" ? null : go(steps[at + 1])}
+          canContinue={canContinue}
           onClose={onClose}
         />
       </main>
@@ -158,10 +172,10 @@ function TestStep({
 
 /** Where the window is: one segment per step, filled up to the current one (as the first
  *  setup's). */
-function Progress({ at }: { at: number }) {
+function Progress({ steps, at }: { steps: Step[]; at: number }) {
   return (
     <div className="flex gap-1" aria-hidden>
-      {STEPS.map((s, n) => (
+      {steps.map((s, n) => (
         <div key={s} className={cn("h-1 flex-1 rounded-full transition-colors", n <= at ? "meter-fill" : "bg-border")} />
       ))}
     </div>

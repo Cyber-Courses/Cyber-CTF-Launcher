@@ -15,7 +15,9 @@
     },
     "language": "Idioma",
     "languageDescription": "El idioma del launcher. Sistema sigue el de tu ordenador.",
-    "languageSystem": "Sistema"
+    "languageSystem": "Sistema",
+    "networkDiagram": "Diagrama de red",
+    "networkDiagramDescription": "Dibuja las máquinas y redes de cada lab en su página. Algunos labs mantienen el suyo oculto."
   },
   "tabs": {
     "label": "Secciones de ajustes",
@@ -99,6 +101,9 @@
     "noneReady": "Ninguno de los hipervisores instalados puede ejecutar labs de VM todavía. Instala su complemento de Vagrant abajo.",
     "automatic": "Automático",
     "automaticNote": "Usa {name}, el primer hipervisor listo.",
+    "ask": "Preguntar cada vez",
+    "askNote": "Pregunta qué hipervisor antes de iniciar cada lab de VM aquí.",
+    "asking": "Cada lab de VM pregunta en qué hipervisor ejecutarse. La prueba de VM se ejecuta en {name}.",
     "readyPlugin": "Listo · complemento de Vagrant {plugin}",
     "readyBuiltIn": "Listo · integrado en Vagrant",
     "needsPlugin": "Instalado · necesita el complemento de Vagrant {plugin}",

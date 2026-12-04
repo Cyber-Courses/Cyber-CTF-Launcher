@@ -430,7 +430,9 @@
 
 /* ---- The drawing's entrance, once laid out ----
    The machines and the attack box come in one after another (each node's --enter, its place
-   left to right and top to bottom), the networks' links drawn just after them. */
+   left to right and top to bottom), the networks' links drawn just after them. A card is never
+   scaled on its way in: React Flow measures where a card's handles are from what is on screen,
+   and one measured mid-scale leaves its links starting short of their dots. */
 .topology-ready .react-flow__node-computer,
 .topology-ready .react-flow__node-attacker,
 .topology-ready .react-flow__node-bridge {
@@ -445,7 +447,6 @@
   from {
     opacity: 0;
     translate: 0 0.5rem;
-    scale: 0.96;
   }
 }
 @keyframes link-in {
@@ -583,6 +584,10 @@
 .topology-handle:hover {
   background: var(--foreground);
 }
+/* Labels sit over every link, the ones drawn over the cards included (published ports). */
+.react-flow__edgelabel-renderer {
+  z-index: 2;
+}
 .edge-label {
   position: absolute;
   padding: 0.1875rem 0.4375rem;
@@ -603,8 +608,11 @@
   width: 100%;
   height: 100%;
 }
-.hostport-handle {
+/* Anchors for links, never drawn: a published port's row, a machine's bottom. */
+.hostport-handle,
+.anchor-handle {
   opacity: 0;
+  pointer-events: none;
 }
 .port-tab {
   position: absolute;
