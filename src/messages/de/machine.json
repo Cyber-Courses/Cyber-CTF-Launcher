@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": " (automatisch, in den Einstellungen änderbar)",
-      "vagrantMissing": "Vagrant oder das Vagrant-Plugin des Hypervisors fehlt."
+      "vagrantMissing": "Vagrant oder das Vagrant-Plugin des Hypervisors fehlt.",
+      "kvmHeld": "KVM belegt die Virtualisierung der CPU: Beheben teilt sie mit VirtualBox."
     },
     "details": "Details",
     "detail": {

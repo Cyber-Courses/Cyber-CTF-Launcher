@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": " (automatic, change in Settings)",
-      "vagrantMissing": "Vagrant or the hypervisor's Vagrant plugin is missing."
+      "vagrantMissing": "Vagrant or the hypervisor's Vagrant plugin is missing.",
+      "kvmHeld": "KVM holds the CPU's virtualization: Fix lets VirtualBox share it."
     },
     "details": "Details",
     "detail": {

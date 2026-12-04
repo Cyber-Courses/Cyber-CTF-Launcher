@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": " (automatique, modifiable dans Réglages)",
-      "vagrantMissing": "Vagrant ou le plugin Vagrant de l'hyperviseur est manquant."
+      "vagrantMissing": "Vagrant ou le plugin Vagrant de l'hyperviseur est manquant.",
+      "kvmHeld": "KVM monopolise la virtualisation du processeur : Corriger la partage avec VirtualBox."
     },
     "details": "Détails",
     "detail": {

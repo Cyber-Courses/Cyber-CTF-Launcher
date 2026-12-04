@@ -69,7 +69,8 @@
     },
     "vm": {
       "automatic": " (automático, cámbialo en Ajustes)",
-      "vagrantMissing": "Falta Vagrant o el plugin de Vagrant del hipervisor."
+      "vagrantMissing": "Falta Vagrant o el plugin de Vagrant del hipervisor.",
+      "kvmHeld": "KVM acapara la virtualización de la CPU: Arreglar la comparte con VirtualBox."
     },
     "details": "Detalles",
     "detail": {
