@@ -277,16 +277,32 @@ describe("AboutSection", () => {
     expect(text()).not.toContain("Copied");
   });
 
+  it("offers the tutorial again once it was done or skipped", async () => {
+    installTauri();
+    localStorage.setItem("cyberctf.tutorial", "done");
+    const user = userEvent.setup();
+    render(<AboutSection version="1" report={null} agent={null} updates="inApp" />);
+    expect(screen.getByText("Offer the guided first lab again, on Overview.")).toBeTruthy();
+    await user.click(button(/^\s*Reset$/));
+    expect(localStorage.getItem("cyberctf.tutorial")).toBeNull();
+    // Nothing left to reset: it says where the offer is.
+    expect(screen.getByText("It is offered on Overview.")).toBeTruthy();
+    expect(button(/^\s*Reset$/).hasAttribute("disabled")).toBe(true);
+  });
+
   it("replays the onboarding in the main window", async () => {
     installTauri();
     const heard = vi.fn();
     await listen("cyberctf:replay-onboarding", heard);
     markOnboarded();
+    localStorage.setItem("cyberctf.tutorial", "dismissed");
     const user = userEvent.setup();
     render(<AboutSection version="1" report={null} agent={null} updates="inApp" />);
     await user.click(button(/replay/i));
     await flush();
     expect(readOnboarded()).toBe(false);
+    // The tutorial, part of the first run, is offered again with it.
+    expect(localStorage.getItem("cyberctf.tutorial")).toBeNull();
     expect(heard).toHaveBeenCalledOnce();
   });
 });

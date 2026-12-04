@@ -1,7 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { oneOf, readStored, storedValueWatch, writeStored } from "@/lib/local-store";
+import { oneOf, readStored, writeStored } from "@/lib/local-store";
+import { TUTORIAL_KEY, tutorialWatch } from "@/lib/tutorial-flag";
 import { tutorialPrepare, tutorialStart } from "@/lib/tauri";
 import { tell } from "@/lib/failure";
 import { translate } from "@/lib/i18n";
@@ -16,7 +17,7 @@ import { refreshImported } from "@/features/labs/imported-labs";
 /** The first lab's id: the lab shipped in the app, imported under its name (`first-lab`). */
 export const TUTORIAL_LAB = "local-first-lab";
 
-const KEY = "cyberctf.tutorial";
+const KEY = TUTORIAL_KEY;
 /** What is saved: the tour's steps in their order (the Labs list, the lab's Start, its page's
  *  parts, the attack box's shell, the flag, how it was deployed, how a lab ends), then how the
  *  tutorial ended. */
@@ -27,7 +28,7 @@ type Saved = (typeof SAVED)[number];
 export type TutorialStage = "idle" | "starting" | Saved;
 export type Tutorial = { stage: TutorialStage; /** The deploy's last log line, while starting. */ line: string | null };
 
-const { subscribe, changed } = storedValueWatch(KEY);
+const { subscribe, changed } = tutorialWatch;
 let starting: { line: string | null } | null = null;
 let shown: Tutorial | null = null;
 

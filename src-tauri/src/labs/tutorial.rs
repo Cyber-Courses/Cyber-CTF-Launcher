@@ -90,6 +90,10 @@ mod tests {
     async fn installed_it_is_listed_with_the_imported_labs_before_it_ever_started() {
         let data = tempfile::tempdir().unwrap();
         let dirs = AppDirs::new(Some(data.path().to_owned()), None);
+        // Off the real machine: its tools and networks aren't this test's (a runner's own
+        // networks took every room the lab could have).
+        let _tools = crate::runtime::providers::testing::no_tools();
+        crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&dirs).unwrap());
         install(&dirs).await.unwrap();
         let listed = crate::labs::imported::list(&dirs).unwrap();
         assert_eq!(listed.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), [LAB_ID]);
