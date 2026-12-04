@@ -46,8 +46,8 @@ You can come back to any step later from the **Machine** page.
 
 ## 4. Start a lab
 
-New to labs? The setup's last step offers **Do your first lab**, and so does **Overview** until
-you take it or turn it down. It puts a small lab that ships with the launcher (one web server,
+New to labs? The setup's last step offers **Do your first lab**, and so do **Overview** and
+**Labs** until you take it or turn it down. It puts a small lab that ships with the launcher (one web server,
 in Docker, no account needed) in **Labs** and lights each step in turn: the lab's row, its
 **Start**, its network, the attack box and its shell, the objective where you paste the flag,
 how it was deployed, and Pause and Delete. **Skip tutorial** ends it at any step.

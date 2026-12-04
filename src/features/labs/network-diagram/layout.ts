@@ -7,10 +7,14 @@ import { Topology } from "@/features/labs/network-diagram/topology";
 
 // ELK layout of the topology; published ports are placed after it, along the card's bottom edge.
 
+/** A published-port tab as drawn ("localhost:51198" and its icon), and the least room left
+ *  between two of them, in pixels. */
+const PORT_TAB_WIDTH = 146;
+const PORT_TAB_MARGIN = 20;
 /** The room one published-port tab takes along the bottom row, in layout units. The tab is
- *  drawn at its own size (~120px with a gap) whatever the zoom, so the slot is sized for the
- *  smallest zoom the diagram is drawn at. */
-export const PORT_TAB_SLOT = Math.ceil(128 / MIN_ZOOM);
+ *  drawn at its own size whatever the zoom, so the slot is sized for the smallest zoom the
+ *  diagram is drawn at: two tabs never touch. */
+export const PORT_TAB_SLOT = Math.ceil((PORT_TAB_WIDTH + PORT_TAB_MARGIN) / MIN_ZOOM);
 /** A published-port lane beside its card: the first one this far out, the next ones a step further. */
 const LANE_GAP = 14;
 const LANE_STEP = 10;
@@ -144,8 +148,8 @@ function readLayout(out: ElkNode, laneRoom: (id: string) => number) {
 type Placed = { e: Edge<LinkData>; m: Box; x: number; w: number; h: number; start?: Pt; lane: number };
 
 /**
- * Where each published port's tab goes along the bottom row. Each tab is ~112px wide ("localhost:51198"
- * plus its icon) and is drawn centred on its anchor, so anchors need a tab's width between them,
+ * Where each published port's tab goes along the bottom row. Each tab is drawn centred on its
+ * anchor, so anchors need a tab's width and a margin between them,
  * under one machine and across neighbouring machines alike: centred under its machine, then
  * pushed right along the row wherever it would overlap the previous one.
  */

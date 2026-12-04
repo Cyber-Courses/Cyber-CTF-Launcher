@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/toaster";
-import { TutorialOffer } from "@/features/tutorial/tutorial-offer";
+import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
 import { bubblePlace } from "@/features/tutorial/tour-parts";
 import { TutorialObjectives, TutorialStart } from "@/features/labs/first-lab/first-lab-parts";
 import { TUTORIAL_LAB, setTutorial, startTutorialLab, useTutorial } from "@/features/labs/first-lab/tutorial-store";
@@ -86,7 +86,7 @@ afterEach(() => {
   });
 });
 
-describe("the tutorial's offer on Home", () => {
+describe("the tutorial's offer, on Home and above the Labs list", () => {
   it("offers the first lab until it is turned down", async () => {
     installTauri();
     render(<TutorialOffer dockerReady onOpenLabs={() => {}} />);

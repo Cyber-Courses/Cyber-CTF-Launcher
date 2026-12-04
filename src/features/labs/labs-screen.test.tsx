@@ -111,6 +111,16 @@ describe("Labs list", () => {
     expect(onLogin).toHaveBeenCalledTimes(1);
   });
 
+  it("offers the tutorial above the list, until it is taken or turned down", async () => {
+    installTauri(idle);
+    render(<Labs {...props} />);
+    await flush(80);
+    expect(screen.getByText("Do your first lab")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start the tutorial/ }).hasAttribute("disabled")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: /Not now/ }));
+    expect(screen.queryByText("Do your first lab")).toBeNull();
+  });
+
   it("says when no lab is published yet", async () => {
     installTauri({ ...idle, api_query: (a) => (String(a?.operation).includes("labs") ? { labs: [] } : {}), running_labs: () => [] });
     render(<Labs {...props} loggedIn={false} />);
