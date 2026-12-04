@@ -6,62 +6,45 @@ import { StatusDot } from "@/components/ui/status-pill";
 import { StepRow } from "@/features/machine/step-row";
 import type { Lab } from "@/features/labs/use-labs";
 import { operationLabel } from "@/features/labs/runs/operations";
-import { machineLabel, prettyLabId } from "@/lib/format";
+import { prettyLabId } from "@/lib/format";
 import type { ActiveOperation } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 
-/** The second column of the Overview: what is being deployed right now, step by step. */
+/** The second column of the Overview: the labs with an operation in flight, one row each, as
+ *  Running now lists the labs that are up. "Starting now" while they are all starting. */
 export function DeployPanel({ ops, labs, onOpen }: { ops: ActiveOperation[]; labs: Lab[]; onOpen: (slug: string) => void }) {
   const t = useT();
-  const one = ops.length === 1 ? ops[0] : null;
-  const labOf = (id: string) => labs.find((l) => l.id === id);
-  // The lab's title; its id made readable while the catalogue isn't in (offline).
-  const titleOf = (id: string) => labOf(id)?.title ?? prettyLabId(id);
-  const oneLab = one ? labOf(one.labId) : undefined;
+  const starting = ops.every((o) => o.op === "launch");
   return (
     <Panel>
       <PanelHeader
         title={
           <>
             <StatusDot tone="warn" pulse />
-            <span className="truncate">{one ? titleOf(one.labId) : t("home.deploy.inProgress")}</span>
+            <span className="truncate">{t(starting ? "home.deploy.starting" : "home.deploy.inProgress")}</span>
           </>
         }
-        meta={one ? operationLabel(one) : t("home.running.labs", { count: ops.length })}
-        action={
-          oneLab && (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                onOpen(oneLab.slug);
-              }}
-            >
-              {t("home.deploy.view")}
-            </Button>
-          )
-        }
+        meta={<span className="tabular-nums">{t("home.running.labs", { count: ops.length })}</span>}
       />
       <div className="py-1.5">
         {ops.map((o) => (
-          // With one operation, the header names its lab and links to it; with more, each row does.
-          <OperationRow key={o.labId} op={o} lab={one ? undefined : (labOf(o.labId) ?? null)} title={titleOf(o.labId)} onOpen={onOpen} />
+          <OperationRow key={o.labId} op={o} lab={labs.find((l) => l.id === o.labId)} onOpen={onOpen} />
         ))}
       </div>
     </Panel>
   );
 }
 
-/** One operation in flight, at its step: with its lab's title and a link to it, unless `lab` is
- *  undefined (the header has them); `lab` null is one the catalogue doesn't have (no link). */
-function OperationRow({ op, lab, title, onOpen }: { op: ActiveOperation; lab: Lab | null | undefined; title: string; onOpen: (slug: string) => void }) {
+/** One lab with an operation in flight: its title (its id made readable while the catalogue
+ *  isn't in: offline), the step it is at, the operation, and a link to it when it is known. */
+function OperationRow({ op, lab, onOpen }: { op: ActiveOperation; lab: Lab | undefined; onOpen: (slug: string) => void }) {
   const t = useT();
   return (
     <StepRow
       state="run"
-      label={op.step ?? operationLabel(op)}
-      detail={lab === undefined ? undefined : title}
-      meta={op.machine ? machineLabel(op.machine) : t("home.deploy.running")}
+      label={lab?.title ?? prettyLabId(op.labId)}
+      detail={op.step ?? undefined}
+      meta={operationLabel(op)}
       action={
         lab && (
           <Button

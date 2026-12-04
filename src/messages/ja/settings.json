@@ -15,7 +15,9 @@
     },
     "language": "言語",
     "languageDescription": "ランチャーの表示言語です。「システム」を選ぶとコンピューターの設定に従います。",
-    "languageSystem": "システム"
+    "languageSystem": "システム",
+    "networkDiagram": "ネットワーク図",
+    "networkDiagramDescription": "各ラボのページにマシンとネットワークを描きます。図を非表示にしているラボもあります。"
   },
   "tabs": {
     "label": "設定のセクション",
@@ -99,6 +101,9 @@
     "noneReady": "インストール済みのハイパーバイザーでは、まだ VM ラボを実行できません。下記から Vagrant アドオンをインストールしてください。",
     "automatic": "自動",
     "automaticNote": "最初に準備ができたハイパーバイザー {name} を使用します。",
+    "ask": "毎回確認する",
+    "askNote": "このマシンで VM ラボを起動する前に、使うハイパーバイザーを確認します。",
+    "asking": "VM ラボは起動のたびに使うハイパーバイザーを確認します。VM テストは {name} で実行されます。",
     "readyPlugin": "準備完了 · Vagrant アドオン {plugin}",
     "readyBuiltIn": "準備完了 · Vagrant に内蔵",
     "needsPlugin": "インストール済み · Vagrant アドオン {plugin} が必要",

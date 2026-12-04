@@ -101,6 +101,12 @@
     "defaultHint": "Cada serviço na sua própria porta, como o CTFd em :8000.",
     "defaultWarning": "Uma porta pode já estar em uso por outro app; a inicialização então para e indica o que a está usando."
   },
+  "hypervisorAsk": {
+    "question": "Em qual hipervisor {title} deve rodar?",
+    "where": "As VMs dele iniciam nesta máquina.",
+    "remember": "Usar este em todos os labs de VM",
+    "list": "Hipervisores prontos"
+  },
   "deploy": {
     "ops": {
       "resume": {

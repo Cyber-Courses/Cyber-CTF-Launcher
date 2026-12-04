@@ -56,8 +56,8 @@
   },
   "deploy": {
     "inProgress": "進行中",
-    "view": "表示",
-    "running": "実行中"
+    "starting": "起動中",
+    "view": "表示"
   },
   "machine": {
     "title": "このマシン",

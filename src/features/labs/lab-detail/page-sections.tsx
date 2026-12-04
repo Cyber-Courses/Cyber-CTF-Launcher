@@ -21,6 +21,7 @@ import type { LabDetailProps, LabPage } from "@/features/labs/lab-detail/use-lab
 import { ObjectivesLoading, ObjectivesPanel } from "@/features/labs/objectives/objectives-panel";
 import { ReadOnlyObjectives } from "@/features/labs/objectives/read-only-objectives";
 import { useStartAfterSignIn } from "@/features/labs/lab-detail/use-start-after-sign-in";
+import { useShowNetworkDiagram } from "@/lib/network-diagram-pref";
 import { useT } from "@/lib/i18n";
 
 // A lab's page: the header's actions, its notices, the deployment and the main column's panels.
@@ -165,16 +166,19 @@ export function LabDeployment({ page }: { page: LabPage }) {
   );
 }
 
-/** What the network panel shows (see networkView); a cloud lab has none. */
-export function labNetworkView(page: LabPage, p: LabDetailProps) {
+/** What the network panel shows (see networkView); none for a cloud lab, a lab that asks for its
+ *  network not to be drawn, or a player who turned the diagram off (`shown`, from Settings). */
+export function labNetworkView(page: LabPage, p: LabDetailProps, shown: boolean) {
   const { status } = p;
   const { busy } = page;
+  if (!shown || p.lab.hideNetworkDiagram === true) return "none";
   return page.s.isCloud ? "none" : networkView(page.s, { busy, acting: page.acting, hasMachines: !!status && status.machines.length > 0 });
 }
 
 /** The network panel: the diagram, or the note in its place. */
 export function LabNetwork({ page, props: p, meta }: { page: LabPage; props: LabDetailProps; meta: string }) {
-  const view = labNetworkView(page, p);
+  const [shown] = useShowNetworkDiagram();
+  const view = labNetworkView(page, p, shown);
   if (view === "none") return null;
   return (
     <Dimmed on={removing(page.s)}>

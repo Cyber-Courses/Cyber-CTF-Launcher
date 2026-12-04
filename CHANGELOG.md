@@ -6,8 +6,30 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The network diagram can be turned off**: Settings → Appearance → Network diagram. Lab pages
+  then leave it out. A lab can also keep its own diagram hidden, when finding the machines is part
+  of the exercise; that needs the catalogue to say so.
+
+- **The hypervisor for VM labs can be asked at each start**: Settings → Labs → Hypervisor for VM
+  labs → Ask each time. A VM lab's start on this machine then asks which ready hypervisor to run
+  on; "Use this for every VM lab" in that question saves the pick and stops the asking.
+
 ### Changed
 
+- **A network's frame follows its machines in the diagram**: drag a machine and its network's
+  frame grows to keep it inside. With several networks, a frame stops before it would cover
+  another network or a machine that isn't on it. A machine stays inside the drawing, the view no
+  longer slides while one is dragged, and a click no longer changes what is drawn on top.
+- **A published port's link starts from the middle of its dot** and is drawn over its card, its
+  label always over the line.
+- **The Overview lists labs that are starting in a "Starting now" card**, one row per lab as
+  Running now has them ("In progress" when an operation isn't a start).
+- **Adding a hypervisor has a step for Vagrant**, as the first setup does: the hypervisor's
+  install and its log on one step, Vagrant and its add-on with theirs on the next.
+- **Adding a provider that comes from its vendor's site shows one card**, not a card inside a
+  card.
 - **The labs list no longer repeats "Start your container engine" on each row** while the engine
   is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
   needs only for what's missing (no engine installed, no permission, no hypervisor).
