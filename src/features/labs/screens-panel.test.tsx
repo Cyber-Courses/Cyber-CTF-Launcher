@@ -74,6 +74,8 @@ describe("the screens panel", () => {
     expect(screen.getByRole("button", { name: "Open dc01's screen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open dc01 in VirtualBox" }).textContent).toContain("Open in VirtualBox");
     expect(screen.queryByRole("button", { name: "Open ws01 in VirtualBox" })).toBeNull();
+    // No screen here, but its app opens it: the button alone, not why there's no screen.
+    expect(screen.queryByText(/no console set up/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open mac in Parallels Desktop" }));
     expect(onOpenNative).toHaveBeenCalledWith("mac");
   });
