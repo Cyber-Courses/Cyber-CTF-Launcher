@@ -49,10 +49,10 @@ export function DetailsPanel({
         {cost && <KeyValue k={t("labs.detail.estimatedCost")}>{cost}</KeyValue>}
         {!binds.length && url && (
           <KeyValue k={t("labs.detail.address")}>
-            {/* Shown without the scheme and the trailing slash, so it stays on one line; the full
-                URL is what is copied. */}
-            <span className="inline-flex items-center gap-1.5">
-              <CopyValue text={url} label={url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
+            {/* Shown without the scheme and the trailing slash, never broken: Open goes under it
+                when the card is too narrow for both. The full URL is what is copied. */}
+            <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <CopyValue text={url} label={url.replace(/^https?:\/\//, "").replace(/\/$/, "")} className="[&>span]:break-normal [&>span]:whitespace-nowrap" />
               <OpenInBrowser url={url} what={url} />
             </span>
           </KeyValue>
