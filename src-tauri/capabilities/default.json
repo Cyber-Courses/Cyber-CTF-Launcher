@@ -25,6 +25,8 @@
     "dialog:allow-save",
     "dialog:allow-message",
     "core:window:allow-set-theme",
+    "core:window:allow-set-focus",
+    "core:window:allow-request-user-attention",
     "main-window"
   ]
 }
