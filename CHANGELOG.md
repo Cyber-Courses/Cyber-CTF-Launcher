@@ -40,6 +40,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **A lab whose attack box starts with it shows the box's step at once.** Once its machines were
+  up, a launch read the run twice more (where it is reachable, for the website alone, and whether
+  the box was in), a minute and more each on Hyper-V, before the box's step showed: the page said
+  "Starting" under green steps. The box's step now follows the lab's own steps right away.
+- **A declined Hyper-V port relay prompt** reads as Hyper-V's elevation refused, with what to do,
+  instead of Vagrant's output.
 - **A lab's page no longer jumps back to its top.** Opening guided mode, answering or revealing a
   hint moved the keyboard focus back to the page's title, which scrolled the page up and took the
   focus from the field being typed in.

@@ -449,7 +449,8 @@ async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Outp
             let line = |l: String| log(l);
             let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, &env.ctx.github, env.account, launch, &line).await?;
             let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
-            let up = crate::labs::run(dirs, &env.ctx.github, launch, place.destination(), line);
+            // Not where the lab is reachable (a read of the run the website alone asks for).
+            let up = crate::labs::start(dirs, &env.ctx.github, launch, place.destination(), line);
             Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
         }
         Request::LaunchLocal { lab_id, src } => {
@@ -500,12 +501,15 @@ async fn with_attack_box(env: Env<'_>, id: &str, runtime: Runtime, log: Log) {
             return;
         }
     };
+    // Whether the box can go in and isn't in already: the run's record and the lab's files say,
+    // not a read of the run (a minute and more on Hyper-V, every VM asked), so the box's step
+    // shows as soon as the lab is up instead of after a silent read under green steps.
     let status = async || {
         let dir = lab_dir(dirs, id)?;
-        match attack_box::locate(dirs, &dir, id, runtime).await? {
-            Some(placed) => placed.status().await,
-            None => Ok(attack_box::AttackStatus::default()),
-        }
+        Ok(match attack_box::locate(dirs, &dir, id, runtime).await? {
+            Some(_) => attack_box::AttackStatus { reachable: true, added: attack_box::added(&dir)?, ..attack_box::AttackStatus::default() },
+            None => attack_box::AttackStatus::default(),
+        })
     };
     let attach = async |pick: AttachPick| Box::pin(attach_box(env, id, runtime, pick, Arc::clone(&log))).await;
     auto_attack_box(&settings, status, attach, &|l| log(l)).await;
