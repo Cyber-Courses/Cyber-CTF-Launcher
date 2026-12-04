@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Change, PortMode, Settings, TestRecord, TestResult, VmForm, settings_change, settings_get};
+use super::{Change, PortMode, Settings, ShellTerminal, TestRecord, TestResult, VmForm, settings_change, settings_get};
 use crate::machine::system::docker::Engine;
 use crate::runtime::placement::Placement;
 use crate::runtime::providers::Provider;
@@ -17,7 +17,7 @@ fn a_player_who_chose_nothing_gets_the_defaults() {
     let t = TestApp::new();
     let s = settings_get(&t.dirs()).unwrap();
     assert_eq!(s, Settings::default());
-    assert!(s.attack_auto && !s.attack_desktop, "the box starts with each lab, headless");
+    assert!(s.attack_auto && !s.attack_desktop && s.attack_shell == ShellTerminal::App, "the box starts with each lab, headless, its shell in the app");
     assert_eq!((s.attack_image, s.vm_provider, s.docker_engine, s.port_mode, s.vm_form), (None, None, None, None, None));
 }
 
@@ -29,6 +29,7 @@ fn each_setting_is_kept_and_none_puts_it_back_to_its_default() {
         Change::AttackImage(Some("kalilinux/kali-rolling".into())),
         Change::AttackAuto(false),
         Change::AttackDesktop(true),
+        Change::AttackShell(ShellTerminal::System),
         Change::VmProvider(Some(Provider::Utm)),
         Change::DockerEngine(Some(Engine::Orbstack)),
         Change::PortMode(Some(PortMode::Default)),
@@ -37,7 +38,7 @@ fn each_setting_is_kept_and_none_puts_it_back_to_its_default() {
     settings_change(&dirs, &set).unwrap();
     let s = settings_get(&dirs).unwrap();
     assert_eq!(s.attack_image.as_deref(), Some("kalilinux/kali-rolling"));
-    assert!(!s.attack_auto && s.attack_desktop);
+    assert!(!s.attack_auto && s.attack_desktop && s.attack_shell == ShellTerminal::System);
     assert_eq!(
         (s.vm_provider, s.docker_engine, s.port_mode, s.vm_form),
         (Some(Provider::Utm), Some(Engine::Orbstack), Some(PortMode::Default), Some(VmForm::Vms))

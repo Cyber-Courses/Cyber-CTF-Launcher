@@ -3,13 +3,14 @@ import type { DockerEngine } from "./DockerEngine";
 import type { LabPlacement } from "./LabPlacement";
 import type { PortMode } from "./PortMode";
 import type { Provider } from "./Provider";
+import type { ShellTerminal } from "./ShellTerminal";
 import type { TestRecord } from "./TestRecord";
 import type { VmForm } from "./VmForm";
 
 /**
  * One change to the settings. `null` (`None`) puts an optional setting back to its default.
  */
-export type Change = { "setting": "attackImage", "value": string | null } | { "setting": "attackAuto", "value": boolean } | { "setting": "attackDesktop", "value": boolean } | { "setting": "vmProvider", "value": Provider | null } | { "setting": "vmProviderAsk", "value": boolean } | { "setting": "dockerEngine", "value": DockerEngine | null } | { "setting": "portMode", "value": PortMode | null } | { "setting": "vmForm", "value": VmForm | null } | { "setting": "selfTest", "value": { 
+export type Change = { "setting": "attackImage", "value": string | null } | { "setting": "attackAuto", "value": boolean } | { "setting": "attackDesktop", "value": boolean } | { "setting": "attackShell", "value": ShellTerminal } | { "setting": "vmProvider", "value": Provider | null } | { "setting": "vmProviderAsk", "value": boolean } | { "setting": "dockerEngine", "value": DockerEngine | null } | { "setting": "portMode", "value": PortMode | null } | { "setting": "vmForm", "value": VmForm | null } | { "setting": "selfTest", "value": { 
 /**
  * The kind, or the kind and the engine or hypervisor.
  */

@@ -8,6 +8,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
+  In your terminal. Open attacker shell then opens the system's terminal app instead of the
+  launcher's shell window, which stays the default.
+
 - **The network diagram can be turned off**: Settings → Appearance → Network diagram. Lab pages
   then leave it out. A lab can also keep its own diagram hidden, when finding the machines is part
   of the exercise; that needs the catalogue to say so.

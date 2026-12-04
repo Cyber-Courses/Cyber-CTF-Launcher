@@ -91,6 +91,14 @@
     "autoStart": "Démarrer l'attack box avec le lab",
     "autoStartDescription": "La démarre dès qu'un lab tourne sur cette machine : le conteneur pour un lab conteneur, la VM à côté d'un lab VM. Vous pouvez toujours la démarrer ou l'arrêter depuis le lab.",
     "invalidImage": "Utilisez un nom d'image simple comme registry/name:tag : lettres, chiffres et . _ - / : @ uniquement, sans tiret au début.",
+    "shell": {
+      "title": "Shell de la machine d'attaque",
+      "description": "Où « Ouvrir le shell attaquant » ouvre le shell de la machine.",
+      "app": "Dans l'application",
+      "appNote": "La fenêtre de shell du lanceur. Rien à configurer.",
+      "system": "Dans votre terminal",
+      "systemNote": "Le terminal de votre système : Terminal sur Mac, Windows Terminal, ou celui de votre bureau Linux."
+    },
     "desktop": {
       "title": "Bureau de la VM d'attaque",
       "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur est toujours sans interface. S'applique aux machines ajoutées à partir de maintenant : une machine déjà dans un lab reste telle qu'elle a été créée jusqu'à ce qu'elle soit retirée puis ajoutée à nouveau.",

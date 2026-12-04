@@ -29,6 +29,17 @@ pub enum PortMode {
     Default,
 }
 
+/// Where the attack box's shell opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ShellTerminal {
+    /// The app's own shell window.
+    #[default]
+    App,
+    /// The system's terminal app.
+    System,
+}
+
 /// The form a dual-form lab (containers or VMs) takes here, saved by "don't ask again".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +80,8 @@ pub struct Settings {
     pub attack_auto: bool,
     /// A VM attack box gets Kali's desktop (off by default: a shell is enough).
     pub attack_desktop: bool,
+    /// Where the attack box's shell opens (the app's own shell window by default).
+    pub attack_shell: ShellTerminal,
     /// The hypervisor VM labs run on here; none picks one.
     pub vm_provider: Option<Provider>,
     /// A VM lab's start here asks which ready hypervisor to run on, each time (off by default).
@@ -99,6 +112,7 @@ impl Default for Settings {
             attack_image: None,
             attack_auto: true,
             attack_desktop: false,
+            attack_shell: ShellTerminal::App,
             vm_provider: None,
             vm_provider_ask: false,
             docker_engine: None,
@@ -122,6 +136,8 @@ pub enum Change {
     AttackAuto(bool),
     /// A VM attack box gets Kali's desktop.
     AttackDesktop(bool),
+    /// Where the attack box's shell opens.
+    AttackShell(ShellTerminal),
     /// The hypervisor VM labs run on here: one of this machine's, never a server or a cloud.
     VmProvider(Option<Provider>),
     /// Ask which hypervisor at each VM lab's start here. On, it forgets the saved hypervisor;
@@ -164,6 +180,7 @@ mod key {
     pub(super) const ATTACK_IMAGE: &str = "attack_box.image";
     pub(super) const ATTACK_AUTO: &str = "attack_box.auto";
     pub(super) const ATTACK_DESKTOP: &str = "attack_box.desktop";
+    pub(super) const ATTACK_SHELL: &str = "attack_box.shell";
     pub(super) const VM_PROVIDER: &str = "labs.vm_provider";
     pub(super) const VM_PROVIDER_ASK: &str = "labs.vm_provider_ask";
     pub(super) const DOCKER_ENGINE: &str = "labs.docker_engine";
@@ -207,6 +224,7 @@ pub(crate) fn load(conn: &Connection) -> Result<Settings> {
         attack_image: lenient::<String>(conn, key::ATTACK_IMAGE)?.filter(|i| !follows_default(i)),
         attack_auto: lenient(conn, key::ATTACK_AUTO)?.unwrap_or(d.attack_auto),
         attack_desktop: lenient(conn, key::ATTACK_DESKTOP)?.unwrap_or(d.attack_desktop),
+        attack_shell: lenient(conn, key::ATTACK_SHELL)?.unwrap_or(d.attack_shell),
         vm_provider: lenient::<Provider>(conn, key::VM_PROVIDER)?.filter(|p| !p.is_remote()),
         vm_provider_ask: lenient(conn, key::VM_PROVIDER_ASK)?.unwrap_or(d.vm_provider_ask),
         docker_engine: lenient(conn, key::DOCKER_ENGINE)?,
@@ -256,6 +274,7 @@ fn apply(conn: &Connection, change: &Change) -> Result<()> {
         }
         Change::AttackAuto(on) => kv::set(conn, key::ATTACK_AUTO, Some(on)),
         Change::AttackDesktop(on) => kv::set(conn, key::ATTACK_DESKTOP, Some(on)),
+        Change::AttackShell(terminal) => kv::set(conn, key::ATTACK_SHELL, Some(terminal)),
         Change::VmProvider(provider) => {
             if let Some(p) = provider.filter(|p| p.is_remote()) {
                 return Err(Error::Invalid(format!("{} isn't a hypervisor of this machine", p.label())));

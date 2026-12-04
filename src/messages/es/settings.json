@@ -91,6 +91,14 @@
     "autoStart": "Iniciar la máquina de ataque con el lab",
     "autoStartDescription": "La inicia en cuanto un lab está activo en esta máquina: el contenedor en un lab de contenedores, la VM junto a un lab de VM. Aun así puedes iniciarla o detenerla desde el lab.",
     "invalidImage": "Usa un nombre de imagen simple como registry/name:tag: solo letras, cifras y . _ - / : @, sin guion al principio.",
+    "shell": {
+      "title": "Shell de la máquina de ataque",
+      "description": "Dónde abre «Abrir shell de ataque» el shell de la máquina.",
+      "app": "En la aplicación",
+      "appNote": "La ventana de shell del propio lanzador. Nada que configurar.",
+      "system": "En tu terminal",
+      "systemNote": "La terminal de tu sistema: Terminal en Mac, Windows Terminal o la de tu escritorio Linux."
+    },
     "desktop": {
       "title": "Escritorio de la VM de ataque",
       "description": "Una máquina de ataque en VM funciona sin interfaz, o con el escritorio XFCE de Kali, que muestra su Pantalla, con la sesión del jugador iniciada. Una máquina en contenedor siempre funciona sin interfaz. Se aplica a las máquinas que se añadan a partir de ahora: una que ya está en un laboratorio sigue como se creó hasta que se quite y se vuelva a añadir.",

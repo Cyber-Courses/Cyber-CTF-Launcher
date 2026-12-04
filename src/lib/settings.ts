@@ -146,6 +146,14 @@ export const setAutoAttackBox = (on: boolean) => {
   changeSettings({ setting: "attackAuto", value: on });
 };
 
+/** Whether the attack box's shell opens in the system's terminal app rather than in the app's own
+ *  shell window (the default, which works with no terminal set up and offers the system one too). */
+export const getAttackShellSystem = (): boolean => settingsNow().attackShell === "system";
+
+export const setAttackShellSystem = (on: boolean) => {
+  changeSettings({ setting: "attackShell", value: on ? "system" : "app" });
+};
+
 /** Whether a VM attack box gets Kali's XFCE desktop (its Screen shows it, the player signed in),
  *  else stays headless (the default: a shell is enough, and the desktop is a larger set-up). A
  *  container box is always headless. */

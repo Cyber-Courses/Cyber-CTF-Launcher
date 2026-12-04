@@ -23,6 +23,7 @@ import { useImageSizes } from "@/lib/use-image-sizes";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { translated, usePresetChoice } from "@/features/settings/preset-choice";
 import { CustomValueForm } from "@/features/settings/custom-value-form";
+import { ShellTerminalRow } from "@/features/settings/shell-terminal-row";
 
 /** The presets' notes and terms, by image / box (a preset not listed keeps its English note). */
 const IMAGE_NOTES: Partial<Record<string, MessageKey>> = {
@@ -39,7 +40,8 @@ const TERMS: Partial<Record<string, MessageKey>> = {
 
 /* ------------------------------------------------------------------ labs */
 
-/** What holds for every attack box, container or VM: its shared folder, and starting with each lab. */
+/** What holds for every attack box, container or VM: its shared folder, starting with each lab,
+ *  and where its shell opens. */
 export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
   return (
     <>
@@ -48,6 +50,8 @@ export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
       </div>
 
       <AutoStartRow onSaved={onSaved} />
+
+      <ShellTerminalRow onSaved={onSaved} />
     </>
   );
 }

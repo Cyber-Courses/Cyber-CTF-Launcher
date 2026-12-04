@@ -29,7 +29,9 @@ start begins from scratch. Closing the launcher doesn't stop a lab.
 
 The attack box is the machine you attack the lab from: Kali Linux with its tools, one more
 machine on the lab's network. The lab page adds it, shows it among the lab's machines, and opens a
-terminal on it with **Open attacker shell**.
+terminal on it with **Open attacker shell**. The shell opens in the launcher's own window; to have it
+in your system's terminal app instead, pick **In your terminal** under **Settings > Labs > Attack
+box shell**.
 
 | Lab          | The attack box                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------- |

@@ -28,6 +28,7 @@ permissions = [
   "allow-install-dependency",
   "allow-install-vagrant-plugin",
   "allow-installed-tools",
+  "allow-lab-attack-shell",
   "allow-lab-check",
   "allow-lab-cloud-preview",
   "allow-lab-launch",

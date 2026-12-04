@@ -1830,7 +1830,7 @@ areas:
           integration: attack-box-* use the runner's console command, not the app's PTY window
 
       - id: attack-box.system-terminal
-        what: Open the attack box's shell in the system terminal instead (System terminal button).
+        what: Open the attack box's shell in the system terminal instead (System terminal button), or every time (Settings > Labs > Attack box shell).
         host: true
         commands:
           - lab_attack_shell
@@ -1839,6 +1839,8 @@ areas:
             - src-tauri/src/runtime/terminal_launch.rs > a_terminal_that_macos_wont_let_the_app_open_says_why
             - src-tauri/src/runtime/terminal_launch.rs > no_terminal_says_the_command_to_run_by_hand
             - src-tauri/src/runtime/terminal_launch.rs > the_window_is_titled_as_the_attack_box
+            - src/features/labs/lab-detail/use-lab-shell.test.tsx
+            - src/features/settings/shell-terminal.test.tsx
             - src/features/app/terminal-window.test.tsx > says when the system terminal can
         gaps:
           web: only checks the button is there (lab-flow)

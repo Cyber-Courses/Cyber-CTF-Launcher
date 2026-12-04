@@ -99,6 +99,7 @@ export type * from "./Settings";
 export type * from "./SetupAction";
 export type * from "./SetupOptions";
 export type * from "./SharedFolder";
+export type * from "./ShellTerminal";
 export type * from "./SignIn";
 export type * from "./SshHostKey";
 export type * from "./SshHostKeyState";
