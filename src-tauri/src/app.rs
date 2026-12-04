@@ -269,6 +269,11 @@ fn wdio_seed(handle: &crate::AppHandle) {
 
 fn setup(app: &mut App) {
     logging::log_startup(app.handle(), "app");
+    // The main window, built here rather than by Tauri from its configuration, so its page
+    // responses go through the screen windows' policy step too (`window::from_config`).
+    if let Err(e) = window::open_main(app.handle()) {
+        log::error!("couldn't open the main window: {e}");
+    }
     // Before any tool starts: this app's tools are recorded, and those an app killed outright
     // left running are ended (Vagrant's lock and Terraform's state free again).
     if let Some(dir) = record_tools(app.handle()) {
