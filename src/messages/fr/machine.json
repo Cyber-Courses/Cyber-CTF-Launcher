@@ -481,6 +481,7 @@
       "check": "Vérifier à nouveau",
       "checking": "Vérification de cet ordinateur…",
       "notYet": "{name} n'est pas encore installé. Terminez son installation, puis vérifiez à nouveau."
-    }
+    },
+    "dockerSignIn": "Docker Desktop vous demande ensuite de vous connecter : aucun compte Docker n’est nécessaire, cliquez sur Skip en haut à droite de sa fenêtre."
   }
 }

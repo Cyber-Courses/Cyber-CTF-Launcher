@@ -69,7 +69,10 @@ export function EngineStartNote({ engine, actions }: { engine?: DockerEngine | n
   if (!actions.starting && !waiting) return null;
   const lines = waiting
     ? [t("machine.asks.now.agreementWaiting", { app: name })]
-    : [t("machine.engine.starting", { engine: name }), ...(engine === "docker-desktop" ? [t("machine.engine.startingDockerDesktop")] : [])];
+    : [
+        t("machine.engine.starting", { engine: name }),
+        ...(engine === "docker-desktop" ? [t("machine.engine.startingDockerDesktop"), t("machine.asks.dockerSignIn")] : []),
+      ];
   return (
     <Panel className="px-4 py-3">
       <StartProgress lines={lines} busy={actions.starting} />

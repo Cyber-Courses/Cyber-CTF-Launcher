@@ -44,6 +44,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   the clean-up started.
 - **A stopped container engine has a Start button** on the Machine page, in place of Fix: it
   starts the engine from its row, which then says how the start goes.
+- **Docker Desktop's sign-in is said to be skippable.** After its agreement, Docker Desktop asks
+  for a Docker account, which labs don't need: the install's notes, the engine step and a start
+  of Docker Desktop now say to click Skip at the top right of its window.
+
 - **In Light, the attack box's shell reads on its light background.** Its colours were a dark
   terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
   Light, keeps any text readable whatever colour a program asks for, and follows a change of
