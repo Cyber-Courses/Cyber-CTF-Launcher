@@ -50,7 +50,6 @@
   "readiness": {
     "needsEngine": "コンテナエンジンが必要です",
     "dockerPermission": "Docker に権限が必要です（「マシン」を参照）",
-    "startEngine": "コンテナエンジンを起動してください",
     "needsServer": "実行先のサーバーが必要です",
     "needsHypervisor": "{names} またはサーバーが必要です",
     "or": "{rest} または {last}",

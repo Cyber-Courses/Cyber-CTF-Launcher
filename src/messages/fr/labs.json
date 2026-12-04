@@ -50,7 +50,6 @@
   "readiness": {
     "needsEngine": "Nécessite un moteur de conteneurs",
     "dockerPermission": "Docker a besoin d’une autorisation (voir Machine)",
-    "startEngine": "Démarrez votre moteur de conteneurs",
     "needsServer": "Nécessite un serveur où s’exécuter",
     "needsHypervisor": "Nécessite {names}, ou un serveur",
     "or": "{rest} ou {last}",

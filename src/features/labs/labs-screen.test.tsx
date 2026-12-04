@@ -190,9 +190,17 @@ describe("Labs list", () => {
 
   it("points a fresh machine at setup for the labs it can't run", async () => {
     installTauri({ ...idle, server_list: () => ({ default: null, hosts: [] }) });
-    const report = { ...readyReport(), arch: "x86_64" as const, dockerRunning: false };
+    const report = { ...readyReport(), arch: "x86_64" as const, docker: { installed: false, version: null }, dockerRunning: false };
     render(<Labs {...props} report={report} />);
     await flush(80);
     expect(screen.getAllByRole("button", { name: /Set up/ }).length).toBeGreaterThan(0);
+  });
+
+  it("says nothing on each row of an engine that is only stopped: the header says it", async () => {
+    installTauri({ ...idle, server_list: () => ({ default: null, hosts: [] }) });
+    render(<Labs {...props} report={{ ...readyReport(), arch: "x86_64" as const, dockerRunning: false }} />);
+    await flush(80);
+    expect(screen.queryByRole("button", { name: /Set up/ })).toBeNull();
+    expect(screen.queryByText(/container engine/)).toBeNull();
   });
 });

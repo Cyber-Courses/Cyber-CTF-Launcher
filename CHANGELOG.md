@@ -8,6 +8,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **The labs list no longer repeats "Start your container engine" on each row** while the engine
+  is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
+  needs only for what's missing (no engine installed, no permission, no hypervisor).
+- **A VM that opens in its hypervisor's app shows just its button** in the Screens card ("Open in
+  Hyper-V"), without a note on why there is no screen in the app.
 - **The sign-in step of the first setup says what an account is for**: the catalogue, your
   progress on any computer, and launches from the website. Signed in, it shows the account in use.
 - **What an install will ask is shown before it starts**, one line per thing with its icon. On
