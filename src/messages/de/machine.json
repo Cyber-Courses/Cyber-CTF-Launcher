@@ -481,6 +481,7 @@
       "check": "Erneut prüfen",
       "checking": "Dieser Computer wird geprüft…",
       "notYet": "{name} ist noch nicht installiert. Schließ die Installation ab und prüfe dann erneut."
-    }
+    },
+    "dockerSignIn": "Danach bittet Docker Desktop dich, dich anzumelden: Ein Docker-Konto ist nicht nötig, klicke oben rechts in seinem Fenster auf Skip."
   }
 }

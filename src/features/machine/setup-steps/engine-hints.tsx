@@ -36,7 +36,9 @@ export function EngineHints({
       )}
       {installerOpened && (
         <p className="text-[0.75rem] text-muted-foreground">
-          {choice.id === "docker-desktop" ? t("machine.engine.finishDockerDesktop") : t("machine.engine.finishOther", { engine: choice.name })}
+          {choice.id === "docker-desktop"
+            ? `${t("machine.engine.finishDockerDesktop")} ${t("machine.asks.dockerSignIn")}`
+            : t("machine.engine.finishOther", { engine: choice.name })}
         </p>
       )}
       {isWin && !busy && <p className="text-[0.75rem] text-muted-foreground">{t("machine.engine.windowsReboot")}</p>}

@@ -92,11 +92,15 @@ function vars(i: Interaction): Record<string, string | number> {
   }
 }
 
+/** Docker Desktop's sign-in, which it shows after its agreement: a player needs no Docker account,
+ *  so they are told they can skip it. */
+const signIn = (t: T, i: Interaction) => (i.kind === "vendorAgreement" && i.app === "Docker Desktop" ? ` ${t("machine.asks.dockerSignIn")}` : "");
+
 /** What `i` will ask, said before the install starts. */
-const askedBefore = (t: T, i: Interaction) => t(BEFORE[name(i)], vars(i));
+const askedBefore = (t: T, i: Interaction) => t(BEFORE[name(i)], vars(i)) + signIn(t, i);
 
 /** What `i` asks now, said as the step that raises it starts. */
-const askedNow = (t: T, i: Interaction) => t(NOW[name(i)], vars(i));
+const askedNow = (t: T, i: Interaction) => t(NOW[name(i)], vars(i)) + signIn(t, i);
 
 /** What installing `dependency` asks, as the machine check's setup options say it (each install
  *  action carries its own); none when no option installs it. */

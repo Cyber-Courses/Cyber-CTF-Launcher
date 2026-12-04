@@ -481,6 +481,7 @@
       "check": "Volver a comprobar",
       "checking": "Comprobando este equipo…",
       "notYet": "{name} aún no está instalado. Termina su instalación y vuelve a comprobar."
-    }
+    },
+    "dockerSignIn": "Después, Docker Desktop te pide que inicies sesión: no necesitas una cuenta de Docker, haz clic en Skip arriba a la derecha de su ventana."
   }
 }

@@ -481,6 +481,7 @@
       "check": "Check again",
       "checking": "Checking this machine…",
       "notYet": "{name} isn't installed yet. Finish its install, then check again."
-    }
+    },
+    "dockerSignIn": "Docker Desktop then asks you to sign in: no Docker account is needed, click Skip at the top right of its window."
   }
 }
