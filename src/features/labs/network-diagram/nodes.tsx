@@ -11,12 +11,17 @@ import { MachineStates } from "@/features/labs/network-diagram/machine-states";
 
 // React Flow node cards for the lab network diagram.
 
-function PortHandles({ accent = "var(--faint)", sides = false, top = true }: { accent?: string; sides?: boolean; top?: boolean }) {
+type Ports = { accent?: string; sides?: boolean; top?: boolean; bottom?: boolean };
+
+/** A card's link handles. `bottom` false keeps the bottom one as an anchor only, not drawn: a
+ *  machine's, which few links leave from (a published port no service shows), so its dot read
+ *  as a loose end. */
+function PortHandles({ accent = "var(--faint)", sides = false, top = true, bottom = true }: Ports) {
   const style = { "--handle-accent": accent } as React.CSSProperties;
   return (
     <>
       {top && <Handle type="target" position={Position.Top} className="topology-handle" style={style} />}
-      <Handle type="source" position={Position.Bottom} className="topology-handle" style={style} />
+      <Handle type="source" position={Position.Bottom} className={cn("topology-handle", !bottom && "anchor-handle")} style={style} />
       {/* A pivot links to whole network segments, left (nearer) and right (deeper). */}
       {sides && <Handle id="w" type="target" position={Position.Left} className="topology-handle" style={style} />}
       {sides && <Handle id="e" type="source" position={Position.Right} className="topology-handle" style={style} />}
@@ -172,7 +177,7 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
   const running = state === "running";
   return (
     <div className="topology-node computer-node" data-off={!running && state !== "starting" && state !== "created" ? "" : undefined}>
-      <PortHandles accent={meta.color} sides={pivot} />
+      <PortHandles accent={meta.color} sides={pivot} bottom={false} />
       <div className="computer-header">
         <div className="computer-name">
           <Monitor size={15} />

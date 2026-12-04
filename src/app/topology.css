@@ -608,8 +608,11 @@
   width: 100%;
   height: 100%;
 }
-.hostport-handle {
+/* Anchors for links, never drawn: a published port's row, a machine's bottom. */
+.hostport-handle,
+.anchor-handle {
   opacity: 0;
+  pointer-events: none;
 }
 .port-tab {
   position: absolute;

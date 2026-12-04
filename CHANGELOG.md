@@ -22,6 +22,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   frame grows to keep it inside. With several networks, a frame stops before it would cover
   another network or a machine that isn't on it. A machine can go as far as the card shows, and
   the drawing is fitted again once it is dropped; a click no longer changes what is drawn on top.
+- **A machine's card no longer shows a dot on its bottom edge**: few links leave from there, and
+  it read as a loose end.
 - **A published port's link starts from the middle of its dot** and is drawn over its card, its
   label always over the line.
 - **The Overview lists labs that are starting in a "Starting now" card**, one row per lab as
