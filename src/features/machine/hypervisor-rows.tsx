@@ -135,7 +135,7 @@ function OtherHypervisorRow({ p, onUseServer, ...row }: RowProps & { p: Provider
         {...common}
         status="needsRestart"
         detail={
-          <Tip text={p.reason ? unavailableText(p.reason, t) : undefined} align="start">
+          <Tip text={unavailableText({ code: "kvmSharesAfterRestart" }, t)} align="start">
             <span tabIndex={0} className="rounded-sm">
               {t("machine.screen.vm.kvmSharesAfterRestart")}
             </span>
