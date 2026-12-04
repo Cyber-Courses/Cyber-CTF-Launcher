@@ -391,6 +391,7 @@
   },
   "objectives": {
     "title": "Objectifs",
+    "titleOne": "Objectif",
     "count": {
       "one": "{count} objectif",
       "other": "{count} objectifs"

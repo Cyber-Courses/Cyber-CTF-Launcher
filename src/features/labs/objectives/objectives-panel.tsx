@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ChevronRight, Circle, CircleCheck, Trophy } from "lucide-react";
+import { ChevronRight, Circle, CircleCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { FORM, PROSE } from "@/components/ui/screen-width";
@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { AnswerForm } from "@/features/labs/objectives/answer-form";
 import { GuidedHelp } from "@/features/labs/objectives/guided-help";
 import { GuidedSteps } from "@/features/labs/objectives/guided-steps";
+import { ObjectivesProgress } from "@/features/labs/objectives/objectives-progress";
 import { initiallyOpen, usedHelp, type Challenge, type LabProgress, type SubmitResult } from "@/features/labs/objectives/objectives";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/class-names";
@@ -42,47 +43,6 @@ function useOpenRows(initial: () => string[], settled: boolean) {
   return [open, toggle] as const;
 }
 
-/** The header (required solved, or Completed), the progress bar and the completion note. */
-function ObjectivesProgress({ progress }: { progress: LabProgress }) {
-  const t = useT();
-  const total = progress.requiredTotal;
-  const done = Math.min(progress.requiredSolved, total);
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  return (
-    <>
-      <PanelHeader
-        title={t("labs.objectives.title")}
-        meta={progress.completed ? undefined : t("labs.objectives.required", { solved: done, total })}
-        action={
-          progress.completed ? (
-            <Badge variant="success" dot>
-              {t("labs.objectives.completed")}
-            </Badge>
-          ) : undefined
-        }
-      />
-      {total > 0 && (
-        <div
-          className="h-0.5 w-full bg-border"
-          role="progressbar"
-          aria-label={t("labs.objectives.progress")}
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={done}
-        >
-          <div className="meter-fill h-full transition-[width] duration-500" style={{ width: `${String(pct)}%` }} />
-        </div>
-      )}
-      {progress.completed && (
-        <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 text-[0.8125rem] text-foreground">
-          <Trophy className="size-4 shrink-0 text-success" aria-hidden />
-          {t("labs.objectives.completedNote")}
-        </div>
-      )}
-    </>
-  );
-}
-
 /**
  * The lab's challenges: solved state, optional ones, required progress and completion. One-shot
  * by default (the prompt and an answer field per challenge); guided on demand, per challenge:
@@ -105,41 +65,74 @@ export function ObjectivesPanel({
 }) {
   const t = useT();
   const [open, toggle] = useOpenRows(() => initiallyOpen(challenges, progress.solved), progressRead);
-  const alone = challenges.length === 1;
+  const only = challenges.length === 1 ? challenges[0] : undefined;
   return (
     <Panel>
-      <ObjectivesProgress progress={progress} />
+      <ObjectivesProgress progress={progress} alone={only !== undefined} />
       {!signedIn && <p className="border-b border-border px-4 py-2.5 text-[0.75rem] text-muted-foreground">{t("labs.objectives.signIn")}</p>}
-      <ol>
-        {challenges.map((c) => (
-          <ChallengeRow
-            key={c.key}
-            challenge={c}
-            progress={progress}
-            signedIn={signedIn}
-            // A lab's only challenge is simply shown: nothing to fold when there is nothing else.
-            open={alone || open.has(c.key)}
-            onToggle={
-              alone
-                ? undefined
-                : () => {
-                    toggle(c.key);
-                  }
-            }
-            actions={actions}
-          />
-        ))}
-      </ol>
+      {only ? (
+        <OnlyChallenge challenge={only} progress={progress} signedIn={signedIn} actions={actions} />
+      ) : (
+        <ol>
+          {challenges.map((c) => (
+            <ChallengeRow
+              key={c.key}
+              challenge={c}
+              progress={progress}
+              signedIn={signedIn}
+              open={open.has(c.key)}
+              onToggle={() => {
+                toggle(c.key);
+              }}
+              actions={actions}
+            />
+          ))}
+        </ol>
+      )}
     </Panel>
   );
 }
 
-/** A challenge's heading: a button folding its row, or plain when the row can't be folded. */
-function RowHead({ open, bodyId, onToggle, children }: { open: boolean; bodyId: string; onToggle?: () => void; children: ReactNode }) {
-  const layout = "flex w-full items-center gap-2.5 px-4 py-2.5 text-left";
-  if (!onToggle) return <div className={layout}>{children}</div>;
+/** A lab's only challenge: the card is the challenge. What is asked, at the card's own margin,
+ *  then the answer and the help: no row to fold, no title (the lab's own, most often) and no
+ *  tick to repeat what the header says once it is solved. */
+function OnlyChallenge({
+  challenge: c,
+  progress,
+  signedIn,
+  actions,
+}: {
+  challenge: Challenge;
+  progress: LabProgress;
+  signedIn: boolean;
+  actions: ObjectiveActions;
+}) {
+  const t = useT();
+  const solved = progress.solved.includes(c.key);
   return (
-    <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId} className={cn(layout, "transition-colors hover:bg-accent/40")}>
+    <div className={cn("space-y-3 px-4 py-3.5", FORM)}>
+      <p className={cn("text-[0.8125rem] leading-relaxed whitespace-pre-line text-foreground", PROSE)}>{c.prompt || c.title}</p>
+      {(usedHelp(progress, c) || c.optional) && (
+        <div className="flex gap-1.5">
+          {usedHelp(progress, c) && <Badge>{t("labs.objectives.guided")}</Badge>}
+          {c.optional && <Badge variant="outline">{t("labs.objectives.optional")}</Badge>}
+        </div>
+      )}
+      <ChallengeBody challenge={c} progress={progress} signedIn={signedIn} solved={solved} actions={actions} />
+    </div>
+  );
+}
+
+/** A challenge's heading: the button folding its row. */
+function RowHead({ open, bodyId, onToggle, children }: { open: boolean; bodyId: string; onToggle: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={bodyId}
+      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-accent/40"
+    >
       <ChevronRight className={cn("size-3.5 shrink-0 text-faint transition-transform", open && "rotate-90")} aria-hidden />
       {children}
     </button>
@@ -158,8 +151,7 @@ function ChallengeRow({
   progress: LabProgress;
   signedIn: boolean;
   open: boolean;
-  /** None: the row can't be folded (the lab's only challenge). */
-  onToggle?: () => void;
+  onToggle: () => void;
   actions: ObjectiveActions;
 }) {
   const t = useT();
@@ -179,7 +171,7 @@ function ChallengeRow({
         {c.optional && <Badge variant="outline">{t("labs.objectives.optional")}</Badge>}
       </RowHead>
       {open && (
-        <div id={bodyId} className={cn("space-y-3 px-4 pb-4", onToggle ? "pl-[2.875rem]" : "pl-[2.625rem]", FORM)}>
+        <div id={bodyId} className={cn("space-y-3 px-4 pb-4 pl-[2.875rem]", FORM)}>
           {c.prompt && <p className={cn("text-[0.8125rem] leading-relaxed whitespace-pre-line text-foreground", PROSE)}>{c.prompt}</p>}
           <ChallengeBody challenge={c} progress={progress} signedIn={signedIn} solved={solved} actions={actions} />
         </div>

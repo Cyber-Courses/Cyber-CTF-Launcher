@@ -18,6 +18,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **A lab with a single objective shows it as the card itself**: "Objective", the question, the
+  answer and its help, without a row to fold, a "0/1 required" count or a progress bar.
 - **One Screen button whatever shows the screen.** A VM whose screen only its hypervisor's app
   shows (Hyper-V's VMConnect) gets the same Screen button as the others, which opens it there;
   "Open in …" stays beside the Screen where both show it. In the Screens card and on the attack
