@@ -130,6 +130,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "virtualizationOff": false
     },
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [
         {
@@ -399,6 +400,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "virtualizationOff": false
     },
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [
         {
@@ -668,6 +670,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "virtualizationOff": false
     },
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-desktop",
@@ -911,6 +914,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "virtualizationOff": false
     },
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [
         {
@@ -1185,6 +1189,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -1525,6 +1530,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -1850,6 +1856,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "groupsPending": [
       "kvm"
     ],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -2180,6 +2187,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -2459,6 +2467,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -2748,6 +2757,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "libvirt",
       "kvm"
     ],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -3036,6 +3046,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "groupsPending": [
       "kvm"
     ],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -3314,6 +3325,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -3605,6 +3617,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -3896,6 +3909,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -4180,6 +4194,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -4518,6 +4533,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-engine",
@@ -4839,6 +4855,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-desktop",
@@ -5172,6 +5189,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-desktop",
@@ -5495,6 +5513,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     "readyHypervisors": [],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-desktop",
@@ -5785,6 +5804,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
     ],
     "wsl": null,
     "groupsPending": [],
+    "commandLineToolsOutdated": false,
     "setup": {
       "wsl": [],
       "recommendedEngine": "docker-desktop",

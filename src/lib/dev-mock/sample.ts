@@ -67,6 +67,7 @@ export const report: SystemReport = withSetup({
   ],
   wsl: null,
   groupsPending: [],
+  commandLineToolsOutdated: false,
 });
 
 /** A saved server or cloud account: the fields only some providers use left empty. */

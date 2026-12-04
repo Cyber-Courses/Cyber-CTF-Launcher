@@ -7,6 +7,8 @@ import { type SystemReport } from "@/lib/tauri";
 import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
+/** macOS's Software Update pane, in System Settings: where the Command Line Tools are updated. */
+const SOFTWARE_UPDATE = "x-apple.systempreferences:com.apple.Software-Update-Settings.extension";
 const BREW_INSTALL = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
 
 /** The package manager the installs go through: found, or how to get it on this OS. */
@@ -22,6 +24,9 @@ export function PackageManagerStep({ report }: { report: SystemReport }) {
       <>
         <div className="overflow-hidden rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)]">
           <Requirement ok title={report.pkgManager.name} detail={report.pkgManager.version ?? t("machine.body.installed")} action={null} />
+          {/* Homebrew's own check (the machine check asks it): said here, before an install
+              minutes into the setup fails on it. */}
+          {report.commandLineToolsOutdated && <OutdatedTools />}
         </div>
         {intelMac}
       </>
@@ -31,6 +36,34 @@ export function PackageManagerStep({ report }: { report: SystemReport }) {
     <>
       {intelMac}
       <GetPackageManager report={report} />
+    </>
+  );
+}
+
+/** The Command Line Tools found too old: the state and the way to Software Update on one line,
+ *  as the other requirements read, then why it matters and what to install there. */
+function OutdatedTools() {
+  const t = useT();
+  return (
+    <>
+      <Requirement
+        ok={false}
+        title={t("machine.body.pkgmgr.clt")}
+        detail={t("machine.body.pkgmgr.cltOutdatedShort")}
+        action={
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              openExternal(SOFTWARE_UPDATE);
+            }}
+          >
+            <ExternalLink className="size-3.5" /> {t("machine.body.pkgmgr.cltOpen")}
+          </Button>
+        }
+      />
+      {/* Under the title (past the row's dot and gap). */}
+      <p className="-mt-1 pr-4 pb-3 pl-[2.85rem] text-left text-[0.75rem] leading-relaxed text-muted-foreground">{t("machine.body.pkgmgr.cltOutdated")}</p>
     </>
   );
 }

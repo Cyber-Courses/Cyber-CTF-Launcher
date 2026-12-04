@@ -194,6 +194,14 @@ describe("deployPlacement", () => {
     expect(deployPlacement(derive({ status: status({}) }), { busy: false, failed: false })).toBeNull();
     expect(deployPlacement(derive({ status: status({}) }), { busy: false, failed: true })).toBe("top");
   });
+
+  it("has no deployment panel for a running lab whose log the launcher no longer has (it restarted)", () => {
+    const running = derive({ status: status({ running: true }) });
+    expect(deployPlacement(running, { busy: false, failed: false, logged: false })).toBeNull();
+    // A failure still has what to say (the way to run the setup again), and a run in flight its steps.
+    expect(deployPlacement(running, { busy: false, failed: true, logged: false })).toBe("bottom");
+    expect(deployPlacement(derive({ busy: true, status: status({}) }), { busy: true, failed: false, logged: false })).toBe("top");
+  });
 });
 
 describe("diagramAbove", () => {
