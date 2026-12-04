@@ -49,7 +49,7 @@ export function ScreensPanel({
           <li key={m.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
             <div className="min-w-0">
               <p className="truncate font-mono text-[0.75rem]">{m.name}</p>
-              <ScreenNote machine={m} />
+              <ScreenNote machine={m} native={!!onOpenNative && nativeApp(m) !== null} />
             </div>
             <div className="flex shrink-0 gap-2">
               {screenOpens(m) && (
@@ -100,11 +100,12 @@ function runningNote(c: LabConsole, t: ReturnType<typeof useT>): string {
 }
 
 /** Under a machine's name: its screen's protocol, why it has none or can't show now, or that it
- *  waits for the machine (being set up, or not running). */
-function ScreenNote({ machine: m }: { machine: LabMachine }) {
+ *  waits for the machine (being set up, or not running). Nothing for a machine with no screen
+ *  here that opens in its hypervisor's app: the button beside it says it all (Hyper-V's). */
+function ScreenNote({ machine: m, native }: { machine: LabMachine; native: boolean }) {
   const t = useT();
   const c = m.console;
-  if (!c) return null;
+  if (!c || (c.protocol === "none" && native)) return null;
   let text: string;
   if (c.protocol === "none") text = t("labs.screens.none", { why: c.note ?? "" });
   else if (m.state === "busy") text = t("labs.screens.busy");

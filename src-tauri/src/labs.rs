@@ -303,6 +303,16 @@ pub(crate) fn parse_launch(launch_json: serde_json::Value) -> Result<Launch> {
 /// the manual launch command and the agent's claim loop (bring your own compute).
 /// It runs where `to` says, downloaded from `github`.
 pub(crate) async fn run(dirs: &AppDirs, github: &GitHub, launch: Launch, to: runtime::Destination<'_>, log: impl Fn(String)) -> Result<Option<String>> {
+    let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
+    let dir = start(dirs, github, launch, to, log).await?;
+    // Where the lab's target is reachable on this machine, for the website to open.
+    Ok(runtime::primary_url(dirs, &dir, &id, runtime).await)
+}
+
+/// Installs and starts a lab from a launch spec, as [`run`] does, without reading where it is
+/// reachable (a read of the run: a minute and more on Hyper-V), which only the website asks for:
+/// the folder it is installed in.
+pub(crate) async fn start(dirs: &AppDirs, github: &GitHub, launch: Launch, to: runtime::Destination<'_>, log: impl Fn(String)) -> Result<std::path::PathBuf> {
     runtime::validate_id(&launch.lab_id)?;
     // Nowhere to start it, or a start the policy turns off: said before the download.
     runtime::check_destination(dirs, launch.runtime, &to)?;
@@ -313,8 +323,7 @@ pub(crate) async fn run(dirs: &AppDirs, github: &GitHub, launch: Launch, to: run
     let env = launch_env(launch.env);
     let lab = runtime::LabRef { dir: &dir, id: &launch.lab_id, runtime: launch.runtime };
     runtime::start(dirs, lab, to, &env, log).await?;
-    // Where the lab's target is reachable on this machine, for the website to open.
-    Ok(runtime::primary_url(dirs, &dir, &launch.lab_id, launch.runtime).await)
+    Ok(dir)
 }
 
 /// Stops lab `id` wherever it runs ([`runtime::stop_lab`]), first ending what the runner service

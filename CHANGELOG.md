@@ -8,6 +8,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **The labs list no longer repeats "Start your container engine" on each row** while the engine
+  is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
+  needs only for what's missing (no engine installed, no permission, no hypervisor).
+- **A VM that opens in its hypervisor's app shows just its button** in the Screens card ("Open in
+  Hyper-V"), without a note on why there is no screen in the app.
 - **The sign-in step of the first setup says what an account is for**: the catalogue, your
   progress on any computer, and launches from the website. Signed in, it shows the account in use.
 - **What an install will ask is shown before it starts**, one line per thing with its icon. On
@@ -40,6 +45,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **A lab whose attack box starts with it shows the box's step at once.** Once its machines were
+  up, a launch read the run twice more (where it is reachable, for the website alone, and whether
+  the box was in), a minute and more each on Hyper-V, before the box's step showed: the page said
+  "Starting" under green steps. The box's step now follows the lab's own steps right away.
+- **A declined Hyper-V port relay prompt** reads as Hyper-V's elevation refused, with what to do,
+  instead of Vagrant's output.
 - **A lab's page no longer jumps back to its top.** Opening guided mode, answering or revealing a
   hint moved the keyboard focus back to the page's title, which scrolled the page up and took the
   focus from the field being typed in.
