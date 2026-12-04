@@ -476,6 +476,7 @@
     "open": "画面",
     "openOf": "{machine} の画面を開く",
     "openNative": "{app} で開く",
+    "openingNative": "{app} で開いています…",
     "openNativeOf": "{machine} を {app} で開く",
     "none": "画面なし: {why}",
     "notRunning": "起動すると画面を開けます。",

@@ -476,6 +476,7 @@
     "open": "Tela",
     "openOf": "Abrir a tela de {machine}",
     "openNative": "Abrir no {app}",
+    "openingNative": "Abrindo no {app}…",
     "openNativeOf": "Abrir {machine} no {app}",
     "none": "Sem tela: {why}",
     "notRunning": "A tela abre quando ela estiver em execução.",

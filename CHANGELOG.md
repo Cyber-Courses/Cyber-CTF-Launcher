@@ -73,6 +73,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **Open in Hyper-V (or another hypervisor's app) says it is opening.** The VM is read first and
+  the app given a moment to fail, seconds on Hyper-V, with nothing on screen: the button now
+  shows "Opening in Hyper-V…" until the window is handed over, and can't be clicked twice.
 - **The attack box card follows the lab's own add of the box.** Back on the page of a lab whose
   launch was adding its box, the card said "starts with the lab", and called a Hyper-V lab's Kali
   VM a container: it now shows the box being added, as what the lab runs as.

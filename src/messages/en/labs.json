@@ -476,6 +476,7 @@
     "open": "Screen",
     "openOf": "Open {machine}'s screen",
     "openNative": "Open in {app}",
+    "openingNative": "Opening in {app}…",
     "openNativeOf": "Open {machine} in {app}",
     "none": "No screen: {why}",
     "notRunning": "Its screen opens once it runs.",
