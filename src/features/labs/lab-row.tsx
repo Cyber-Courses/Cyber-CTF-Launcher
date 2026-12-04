@@ -58,7 +58,8 @@ export const LabRow = memo(function LabRow(props: LabRowProps) {
   const { lab, status, onStop } = props;
   const t = useT();
   return (
-    <div className="@container border-t border-border first:border-t-0">
+    // An imported lab's row has a name for the tutorial's tour, which points at its own.
+    <div data-tour={lab.imported ? `row-${lab.id}` : undefined} className="@container border-t border-border first:border-t-0">
       <RowLine
         {...props}
         onAskStop={() => {

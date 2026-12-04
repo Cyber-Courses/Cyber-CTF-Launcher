@@ -25,7 +25,7 @@ async function toSummary(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("the onboarding's offer of a first lab", () => {
-  it("ends the onboarding into the tutorial, whose lab starts", async () => {
+  it("ends the onboarding into the tutorial, its lab put in the Labs list", async () => {
     localStorage.removeItem("cyberctf.onboarded");
     const calls = tauri(readyReport());
     render(<AppShell />);
@@ -36,7 +36,7 @@ describe("the onboarding's offer of a first lab", () => {
     await flush(50);
     expect(localStorage.getItem("cyberctf.onboarded")).toBe("1");
     expect(screen.getByRole("navigation")).toBeTruthy();
-    expect(calls.map((c) => c.cmd)).toContain("tutorial_start");
+    expect(calls.map((c) => c.cmd)).toContain("tutorial_prepare");
   });
 
   it("isn't made where Docker isn't ready: Browse labs alone", async () => {

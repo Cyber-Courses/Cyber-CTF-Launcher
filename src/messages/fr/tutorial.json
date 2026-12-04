@@ -1,23 +1,39 @@
 {
   "label": "Tutoriel",
   "skip": "Passer le tutoriel",
+  "next": "Suivant",
+  "openLab": "Ouvrir le lab",
   "failed": "Le premier lab n’a pas pu démarrer",
+  "prepareFailed": "Le tutoriel n’a pas pu être préparé",
   "offer": {
     "title": "Faites votre premier lab",
-    "description": "Un lab guidé de deux minutes : démarrez-le, ouvrez l’attack box et lisez un flag sur un serveur web.",
+    "description": "Un court lab guidé : le trouver dans Labs, le démarrer, ouvrir l’attack box et lire un flag sur un serveur web.",
     "needsDocker": "Configurez d’abord Docker : le premier lab tourne dans des conteneurs.",
     "start": "Démarrer le tutoriel",
     "later": "Plus tard"
   },
+  "labs": {
+    "title": "Vos labs sont ici",
+    "body": "Labs liste tous les labs que vous pouvez lancer. Le premier est mis en évidence : cliquez dessus pour ouvrir sa page.",
+    "open": "Aller aux Labs"
+  },
+  "start": {
+    "title": "Démarrez le lab",
+    "body": "Voici la page du lab : ce qu’il est et ce qu’il demande. Démarrez-le : le launcher lance sa machine dans Docker sur cet ordinateur.",
+    "button": "Démarrer le lab"
+  },
   "starting": {
     "title": "Démarrage de votre premier lab",
-    "body": "Le launcher télécharge et démarre un petit serveur web. Le premier démarrage prend une minute ou deux.",
+    "body": "Chaque étape du démarrage s’affiche ici : la machine du lab, puis son attack box. Le premier démarrage télécharge les deux et prend quelques minutes.",
     "wait": "Préparation…"
   },
-  "lab": {
-    "title": "Votre premier lab est démarré",
-    "body": "Ouvrez sa page. Son attack box, la machine depuis laquelle vous travaillez, démarre toute seule et peut prendre un moment.",
-    "open": "Ouvrir le lab"
+  "diagram": {
+    "title": "Le réseau du lab",
+    "body": "Le lab tel qu’il tourne : web est sa seule machine, avec le service qu’elle offre sur le port 80, et l’attack box est la vôtre. Ce réseau n’a pas d’accès à Internet : seules ces deux machines y sont."
+  },
+  "box": {
+    "title": "L’attack box",
+    "body": "La machine depuis laquelle vous attaquez, avec ses outils. Son adresse dans le lab et le compte pour s’y connecter sont ici, et elle peut être arrêtée seule."
   },
   "attackStart": {
     "title": "Démarrez l’attack box",
@@ -29,11 +45,11 @@
   },
   "flag": {
     "title": "Lisez le flag",
-    "body": "Dans le shell, demandez sa page au serveur web avec cette commande, puis collez ici le flag qu’elle affiche.",
-    "label": "Flag",
-    "check": "Vérifier",
-    "wrong": "Ce n’est pas ça. Copiez tout le CTF{…} de la page.",
-    "failed": "Le flag n’a pas pu être vérifié"
+    "body": "Dans le shell, demandez sa page au serveur web avec cette commande. Collez ensuite le flag affiché dans l’objectif mis en évidence ici, et validez."
+  },
+  "deployment": {
+    "title": "Comment il a été déployé",
+    "body": "C’est ça. Les étapes du démarrage sont gardées ici, chacune avec son journal : l’endroit où regarder quand un lab ne démarre pas."
   },
   "end": {
     "title": "Bravo",

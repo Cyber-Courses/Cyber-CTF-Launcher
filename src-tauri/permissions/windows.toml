@@ -84,6 +84,7 @@ permissions = [
   "allow-system-check",
   "allow-terminal-window",
   "allow-tutorial-check",
+  "allow-tutorial-prepare",
   "allow-tutorial-start",
   "allow-uninstall-dependency",
 ]

@@ -15,11 +15,14 @@ const EDGE = 12;
 const ROOM = 220;
 
 /** Where the bubble goes for a target at `box`: under it when there is room, else above, kept
- *  inside the window. */
-export function bubblePlace(box: TargetBox, win: { width: number; height: number }): CSSProperties {
+ *  inside the window; with room on neither side (a panel as tall as the window), nowhere of its
+ *  own: it docks at the bottom of the window. */
+export function bubblePlace(box: TargetBox, win: { width: number; height: number }): CSSProperties | undefined {
   const left = Math.max(EDGE, Math.min(box.left + box.width / 2 - BUBBLE / 2, win.width - BUBBLE - EDGE));
   const under = box.top + box.height + PAD + GAP;
-  return under + ROOM <= win.height ? { left, top: under } : { left, bottom: win.height - box.top + PAD + GAP };
+  if (under + ROOM <= win.height) return { left, top: under };
+  const over = box.top - PAD - GAP;
+  return over >= ROOM ? { left, bottom: win.height - over } : undefined;
 }
 
 /** The light on a target: the rest of the window dimmed around it. It takes no click: the target,

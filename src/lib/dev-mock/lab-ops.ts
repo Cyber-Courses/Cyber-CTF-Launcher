@@ -257,11 +257,17 @@ const remove: BrowserHandler = (args, { sc, live }) => {
   return { left };
 };
 
-/** The tutorial's first lab: installed as an imported lab, then started as a container lab is. */
-const tutorial: BrowserHandler = (args, { live }) => {
+/** The tutorial's first lab installed as an imported lab, not started. */
+const tutorialPrepare: BrowserHandler = (_args, { live }) => {
   live.here.add(firstLab.id);
   if (!live.imported.some((l) => l.id === firstLab.id)) live.imported = [...live.imported, firstLab];
-  return launchContainer(firstLab.id, args, live);
+  return null;
+};
+
+/** The tutorial's first lab: installed, then started as a container lab is. */
+const tutorial: BrowserHandler = (args, ctx) => {
+  tutorialPrepare(args, ctx);
+  return launchContainer(firstLab.id, args, ctx.live);
 };
 
 /** The lab commands: their status, what runs and deploys, and the operations on them. */
@@ -272,6 +278,7 @@ export const labHandlers: Record<string, BrowserHandler> = {
   busy_labs: (args, { sc, live }) => [...new Set([...(sc.noDeploying ? [] : (answer("busy_labs", args) as string[])), ...live.ops.keys()])],
   lab_launch: launch,
   tutorial_start: tutorial,
+  tutorial_prepare: tutorialPrepare,
   lab_stop: stop,
   lab_park: park,
   lab_resume: resume,

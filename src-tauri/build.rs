@@ -112,6 +112,7 @@ const COMMANDS: &[&str] = &[
     "terminal_window",
     "terminal_write",
     "tutorial_check",
+    "tutorial_prepare",
     "tutorial_start",
     "uninstall_dependency",
 ];

@@ -184,6 +184,9 @@ export const labLaunch = ({ offline = false, ...launch }: LabLaunch, onLog: (lin
  *  the running labs by its derived `local-<name>` id, driven by the ordinary lifecycle commands. */
 export const labLaunchLocal = (path: string, onLog: (line: string) => void) => invokeOperation("lab_launch_local", { path }, onLog);
 
+/** Installs the first lab without starting it: the Labs list then has it. */
+export const tutorialPrepare = () => invoke("tutorial_prepare");
+
 /** Starts the first lab, the one shipped in the app for the tutorial (imported like a lab from a
  *  folder, under the id `local-first-lab`); the deploy's log is streamed to `onLog`. */
 export const tutorialStart = (onLog: (line: string) => void) => invokeOperation("tutorial_start", {}, onLog);

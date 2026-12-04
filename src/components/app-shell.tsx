@@ -27,7 +27,7 @@ import { DialogPrompts } from "@/components/destructive-prompt";
 import { useActiveOperations } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
 import { TutorialTour } from "@/features/tutorial/tutorial-tour";
-import { TUTORIAL_LAB, beginTutorial } from "@/features/tutorial/tutorial-store";
+import { TUTORIAL_LAB, beginTutorial } from "@/features/labs/first-lab/tutorial-store";
 import { WindowTitleBar } from "@/components/window-title-bar";
 
 /**
@@ -115,10 +115,15 @@ const firstLabOpener = (navigate: (tab: Tab, slug?: string) => void) => () => {
   navigate("labs", TUTORIAL_LAB);
 };
 
-/** Ends the onboarding (`complete`) into the tutorial: its lab starts, then its page opens. */
+/** Opens the Labs list. */
+const labsOpener = (navigate: (tab: Tab, slug?: string) => void) => () => {
+  navigate("labs");
+};
+
+/** Ends the onboarding (`complete`) into the tutorial, which begins on the Labs list. */
 const startTutorial = (complete: () => void, navigate: (tab: Tab, slug?: string) => void) => () => {
   complete();
-  void beginTutorial(firstLabOpener(navigate));
+  void beginTutorial(labsOpener(navigate));
 };
 
 type MainWindowProps = {
@@ -156,7 +161,7 @@ function MainWindow({ nav, system, session, chrome, palette, labTitle, onLabChan
         commands={commands}
       />
       <QuitGuard />
-      <TutorialTour onOpenLab={firstLabOpener(navigate)} />
+      <TutorialTour onOpenLab={firstLabOpener(navigate)} onOpenLabs={labsOpener(navigate)} />
       <PortModePrompt />
       <HypervisorPrompt />
       <OfflineStartPrompt />

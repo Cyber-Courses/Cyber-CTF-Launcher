@@ -1,4 +1,4 @@
-//! The tutorial's commands: starting the first lab, the one shipped in the app
+//! The tutorial's commands: listing and starting the first lab, the one shipped in the app
 //! ([`crate::labs::tutorial`]), and checking the flag a player read in it.
 
 use crate::AppHandle;
@@ -13,6 +13,13 @@ use crate::run_service::OperationId;
 pub async fn tutorial_start(app: AppHandle) -> Result<OperationId> {
     let request = super::labs::local_request(tutorial::place(&AppDirs::from(&app))?)?;
     crate::app::runs::of(&app).start(request)
+}
+
+/// Installs the first lab without starting it: the Labs list then has it, for the tutorial to
+/// point at and the player to open.
+#[tauri::command]
+pub async fn tutorial_prepare(app: AppHandle) -> Result<()> {
+    tutorial::install(&AppDirs::from(&app)).await
 }
 
 /// Whether `answer` is the first lab's flag.
@@ -33,6 +40,15 @@ mod tests {
         assert!(started.is_ok(), "{started:?}");
         let dir = AppDirs::from(t.handle()).data().unwrap().join("tutorial/first-lab");
         assert_eq!(crate::labs::local_id(&dir).unwrap(), "local-first-lab");
+    }
+
+    #[tokio::test]
+    async fn tutorial_prepare_lists_the_first_lab_without_starting_it() {
+        let t = TestApp::new();
+        tutorial_prepare(t.handle().clone()).await.unwrap();
+        let listed = crate::labs::imported::list(&AppDirs::from(t.handle())).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, tutorial::LAB_ID);
     }
 
     #[test]

@@ -3678,9 +3678,10 @@ areas:
         note: The machine-setup steps inside it (installs) are the machine setup's features.
 
       - id: onboarding.first-lab-tutorial
-        what: The onboarding's summary and Home offer a guided first lab, shipped in the app and started in Docker; a tour lights the attack box, its shell, the flag's command and Pause/Delete, and can be skipped.
+        what: The onboarding's summary and Home offer a guided first lab, shipped in the app; a tour lights its row in Labs, its Start, its network, the attack box (always the Cyber CTF image) and its shell, the objective that takes the flag, its deployment and Pause/Delete, and can be skipped.
         host: true
         commands:
+          - tutorial_prepare
           - tutorial_start
           - tutorial_check
         tests:
@@ -3691,6 +3692,9 @@ areas:
             - src-tauri/src/labs/tutorial.rs > its_page_holds_the_flag_the_check_accepts
             - src-tauri/src/labs/tutorial.rs > its_page_describes_it_to_the_lab_page
             - src-tauri/src/labs/tutorial.rs > placing_it_again_replaces_an_older_copy
+            - src-tauri/src/labs/tutorial.rs > installed_it_is_listed_with_the_imported_labs_before_it_ever_started
+            - src-tauri/src/labs/tutorial.rs > it_gets_the_launchers_own_box_whatever_was_picked
+            - src/features/labs/imported-labs.test.tsx > gives the tutorial's lab, which ships in the app, its own Start and an answer field
         gaps:
           web: no spec follows the tour in the browser
           desktop: no spec starts the first lab on a real Docker

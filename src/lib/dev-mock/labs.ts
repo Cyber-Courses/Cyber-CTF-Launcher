@@ -257,7 +257,17 @@ export const firstLab: ImportedLab = {
     difficulty: 1,
     capabilities: [],
   },
-  objectives: null,
+  objectives: [
+    {
+      key: "flag",
+      title: "Read the flag",
+      prompt: "The lab has one machine, a web server named `web`. From the attack box, ask it for its page: the flag is on it.",
+      optional: false,
+      points: null,
+      hintCount: 0,
+      steps: [],
+    },
+  ],
   problems: [],
 };
 

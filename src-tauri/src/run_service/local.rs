@@ -548,7 +548,7 @@ async fn auto_attack_box(
 /// container box pulls its image on the first add.
 async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: AttachPick, log: Log) -> Result<()> {
     let dirs = env.dirs;
-    let AttachPick { network, image, desktop } = pick;
+    let AttachPick { network, image, desktop } = crate::labs::tutorial::box_pick(id, pick);
     let dir = lab_dir(dirs, id)?;
     if let Some(image) = &image
         && !crate::platform::exec::valid_image(image)

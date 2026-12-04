@@ -7,10 +7,14 @@ use std::path::PathBuf;
 
 use crate::error::Result;
 use crate::platform::AppDirs;
+use crate::run_service::AttachPick;
 
 /// The folder under the app's data folder the lab is written to: always the same one, since an
 /// imported lab is refused from another folder than its first ([`super::imported`]).
 const FOLDER: &str = "tutorial/first-lab";
+
+/// The lab's id: its spec's name, as an imported lab's id is made ([`super::local_id`]).
+pub(crate) const LAB_ID: &str = "local-first-lab";
 
 /// The flag on the web server's page.
 const FLAG: &str = "CTF{my-first-lab}";
@@ -39,6 +43,26 @@ pub(crate) fn place(dirs: &AppDirs) -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// Installs the lab without starting it, so the Labs list has it for the tutorial to point at.
+/// A copy already installed is left as it is (it may be running): the start replaces it.
+///
+/// # Errors
+///
+/// The data folder is unknown, or the files can't be written or copied.
+pub(crate) async fn install(dirs: &AppDirs) -> Result<()> {
+    if crate::runtime::paths::labs_root(dirs)?.join(LAB_ID).is_dir() {
+        return Ok(());
+    }
+    super::install_local(dirs, LAB_ID, &place(dirs)?, &|_| {}).await.map(drop)
+}
+
+/// The attack box lab `id` gets for `pick`: the pick itself, but for this lab, whose box is always
+/// the launcher's own image without a desktop, whatever the settings say. The tour's command
+/// needs that image's tools, and the lab's network has no internet to install them from.
+pub(crate) fn box_pick(id: &str, pick: AttachPick) -> AttachPick {
+    if id == LAB_ID { AttachPick { network: pick.network, image: None, desktop: false } } else { pick }
+}
+
 /// Whether `answer` is the lab's flag, as a player pastes it (spaces around it ignored).
 pub(crate) fn solves(answer: &str) -> bool {
     answer.trim() == FLAG
@@ -57,9 +81,32 @@ mod tests {
     #[test]
     fn the_lab_is_a_lab_folder_whose_id_the_tutorial_knows() {
         let (_data, dir) = placed();
-        assert_eq!(crate::labs::local_id(&dir).unwrap(), "local-first-lab");
+        assert_eq!(crate::labs::local_id(&dir).unwrap(), LAB_ID);
         let spec = crate::runtime::lab::load(&dir).unwrap();
         assert_eq!(spec.machines.keys().collect::<Vec<_>>(), ["web"], "the tour says `curl http://web`");
+    }
+
+    #[tokio::test]
+    async fn installed_it_is_listed_with_the_imported_labs_before_it_ever_started() {
+        let data = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::new(Some(data.path().to_owned()), None);
+        install(&dirs).await.unwrap();
+        let listed = crate::labs::imported::list(&dirs).unwrap();
+        assert_eq!(listed.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), [LAB_ID]);
+        // A copy already there (it may be running) is left alone.
+        let marker = crate::runtime::paths::labs_root(&dirs).unwrap().join(LAB_ID).join("kept");
+        std::fs::write(&marker, "").unwrap();
+        install(&dirs).await.unwrap();
+        assert!(marker.exists());
+    }
+
+    #[test]
+    fn it_gets_the_launchers_own_box_whatever_was_picked() {
+        let picked = || AttachPick { network: Some("lab".into()), image: Some("kalilinux/kali-rolling".into()), desktop: true };
+        let own = box_pick(LAB_ID, picked());
+        assert_eq!((own.network.as_deref(), own.image, own.desktop), (Some("lab"), None, false));
+        let other = box_pick("local-another", picked());
+        assert_eq!((other.image.as_deref(), other.desktop), (Some("kalilinux/kali-rolling"), true));
     }
 
     #[test]

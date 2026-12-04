@@ -4,7 +4,6 @@ import { useState } from "react";
 import { NoticePanel } from "@/components/ui/notice-panel";
 import { StatusDot } from "@/components/ui/status-pill";
 import { HealthBanner } from "@/features/labs/lab-health";
-import { ImportLab } from "@/features/labs/import-lab";
 import { CloudNotePanel, CloudPanel } from "@/features/labs/cloud-panel";
 import { DeploymentPanel } from "@/features/labs/lab-detail/deployment-panel";
 import { HeaderActions } from "@/features/labs/lab-detail/header-actions";
@@ -19,7 +18,7 @@ import { StartLabButton } from "@/features/labs/lab-detail/start-lab-button";
 import { EngineStartNote } from "@/features/labs/lab-detail/start-engine-button";
 import type { LabDetailProps, LabPage } from "@/features/labs/lab-detail/use-lab-detail";
 import { ObjectivesLoading, ObjectivesPanel } from "@/features/labs/objectives/objectives-panel";
-import { ReadOnlyObjectives } from "@/features/labs/objectives/read-only-objectives";
+import { ImportedObjectives, ImportedStart } from "@/features/labs/lab-detail/imported-parts";
 import { useStartAfterSignIn } from "@/features/labs/lab-detail/use-start-after-sign-in";
 import { useShowNetworkDiagram } from "@/lib/network-diagram-pref";
 import { useT } from "@/lib/i18n";
@@ -28,12 +27,9 @@ import { useT } from "@/lib/i18n";
 
 /** The header's one thing to do next: Start (asking where first), or what the lab's state allows. */
 export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: HeaderMode; page: LabPage; props: LabDetailProps; onRemove: () => void }) {
-  const t = useT();
   const { s, acting, act } = page;
   const afterSignIn = useStartAfterSignIn(page, p);
-  // An imported lab starts from its folder, which only an import names: import it again (signed
-  // in or not: it runs without Cyber CTF).
-  if (p.lab.imported && (mode === "start" || mode === "failed" || mode === "signIn")) return <ImportLab hint={t("labs.detail.importAgainHint")} />;
+  if (p.lab.imported && (mode === "start" || mode === "failed" || mode === "signIn")) return <ImportedStart lab={p.lab} />;
   if (mode === "start" || mode === "failed")
     return (
       <>
@@ -182,7 +178,7 @@ export function LabNetwork({ page, props: p, meta }: { page: LabPage; props: Lab
   const view = labNetworkView(page, p, shown);
   if (view === "none") return null;
   return (
-    <Dimmed on={removing(page.s)}>
+    <Dimmed on={removing(page.s)} tour="lab-network">
       <NetworkPanel view={view} status={p.status} place={page.place} box={page.box.status} meta={p.lab.runtime ? meta : undefined} />
     </Dimmed>
   );
@@ -213,7 +209,7 @@ export function LabPanels({ page, props: p, meta, network = true }: { page: LabP
 export function LabObjectives({ page, props: p }: { page: LabPage; props: LabDetailProps }) {
   const { objectives } = page;
   const { lab } = p;
-  if (lab.imported) return lab.imported.objectives ? <ReadOnlyObjectives challenges={lab.imported.objectives} /> : null;
+  if (lab.imported) return <ImportedObjectives lab={lab} />;
   if (objectives.state.kind === "loading") return lab.question ? <ObjectivesLoading question={lab.question} /> : null;
   if (objectives.state.kind !== "ready") return null;
   return (
