@@ -106,6 +106,44 @@ async fn the_test_box_is_added_once_with_its_progress_said_then_found_there() {
     assert_eq!(tools.made("vagrant box add").len(), 1, "{:?}", tools.lines());
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_box_download_the_server_turns_away_is_tried_again_then_said_plainly() {
+    use isothrum_runner::fake::{FakeProcesses, Reply};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let _turn = FLIGHT.lock().await;
+    let refusals = std::sync::Arc::new(AtomicUsize::new(0));
+    let refusing = |limit: usize| {
+        let refusals = std::sync::Arc::clone(&refusals);
+        refusals.store(0, Ordering::Relaxed);
+        crate::runtime::providers::testing::fake(FakeProcesses::model(move |call| match (call.program.as_str(), call.args.join(" ")) {
+            ("vagrant", line) if line == "box list" => {
+                Reply::ok(if refusals.load(Ordering::Relaxed) > limit { "generic/alpine319 (libvirt, 4.3.12)\n" } else { "" })
+            }
+            ("vagrant", line) if line.starts_with("box add generic/alpine319") => {
+                if refusals.fetch_add(1, Ordering::Relaxed) < limit {
+                    Reply::fail(1, "An error occurred while downloading the remote file.\nThe requested URL returned error: 429")
+                } else {
+                    Reply::ok("")
+                }
+            }
+            _ => Reply::missing(),
+        }))
+    };
+    let t = crate::testing::test_app::TestApp::new();
+    let said = Mutex::new(Vec::new());
+    let on_line = |l: String| said.lock().unwrap().push(l);
+    {
+        let _tools = refusing(1);
+        assert!(!ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap());
+        let lines = std::mem::take(&mut *said.lock().unwrap());
+        assert!(lines.iter().any(|l| l == "The box server is busy (too many requests): trying again in 30 s…"), "{lines:?}");
+    }
+    let _tools = refusing(usize::MAX);
+    let refused = ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap_err();
+    assert_eq!(refused.to_string(), BOX_SERVER_BUSY);
+    assert_eq!(refusals.load(Ordering::Relaxed), 3, "tried three times, then said plainly");
+}
+
 /// How another caller's download of the test box ends, for a wait on it.
 enum Ends {
     Done(std::result::Result<(), String>),
