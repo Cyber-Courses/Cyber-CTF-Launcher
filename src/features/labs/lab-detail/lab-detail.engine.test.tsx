@@ -82,9 +82,10 @@ describe("a container lab while no engine answers", () => {
 
   // Regression: with somewhere else to run it, Start asked where, and Container (its engine
   // stopped) started the lab at once, which failed on `docker info`.
-  it("starts the engine first when Container is picked while it is stopped, then the lab", async () => {
-    // The dev mock's servers: Start asks where.
-    const calls = installTauri({ busy_labs: () => [], active_operations: () => [] });
+  /** The page with the engine stopped and the dev mock's servers (so Start asks where), Container
+   *  picked in "Where should it run?" and started; `engine` answers the engine's start. */
+  async function startOnContainers(engine: () => unknown = () => undefined) {
+    const calls = installTauri({ busy_labs: () => [], active_operations: () => [], docker_start_engine: engine });
     const user = userEvent.setup();
     const { onStart } = renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
     await flush(30);
@@ -93,20 +94,17 @@ describe("a container lab while no engine answers", () => {
     await user.click(screen.getByRole("radio", { name: /container/i }));
     await user.click(button(/^\s*start$/i));
     await flush();
+    return { calls, onStart };
+  }
+
+  it("starts the engine first when Container is picked while it is stopped, then the lab", async () => {
+    const { calls, onStart } = await startOnContainers();
     expect(calls.find((c) => c.cmd === "docker_start_engine")?.args).toMatchObject({ engine: "docker-desktop" });
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ kind: "local" }));
   });
 
   it("doesn't start the lab when its engine's start failed", async () => {
-    installTauri({ busy_labs: () => [], active_operations: () => [], docker_start_engine: () => rejectWith("it didn't start") });
-    const user = userEvent.setup();
-    const { onStart } = renderLabPage(lab, { dockerRunning: false, readyVms: [], startableEngine: "docker-desktop" });
-    await flush(30);
-    await user.click(must(startLab()));
-    await flush(10);
-    await user.click(screen.getByRole("radio", { name: /container/i }));
-    await user.click(button(/^\s*start$/i));
-    await flush();
+    const { onStart } = await startOnContainers(() => rejectWith("it didn't start"));
     expect(onStart).not.toHaveBeenCalled();
   });
 
