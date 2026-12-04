@@ -7,6 +7,21 @@ const missing = { installed: false, version: null };
 /** A machine with Docker, Vagrant and VirtualBox ready (the dev mock's report). */
 export const readyReport = (): SystemReport => structuredClone(answer("system_check", undefined) as SystemReport);
 
+/** [`readyReport`] as a Linux x86-64 machine on apt with Docker Engine running and no other
+ *  engine found: the base the setup steps' tests build their reports on. */
+export const linuxDockerReport = () => ({
+  ...readyReport(),
+  dockerEngines: [],
+  dockerEnginesInstalled: [],
+  dockerEnginesRunning: [],
+  os: "linux",
+  arch: "x86_64",
+  docker: { installed: true },
+  dockerRunning: true,
+  dockerEngine: "docker-engine",
+  pkgManager: { name: "apt", installed: true, version: "3.0" },
+});
+
 /** A report's hypervisors, `vmProviders` and the `readyHypervisors` the backend sends with them
  *  (Rust's `providers::ready`, Vagrant installed): for a test that builds its own report. */
 export const hypervisors = (vmProviders: ProviderStatus[]): Pick<SystemReport, "readyHypervisors" | "vmProviders"> => ({

@@ -5,7 +5,7 @@ import type { SystemReport } from "@/lib/tauri";
 vi.mock("@/lib/tauri", () => ({}));
 
 const { firstPending, pathProgress, stepDone } = await import("@/features/machine/setup-steps/step-status");
-const { readyReport, withNeeds } = await import("@/test/fixtures");
+const { linuxDockerReport, withNeeds } = await import("@/test/fixtures");
 
 const ok = { result: "ok" as const, at: 1 };
 const fail = { result: "fail" as const, at: 1 };
@@ -15,16 +15,8 @@ const none = { docker: null, vm: null };
  *  hypervisor's `needs` as the core lists them for its Vagrant and plugins. */
 const ready = (over: Partial<SystemReport> = {}) =>
   withNeeds({
-    ...readyReport(),
-    dockerEngines: [],
-    dockerEnginesInstalled: [],
-    dockerEnginesRunning: [],
-    os: "linux",
-    arch: "x86_64",
+    ...linuxDockerReport(),
     docker: { installed: true, version: "27.0" },
-    dockerRunning: true,
-    dockerEngine: "docker-engine",
-    pkgManager: { name: "apt", installed: true, version: "3.0" },
     vagrant: { installed: true, version: "2.4.3" },
     terraform: { installed: true, version: "1.9.8" },
     vmProviders: [

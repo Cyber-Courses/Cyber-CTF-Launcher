@@ -337,12 +337,7 @@ fn install_asks() -> String {
                         let _ = write!(pairs, " {}: {},", serde_json::to_string(&dependency_id(d)).unwrap(), serde_json::to_string(&asks).unwrap());
                     }
                 }
-                // The package manager decides only on Linux (Fedora's VirtualBox group).
-                let key = if os == HostOs::Linux {
-                    format!("{}/{}/{manager}", os_id(os), crate::platform::cpu_name(arch))
-                } else {
-                    format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
-                };
+                let key = table_key(os, arch, manager);
                 let _ = writeln!(rows, "  \"{key}\": {{{pairs} }},");
             }
         }
@@ -368,16 +363,22 @@ fn own_installs() -> String {
                 }
                 let own = machine::setup::options(&report, false).own_installs;
                 let ids = own.iter().map(|d| serde_json::to_string(&dependency_id(*d)).unwrap()).collect::<Vec<_>>().join(", ");
-                let key = if os == HostOs::Linux {
-                    format!("{}/{}/{manager}", os_id(os), crate::platform::cpu_name(arch))
-                } else {
-                    format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
-                };
+                let key = table_key(os, arch, manager);
                 let _ = writeln!(rows, "  \"{key}\": [{ids}],");
             }
         }
     }
     rows
+}
+
+/// A table row's key: `os/cpu`, and its package manager on Linux, the one OS where it decides
+/// (Fedora's VirtualBox group, apt only on dnf).
+fn table_key(os: isothrum_machine::HostOs, arch: isothrum_machine::Arch, manager: &str) -> String {
+    if os == isothrum_machine::HostOs::Linux {
+        format!("{}/{}/{manager}", os_id(os), crate::platform::cpu_name(arch))
+    } else {
+        format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
+    }
 }
 
 /// A tool's id as the webview writes it (its serde name).
