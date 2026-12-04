@@ -60,8 +60,7 @@ export function AttackBoxPanel({
           </span>
         }
       />
-      {/* Once it runs, the ways in come first: they are what the card is for. Not while the lab
-          is still starting (its container is up before the lab's start is done). */}
+      {/* Once it runs (and the lab's start is done), the ways in come first: the card's point. */}
       {up && running && hasWays && (
         <div className="space-y-2 p-4">
           <WaysIn onShell={shellReady ? onShell : undefined} onScreen={onScreen} nativeApp={nativeApp ?? null} onNative={onNative} />
