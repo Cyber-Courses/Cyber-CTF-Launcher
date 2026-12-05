@@ -511,6 +511,7 @@ async fn the_account_is_said_signed_in_signed_out_or_unreadable_and_signs_out() 
 
 #[tokio::test]
 async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
+    let _serial = crate::account::auth::one_sign_in_at_a_time().await;
     let grant =
         json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
     let tokens = json!({ "access_token": "at1", "refresh_token": "rt1", "expires_in": 3600 });

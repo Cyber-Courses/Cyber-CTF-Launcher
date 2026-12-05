@@ -319,6 +319,13 @@ pub(crate) fn sign_in_waits() -> bool {
     waiting::is_waiting()
 }
 
+/// Held by a test that signs in (or cancels a sign-in) for the whole of it: there is one waiting
+/// sign-in, and another test's would end it as cancelled.
+#[cfg(test)]
+pub(crate) async fn one_sign_in_at_a_time() -> tokio::sync::MutexGuard<'static, ()> {
+    waiting::tests::ONE_AT_A_TIME.lock().await
+}
+
 /// Ends the sign-in waiting for the browser, if any: it returns [`Error::Cancelled`].
 pub fn auth_login_cancel() {
     waiting::cancel();
