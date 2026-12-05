@@ -7,6 +7,7 @@ import { DetailsPanel } from "@/features/labs/lab-detail/details-panel";
 import { removing } from "@/features/labs/lab-detail/lab-state";
 import { Dimmed, ObjectivePanel } from "@/features/labs/lab-detail/page-parts";
 import type { LabDetailProps, LabPage } from "@/features/labs/lab-detail/use-lab-detail";
+import { startingPlaceKey } from "@/features/labs/place";
 import { WhereItRunsPanel } from "@/features/labs/lab-detail/where-it-runs-panel";
 import { useT } from "@/lib/i18n";
 
@@ -94,6 +95,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
           isDocker={s.isDocker}
           meta={meta}
           cost={cost}
+          starting={s.deploying && (s.operation ?? "launch") === "launch" ? startingPlaceKey(page.run.runOn, page.run.hosts, page.place) : null}
         />
       )}
 

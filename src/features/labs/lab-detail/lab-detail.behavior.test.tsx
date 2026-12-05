@@ -483,6 +483,23 @@ describe("LabDetail: a lab that is up", () => {
     expect(screen.getByRole("button", { name: /^\s*Pause$/ })).toBeTruthy();
   });
 
+  // Regression: a start had no way out but waiting for it to end.
+  it("calls a start off from its header, asked first", async () => {
+    let yes = false;
+    const calls = installTauri({ ...quiet, "plugin:dialog|message": (a) => answersDialog(yes)(a) });
+    const user = userEvent.setup();
+    const h = renderDetail({ status: stopped, deploy: { busy: true, op: "launch", logs: [], times: [], startedAt: Date.now() } });
+    await flush();
+    await user.click(screen.getByRole("button", { name: /Cancel start/ }));
+    await flush();
+    expect(dialogsAsked(calls)[0].title).toBe("Cancel this start?");
+    expect(h.onStop).not.toHaveBeenCalled();
+    yes = true;
+    await user.click(screen.getByRole("button", { name: /Cancel start/ }));
+    await flush();
+    expect(h.onStop).toHaveBeenCalledOnce();
+  });
+
   it("says Stopping… while a stop runs", async () => {
     installTauri(quiet);
     renderDetail({ status: status(), deploy: { busy: true, logs: ["==> api: Stopping"], times: [1] } });

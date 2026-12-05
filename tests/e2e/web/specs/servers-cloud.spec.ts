@@ -34,9 +34,10 @@ test.describe("servers and cloud", () => {
     await expect(main.getByText("Google Cloud", { exact: true })).toBeVisible();
   });
 
-  test("Set up cloud provider opens the cloud setup", async ({ page, app, context }) => {
+  test("Other provider opens the cloud setup", async ({ page, app, context }) => {
     await app.nav("Cloud").click();
-    const [setup] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Set up cloud provider" }).click()]);
+    // Beside the main providers not connected yet: the page's one way to connect another.
+    const [setup] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Other provider…" }).click()]);
     await expect(setup).toHaveURL(/\/server-setup\?kind=cloud&mock$/);
     await expect(setup.getByRole("heading", { level: 1, name: "Set up cloud provider" })).toBeVisible();
   });

@@ -15,7 +15,6 @@
     "labRunning": "rodando"
   },
   "header": {
-    "thisMachine": "Esta máquina",
     "dockerNotRunning": "Docker parado",
     "checkFailed": "falha na verificação da máquina",
     "checking": "verificando…"

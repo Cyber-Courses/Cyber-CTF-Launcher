@@ -8,7 +8,7 @@ import { structurallyEqual } from "@/lib/equal";
 import { RowColumns, RowDot, RowTitle } from "@/features/labs/lab-row-parts";
 import { RowAction } from "@/features/labs/lab-row-actions";
 import { confirmRemoveOnRow, keepOf } from "@/features/labs/confirm-remove";
-import type { LabStatus } from "@/lib/tauri";
+import type { LabStatus, Park } from "@/lib/tauri";
 import { operationStatus } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
 
@@ -34,6 +34,8 @@ type LabRowProps = {
   emulates?: boolean;
   onOpen: (lab: Lab) => void;
   onStop: (lab: Lab) => void;
+  /** Sets a running lab aside, keeping its machines (shut down or paused). */
+  onPark?: (lab: Lab, mode: Park) => void;
   /** Brings a paused or shut-down lab back as it was. */
   onResume?: (lab: Lab) => void;
 };
@@ -90,10 +92,15 @@ function useRowState({ lab, status, situation = IDLE_ROW, hostArch, emulates = f
   return { ...facts, doing, phase, stateLabel };
 }
 
+/** How a running lab can be set aside keeping its machines: paused first, as its page and the
+ *  Delete question offer it, else shut down. */
+const parksAs = (status: LabStatus | undefined): Park | null =>
+  status?.controls.includes("pause") ? "pause" : status?.controls.includes("shutdown") ? "shutdown" : null;
+
 /** The row itself: the dot, the title, the columns, the action and the chevron. */
 function RowLine(props: LabRowProps & { onAskStop: () => void }) {
   const t = useT();
-  const { lab, status, situation = IDLE_ROW, hostArch, emulates = false, onResume } = props;
+  const { lab, status, situation = IDLE_ROW, hostArch, emulates = false, onResume, onPark } = props;
   const { emulated, running, parked, doing, phase, stateLabel } = useRowState(props);
   const { busy, setup, connectCloud, solved } = situation;
   return (
@@ -118,7 +125,7 @@ function RowLine(props: LabRowProps & { onAskStop: () => void }) {
       {/* Starting happens on the lab's own page, where you pick where to run; the row opens it. */}
       <span className="relative z-[1] flex items-center justify-end gap-1.5">
         <RowAction
-          state={{ running, parked, busy, doing, setup, connectCloud }}
+          state={{ running, parked, busy, doing, setup, connectCloud, parks: running ? parksAs(status) : null }}
           loggedIn={props.loggedIn}
           onLogin={props.onLogin}
           // The player wanted this lab: once signed in, its page (where it starts) opens.
@@ -126,6 +133,12 @@ function RowLine(props: LabRowProps & { onAskStop: () => void }) {
             props.onOpen(lab);
           }}
           onStop={props.onAskStop}
+          onPark={
+            onPark &&
+            ((mode) => {
+              onPark(lab, mode);
+            })
+          }
           onResume={
             onResume &&
             (() => {

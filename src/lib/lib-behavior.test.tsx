@@ -285,6 +285,35 @@ describe("appearance", () => {
     await flush(50);
     expect(calls.some((c) => c.cmd === "plugin:window|set_theme" && c.args?.value === "light")).toBe(true);
   });
+
+  it("on System, draws the operating system's light or dark and follows it as it changes", () => {
+    let light = true;
+    const listeners: (() => void)[] = [];
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return light;
+      },
+      addEventListener: (_: string, f: () => void) => listeners.push(f),
+      removeEventListener: () => undefined,
+    }));
+    const { result } = renderHook(() => useAppearance());
+    act(() => {
+      result.current[1]("system");
+    });
+    expect(localStorage.getItem("cyberctf.appearance")).toBe("system");
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    light = false;
+    act(() => {
+      listeners.forEach((f) => {
+        f();
+      });
+    });
+    expect(document.documentElement.classList.contains("light")).toBe(false);
+    act(() => {
+      result.current[1]("dark");
+    });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("the hypervisor choice", () => {

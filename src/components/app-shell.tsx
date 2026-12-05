@@ -207,7 +207,7 @@ function MainColumn({
   const title = (id: Tab) => t(`shell.tabs.${id}`);
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-clip">
-      <ShellHeader crumbs={breadcrumbs(tab, labTitle, title, t("shell.header.thisMachine"))} report={report} checkError={checkError} />
+      <ShellHeader crumbs={breadcrumbs(tab, labTitle, title)} report={report} checkError={checkError} />
       <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
         <UpdateBanner />
         <div className="mx-auto w-full max-w-[160rem] px-7 pt-7 pb-10 2xl:px-10">

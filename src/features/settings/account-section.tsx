@@ -8,7 +8,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { type AgentInfo, type AgentState, type AuthStatus } from "@/lib/tauri";
 import { Row, Section } from "@/features/settings/settings-layout";
 import { describeError } from "@/lib/errors";
-import { useT, type MessageKey } from "@/lib/i18n";
+import { useT, type MessageKey, type T } from "@/lib/i18n";
 
 /* ------------------------------------------------------------------ account */
 
@@ -107,6 +107,14 @@ function ThisMachine({ agent, error }: { agent: AgentInfo | null; error: unknown
   );
 }
 
+/** What the agent's capabilities are to the player: containers and VMs, not the tools' ids. */
+const CAPABILITY_WORDS: Partial<Record<string, MessageKey>> = { docker: "labs.detail.containers", vagrant: "labs.detail.vms" };
+
+const capabilityWord = (t: T, c: string) => {
+  const key = CAPABILITY_WORDS[c];
+  return key ? t(key) : c;
+};
+
 /** This machine's agent: its name, architecture and what it runs. */
 function AgentLine({ agent }: { agent: AgentInfo }) {
   const t = useT();
@@ -116,7 +124,7 @@ function AgentLine({ agent }: { agent: AgentInfo }) {
       {agent.capabilities.length > 0 && (
         <>
           {" "}
-          <span className="text-faint">·</span> {t("settings.account.runs", { list: agent.capabilities.join(", ") })}
+          <span className="text-faint">·</span> {t("settings.account.runs", { list: agent.capabilities.map((c) => capabilityWord(t, c)).join(", ") })}
         </>
       )}
     </>

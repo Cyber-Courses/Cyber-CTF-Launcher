@@ -35,9 +35,9 @@ describe("cloud labs", () => {
   });
 
   it("read as cloud, docker or vm, and name their clouds", () => {
-    expect(runtimeLabel(cloud)).toBe("cloud");
-    expect(runtimeLabel(rt("DOCKER", []))).toBe("docker");
-    expect(runtimeLabel(rt("VM", []))).toBe("vm");
+    expect(runtimeLabel(cloud)).toBe("labs.list.cloud");
+    expect(runtimeLabel(rt("DOCKER", []))).toBe("labs.list.container");
+    expect(runtimeLabel(rt("VM", []))).toBe("labs.list.vm");
     expect(cloudNames(["aws", "gcp", "docker"])).toEqual(["AWS", "Google Cloud"]);
   });
 

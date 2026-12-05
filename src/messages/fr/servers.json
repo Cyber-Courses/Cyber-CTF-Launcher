@@ -37,8 +37,8 @@
     },
     "isDefaultTitle": "L'hôte par défaut pour les lancements depuis le site. Cliquez pour le retirer.",
     "makeDefaultTitle": "En faire l'hôte par défaut pour les lancements depuis le site.",
-    "default": "par défaut",
-    "setDefault": "Définir par défaut",
+    "default": "Par défaut",
+    "setDefault": "Utiliser par défaut",
     "node": "nœud {node}",
     "memFree": "{free} libres sur {total}",
     "labsRunning": {

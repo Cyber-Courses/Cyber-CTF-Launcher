@@ -20,7 +20,7 @@ import { CheckFailed } from "@/features/machine/check-failed";
 import { getLastRun } from "@/features/labs/runs/last-run";
 import { useActiveOperations } from "@/features/labs/runs/operations";
 import { isLowRam } from "@/features/home/capacity";
-import type { ActiveOperation, AuthStatus, LabStatus, MachineMetrics, SystemReport } from "@/lib/tauri";
+import type { ActiveOperation, AuthStatus, LabStatus, MachineMetrics, Park, SystemReport } from "@/lib/tauri";
 import { useStableCallback } from "@/lib/use-stable-callback";
 import type { Tab } from "@/components/shell/shell-model";
 
@@ -82,6 +82,7 @@ function useRowContext(
   });
   const onStop = useStableCallback((lab: Lab) => void remove(lab));
   const onResume = useStableCallback((lab: Lab) => void resume(lab));
+  const onPark = useStableCallback((lab: Lab, mode: Park) => void o.actions.park(lab, mode));
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {
     statuses: o.statuses,
@@ -96,6 +97,7 @@ function useRowContext(
     emulates: emulatorReady(report?.readyHypervisors ?? []),
     onOpen,
     onStop,
+    onPark,
     onResume,
   };
 }

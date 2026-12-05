@@ -1,6 +1,5 @@
 "use client";
 
-import { type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Pencil, Trash2, XCircle, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,6 +10,7 @@ import { outcomeOf, type Outcome } from "@/features/servers/test-outcome";
 import { useT, type MessageKey, type T } from "@/lib/i18n";
 import { formatUsd } from "@/lib/format";
 import { cloudLogo } from "@/features/servers/host-setup/constants";
+import { HostMenu } from "@/features/servers/host-menu";
 
 /** An account's test: running, its result, or never run. */
 type TestState = ServerTest | "testing" | undefined;
@@ -112,12 +112,13 @@ function AccountActions({
       <Button variant="outline" size="xs" onClick={onTest} disabled={testing}>
         {testing ? <Spinner className="size-3" /> : <Zap className="size-3" />} {t("cloud.account.test")}
       </Button>
-      <IconButton label={t("cloud.account.edit")} onClick={onEdit}>
-        <Pencil className="size-3.5" />
-      </IconButton>
-      <IconButton label={t("cloud.account.remove")} onClick={onRemove}>
-        <Trash2 className="size-3.5" />
-      </IconButton>
+      {/* Edit and Remove in the overflow menu, as on the Servers page. */}
+      <HostMenu
+        items={[
+          { label: t("cloud.account.edit"), icon: Pencil, onClick: onEdit },
+          { label: t("cloud.account.remove"), icon: Trash2, danger: true, onClick: onRemove },
+        ]}
+      />
     </>
   );
 }
@@ -184,18 +185,4 @@ function CheckGlyph({ state }: { state: ServerCheck["state"] }) {
   if (state === "ok") return <CheckCircle2 className="mt-px size-3.5 shrink-0 text-success" />;
   if (state === "warn") return <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />;
   return <XCircle className="mt-px size-3.5 shrink-0 text-destructive" />;
-}
-
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      className="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-2 hover:text-foreground"
-    >
-      {children}
-    </button>
-  );
 }

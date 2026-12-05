@@ -2907,7 +2907,7 @@ areas:
             - src/app/server-setup/server-setup-window.test.tsx
           web:
             - servers-cloud.spec.ts > Add server opens the setup
-            - servers-cloud.spec.ts > Set up cloud provider opens the cloud setup
+            - servers-cloud.spec.ts > Other provider opens the cloud setup
           desktop:
             - server-lab/tools
         rig:
@@ -3221,7 +3221,7 @@ areas:
             - src/features/servers/host-setup/host-wizard-interaction.test.tsx > leaves a cloud account with a running lab listed
           web:
             - servers-cloud.spec.ts > Cloud lists the accounts
-            - servers-cloud.spec.ts > Set up cloud provider opens the cloud setup
+            - servers-cloud.spec.ts > Other provider opens the cloud setup
           desktop:
             - setup-screens
         rig:

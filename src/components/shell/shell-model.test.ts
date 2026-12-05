@@ -22,10 +22,12 @@ describe("shell navigation", () => {
   });
 
   it("builds the breadcrumb", () => {
-    expect(breadcrumbs("labs", "Juice Shop", title, "This machine")).toEqual(["LABS", "Juice Shop"]);
-    expect(breadcrumbs("labs", null, title, "This machine")).toEqual(["This machine", "LABS"]);
-    expect(breadcrumbs("settings", "ignored", title, "This machine")).toEqual(["SETTINGS", "SETTINGS"]);
-    expect(breadcrumbs("cloud", null, title, "This machine")).toEqual(["This machine", "CLOUD"]);
+    expect(breadcrumbs("labs", "Juice Shop", title)).toEqual(["LABS", "Juice Shop"]);
+    expect(breadcrumbs("labs", null, title)).toEqual(["LABS"]);
+    expect(breadcrumbs("settings", "ignored", title)).toEqual(["SETTINGS"]);
+    // Regression: Servers and Cloud read "This machine / …", which they aren't.
+    expect(breadcrumbs("cloud", null, title)).toEqual(["CLOUD"]);
+    expect(breadcrumbs("server", null, title)).toEqual(["SERVER"]);
   });
 });
 
@@ -201,8 +203,8 @@ describe("shell model: edges", () => {
 
   describe("navigation and shortcuts: edges", () => {
     it("the Labs breadcrumb falls back to the screen when the lab title is empty", () => {
-      expect(breadcrumbs("labs", "", title, "This machine")).toEqual(["This machine", "LABS"]);
-      expect(breadcrumbs("labs", null, title, "This machine")).toEqual(["This machine", "LABS"]);
+      expect(breadcrumbs("labs", "", title)).toEqual(["LABS"]);
+      expect(breadcrumbs("labs", null, title)).toEqual(["LABS"]);
     });
 
     it("Settings is a screen but not a sidebar tab; a coming-soon tab still is one", () => {

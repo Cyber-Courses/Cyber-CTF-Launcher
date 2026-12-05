@@ -32,6 +32,7 @@ const status = {
   url: "http://127.0.0.1:8080",
   host: null,
   place: "container",
+  controls: [],
 } as unknown as LabStatus;
 
 describe("LabRow memo", () => {

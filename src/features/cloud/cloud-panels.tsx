@@ -111,7 +111,7 @@ export function AccountsPanel({
 function ProviderButtons({ providers, onConnect }: { providers: typeof MAIN_PROVIDERS; onConnect: (provider: CloudProvider) => void }) {
   const t = useT();
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       {providers.map((p) => (
         <Button
           key={p.id}
@@ -126,18 +126,34 @@ function ProviderButtons({ providers, onConnect }: { providers: typeof MAIN_PROV
           {p.label}
         </Button>
       ))}
-    </div>
+    </>
   );
 }
 
-/** Under the accounts, apart from them: the main providers not connected yet, as actions. */
-export function ConnectProviders({ providers, onConnect }: { providers: typeof MAIN_PROVIDERS; onConnect: (provider: CloudProvider) => void }) {
+/** Under the accounts, apart from them: the main providers not connected yet, as actions, then
+ *  any other provider (`onOther`, the setup's own choice): the page's one way to connect. */
+export function ConnectProviders({
+  providers,
+  onConnect,
+  onOther,
+}: {
+  providers: typeof MAIN_PROVIDERS;
+  onConnect: (provider: CloudProvider) => void;
+  onOther?: () => void;
+}) {
   const t = useT();
   if (providers.length === 0) return null;
   return (
     <section aria-label={t("cloud.connect.title")} className="space-y-2.5">
       <h3 className="text-[0.8125rem] font-medium text-muted-foreground">{t("cloud.connect.title")}</h3>
-      <ProviderButtons providers={providers} onConnect={onConnect} />
+      <div className="flex flex-wrap gap-2">
+        <ProviderButtons providers={providers} onConnect={onConnect} />
+        {onOther && (
+          <Button variant="ghost" size="sm" onClick={onOther}>
+            {t("cloud.connect.other")}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

@@ -18,7 +18,7 @@ import { OpenLab, OpenLabLoading, useDetailTitle, useOpenLab } from "@/features/
 import { useLabs, type Lab } from "@/features/labs/use-labs";
 import { useLabActions } from "@/features/labs/use-lab-actions";
 import { useActiveOperations } from "@/features/labs/runs/operations";
-import type { LabStatus, SystemReport } from "@/lib/tauri";
+import type { LabStatus, Park, SystemReport } from "@/lib/tauri";
 import { useSavedHosts } from "@/features/servers/use-server-list";
 import { useVmProvider } from "@/lib/use-vm-provider";
 import { useStableCallback } from "@/lib/use-stable-callback";
@@ -31,11 +31,14 @@ type Statuses = Partial<Record<string, LabStatus>>;
 /** Whether `lab`'s status says it runs (not known yet: no). */
 const isRunning = (statuses: Statuses, lab: Lab) => statuses[lab.id]?.running ?? false;
 
-/** The labs the filters keep: running ones pinned on top, the rest following in one list, by title. */
-function useFilteredLabs(labs: Lab[] | null, filters: LabFilters, statuses: Statuses, completed: Set<string>) {
+/** The labs the filters keep: running ones pinned on top, with those being started (`busy`:
+ *  an operation runs on them, so they read "Starting…"), the rest following in one list, by
+ *  title. A lab being started sat in the rest, while the Overview showed it beside the running. */
+function useFilteredLabs(labs: Lab[] | null, filters: LabFilters, statuses: Statuses, completed: Set<string>, busy: (lab: Lab) => boolean) {
   const filtered = useMemo(() => (labs ? filterLabs(labs, filters, (l) => isRunning(statuses, l), completed) : []), [labs, filters, statuses, completed]);
-  const running = filtered.filter((l) => isRunning(statuses, l));
-  const rest = useMemo(() => filtered.filter((l) => !isRunning(statuses, l)).sort((a, b) => a.title.localeCompare(b.title)), [filtered, statuses]);
+  const pinned = (l: Lab) => isRunning(statuses, l) || busy(l);
+  const running = filtered.filter(pinned);
+  const rest = filtered.filter((l) => !pinned(l)).sort((a, b) => a.title.localeCompare(b.title));
   return { filtered, running, rest };
 }
 
@@ -101,7 +104,7 @@ function useLabsScreen({ loggedIn, report, openLab, onDetailChange }: ViewProps)
   // changes in any window.
   const vmProvider = useVmProvider();
   const readyVms = useMemo(() => (report ? preferredFirst(report.readyHypervisors, vmProvider) : []), [report, vmProvider]);
-  const shown = useFilteredLabs(labs, filters, statuses, completed);
+  const shown = useFilteredLabs(labs, filters, statuses, completed, (l) => operations.has(l.id) || !!actions.runs[l.id]?.busy);
   const detail = useOpenDetail(openable, detailSlug, !labs);
   useDetailTitle(detail?.title ?? null, onDetailChange);
   return { ...catalogue, statuses, actions, operations, detailSlug, setDetailSlug, filters, setFilters, servers, readyVms, shown, detail };
@@ -126,6 +129,7 @@ function useRowContext(v: ReturnType<typeof useLabsScreen>, { loggedIn, onLogin,
   });
   const onStop = useStableCallback((lab: Lab) => void actions.remove(lab));
   const onResume = useStableCallback((lab: Lab) => void actions.resume(lab));
+  const onPark = useStableCallback((lab: Lab, mode: Park) => void actions.park(lab, mode));
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {
     statuses: v.statuses,
@@ -141,6 +145,7 @@ function useRowContext(v: ReturnType<typeof useLabsScreen>, { loggedIn, onLogin,
     emulates: emulatorReady(v.readyVms),
     onOpen,
     onStop,
+    onPark,
     onResume,
   };
 }

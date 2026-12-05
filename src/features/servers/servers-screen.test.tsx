@@ -182,13 +182,13 @@ describe("ServerScreen", () => {
     const calls = installTauri();
     const user = userEvent.setup();
     await renderScreen();
-    const defaults = screen.getAllByRole("button", { name: /default/ });
+    const defaults = screen.getAllByRole("button", { name: /default/i });
     expect(defaults[0].getAttribute("title")).toMatch(/Click to unset/);
     expect(defaults[1].getAttribute("title")).toMatch(/Make this the default/);
     // The default host's chip is pressed and says Default; the other offers to become it.
     expect(defaults.map((d) => [d.textContent.trim(), d.getAttribute("aria-pressed")])).toEqual([
-      ["default", "true"],
-      ["Set as default", "false"],
+      ["Default", "true"],
+      ["Use by default", "false"],
     ]);
     const lists = commands(calls).filter((c) => c === "server_list").length;
     await user.click(defaults[0]);
@@ -205,7 +205,7 @@ describe("ServerScreen", () => {
     });
     const user = userEvent.setup();
     await renderScreen();
-    await user.click(screen.getAllByRole("button", { name: /default/ })[1]);
+    await user.click(screen.getAllByRole("button", { name: /default/i })[1]);
     await flush();
     expect(screen.getByText("servers.json is read-only")).toBeTruthy();
   });

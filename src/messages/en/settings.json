@@ -6,12 +6,14 @@
     "themes": {
       "dark": "Dark",
       "black": "Black",
-      "light": "Light"
+      "light": "Light",
+      "system": "System"
     },
     "themeDescriptions": {
       "dark": "Dark uses deep neutral greys, easy on the eyes.",
       "black": "Black uses true black, for OLED screens.",
-      "light": "Light uses warm paper tones, for bright rooms."
+      "light": "Light uses warm paper tones, for bright rooms.",
+      "system": "System follows your computer's light or dark mode."
     },
     "language": "Language",
     "languageDescription": "The launcher's language. System follows your computer's.",
@@ -102,7 +104,7 @@
     },
     "desktop": {
       "title": "Attack VM desktop",
-      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box gets its desktop from the Cyber CTF Desktop image instead. It applies to a box added from now on: one already in a lab keeps how it was made until it is removed and added again.",
+      "description": "Headless, or with Kali's desktop shown in its Screen. Applies to boxes added from now on.",
       "headless": "Headless",
       "headlessNote": "Tools and a shell only: the smallest set-up.",
       "desktop": "Desktop",
@@ -121,8 +123,7 @@
     "ask": "Ask each time",
     "askNote": "Asks which hypervisor before each VM lab starts here.",
     "asking": "Each VM lab asks which hypervisor to run on. The VM test runs on {name}.",
-    "readyPlugin": "Ready · Vagrant add-on {plugin}",
-    "readyBuiltIn": "Ready · built into Vagrant",
+    "readyBuiltIn": "Ready to run VM labs",
     "needsPlugin": "Installed · needs the Vagrant add-on {plugin}",
     "notReady": "Installed · not ready for VM labs",
     "installing": "Installing…",
@@ -213,7 +214,7 @@
   },
   "sharedFolder": {
     "title": "Shared folder",
-    "description": "A folder on this computer that your attack box sees at {mount}: tools in, loot out. It stays when a lab is removed. For labs that run on this computer (on QEMU, only on Linux; not on Hyper-V, nor on a hypervisor the lab's run doesn't name); not on a server or in a cloud account.",
+    "description": "Your attack box sees this folder at {mount}: tools in, loot out. It stays when a lab is removed. For labs on this computer only, not on Hyper-V.",
     "short": "Seen at {mount} in the attack box: tools in, loot out.",
     "pick": "Folder to share with the attack box",
     "change": "Change…",
