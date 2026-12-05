@@ -1,14 +1,16 @@
 {
-  "image": "cyberctf/attack-box@sha256:1d3081624cfa33d85058e3b07841e828754eed12bafd123e3e9e18c44f9075be",
+  "image": "cyberctf/attack-box@sha256:04d62c3a7a6e13b322e04e8c719926d5cecadc082493edefe446ef8b272090d7",
   "previous": [
+    "cyberctf/attack-box@sha256:1d3081624cfa33d85058e3b07841e828754eed12bafd123e3e9e18c44f9075be",
     "cyberctf/attack-box@sha256:5e083303cfbab36e3c1d2ad40c97057eaee5c98cb8bfd8aa73bfa45b1f899ec6",
     "cyberctf/attack-box@sha256:828435d69fdea36fee304e419a1e46ff0e4c658fb5da4fb41988bdb10d3ae1b5"
   ],
-  "commit": "26b40e58e8b87bf32ac696020c4e3120a54ca2fd",
+  "commit": "6b6630cc879da61078954436ac7030f5bbaff5b7",
   "files": {
     "player-account.sh": "dcefb69df2468fedb0d0e32ad7a27c624f3e4934d1f8c0e108a086e1065e4a45",
-    "vm/kali.sh": "6e92d3e2ce07f9176db07aa2eabb9136bd07c54f945ba4dd58576044cf10cbb9",
+    "vm/kali.sh": "abdc526f249294849aeafdd4d11091139c8bf996f7e21da1a1d2dd578a4d5a06",
     "vm/toolset.sh": "8a5f1e084c7f101d1886a6268a26e0978560304868fbe3cbd68926d711c32925",
-    "vm/desktop.sh": "b434b133466072ba805f1d2d64c064ce0086875f5ff2dd35bb6160f6b7a6b694"
-  }
+    "vm/desktop.sh": "db38493422bebceb373c179f15cb8a6821e07aa1948aca380c778d4a11552c16"
+  },
+  "desktop": "cyberctf/attack-box@sha256:ee63df5793d9c8f772d93726478ee957a565ce352aac185d1ead4b3455121193"
 }
