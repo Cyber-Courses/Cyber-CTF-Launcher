@@ -54,6 +54,16 @@ function Step({
 
 /* ------------------------------------------------------------------ package manager, WSL */
 
+/** The Tauri calls recorded, a user, and the clipboard's `writeText` stubbed: a step that copies a
+ *  line and opens a page. */
+function withClipboard() {
+  const calls = installTauri();
+  const user = userEvent.setup();
+  const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  return { calls, user, writeText };
+}
+
 describe("package manager step", () => {
   it("shows an installed package manager", () => {
     installTauri();
@@ -77,10 +87,16 @@ describe("package manager step", () => {
     expect(text()).not.toContain("Command Line Tools");
   });
 
-  it("warns Intel Mac players that Homebrew installs may compile from source, and nobody else", () => {
-    const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64" }} />);
-    expect(text()).toContain("Intel Mac");
+  it("warns Intel Mac players who install through Homebrew that installs may compile from source, and nobody else", () => {
+    const brew = { name: "Homebrew", installed: true, version: "Homebrew 5.1.0" };
+    const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64", pkgManager: brew }} />);
+    expect(text()).toContain("compile from source");
     unmount();
+    const ports = { name: "MacPorts", installed: true, version: "Version: 2.12.7" };
+    const intel = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64", pkgManager: ports }} />);
+    expect(text()).toContain("MacPorts");
+    expect(text()).not.toContain("compile from source");
+    intel.unmount();
     const arm = render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "aarch64" }} />);
     expect(text()).not.toContain("Intel Mac");
     arm.unmount();
@@ -88,12 +104,22 @@ describe("package manager step", () => {
     expect(text()).not.toContain("Intel Mac");
   });
 
-  it("gives Homebrew's install line on a Mac, and copies it", async () => {
-    const calls = installTauri();
-    const user = userEvent.setup();
-    const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<Step step="pkgmgr" report={freshReport("macos")} />);
+  it("sends an Intel Mac without a package manager to MacPorts' installer, not Homebrew's", async () => {
+    const { calls, user, writeText } = withClipboard();
+    render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "x86_64", pkgManager: { name: "MacPorts", installed: false, version: null } }} />);
+    expect(text()).toContain("Homebrew no longer supports Intel Macs");
+    expect(text()).not.toContain("Homebrew/install");
+    await user.click(button(/^\s*copy$/i));
+    await flush();
+    expect(writeText.mock.calls[0][0]).toBe("xcode-select --install");
+    await user.click(button(/macports\.org/));
+    await flush();
+    expect(calls.find((c) => c.cmd === "plugin:opener|open_url")?.args).toMatchObject({ url: "https://www.macports.org/install.php" });
+  });
+
+  it("gives Homebrew's install line on an Apple silicon Mac, and copies it", async () => {
+    const { calls, user, writeText } = withClipboard();
+    render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "aarch64" }} />);
     expect(text()).toContain("Run this in Terminal");
     await user.click(button(/^\s*copy$/i));
     await flush();

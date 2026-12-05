@@ -23,6 +23,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
   In your terminal. Open attacker shell then opens the system's terminal app instead of the
   launcher's shell window, which stays the default.
+- **Intel Macs set up through MacPorts.** Homebrew no longer supports Intel Macs, so the setup's
+  package manager step there points to MacPorts' installer (after Apple's Command Line Tools)
+  instead of Homebrew's install line, and installs go through MacPorts once it is found. Apple
+  silicon keeps Homebrew.
 
 - **A container attack box can have a desktop**: Settings → Labs → Attack box image → Cyber CTF
   Desktop. The box then has a Screen button on the lab page, showing an XFCE desktop as `player`.

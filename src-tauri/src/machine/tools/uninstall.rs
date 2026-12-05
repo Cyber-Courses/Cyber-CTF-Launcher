@@ -106,19 +106,25 @@ pub async fn installed_tools(dirs: AppDirs) -> Vec<Installed> {
     removable(load_or_logged(&dirs)).into_iter().map(|t| Installed { dependency: t.dependency, name: super::install::name(t.dependency), at: t.at }).collect()
 }
 
-/// The VirtualBox installer image Homebrew (`brew`) keeps, which its uninstaller runs from
-/// (isothrum-machine's [`virtualbox_image`](isothrum_machine::install::macos::virtualbox_image)),
-/// fetched again first as the player.
-async fn virtualbox_dmg(brew: &str, on_line: &mut impl FnMut(String)) -> Result<String> {
-    use isothrum_machine::install::macos::{ImageMissing, virtualbox_image};
+/// The VirtualBox installer image its uninstaller runs from (isothrum-machine's
+/// [`virtualbox_image_with`](isothrum_machine::install::macos::virtualbox_image_with)): the one
+/// Homebrew keeps, fetched again first as the player, or, with MacPorts, Oracle's latest, downloaded
+/// into the app's cache.
+async fn virtualbox_dmg(dirs: &AppDirs, packages: Packages, arch: isothrum_machine::Arch, on_line: &mut impl FnMut(String)) -> Result<String> {
+    use isothrum_machine::install::macos::{ImageMissing, virtualbox_image_with};
     let cx = crate::runtime::providers::machine_setup().await;
+    // Only MacPorts' download lands there: the app's cache, else the system's temporary folder.
+    let folder = dirs.cache().map_or_else(|_| std::env::temp_dir(), std::path::Path::to_path_buf).join("virtualbox");
     let mut lines = Vec::new();
-    let found = virtualbox_image(&cx, brew, &mut |line: &str| lines.push(line.to_owned())).await;
+    let found = virtualbox_image_with(&cx, packages, arch, &folder, &mut |line: &str| lines.push(line.to_owned())).await;
     lines.into_iter().for_each(&mut *on_line);
     found.map_err(|missing| match missing {
-        ImageMissing::NotThere(dmg) => Error::Invalid(format!(
+        ImageMissing::NotThere(dmg) if matches!(packages, Packages::Homebrew(_)) => Error::Invalid(format!(
             "VirtualBox's installer image isn't there ({dmg}), so its uninstaller can't be run. Run `brew fetch --cask virtualbox`, then try again."
         )),
+        ImageMissing::NotThere(dmg) => {
+            Error::Invalid(format!("VirtualBox's installer image couldn't be downloaded ({dmg}), so its uninstaller can't be run. Try again."))
+        }
         ImageMissing::Failed(failed) => super::steps::step_failed(failed, true),
         _ => Error::Invalid("Homebrew didn't say where VirtualBox's installer image is, so its uninstaller can't be run.".into()),
     })
@@ -149,8 +155,10 @@ pub async fn uninstall_dependency(dirs: AppDirs, dependency: Dependency, mut on_
     };
     let host = crate::runtime::providers::host().await;
     let dmg = match (host.os, host.packages, dependency) {
-        (HostOs::Macos, Some(Packages::Homebrew(brew)), Dependency::Virtualbox) if added.contains(&Item::Tool(dependency)) => {
-            Some(virtualbox_dmg(brew, &mut on_line).await?)
+        (HostOs::Macos, Some(packages @ (Packages::Homebrew(_) | Packages::MacPorts(_))), Dependency::Virtualbox)
+            if added.contains(&Item::Tool(dependency)) =>
+        {
+            Some(virtualbox_dmg(&dirs, packages, host.arch, &mut on_line).await?)
         }
         _ => None,
     };
@@ -193,21 +201,27 @@ mod tests {
         {
             let _brew = homebrew(Reply::ok("==> Fetching virtualbox"), &image);
             let mut lines = Vec::new();
-            assert_eq!(virtualbox_dmg(BREW, &mut |l| lines.push(l)).await.unwrap(), image);
+            assert_eq!(
+                virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |l| lines.push(l)).await.unwrap(),
+                image
+            );
             assert!(lines.iter().any(|l| l == "==> Fetching virtualbox"), "{lines:?}");
         }
         {
             let _brew = homebrew(Reply::ok(""), "/nonexistent/VirtualBox-7.1.4.dmg");
-            let gone = virtualbox_dmg(BREW, &mut |_| {}).await.unwrap_err().to_string();
+            let gone =
+                virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {}).await.unwrap_err().to_string();
             assert!(gone.contains("(/nonexistent/VirtualBox-7.1.4.dmg)") && gone.contains("brew fetch --cask virtualbox"), "{gone}");
         }
         {
             let _brew = homebrew(Reply::ok(""), "Warning: no cask named virtualbox");
-            let unsaid = virtualbox_dmg(BREW, &mut |_| {}).await.unwrap_err().to_string();
+            let unsaid =
+                virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {}).await.unwrap_err().to_string();
             assert!(unsaid.starts_with("Homebrew didn't say where VirtualBox's installer image is"), "{unsaid}");
         }
         let _brew = homebrew(Reply::fail(1, "Error: Download failed"), &image);
-        let failed = virtualbox_dmg(BREW, &mut |_| {}).await.unwrap_err().to_string();
+        let failed =
+            virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {}).await.unwrap_err().to_string();
         assert!(failed.contains("exited with exit status: 1"), "{failed}");
     }
 
@@ -347,7 +361,11 @@ mod tests {
         let plan = |dep, dmg| plan_on(dep, &MAC, &[Item::Tool(dep)], dmg);
         // Regression: VMware's utility, installed from HashiCorp's package without Homebrew, could
         // only be removed with Homebrew; so could every other tool from its vendor's package.
-        let without = Host { packages: None, ..MAC.clone() };
+        let without = {
+            let mut host = MAC.clone();
+            host.packages = None;
+            host
+        };
         let whole = |dep| [Item::Tool(dep)];
         assert!(
             plan_on(Dependency::Terraform, &without, &whole(Dependency::Terraform), None).err().is_some_and(|e| e.to_string().contains("Homebrew is needed"))

@@ -123,7 +123,11 @@ fn a_hypervisor_is_installed_exactly_where_it_runs_and_its_provider_names_the_to
 
 #[test]
 fn windows_on_arm_is_refused_the_hypervisors_not_built_for_it_by_the_hypervisor_table() {
-    let arm = Host { arch: Arch::Arm64, ..WINDOWS.clone() };
+    let arm = {
+        let mut host = WINDOWS.clone();
+        host.arch = Arch::Arm64;
+        host
+    };
     let said = |dep| plan_on(dep, &arm, None).err().map(|e| e.to_string()).unwrap_or_default();
     assert_eq!(said(Dependency::Virtualbox), "VirtualBox doesn't run on Windows on Arm. Run VM labs with Hyper-V, on a server or in the cloud.");
     assert_eq!(said(Dependency::VmwareUtility), "VMware Workstation doesn't run on Windows on Arm. Run VM labs with Hyper-V, on a server or in the cloud.");
@@ -132,10 +136,18 @@ fn windows_on_arm_is_refused_the_hypervisors_not_built_for_it_by_the_hypervisor_
 
 #[test]
 fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
-    let windows_arm = Host { arch: Arch::Arm64, ..WINDOWS.clone() };
+    let windows_arm = {
+        let mut host = WINDOWS.clone();
+        host.arch = Arch::Arm64;
+        host
+    };
     let said = plan_on(Dependency::Gcloud, &windows_arm, None).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(said.starts_with("The guided setup doesn't offer Google Cloud CLI on this computer: Google ships no Windows on Arm build"), "{said}");
-    let linux_arm = Host { arch: Arch::Arm64, ..APT.clone() };
+    let linux_arm = {
+        let mut host = APT.clone();
+        host.arch = Arch::Arm64;
+        host
+    };
     let said = plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(said.contains("Vagrant") && said.contains("2.4.0"), "{said}");
     let linux = APT.clone();
@@ -165,10 +177,14 @@ fn plans(host: &Host) -> Vec<(Dependency, Result<Plan>)> {
 #[test]
 fn macos_installs_through_isothrum_machine_and_says_why_not_in_the_players_words() {
     // isothrum-machine's Homebrew formulae and vendors' installers; every plan is tested there.
-    let without = Host { packages: None, ..MAC.clone() };
+    let without = {
+        let mut host = MAC.clone();
+        host.packages = None;
+        host
+    };
     assert_eq!(
         plan_on(Dependency::Docker, &without, None).err().unwrap().to_string(),
-        "Homebrew is required. Install it from https://brew.sh, then try again."
+        "A package manager is required: MacPorts on an Intel Mac (https://www.macports.org/install.php), Homebrew on Apple silicon (https://brew.sh). Install it, then try again."
     );
     assert!(plan_on(Dependency::VmwareUtility, &without, None).is_ok(), "HashiCorp's own package");
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &MAC, None))) {
@@ -332,7 +348,7 @@ async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
     // What the step asks of the player first (Linux's pkexec: the system's password window),
     // then its command.
     let mut first: Vec<String> = steps[0].interactions.iter().map(crate::machine::tools::steps::asks_said).collect();
-    first.push(crate::platform::redact::redact(&isothrum_machine::install::command_line(&steps[0])).into_owned());
+    first.push(crate::machine::tools::steps::step_said(&steps[0]));
     assert!(lines.starts_with(&first), "{first:?} first: {lines:?}");
     assert!(lines.contains(&"Setting up terraform (1.9.8-1) ...".to_string()), "{lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("Done. Re-checking this machine…"));

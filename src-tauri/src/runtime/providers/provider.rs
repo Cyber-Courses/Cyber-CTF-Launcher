@@ -222,7 +222,11 @@ impl Provider {
     #[cfg(test)]
     pub(crate) fn offered_on(self, host: &Host, installed: bool) -> bool {
         let Some(vagrant) = self.vagrant() else { return true };
-        let machine = Host { devices: isothrum_machine::Devices::here(host.os), ..host.clone() };
+        let machine = {
+            let mut host = host.clone();
+            host.devices = isothrum_machine::Devices::here(host.os);
+            host
+        };
         isothrum_machine::providers::offered(vagrant, &machine, installed)
     }
 
