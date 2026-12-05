@@ -153,6 +153,12 @@ pub(crate) fn desktop_command(shell: &isothrum_runner::ShellCommand) -> Option<i
     Some(command)
 }
 
+/// Whether the box in the lab in `dir` is a VM without a desktop: its screen is a login prompt,
+/// which the lab page doesn't offer (its shell is the way in).
+pub(crate) fn headless_vm(dir: &Path) -> Result<bool> {
+    overlay::attack_box_headless(dir)
+}
+
 /// The box's name in the lab in `dir` when it is a container with a desktop.
 pub(crate) fn container_desktop(dir: &Path) -> Result<Option<String>> {
     Ok(if overlay::attack_box_desktop(dir)? { overlay::attack_box(dir)? } else { None })
@@ -398,8 +404,12 @@ pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, i
     if let Value::Mapping(m) = &mut machine {
         m.insert("files".into(), Value::Sequence(vec![sign_in::hash_file(&sign_in::new(dir)?)]));
     }
-    let added =
-        overlay::add_machine(dir, &name, machine, overlay::Adding { replaces, attack_box: true, desktop: matches!(kind, Kind::ContainerDesktop { .. }) });
+    let screen = match kind {
+        Kind::ContainerDesktop { .. } => overlay::Screen::ContainerDesktop,
+        Kind::Vm { desktop: false } => overlay::Screen::Headless,
+        Kind::Container { .. } | Kind::Vm { desktop: true } => overlay::Screen::Run,
+    };
+    let added = overlay::add_machine(dir, &name, machine, overlay::Adding { replaces, attack_box: Some(screen) });
     if added.is_err() {
         sign_in::forget(dir);
     }

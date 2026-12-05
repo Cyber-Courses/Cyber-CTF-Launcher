@@ -129,7 +129,7 @@ impl Placed {
     /// the lab's files exist), with the networks it can join ([`super::networks`]).
     pub(crate) async fn status(&self) -> Result<AttackStatus> {
         let super::Networks { pickable, default } = super::networks(&self.dir)?;
-        let seen = match self.host.run_status().await? {
+        let mut seen = match self.host.run_status().await? {
             None => AttackStatus { vm: self.vm, ..AttackStatus::default() },
             Some(status) => {
                 let name = super::name(&self.dir)?;
@@ -140,10 +140,7 @@ impl Placed {
                 status_of(&status, &name, network.as_deref(), declared.as_deref(), self.vm)
             }
         };
-        let console = match seen.console {
-            None if seen.running && self.has_desktop()? => Some(crate::runtime::Console::vnc()),
-            console => console,
-        };
+        let console = screen(seen.console.take(), seen.running, self.has_desktop()?, self.vm && super::headless_vm(&self.dir)?);
         Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, console, ..seen })
     }
 
@@ -221,6 +218,17 @@ impl Placed {
     /// Whether the box runs here, on this machine.
     fn local(&self) -> bool {
         self.host.is_here()
+    }
+}
+
+/// The screen the lab page offers for the box: the run's (`seen`); a container with a desktop the
+/// launcher shows ([`Placed::has_desktop`]) gets its own once it runs; a VM without a desktop
+/// (`headless`) none, its screen being a login prompt: its shell is the way in.
+fn screen(seen: Option<crate::runtime::Console>, running: bool, desktop: bool, headless: bool) -> Option<crate::runtime::Console> {
+    match seen {
+        None if running && desktop => Some(crate::runtime::Console::vnc()),
+        Some(_) if headless => None,
+        seen => seen,
     }
 }
 
@@ -432,6 +440,18 @@ mod tests {
         let shell = box_shell(&dir, Target::Vagrant, isothrum::Deployment::vm(&home, &dir, "t"), true).await;
         assert_eq!(shell.args[..3], ["ssh", NAME, "-c"], "{:?}", shell.args);
         assert!(shell.args[3].contains(&format!("exec sudo -iu {PLAYER}")), "a VM: a sudo login as the account: {:?}", shell.args);
+    }
+
+    /// A headless VM box offers no screen (it showed a bare login prompt), only its shell; a VM
+    /// box with Kali's desktop keeps the run's, and a container's desktop gets the launcher's.
+    #[test]
+    fn a_headless_vm_box_offers_no_screen_the_desktop_ones_do() {
+        use crate::runtime::Console;
+        assert_eq!(screen(Some(Console::vnc()), true, false, true), None, "a headless VM box");
+        assert_eq!(screen(Some(Console::vnc()), true, false, false), Some(Console::vnc()), "a VM box with a desktop");
+        assert_eq!(screen(None, true, true, false), Some(Console::vnc()), "a container box with a desktop, once it runs");
+        assert_eq!(screen(None, false, true, false), None, "not before");
+        assert_eq!(screen(None, true, false, false), None, "a container box without one");
     }
 
     /// Regression: on QEMU under Linux the player (uid 1001) couldn't create a file in the shared

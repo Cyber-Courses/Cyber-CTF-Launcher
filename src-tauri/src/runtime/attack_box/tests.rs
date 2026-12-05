@@ -207,6 +207,7 @@ fn a_desktop_box_restarts_once_set_up_and_a_headless_one_doesnt() {
         let dir = web_lab();
         add_at(&dir, Kind::Vm { desktop }, Cpu::Lab, None).unwrap();
         assert_eq!(layer_machine(&dir)["app"]["steps"], want, "desktop: {desktop}");
+        assert_eq!(headless_vm(&dir).unwrap(), !desktop, "a headless one offers no screen");
         remove(&dir).unwrap();
     }
 }

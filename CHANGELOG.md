@@ -212,6 +212,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   VM a container: it now shows the box being added, as what the lab runs as.
 - **No attacker shell before the lab's start is done.** A container lab's box runs before the
   lab's start ends, and its card offered the shell while the page still said "Starting".
+- **A headless Kali VM attack box no longer offers Open screen.** Its screen was only a text
+  login prompt; its card now offers the attacker shell alone. A Kali VM with the desktop keeps
+  its screen. A headless box added before this version keeps the button until it is added again.
 - **The labs' states keep being told after an internal error.** The loops that follow the
   labs' statuses, the runner service and the website agent each ended for good on one such
   error, leaving the pages stale until a restart; they now go on, as the auto-stop already did.
