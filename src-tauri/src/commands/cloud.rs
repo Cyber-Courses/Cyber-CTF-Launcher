@@ -21,8 +21,8 @@ pub fn cloud_login_cancel() {
 
 /// Signs in to AWS in the browser (`aws login`), the CLI's lines sent on `logs`.
 #[tauri::command]
-pub async fn aws_login(profile: Option<String>, logs: Channel<String>) -> Result<()> {
-    cloud_cli::aws_login(profile, lines(logs)).await
+pub async fn aws_login(profile: Option<String>, region: Option<String>, logs: Channel<String>) -> Result<()> {
+    cloud_cli::aws_login(profile, region, lines(logs)).await
 }
 
 /// The identity the AWS CLI resolves for `profile`, if any.
@@ -86,7 +86,7 @@ mod tests {
         let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "not signed in")));
         let logs = Sink::default();
         assert!(cloud_login(Cloud::Azure, logs.channel()).await.is_err());
-        assert!(aws_login(Some("dev".into()), logs.channel()).await.is_err());
+        assert!(aws_login(Some("dev".into()), None, logs.channel()).await.is_err());
         cloud_login_cancel();
         assert_eq!(aws_cli_identity(None).await, None);
         assert_eq!(aws_month_to_date_cost(None).await, None);

@@ -33,8 +33,10 @@ export const awsProfiles = () => invoke<string[]>("aws_profiles");
  *  the account is saved), or null if unavailable. A saved account's is `serverMonthToDateCost`. */
 export const awsMonthToDateCost = (profile?: string) => invoke<number | null>("aws_month_to_date_cost", { profile: profile ?? null });
 
-/** Browser sign-in for an AWS profile (or the default) via `aws login`, streaming output. */
-export const awsLogin = (profile: string | null, onLog: (line: string) => void) => invokeStreaming("aws_login", { profile }, onLog);
+/** Browser sign-in for an AWS profile (or the default) via `aws login`, streaming output.
+ *  `region` goes to the CLI, which asks for one (and fails here) when none is configured. */
+export const awsLogin = (profile: string | null, region: string | null, onLog: (line: string) => void) =>
+  invokeStreaming("aws_login", { profile, region }, onLog);
 
 // --- Azure ---
 
