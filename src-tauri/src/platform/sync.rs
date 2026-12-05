@@ -63,9 +63,11 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    /// Waits, bounded, for `passes` to count `n`.
+    /// Waits, bounded, for `passes` to count `n`. Generously: a pass that panics goes through the
+    /// panic hook, and the app's (another test installs it) takes a backtrace, a second or more on
+    /// Windows while the other tests run.
     async fn counted(passes: &AtomicUsize, n: usize) -> bool {
-        let waited = tokio::time::timeout(Duration::from_secs(5), async {
+        let waited = tokio::time::timeout(Duration::from_secs(60), async {
             while passes.load(Ordering::SeqCst) < n {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }

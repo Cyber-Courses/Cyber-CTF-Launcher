@@ -204,13 +204,15 @@ mod tests {
 
     #[test]
     fn a_registered_secret_is_replaced_wherever_it_shows() {
-        let secret = "k7mpq-zrt4w-hn8xc-ls2vd";
-        let line = format!("su ok, typed {secret} at the prompt, {secret}!");
+        // A secret of this test's own: the registered ones are the process's, and other tests
+        // register the usual example password (the attack box's sign-in).
+        let typed = "q3vtn-8wjxd-pr5ka-m2zhe";
+        let line = format!("su ok, typed {typed} at the prompt, {typed}!");
         assert_eq!(redact(&line), line, "not known yet: no pattern takes it");
-        register(secret);
-        register(secret);
+        register(typed);
+        register(typed);
         assert_eq!(redact(&line), "su ok, typed [redacted] at the prompt, [redacted]!");
-        assert_eq!(KNOWN.read().unwrap().iter().filter(|k| *k == secret).count(), 1, "kept once");
+        assert_eq!(KNOWN.read().unwrap().iter().filter(|k| *k == typed).count(), 1, "kept once");
         register("short");
         assert!(matches!(redact("a short line"), Cow::Borrowed(_)), "too short to register: words stay");
     }
