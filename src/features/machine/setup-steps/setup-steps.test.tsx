@@ -54,6 +54,16 @@ function Step({
 
 /* ------------------------------------------------------------------ package manager, WSL */
 
+/** The Tauri calls recorded, a user, and the clipboard's `writeText` stubbed: a step that copies a
+ *  line and opens a page. */
+function withClipboard() {
+  const calls = installTauri();
+  const user = userEvent.setup();
+  const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  return { calls, user, writeText };
+}
+
 describe("package manager step", () => {
   it("shows an installed package manager", () => {
     installTauri();
@@ -95,10 +105,7 @@ describe("package manager step", () => {
   });
 
   it("sends an Intel Mac without a package manager to MacPorts' installer, not Homebrew's", async () => {
-    const calls = installTauri();
-    const user = userEvent.setup();
-    const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { calls, user, writeText } = withClipboard();
     render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "x86_64", pkgManager: { name: "MacPorts", installed: false, version: null } }} />);
     expect(text()).toContain("Homebrew no longer supports Intel Macs");
     expect(text()).not.toContain("Homebrew/install");
@@ -111,10 +118,7 @@ describe("package manager step", () => {
   });
 
   it("gives Homebrew's install line on an Apple silicon Mac, and copies it", async () => {
-    const calls = installTauri();
-    const user = userEvent.setup();
-    const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { calls, user, writeText } = withClipboard();
     render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "aarch64" }} />);
     expect(text()).toContain("Run this in Terminal");
     await user.click(button(/^\s*copy$/i));
