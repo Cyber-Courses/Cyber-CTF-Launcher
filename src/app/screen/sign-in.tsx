@@ -54,7 +54,7 @@ export function SignInPopover() {
           <div
             role="dialog"
             aria-label={t("shell.vmScreen.signInTitle")}
-            className="surface-glass absolute top-full right-0 z-50 mt-1.5 w-72 space-y-2.5 rounded-control p-3.5 text-[0.75rem]"
+            className="surface-glass absolute top-full right-0 z-50 mt-1.5 w-[22rem] max-w-[calc(100vw-1rem)] space-y-2.5 rounded-control p-3.5 text-[0.75rem]"
           >
             <p className="font-medium text-foreground">{t("shell.vmScreen.signInTitle")}</p>
             <p className="leading-relaxed text-muted-foreground">{t("shell.vmScreen.signInHint", { user: signIn.user })}</p>
