@@ -197,6 +197,21 @@ fn a_desktop_box_gets_xfce_and_the_player_signed_in_after_its_account() {
 }
 
 #[test]
+fn a_desktop_box_restarts_once_set_up_and_a_headless_one_doesnt() {
+    // Regression: on Proxmox VE, Kali's cloud kernel gave the desktop no display and no mouse; its
+    // set-up installs Kali's full kernel, which only a restart boots.
+    for (desktop, want) in [
+        (true, serde_yaml_ng::from_str::<Value>(&format!("[{{ run: {SETUP_FILE} }}, reboot]")).unwrap()),
+        (false, serde_yaml_ng::from_str(&format!("[{{ run: {SETUP_FILE} }}]")).unwrap()),
+    ] {
+        let dir = web_lab();
+        add_at(&dir, Kind::Vm { desktop }, Cpu::Lab, None).unwrap();
+        assert_eq!(layer_machine(&dir)["app"]["steps"], want, "desktop: {desktop}");
+        remove(&dir).unwrap();
+    }
+}
+
+#[test]
 fn a_container_box_makes_the_player_account_where_it_starts_then_idles() {
     // Its image may predate the account (a pinned older Cyber CTF image, another picked one),
     // and the shared folder's owner may differ from the image's account.

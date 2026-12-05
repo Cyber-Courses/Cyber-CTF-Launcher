@@ -383,8 +383,11 @@ pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, i
             std::fs::write(dir.join(SETUP_FILE), setup_script(scripts, desktop, squashed))?;
             let os = if cpu == Cpu::Arm { "debian@12" } else { "kali@rolling" };
             let size = if desktop { format!(", memory_mb: {}, cpus: {}", DESKTOP_SIZE.0, DESKTOP_SIZE.1) } else { String::new() };
+            // A desktop restarts once set up: on Kali's cloud kernel (no display driver, mouse or
+            // USB) its set-up installs Kali's full kernel, which only a restart boots.
+            let restart = if desktop { ", reboot" } else { "" };
             format!(
-                "{{ os: {os}, {hardware}{shared}networks: {{ {networks} }}, resources: {{ disk_gb: {DISK_GB}{size} }}, app: {{ steps: [{{ run: {SETUP_FILE} }}] }} }}"
+                "{{ os: {os}, {hardware}{shared}networks: {{ {networks} }}, resources: {{ disk_gb: {DISK_GB}{size} }}, app: {{ steps: [{{ run: {SETUP_FILE} }}{restart}] }} }}"
             )
         }
     };
