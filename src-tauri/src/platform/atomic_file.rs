@@ -56,11 +56,30 @@ fn write_as(path: &Path, contents: &[u8], access: Access) -> std::io::Result<()>
         f.write_all(contents)?;
         f.sync_all()
     })();
-    let result = written.and_then(|()| std::fs::rename(&tmp, path));
+    let result = written.and_then(|()| replace(&tmp, path));
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+/// Renames `from` over `to`. Windows refuses a replace for a moment while another writer's rename
+/// lands on the same file ("Access is denied") or while something holds it open (a sharing
+/// violation): tried again, briefly, before that is the answer. A folder in the way is refused the
+/// same way, for good, so it isn't tried again.
+fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+    let mut tries: u64 = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if cfg!(windows) && tries < 50 && matches!(e.raw_os_error(), Some(ACCESS_DENIED | SHARING_VIOLATION)) && !to.is_dir() => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(tries.min(10)));
+            }
+            done => return done,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -108,6 +127,8 @@ mod tests {
 
     #[test]
     fn concurrent_writers_leave_one_whole_file_and_no_temporaries() {
+        // Regression: on Windows a writer's rename was refused now and then ("Access is denied")
+        // while another's landed on the same file.
         let dir = fresh("race");
         let f = dir.join("store.json");
         let bodies: Vec<String> = (0..8).map(|i| format!("{{\"writer\":{i},\"pad\":\"{}\"}}", "x".repeat(50_000))).collect();
