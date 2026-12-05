@@ -267,7 +267,10 @@
   },
   "detail": {
     "systemRequirements": "Requer",
-    "requirementsSummary": "{cpu} vCPU · {ram} GB de RAM · {disk} GB de disco",
+    "reqCpu": "vCPU",
+    "reqRam": "RAM",
+    "reqDisk": "Disco",
+    "reqGb": "{n} GB",
     "yourServer": "seu servidor",
     "serverWith": "{name} · {kind}",
     "cloudWith": "{cloud} · {region}",

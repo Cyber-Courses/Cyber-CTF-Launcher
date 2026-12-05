@@ -58,7 +58,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 - **Servers and Cloud match the Machine page**: the default host is marked "Default" with "Use
   by default" on the others, and a cloud account's Edit and Remove are in its ⋯ menu, as a
-  server's. The Cloud page has one way to connect a provider at a time.
+  server's. The Cloud page has one way to connect a provider at a time: the providers not
+  connected yet, then Other provider…, under the accounts.
 
 - **Plainer words**: the Labs table says Container, VM or Cloud, not `docker` or `vm`; Account says
   this machine runs containers and VMs; a ready hypervisor no longer names its Vagrant add-on,
@@ -66,6 +67,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   desktop texts are shorter. "Ask again" shows only when there is something to forget.
 
 - **A key under the lab list** says what each status dot means.
+
+- **The diagram's sideways scrollbar is a slim rounded thumb**, and Where it runs lists what a lab
+  needs (vCPU, RAM, disk) in three columns instead of a line that wrapped.
 
 - **Details**: published ports show their full address (`127.0.0.1:8080`), and "Runs on" no
   longer breaks inside the engine's name. Breadcrumbs no longer start with "This machine".

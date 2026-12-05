@@ -62,15 +62,36 @@
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
   background-color: var(--surface);
 }
-/* A lab wider than the card scrolls sideways; the canvas is its full drawn width. Its scrollbar
-   is drawn a step stronger than the app's quiet ones, so the overflow reads at a glance, yet in
-   the surface's own greys (the full label grey read as a black bar in Light). */
+/* A lab wider than the card scrolls sideways; the canvas is its full drawn width. Its scrollbar is
+   a slim rounded thumb on no track, in the surface's own greys, a step stronger on hover: the
+   system's thick grey bar crossed the diagram under the port tabs. (Chromium ignores the
+   ::-webkit-scrollbar rules once `scrollbar-color` is set, so only these draw it.) */
 .topology-scroll {
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
+  /* Undo the app's standard scrollbar properties (globals.css), which would void the rules below. */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.topology-scroll::-webkit-scrollbar {
+  height: 0.375rem;
+  background: transparent;
+}
+.topology-scroll::-webkit-scrollbar-track {
+  margin: 0 1rem;
+  background: transparent;
+}
+.topology-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+}
+.topology-scroll:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+}
+.topology-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }
 /* The header's view controls for a wide lab (fit-width.tsx): "Scroll for more →", Fit to width. */
 .diagram-tools {

@@ -28,17 +28,17 @@ function useLabRequirements(labId: string, runtime: LabRuntimeInfo): LabRequirem
   return valueOf(useRead(key, () => labRequirements(labId, repository ?? "", commit ?? ""), "reading the lab's requirements"));
 }
 
-/** "2–6 vCPU · 2.7–13 GB RAM · 20–60 GB disk" from a lab's lightest-to-heaviest range, a single
- *  value where the ends meet. Memory, which the spec counts in MiB, is in the decimal GB the rest of
- *  the app shows (the machine's free memory beside it). */
-function requirementsSummary(t: T, r: LabRequirements): string {
+/** A lab's lightest-to-heaviest range as its three needs, each a value and its name ("2–6" vCPU,
+ *  "2.7–13 GB" RAM, "20–60 GB" disk), a single value where the ends meet. Memory, which the spec
+ *  counts in MiB, is in the decimal GB the rest of the app shows (the machine's free memory). */
+function requirementParts(t: T, r: LabRequirements): { value: string; name: string }[] {
   const range = (min: number | string, max: number | string) => (min === max ? String(min) : `${String(min)}–${String(max)}`);
   const gb = (mib: number) => gigabytes(mib * MIB);
-  return t("labs.detail.requirementsSummary", {
-    cpu: range(r.min.cpus, r.max.cpus),
-    ram: range(gb(r.min.memoryMb), gb(r.max.memoryMb)),
-    disk: range(r.min.diskGb, r.max.diskGb),
-  });
+  return [
+    { value: range(r.min.cpus, r.max.cpus), name: t("labs.detail.reqCpu") },
+    { value: t("labs.detail.reqGb", { n: range(gb(r.min.memoryMb), gb(r.max.memoryMb)) }), name: t("labs.detail.reqRam") },
+    { value: t("labs.detail.reqGb", { n: range(r.min.diskGb, r.max.diskGb) }), name: t("labs.detail.reqDisk") },
+  ];
 }
 
 /** One place in the panel: ready (green), configurable (amber, with what to set up), or
@@ -61,6 +61,28 @@ function PlaceRow({ place, t, here }: { place: ReturnType<typeof runPlaces>[numb
       {here && <span className="ml-auto font-mono text-[0.6875rem] text-jewel-text">{t("labs.detail.startingHere")}</span>}
       {hint && <span className="ml-auto font-mono text-[0.6875rem] text-muted-foreground">{t(hint)}</span>}
       {state === "unsupported" && <span className="ml-auto font-mono text-[0.6875rem] text-faint">{t("labs.detail.na")}</span>}
+    </div>
+  );
+}
+
+/** What the lab needs: the label over the three needs, a column each (its value over its name):
+ *  on one line they wrapped inside "GB disk". */
+function Needs({ requirements }: { requirements: LabRequirements }) {
+  const t = useT();
+  return (
+    <div className="space-y-1 border-t border-border px-4 py-2 text-[0.8125rem]">
+      <div className="flex items-center gap-2.5">
+        <Cpu className="size-3.5 shrink-0 text-faint" />
+        <span className="text-muted-foreground">{t("labs.detail.systemRequirements")}</span>
+      </div>
+      <dl className="grid grid-cols-3 gap-x-3 pl-6">
+        {requirementParts(t, requirements).map((part) => (
+          <div key={part.name} className="flex min-w-0 flex-col-reverse">
+            <dt className="text-[0.6875rem] text-faint">{part.name}</dt>
+            <dd className="font-mono text-[0.6875rem] whitespace-nowrap text-foreground">{part.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -133,13 +155,7 @@ export function WhereItRunsPanel({
       <PanelHeader title={t("labs.detail.whereItRuns")} meta={meta} />
       <div>
         <Places runtime={runtime} hostArch={hostArch} emulates={emulates} setup={{ readyVms, hosts }} read={optionsRead} starting={starting} />
-        {requirements && (
-          <div className="flex items-center gap-2.5 border-t border-border px-4 py-2 text-[0.8125rem]">
-            <Cpu className="size-3.5 shrink-0 text-faint" />
-            <span className="text-muted-foreground">{t("labs.detail.systemRequirements")}</span>
-            <span className="ml-auto font-mono text-[0.6875rem] text-foreground">{requirementsSummary(t, requirements)}</span>
-          </div>
-        )}
+        {requirements && <Needs requirements={requirements} />}
         {runtime.runtime === "CLOUD" && (
           <div className="border-t border-border px-4 py-2.5 text-[0.75rem] leading-relaxed text-muted-foreground">
             {cost ? t("labs.cloud.billedEstimate", { cost }) : t("labs.cloud.billedWhileRunning")}

@@ -28,8 +28,8 @@ export function CloudScreen() {
       <PageHeader
         title={t("cloud.screen.title")}
         lead={t("cloud.screen.lead")}
-        // One way in at a time: the providers not connected yet are offered under the accounts,
-        // so the header's Set up shows only once each is connected (another account on one).
+        // One way in at a time: while a main provider isn't connected, the Connect row under the
+        // accounts offers them and any other; once each is, the header's Set up takes over.
         actions={
           hosts && hosts.length > 0 && unconnectedProviders(hosts).length === 0 ? (
             <Button variant="outline" size="sm" onClick={setUp}>
@@ -87,7 +87,7 @@ function Accounts({ page, onSetup }: { page: CloudPage; onSetup: () => void }) {
         onEdit={page.openSetup}
         onRemove={page.remove}
       />
-      <ConnectProviders providers={unconnectedProviders(page.hosts)} onConnect={connect} />
+      <ConnectProviders providers={unconnectedProviders(page.hosts)} onConnect={connect} onOther={onSetup} />
     </>
   );
 }

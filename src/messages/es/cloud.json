@@ -51,6 +51,7 @@
   },
   "connect": {
     "title": "Conectar un proveedor de nube",
-    "provider": "Conectar {provider}"
+    "provider": "Conectar {provider}",
+    "other": "Otro proveedor…"
   }
 }

@@ -51,6 +51,7 @@
   },
   "connect": {
     "title": "Cloud-Anbieter verbinden",
-    "provider": "{provider} verbinden"
+    "provider": "{provider} verbinden",
+    "other": "Anderer Anbieter…"
   }
 }

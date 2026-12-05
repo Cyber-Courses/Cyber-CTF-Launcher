@@ -75,8 +75,8 @@ describe("CloudScreen", () => {
     expect(
       within(connect)
         .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Connect Azure", "Connect Google Cloud"]);
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    ).toEqual(["Connect Azure", "Connect Google Cloud", "Other provider…"]);
     expect(document.body.textContent).toContain("eu-west-3 · CLI · default · auto-stop 4h");
     // No budget set: Cost Explorer (billed per call) isn't asked.
     expect(commands(calls)).not.toContain("server_month_to_date_cost");
@@ -235,7 +235,7 @@ describe("CloudScreen", () => {
     expect(screen.getByText("keychain locked")).toBeTruthy();
   });
 
-  it("opens the cloud setup to edit an account, or connect another on its own provider", async () => {
+  it("opens the cloud setup to edit an account, connect another on its own provider, or set one up", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     await renderScreen();
@@ -243,11 +243,14 @@ describe("CloudScreen", () => {
     // Regression: Connect on the Azure and Google Cloud rows opened the setup on AWS.
     await user.click(screen.getByRole("button", { name: "Connect Azure" }));
     await user.click(screen.getByRole("button", { name: "Connect Google Cloud" }));
+    // Any other provider (DigitalOcean, Linode…) from the same row.
+    await user.click(screen.getByRole("button", { name: "Other provider…" }));
     await flush();
     expect(argsOf(calls, "server_open_setup")).toEqual([
       { id: "aws1", kind: "cloud" },
       { id: null, kind: "cloud", provider: "azure" },
       { id: null, kind: "cloud", provider: "gcp" },
+      { id: null, kind: "cloud" },
     ]);
     // Regression: the header's Set up was a second way in beside the providers' buttons.
     expect(screen.queryByRole("button", { name: /set up cloud provider/i })).toBeNull();

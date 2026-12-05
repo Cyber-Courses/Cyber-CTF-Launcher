@@ -51,6 +51,7 @@
   },
   "connect": {
     "title": "Connect a cloud provider",
-    "provider": "Connect {provider}"
+    "provider": "Connect {provider}",
+    "other": "Other provider…"
   }
 }
