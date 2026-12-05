@@ -175,6 +175,7 @@ function StepBody({
               <MachineStepBody step={step} report={report} setup={setup} />
             )}
           </ErrorBoundary>
+          {"note" in meta && meta.note && <p className="mt-4 text-[0.75rem] text-muted-foreground">{meta.note}</p>}
         </div>
       </div>
     </>

@@ -224,7 +224,7 @@
       "description": "Cyber CTF installe tout le reste pour vous via {pm}, le gestionnaire de paquets de votre système. Il suffit de le configurer une fois."
     },
     "virtualization": {
-      "title": "Activer la virtualisation (WSL 2)",
+      "title": "Virtualisation (WSL 2)",
       "description": "Docker Desktop exécute les conteneurs Linux via WSL 2. Activez-le une fois : c'est l'étape que la plupart des gens oublient sous Windows."
     },
     "docker": {
@@ -234,7 +234,7 @@
     },
     "engine": {
       "title": "Configurer le moteur",
-      "description": "Cyber CTF installe le moteur choisi, le démarre et le fait utiliser par Docker. Son installateur peut demander une autorisation, et certains moteurs demandent un redémarrage ou une reconnexion."
+      "description": "Cyber CTF installe le moteur choisi, le démarre et le fait utiliser par Docker."
     },
     "attack": {
       "title": "Machine d'attaque",
@@ -242,29 +242,31 @@
     },
     "vm": {
       "title": "Machines virtuelles",
-      "description": "Les labs composés de VM complètes (domaines Active Directory, hôtes Windows, routeurs, réseaux multi-machines) ont besoin d'un hyperviseur, celui que vous préférez. Vous pourrez aussi en ajouter un plus tard depuis la page Machine."
+      "description": "Les labs composés de VM complètes (Active Directory, hôtes Windows, routeurs) ont besoin d'un hyperviseur. Vous pourrez aussi en ajouter un plus tard depuis la page Machine."
     },
     "hyperv": {
       "title": "Hyper-V",
-      "description": "Hyper-V est fourni avec Windows. Cyber CTF l'active (Windows redémarre ensuite), puis autorise votre compte à le gérer, ce dont Vagrant a besoin : Windows demande l'autorisation une fois, et elle prend effet après une déconnexion puis reconnexion."
+      "description": "Hyper-V est fourni avec Windows : Cyber CTF l'active (un redémarrage), puis autorise votre compte à le gérer (une reconnexion)."
     },
     "vagrant": {
-      "title": "Provisionnement",
-      "description": "Cyber CTF crée et démarre les machines virtuelles de chaque lab avec Vagrant, un outil gratuit, sur votre hyperviseur. La plupart des hyperviseurs ont aussi besoin d'un petit module (plugin) pour cela."
+      "title": "Vagrant",
+      "description": "Vagrant, un outil gratuit, crée les machines virtuelles de chaque lab sur votre hyperviseur ; la plupart des hyperviseurs ont aussi besoin de son plugin."
     },
     "dockerTest": {
-      "title": "Tester les labs conteneurs",
+      "title": "Test conteneurs",
       "description": "Démarre un mini-lab à deux conteneurs, vérifie qu'il fonctionne, puis le supprime. Environ 2 Mo à télécharger."
     },
     "vmTest": {
-      "title": "Tester les labs VM",
-      "description": "Démarre une vraie VM de test, vérifie qu'elle fonctionne, puis la supprime. Compte quelques minutes ; la première fois, une petite image de VM est téléchargée (mise en cache ensuite)."
+      "title": "Test VM",
+      "description": "Démarre une VM de test, vérifie qu'elle fonctionne, puis la supprime. Quelques minutes ; la première fois, son image est aussi téléchargée."
     },
     "next": {
       "done": "C'est fait",
       "skip": "Passer pour l'instant",
       "continue": "Continuer",
-      "restartLater": "Je redémarrerai plus tard"
+      "restartLater": "Je redémarrerai plus tard",
+      "skipDockerTest": "Passer le test conteneurs",
+      "skipVmTest": "Passer le test VM"
     }
   },
   "body": {
@@ -483,5 +485,9 @@
       "notYet": "{name} n'est pas encore installé. Terminez son installation, puis vérifiez à nouveau."
     },
     "dockerSignIn": "Docker Desktop vous demande ensuite de vous connecter : aucun compte Docker n’est nécessaire, cliquez sur Skip en haut à droite de sa fenêtre."
+  },
+  "stepFailed": {
+    "summary": "Cette étape a échoué : l'outil qu'elle a lancé donne l'erreur sous Détails. Corrigez ce qu'il indique, puis réessayez.",
+    "details": "Détails"
   }
 }

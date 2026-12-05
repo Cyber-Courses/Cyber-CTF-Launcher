@@ -28,8 +28,6 @@
     "whereDescription": "このマシン、自分のサーバー（Proxmox、ESXi）、またはクラウドアカウント（AWS、Azure、Google Cloud など）で実行でき、使い終わると自動で停止します。",
     "targetsTitle": "本物のターゲット",
     "targetsDescription": "ラボのネットワークに接続されたアタックボックスから、実際に脆弱なシステムを攻略します。",
-    "launchTitle": "どこからでも起動",
-    "launchDescription": "Web サイトからラボを起動できます。スマートフォンからでも OK。ラボは選んだマシンで実行されます。",
     "start": "はじめる"
   },
   "signin": {

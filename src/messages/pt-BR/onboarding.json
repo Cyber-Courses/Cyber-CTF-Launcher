@@ -28,8 +28,6 @@
     "whereDescription": "Nesta máquina, no seu próprio servidor (Proxmox, ESXi) ou na sua conta de nuvem (AWS, Azure, Google Cloud e outras), que se desliga sozinha quando você termina.",
     "targetsTitle": "Alvos reais",
     "targetsDescription": "Explore sistemas realmente vulneráveis a partir de uma attack box ligada à rede do lab.",
-    "launchTitle": "Inicie de qualquer lugar",
-    "launchDescription": "Inicie um lab pelo site, até pelo celular; ele roda na máquina que você escolher.",
     "start": "Começar"
   },
   "signin": {

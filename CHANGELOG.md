@@ -101,6 +101,16 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   many requests (HTTP 429) is tried again after 30 s, then 60 s. If the server still refuses, the
   step says the server is busy, that nothing is wrong on this computer, and to retry in a few
   minutes, instead of showing Vagrant's error.
+- **The onboarding reads lighter.** Each step has one name, the same in the progress line and over
+  the step (Attack box, Vagrant, Container test, VM test). The Engine setup, Virtual machines,
+  Hyper-V, Vagrant and VM test intros are one sentence or two, and macOS's heads-ups (local network,
+  installer windows) are small print under the step instead of more intro. Welcome no longer says
+  twice that a lab can be launched from the website; signing in says it.
+
+- **A step that fails with a tool's output says so plainly.** Vagrant's or Docker's error is
+  folded under Details, behind one sentence; Cyber CTF's own reasons still show as they are.
+
+- **After a failed test, the button says Skip the container test (or the VM test)**, not Continue.
 
 - **In Light, the attack box's shell reads on its light background.** Its colours were a dark
   terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for

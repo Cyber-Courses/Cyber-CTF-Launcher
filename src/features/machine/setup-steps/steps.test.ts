@@ -43,6 +43,16 @@ describe("machine setup steps", () => {
     expect(nextLabel("vagrant", report())).toBe("Skip for now");
   });
 
+  it("a failed test is passed by with a skip that names it, not a Continue", () => {
+    const facts = (dockerTest: "fail" | "ok", vmTest: "fail" | "ok") => ({ installs: { wslTurnedOn: false }, dockerTest, vmTest });
+    const r = report({
+      vmProviders: [{ provider: "libvirt", remote: false, hypervisor: true, available: true, plugin: "vagrant-libvirt", pluginInstalled: true }],
+    } as Partial<SystemReport>);
+    expect(nextLabel("docker-test", r, undefined, facts("fail", "ok"))).toBe("Skip the container test");
+    expect(nextLabel("vm-test", r, undefined, facts("ok", "fail"))).toBe("Skip the VM test");
+    expect(nextLabel("vm-test", r, undefined, facts("ok", "ok"))).toBe("Continue");
+  });
+
   it("with a hypervisor set up, Vagrant is still required", () => {
     const r = report({
       vmProviders: [{ provider: "libvirt", remote: false, hypervisor: true, available: false, plugin: "vagrant-libvirt", pluginInstalled: false }],
@@ -187,11 +197,11 @@ describe("step words and picks", () => {
   it("names the package manager, adds the macOS heads-up only there, and the Windows engine text only there", () => {
     expect(stepMeta("pkgmgr", bareReport({ pkgManager: { name: "brew", installed: false, version: null } }), t).description).toContain('"brew"');
     expect(stepMeta("pkgmgr", null, t).description).toContain("machine.steps.aPackageManager");
-    // The attack step's Terminal note is its own small print, not the intro's (a lighter screen).
+    // The attack step's Terminal note is its own small print, in its body, not stepMeta's.
     expect(stepMeta("attack", bareReport({ os: "macos" }), t).description).toBe("machine.steps.attack.description");
-    expect(stepMeta("attack", bareReport({ os: "linux" }), t).description).toBe("machine.steps.attack.description");
+    expect(stepMeta("attack", bareReport({ os: "macos" }), t).note).toBeUndefined();
     expect(stepMeta("docker", bareReport({ os: "windows" }), t).description).toBe("machine.steps.docker.descriptionWindows");
-    expect(stepMeta("vm-test", bareReport({ os: "macos" }), t).description).toContain("machine.steps.macLocalNetwork");
+    expect(stepMeta("vm-test", bareReport({ os: "macos" }), t).note).toBe("machine.steps.macLocalNetwork");
   });
 
   it("the engine is the pick, else the one in use, else the OS's recommended one; a pick this OS lacks falls to its first engine", () => {

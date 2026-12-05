@@ -122,6 +122,7 @@ function MachineStepView({
         <ErrorBoundary resetKey={step} title={t("onboarding.stepFailed")}>
           <MachineStepBody step={step} report={report} setup={setup} />
         </ErrorBoundary>
+        {meta.note && <p className="mt-4 text-[0.75rem] text-muted-foreground">{meta.note}</p>}
       </div>
       <StepActions
         onBack={onBack}

@@ -28,8 +28,6 @@
     "whereDescription": "Auf diesem Rechner, deinem eigenen Server (Proxmox, ESXi) oder in deinem Cloud-Konto (AWS, Azure, Google Cloud und mehr), das sich selbst stoppt, wenn du fertig bist.",
     "targetsTitle": "Echte Ziele",
     "targetsDescription": "Nutze wirklich verwundbare Systeme aus, von einer Attack box im Lab-Netzwerk aus.",
-    "launchTitle": "Von überall starten",
-    "launchDescription": "Starte ein Lab von der Website, sogar vom Handy; es läuft auf dem Rechner deiner Wahl.",
     "start": "Los geht's"
   },
   "signin": {

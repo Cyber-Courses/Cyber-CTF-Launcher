@@ -68,7 +68,7 @@ describe("MachineSetup window", () => {
     await flush();
     // Package manager and engine are in: the path opens at the test, which runs on its own.
     expect(text()).toContain("Step 4 of 6");
-    expect(text()).toContain("Test container labs");
+    expect(text()).toContain("Container test");
     const pressed = await walk(user);
     expect(pressed).toEqual(["Continue", "Continue"]);
     expect(text()).toContain("You’re set up");
@@ -98,7 +98,7 @@ describe("MachineSetup window", () => {
     await user.click(screen.getByRole("button", { name: /back/i }));
     await flush();
     expect(text()).toContain("Step 5 of 6");
-    expect(text()).toContain("Attack machine");
+    expect(text()).toContain("Attack box");
   });
 
   it("each path lists only its own steps", async () => {
@@ -289,7 +289,7 @@ describe("MachineSetup window", () => {
     render(<MachineSetup report={readyReport()} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "vagrant", nonce: 1 }} />);
     await flush();
     expect(text()).toContain("Step 3 of 5");
-    expect(text()).toContain("Provisioning");
+    expect(text()).toContain("Vagrant");
   });
 
   it("a row's Fix sets up that hypervisor, and its test runs on it, whatever else is ready", async () => {
