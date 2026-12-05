@@ -1,7 +1,7 @@
 // This machine in the browser preview: its system check (down until the test lets it come back,
 // with `hold=check`), the one-click installs (an installer's output, then the tool reported
 // installed; the first fails with `install=fail`), the self-tests and the setup window.
-import type { Dependency, DockerEngine, Need, SystemReport, UtilityState } from "@/lib/tauri";
+import type { Dependency, DockerEngine, Need, OvftoolCheck, SystemReport, UtilityState } from "@/lib/tauri";
 import { argText, fail, send, sleep } from "@/lib/dev-mock/command";
 import type { BrowserHandler, Live } from "@/lib/dev-mock/live";
 import { type Scenario, scenarioReport } from "@/lib/dev-mock/scenario";
@@ -47,7 +47,6 @@ function withInstalls(r: SystemReport, installed: ReadonlySet<string>, { pm }: {
     dockerCompose: docker ? { installed: true, version: "2.29.7" } : r.dockerCompose,
     vagrant,
     terraform: has("terraform") ? { installed: true, version: "1.9.8" } : r.terraform,
-    ...placedOvftool(r, has("ovftool")),
     vmProviders,
   };
 }
@@ -55,14 +54,14 @@ function withInstalls(r: SystemReport, installed: ReadonlySet<string>, { pm }: {
 /** Where the core places a downloaded OVF Tool, in the preview. */
 const MANAGED_OVFTOOL = "/Users/player/Library/Application Support/org.cyberctf.desktop/tools/ovftool/ovftool";
 
-/** The report's OVF Tool, once the preview placed one (`placed`): the app's copy, found. */
-function placedOvftool(r: SystemReport, placed: boolean): Pick<SystemReport, "ovftool" | "ovftoolLocation"> {
-  if (!placed) return { ovftool: r.ovftool, ovftoolLocation: r.ovftoolLocation };
-  return {
-    ovftool: { installed: true, version: "VMware ovftool 5.1.0 (build-24936374)" },
-    ovftoolLocation: { source: "managed", path: MANAGED_OVFTOOL, needsRosetta: false },
-  };
-}
+/** The ESXi setup's OVF Tool check: none found until the preview placed one, then the app's copy. */
+const ovftoolCheck: BrowserHandler = (_args, { live }): OvftoolCheck =>
+  live.installed.has("ovftool")
+    ? {
+        tool: { installed: true, version: "VMware ovftool 5.1.0 (build-24936374)" },
+        location: { source: "managed", path: MANAGED_OVFTOOL, needsRosetta: false },
+      }
+    : { tool: { installed: false, version: null }, location: null };
 
 /** What each one-click install prints, as the core streams it. */
 function installLines(what: string): string[] {
@@ -160,6 +159,7 @@ export const machineHandlers: Record<string, BrowserHandler> = {
   },
   install_dependency: install("dependency"),
   install_vagrant_plugin: install("plugin"),
+  ovftool_check: ovftoolCheck,
   // The picked folder is taken as VMware's OVF Tool: placed, and reported by the next check.
   ovftool_place: async (_args, { live }) => {
     await sleep(400);

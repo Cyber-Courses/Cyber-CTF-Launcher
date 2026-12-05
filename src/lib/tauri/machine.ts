@@ -6,6 +6,7 @@ import type {
   InstalledTool,
   InstallProgress,
   MachineMetrics,
+  OvftoolCheck,
   OvftoolPlaced,
   Provider,
   SelfTestEvent,
@@ -32,6 +33,7 @@ export type {
   ManualReason,
   Need,
   Os,
+  OvftoolCheck,
   OvftoolLocation,
   OvftoolPlaced,
   OvftoolRefusal,
@@ -89,6 +91,11 @@ export const installDependency = (dependency: Dependency, onProgress: (p: Instal
   invokeStreaming("install_dependency", { dependency }, onProgress, "events");
 
 export const installedTools = () => invoke<InstalledTool[]>("installed_tools");
+
+/** VMware's OVF Tool: its version and where it was found. Only the ESXi server setup asks: the
+ *  machine check leaves it out, since running Fusion's Intel-only copy on Apple silicon has macOS
+ *  warn about Cyber CTF. */
+export const ovftoolCheck = () => invoke<OvftoolCheck>("ovftool_check");
 
 /** Copies the OVF Tool unpacked at `folder` into the app's own tools folder, once it is checked
  *  as VMware's (on macOS, its signature), or says why it wasn't. */

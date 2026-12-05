@@ -152,6 +152,7 @@ permissions = [
   "allow-machine-share-virtualization",
   "allow-managed-settings",
   "allow-oci-config",
+  "allow-ovftool-check",
   "allow-ovftool-place",
   "allow-server-default-ssh-key",
   "allow-server-identity",

@@ -188,6 +188,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **No more macOS warning that Cyber CTF needs an update once VMware Fusion is installed.** On a
+  Mac with Apple silicon, every machine check ran the OVF Tool inside VMware Fusion, which is built
+  for Intel Macs, and macOS warned that Cyber CTF holds a component its next major release won't
+  open. Only the ESXi setup's tools step checks the OVF Tool now.
+
 - **Light theme contrast**: the diagram's port tabs, the Servers default mark and the
   "Starting…" button were under the 4.5:1 minimum.
 

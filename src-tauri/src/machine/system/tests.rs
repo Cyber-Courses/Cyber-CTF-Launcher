@@ -1,5 +1,5 @@
 //! The launcher's machine check: isothrum-machine's report (tested there, tool by tool) in the
-//! shape the webview reads, with the OVF Tool and the setup's options.
+//! shape the webview reads, with the setup's options.
 
 use std::sync::Arc;
 
@@ -7,32 +7,30 @@ use isothrum_runner::fake::{FakeProcesses, Reply};
 
 use crate::runtime::providers::testing::{Machine, host};
 
-/// The check reports the OVF Tool the setup placed in the app's folder, and where it is.
+/// The check never runs the OVF Tool, even with a copy there to find: Fusion's is built for Intel
+/// Macs, and running it on Apple silicon has macOS warn about Cyber CTF. The ESXi server setup
+/// asks for it on its own (`tools::ovftool::check`).
 #[tokio::test]
-async fn the_check_says_where_the_ovf_tool_was_found() {
+async fn the_machine_check_leaves_the_ovf_tool_alone() {
     use crate::machine::tools::ovftool::managed_dir;
-    use isothrum_machine::tools::ovftool::Source;
     let root = crate::testing::temp_dir("system");
-    let tools = FakeProcesses::model(|call| {
+    let tools = Arc::new(FakeProcesses::model(|call| {
         if std::path::Path::new(&call.program).file_stem().is_some_and(|s| s == "ovftool") {
             Reply::ok("VMware ovftool 5.1.0 (build-24936374)\n")
         } else {
             Reply::missing()
         }
-    });
-    let _machine = Machine::set(Arc::new(tools), host(&root));
+    }));
+    let _machine = Machine::set(Arc::<FakeProcesses>::clone(&tools), host(&root));
     let t = crate::testing::test_app::TestApp::new();
-    let report = super::system_check(t.dirs()).await;
-    assert!(report.ovftool_location.is_none() && !report.ovftool.installed, "none placed yet: none found, whatever this computer has");
     let exe = isothrum_machine::tools::ovftool::exe(isothrum_runner::this_host());
     std::fs::create_dir_all(managed_dir(t.data())).unwrap();
     std::fs::write(managed_dir(t.data()).join(exe), "").unwrap();
     let report = super::system_check(t.dirs()).await;
-    assert_eq!(report.ovftool.version.as_deref(), Some("VMware ovftool 5.1.0 (build-24936374)"));
-    let location = report.ovftool_location.unwrap();
-    assert_eq!((location.source, std::path::PathBuf::from(&location.path)), (Source::Managed, managed_dir(t.data()).join(exe)));
-    let json = serde_json::to_value(&location).unwrap();
-    assert!(json.get("needsRosetta").is_some() && json.get("source").is_some(), "{json}");
+    let json = serde_json::to_value(&report).unwrap();
+    assert!(json.get("ovftool").is_none() && json.get("ovftoolLocation").is_none(), "{json}");
+    let ran: Vec<String> = tools.calls().into_iter().map(|c| c.program).collect();
+    assert!(!ran.iter().any(|p| std::path::Path::new(p).file_stem().is_some_and(|s| s == "ovftool")), "{ran:?}");
 }
 
 /// The machine check's report with `tools` as this machine's.

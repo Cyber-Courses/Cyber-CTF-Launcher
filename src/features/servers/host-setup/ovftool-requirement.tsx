@@ -83,7 +83,7 @@ function usePlaceOvftool(onRefresh: () => void) {
  *  ships it, the standalone download, or a download already unpacked, placed by the app. */
 export function OvftoolRequirement({ s }: { s: HostSetup }) {
   const t = useT();
-  const { report, onRefresh } = s;
+  const { report, ovftool, onRefresh } = s;
   const { ovftoolOk, canInstallTools } = s.tools;
   const { busy, note, choose } = usePlaceOvftool(onRefresh);
   const hypervisor = ovftoolHypervisor(report);
@@ -92,7 +92,7 @@ export function OvftoolRequirement({ s }: { s: HostSetup }) {
       <Requirement
         ok={ovftoolOk}
         title="VMware OVF Tool"
-        detail={detail(t, ovftoolOk, report?.ovftool.version, report?.ovftoolLocation)}
+        detail={detail(t, ovftoolOk, ovftool?.tool.version, ovftool?.location)}
         action={
           <span className="flex flex-col items-end gap-1">
             {hypervisor && (

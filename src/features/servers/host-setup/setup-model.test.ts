@@ -29,7 +29,6 @@ const report = (patch: Partial<SystemReport> = {}) =>
   ({
     vagrant: tool(true),
     terraform: tool(true),
-    ovftool: tool(true),
     cloudClis: { aws: tool(true), azure: tool(false), gcloud: tool(true) },
     vmProviders: [{ provider: "vmware_esxi", pluginInstalled: true }],
     ...patch,
@@ -206,9 +205,11 @@ describe("connectionReady", () => {
 
 describe("machineTools", () => {
   it("needs Vagrant, its ESXi plugin and OVF Tool for ESXi", () => {
-    expect(machineTools("vmware_esxi", report()).toolsOk).toBe(true);
-    expect(machineTools("vmware_esxi", report({ ovftool: tool(false) })).toolsOk).toBe(false);
-    expect(machineTools("vmware_esxi", null).toolsOk).toBe(false);
+    const ovftool = (installed: boolean) => ({ tool: tool(installed), location: null });
+    expect(machineTools("vmware_esxi", report(), ovftool(true)).toolsOk).toBe(true);
+    expect(machineTools("vmware_esxi", report(), ovftool(false)).toolsOk).toBe(false);
+    expect(machineTools("vmware_esxi", report()).toolsOk, "the OVF Tool not checked yet").toBe(false);
+    expect(machineTools("vmware_esxi", null, ovftool(true)).toolsOk).toBe(false);
   });
 
   it("needs Terraform, plus the cloud's CLI when it has one", () => {

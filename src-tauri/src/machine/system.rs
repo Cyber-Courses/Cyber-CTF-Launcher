@@ -57,12 +57,6 @@ pub struct SystemReport {
     pub vagrant: Tool,
     /// A local terraform binary (preferred for provisioning state; container is the fallback).
     pub terraform: Tool,
-    /// VMware's OVF Tool, which the ESXi Vagrant plugin uses to upload VMs (ships with
-    /// VMware Fusion / Workstation, or standalone from Broadcom).
-    pub ovftool: Tool,
-    /// Where the OVF Tool was found (Fusion's or Workstation's copy, the app's, or `PATH`), when
-    /// one was, even if it doesn't run.
-    pub ovftool_location: Option<crate::machine::tools::ovftool::Location>,
     /// The cloud providers' CLIs.
     pub cloud_clis: CloudClis,
     /// Vagrant providers (local hypervisors and remote hosts such as ESXi).
@@ -86,18 +80,15 @@ pub struct SystemReport {
 }
 
 /// Checks this machine through isothrum-machine ([`isothrum_machine::check::check`]): the tools,
-/// the container engines, the hypervisors, WSL and the groups pending a login; then the OVF Tool
-/// and what the guided setup takes from there.
+/// the container engines, the hypervisors, WSL and the groups pending a login; then what the
+/// guided setup takes from there. Not the OVF Tool: only the ESXi server setup asks for it
+/// ([`crate::machine::tools::ovftool::check`]).
 pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
-    let data = dirs.data().ok().map(std::path::Path::to_path_buf);
     // A tool installed since the last check (from the app or not) is found without a restart.
     let cx = providers::machine_setup().await;
     crate::platform::env_path::refresh(&cx).await;
-    let (found, (ovftool, ovftool_location), command_line_tools_outdated) = tokio::join!(
-        Box::pin(isothrum_machine::check::check(&cx, wsl::marks(&dirs))),
-        crate::machine::tools::ovftool::probe(&cx, data.as_deref()),
-        command_line_tools_outdated(cx.host.packages)
-    );
+    let (found, command_line_tools_outdated) =
+        tokio::join!(Box::pin(isothrum_machine::check::check(&cx, wsl::marks(&dirs))), command_line_tools_outdated(cx.host.packages));
     let docker_denied = found.daemon.denied();
     let host = &cx.host;
     let mut report = SystemReport {
@@ -115,8 +106,6 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
         docker_compose: found.compose,
         vagrant: found.vagrant,
         terraform: found.terraform,
-        ovftool,
-        ovftool_location,
         cloud_clis: found.clouds,
         ready_hypervisors: found.ready.into_iter().map(providers::Provider::from).collect(),
         vm_providers: found.providers,

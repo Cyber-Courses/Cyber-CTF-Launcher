@@ -5,7 +5,6 @@ import type { CommandError } from "./CommandError";
 import type { DockerEngine } from "./DockerEngine";
 import type { EngineStatus } from "./EngineStatus";
 import type { Os } from "./Os";
-import type { OvftoolLocation } from "./OvftoolLocation";
 import type { PackageManager } from "./PackageManager";
 import type { Provider } from "./Provider";
 import type { ProviderStatus } from "./ProviderStatus";
@@ -81,16 +80,6 @@ vagrant: Tool,
  * A local terraform binary (preferred for provisioning state; container is the fallback).
  */
 terraform: Tool, 
-/**
- * VMware's OVF Tool, which the ESXi Vagrant plugin uses to upload VMs (ships with
- * VMware Fusion / Workstation, or standalone from Broadcom).
- */
-ovftool: Tool, 
-/**
- * Where the OVF Tool was found (Fusion's or Workstation's copy, the app's, or `PATH`), when
- * one was, even if it doesn't run.
- */
-ovftoolLocation: OvftoolLocation | null, 
 /**
  * The cloud providers' CLIs.
  */

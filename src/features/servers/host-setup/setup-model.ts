@@ -2,6 +2,7 @@ import type {
   CloudClis,
   CloudProvider,
   Dependency,
+  OvftoolCheck,
   ProxmoxPlacement,
   RemoteProvider,
   ServerHostInput,
@@ -219,10 +220,11 @@ export function cloudCli(provider: CloudProvider) {
 
 /**
  * What this machine needs to drive the chosen server or cloud, and what it has: ESXi goes through
- * Vagrant, its ESXi plugin and VMware's OVF Tool; Proxmox through Terraform (installed locally);
- * a cloud through Terraform and its CLI (the token and key clouds have none).
+ * Vagrant, its ESXi plugin and VMware's OVF Tool (`ovftool`, its own check: the machine report
+ * leaves it out); Proxmox through Terraform (installed locally); a cloud through Terraform and its
+ * CLI (the token and key clouds have none).
  */
-export function machineTools(provider: RemoteProvider, report: SystemReport | null) {
+export function machineTools(provider: RemoteProvider, report: SystemReport | null, ovftool: OvftoolCheck | null = null) {
   const cloud = isCloudProvider(provider);
   const cli = cloud ? cloudCli(provider) : null;
   const status = report?.vmProviders.find((p) => p.provider === provider);
@@ -233,7 +235,7 @@ export function machineTools(provider: RemoteProvider, report: SystemReport | nu
     esxiPluginOk: !!status?.pluginInstalled,
     // The Vagrant plugin ESXi needs, as the backend names it (none until the report is in).
     esxiPlugin: status?.plugin ?? null,
-    ovftoolOk: !!report?.ovftool.installed,
+    ovftoolOk: !!ovftool?.tool.installed,
     terraformOk: !!report?.terraform.installed,
     cloudHasCli,
     cloudCliTool,

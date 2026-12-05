@@ -69,7 +69,6 @@ export function freshReport(os: Os = "macos"): SystemReport {
     dockerCompose: missing,
     vagrant: missing,
     terraform: missing,
-    ovftool: missing,
     cloudClis: { aws: missing, azure: missing, gcloud: missing },
     ...noHypervisors(r),
   });

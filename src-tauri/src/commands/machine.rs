@@ -182,6 +182,13 @@ pub async fn uninstall_dependency(app: AppHandle, dependency: Dependency, logs: 
     uninstall::uninstall_dependency(AppDirs::from(&app), dependency, lines(logs)).await
 }
 
+/// The OVF Tool's version and where it was found, for the ESXi server setup (see
+/// [`ovftool::check`]): the machine check leaves it out.
+#[tauri::command]
+pub async fn ovftool_check(app: AppHandle) -> ovftool::OvftoolCheck {
+    ovftool::check(&AppDirs::from(&app)).await
+}
+
 /// Places the OVF Tool unpacked at `folder` (which the player picked) in the app's own folder,
 /// once verified as VMware's (see [`ovftool::place`]).
 #[tauri::command]
@@ -244,6 +251,17 @@ mod tests {
     #[test]
     fn reopening_at_the_next_sign_in_writes_nothing_from_a_test() {
         assert!(!reopen_at_next_sign_in());
+    }
+
+    /// The ESXi setup's OVF Tool check, before any copy is placed: none found, and none run (its
+    /// finding and asking are `tools::ovftool`'s tests).
+    #[tokio::test]
+    async fn the_ovf_tool_check_finds_none_before_a_copy_is_placed() {
+        use isothrum_runner::fake::{FakeProcesses, Reply};
+        let t = TestApp::new();
+        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::missing()));
+        let found = ovftool_check(t.handle().clone()).await;
+        assert!(found.location.is_none() && !found.tool.installed, "{found:?}");
     }
 
     /// A picked folder that isn't the OVF Tool is refused, said as such, and nothing is placed.
