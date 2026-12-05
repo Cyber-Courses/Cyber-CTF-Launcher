@@ -134,7 +134,9 @@ ways to get it:
   `ovftool`). The launcher copies it and leaves your download where it is. On macOS it checks the
   copy is signed by VMware before letting it run (the standalone tool isn't notarized).
 
-The standalone macOS tool is built for Intel Macs: on Apple silicon it runs under Rosetta, and the
-tools step says so when Rosetta isn't installed (`softwareupdate --install-rosetta`). The machine
-check shows the version it found and where. When tool installs are turned off by your
-administrator, these choices are too.
+The macOS tool, standalone or inside VMware Fusion, is built for Intel Macs: on Apple silicon it
+runs under Rosetta, and the tools step says so when Rosetta isn't installed
+(`softwareupdate --install-rosetta`). The tools step shows the version it found and where; it is
+the only place the launcher runs the tool, so macOS's warning about an app that needs Rosetta
+comes up only for ESXi. When tool installs are turned off by your administrator, these choices
+are too.

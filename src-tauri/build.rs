@@ -73,6 +73,7 @@ const COMMANDS: &[&str] = &[
     "oci_config",
     "open_log_folder",
     "open_settings",
+    "ovftool_check",
     "ovftool_place",
     "restart_app",
     "save_diagnostics",

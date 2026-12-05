@@ -25,8 +25,6 @@ export const report: SystemReport = withSetup({
   dockerCompose: { installed: true, version: "2.29.7" },
   vagrant: { installed: true, version: "2.4.3" },
   terraform: { installed: true, version: "1.9.8" },
-  ovftool: { installed: false, version: null },
-  ovftoolLocation: null,
   cloudClis: { aws: { installed: true, version: "2.18.0" }, azure: { installed: false, version: null }, gcloud: { installed: false, version: null } },
   readyHypervisors: ["virtualbox"],
   vmProviders: [
@@ -170,6 +168,7 @@ const attackBox = () => ({
 /** This machine: its report, live usage, what runs and is stored on it, the attack box. */
 const machineCommands = {
   system_check: () => report,
+  ovftool_check: () => ({ tool: { installed: false, version: null }, location: null }),
   machine_metrics: () => {
     cpu = Math.max(8, Math.min(92, cpu + (Math.random() - 0.5) * 14));
     return { cpu, memUsed: 19.5 * GB, memTotal: 32 * GB, diskUsed: 370 * GB, diskTotal: 500 * GB, uptimeSecs: 86400 * 3, cores: 8, containers: 6 };

@@ -30,11 +30,9 @@ const editing = (patch: Partial<ServerHostInput>): ServerHostInput => ({
 
 describe("server connection step", () => {
   it("needs a host, a user and a password for a new server, then saves it with its placement", async () => {
-    const calls = installTauri();
+    const calls = installTauri({ ovftool_check: () => ({ tool: { installed: true, version: "4.6.3" }, location: null }) });
     const user = userEvent.setup();
-    const report = readyReport();
-    report.ovftool = { installed: true, version: "4.6.3" };
-    await renderSetup({ ...EMPTY_HOST, provider: "vmware_esxi" }, report);
+    await renderSetup({ ...EMPTY_HOST, provider: "vmware_esxi" }, readyReport());
     await go(user, /^continue$/i);
     expect(document.body.textContent).toContain("4.6.3");
     await go(user, /^continue$/i);

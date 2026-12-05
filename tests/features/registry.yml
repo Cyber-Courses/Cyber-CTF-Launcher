@@ -2458,12 +2458,16 @@ areas:
           - esxi
         host: true
         commands:
+          - ovftool_check
           - ovftool_place
         tests:
           unit:
             - src-tauri/src/machine/tools/ovftool/tests.rs > a_placed_copy_is_reported_by_the_next_check
+            - src-tauri/src/machine/tools/ovftool/tests.rs > the_check_says_where_the_ovf_tool_was_found
+            - src-tauri/src/machine/system/tests.rs > the_machine_check_leaves_the_ovf_tool_alone
             - src-tauri/src/machine/tools/ovftool/tests.rs > placing_is_refused_when_the_policy_turns_tool_installs_off
             - src-tauri/src/commands/machine.rs > placing_a_folder_without_the_ovf_tool_is_refused
+            - src-tauri/src/commands/machine.rs > the_ovf_tool_check_finds_none_before_a_copy_is_placed
             - src/features/servers/host-setup/ovftool-requirement.test.tsx
           web:
             - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"

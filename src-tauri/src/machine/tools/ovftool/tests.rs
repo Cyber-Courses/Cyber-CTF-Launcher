@@ -53,6 +53,25 @@ async fn a_placed_copy_is_reported_by_the_next_check() {
     assert_eq!((location.source, PathBuf::from(location.path)), (Source::Managed, placed));
 }
 
+/// The ESXi setup's check reports the OVF Tool placed in the app's folder, and where it is.
+#[tokio::test]
+async fn the_check_says_where_the_ovf_tool_was_found() {
+    let t = TestApp::new();
+    let root = crate::testing::temp_dir("ovftool");
+    let _machine = vmware_tools(&root);
+    let found = check(&t.dirs()).await;
+    assert!(found.location.is_none() && !found.tool.installed, "none placed yet: none found, whatever this computer has");
+    let exe = ovftool::exe(isothrum_runner::this_host());
+    std::fs::create_dir_all(managed_dir(t.data())).unwrap();
+    std::fs::write(managed_dir(t.data()).join(exe), "").unwrap();
+    let found = check(&t.dirs()).await;
+    assert_eq!(found.tool.version.as_deref(), Some("VMware ovftool 5.1.0 (build-24936374)"));
+    let json = serde_json::to_value(&found).unwrap();
+    assert!(json["location"].get("needsRosetta").is_some() && json["tool"].get("installed").is_some(), "{json}");
+    let location = found.location.unwrap();
+    assert_eq!((location.source, PathBuf::from(&location.path)), (Source::Managed, managed_dir(t.data()).join(exe)));
+}
+
 #[tokio::test]
 async fn placing_is_refused_when_the_policy_turns_tool_installs_off() {
     let _policy = crate::platform::policy::Override::with(&[Key::DisableToolInstalls]);

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { EMPTY_HOST } from "@/features/servers/host-setup";
 import { argsOf, failsWith, go, renderSetup } from "@/features/servers/host-setup/setup-test-kit";
-import type { Arch, Os, OvftoolPlaced, SystemReport } from "@/lib/tauri";
+import type { Arch, Os, OvftoolCheck, OvftoolPlaced, SystemReport } from "@/lib/tauri";
 import { INSTALLS_OFF, readyReport } from "@/test/fixtures";
 import { installTauri, type Call, type Handler } from "@/test/tauri";
 import { button, flush } from "@/test/ui";
@@ -14,19 +14,21 @@ const WORKSTATION = "https://support.broadcom.com/group/ecx/productdownloads?sub
 const STANDALONE = "https://developer.broadcom.com/tools/open-virtualization-format-ovf-tool/latest";
 const PICKED = "/Users/player/Downloads/VMware OVF Tool";
 
-/** This machine with Vagrant and its ESXi plugin, on `os`/`arch`, and the OVF Tool as `ovftool`. */
-function esxiReport(os: Os, arch: Arch, ovftool: Partial<Pick<SystemReport, "ovftool" | "ovftoolLocation">> = {}): SystemReport {
+/** This machine with Vagrant and its ESXi plugin, on `os`/`arch`. */
+function esxiReport(os: Os, arch: Arch): SystemReport {
   const r = readyReport();
   return {
     ...r,
     os,
     arch,
-    ovftool: { installed: false, version: null },
-    ovftoolLocation: null,
     vmProviders: r.vmProviders.map((p) => (p.provider === "vmware_esxi" ? { ...p, pluginInstalled: true } : p)),
-    ...ovftool,
   };
 }
+
+/** The core's answer to the OVF Tool check: none found, but for `check`. */
+const ovftoolFound = (check: Partial<OvftoolCheck>) => ({
+  ovftool_check: (): OvftoolCheck => ({ tool: { installed: false, version: null }, location: null, ...check }),
+});
 
 /** The ESXi setup's tools step, on `report`. */
 async function toolsStep(report: SystemReport) {
@@ -136,22 +138,28 @@ describe("the OVF Tool row", () => {
   });
 
   it("shows the version found and where, and no ways to get another", async () => {
-    installTauri();
     const path = "/Applications/VMware Fusion.app/Contents/Library/VMware OVF Tool/ovftool";
-    await toolsStep(
-      esxiReport("macos", "aarch64", {
-        ovftool: { installed: true, version: "VMware ovftool 5.0.0" },
-        ovftoolLocation: { source: "fusion", path, needsRosetta: false },
-      }),
-    );
+    installTauri(ovftoolFound({ tool: { installed: true, version: "VMware ovftool 5.0.0" }, location: { source: "fusion", path, needsRosetta: false } }));
+    await toolsStep(esxiReport("macos", "aarch64"));
     expect(screen.getByText(`VMware ovftool 5.0.0 · VMware Fusion's copy: ${path}`)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /ovf tool/i })).toBeNull();
   });
 
   it("says the copy found needs Rosetta when it can't run without it", async () => {
-    installTauri();
     const path = "/Users/p/Library/Application Support/org.cyberctf.desktop/tools/ovftool/ovftool";
-    await toolsStep(esxiReport("macos", "aarch64", { ovftoolLocation: { source: "managed", path, needsRosetta: true } }));
+    installTauri(ovftoolFound({ location: { source: "managed", path, needsRosetta: true } }));
+    await toolsStep(esxiReport("macos", "aarch64"));
     expect(screen.getByText(new RegExp(`Found at ${path.replace(/\./g, "\\.")}, but it's built for Intel Macs`))).toBeTruthy();
+  });
+
+  it("asks the core for the OVF Tool for ESXi only, never for another server", async () => {
+    const calls = installTauri();
+    await renderSetup({ ...EMPTY_HOST, provider: "proxmox" }, esxiReport("macos", "aarch64"));
+    await flush(30);
+    expect(argsOf(calls, "ovftool_check")).toEqual([]);
+    document.body.innerHTML = "";
+    const esxi = installTauri();
+    await toolsStep(esxiReport("macos", "aarch64"));
+    expect(argsOf(esxi, "ovftool_check").length).toBeGreaterThan(0);
   });
 });

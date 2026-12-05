@@ -35,11 +35,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -305,11 +300,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -575,11 +565,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -819,11 +804,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -1080,11 +1060,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -1421,11 +1396,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -1745,11 +1715,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -2069,11 +2034,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -2354,11 +2314,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -2636,11 +2591,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -2928,11 +2878,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -3212,11 +3157,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -3501,11 +3441,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -3793,11 +3728,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -4085,11 +4015,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -4424,11 +4349,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -4745,11 +4665,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -5079,11 +4994,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -5396,11 +5306,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,
@@ -5689,11 +5594,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
       "installed": false,
       "version": null
     },
-    "ovftool": {
-      "installed": false,
-      "version": null
-    },
-    "ovftoolLocation": null,
     "cloudClis": {
       "aws": {
         "installed": false,

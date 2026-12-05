@@ -77,6 +77,7 @@ fn export_types(cfg: &Config) -> Foreign {
         machine::workloads::Workload,
         crate::run_service::Cursored,
         tools::install::Dependency,
+        tools::ovftool::OvftoolCheck,
         tools::ovftool::Outcome,
         tools::steps::Progress,
         tools::uninstall::Installed,

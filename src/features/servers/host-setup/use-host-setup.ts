@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   isCloudProvider,
+  ovftoolCheck,
   serverDefaultSshKey,
   serverSave,
   serverSaveSshKey,
@@ -8,6 +9,7 @@ import {
   type RemoteProvider,
   type ServerHost,
   type ServerHostInput,
+  type OvftoolCheck,
   type ServerTest,
   type SshKeySignIn,
   type SystemReport,
@@ -36,7 +38,8 @@ import { testHost } from "@/features/servers/use-server-list";
 import { translate, useT } from "@/lib/i18n";
 import { useAction } from "@/lib/use-action";
 import { useStepper } from "@/lib/use-stepper";
-import { ignore } from "@/lib/failure";
+import { ignore, warn } from "@/lib/failure";
+import { useLatest } from "@/lib/use-latest";
 import { useToolInstallsOff } from "@/lib/use-managed";
 
 /** The setup's inputs: the host or account it starts from and the machine's tools, and what it
@@ -66,6 +69,7 @@ export function useHostSetup({ initial, providerChosen, report, onRefresh, onSav
   const accounts = useCloudAccounts(v, form.setV, editing, cloudProvider);
   const stepper = useSteps(v.provider, editing, providerChosen);
   const tools = useToolInstall(onRefresh);
+  const ovftool = useOvftool(v.provider === "vmware_esxi", report);
   const signIn = useSignIn(initial);
   const made = sameSshKey(signIn.madeWith, signIn.sshKey) && isProxmoxToken(v.username);
   const payload = savePayload(v, signIn.signInMethod, signIn.sshKey, made);
@@ -99,12 +103,35 @@ export function useHostSetup({ initial, providerChosen, report, onRefresh, onSav
     /** Leaving the Connection step (an SSH key sign-in makes its token there). */
     connect: connecting,
     /** The tools this server type needs here, and their install with its log. */
-    tools: { ...tools, ...machineTools(v.provider, report) },
+    tools: { ...tools, ...machineTools(v.provider, report, ovftool) },
+    /** VMware's OVF Tool, for ESXi: null until checked, and for the other providers. */
+    ovftool,
     /** Saving the host and testing it. */
     save: saving,
     /** The question confirming a Proxmox server's certificate and node keys, while it is asked. */
     trustDialog: trust.dialog,
   };
+}
+
+/**
+ * VMware's OVF Tool, asked of the core only while the provider is ESXi, and again with each new
+ * machine report (after an install, or a copy placed). The machine check leaves it out: Fusion's
+ * copy is built for Intel Macs, and running it on Apple silicon has macOS warn about Cyber CTF.
+ */
+function useOvftool(esxi: boolean, report: SystemReport | null) {
+  const [found, setFound] = useState<OvftoolCheck | null>(null);
+  // Only the newest check's answer is kept, as the page does for the machine report.
+  const begin = useLatest();
+  useEffect(() => {
+    if (!esxi || !report) return;
+    const isLatest = begin();
+    ovftoolCheck()
+      .then((c) => {
+        if (isLatest()) setFound(c);
+      })
+      .catch(warn("OVF Tool check"));
+  }, [esxi, report, begin]);
+  return esxi ? found : null;
 }
 
 /** The form's values, and the helpers its fields and the provider tiles change them with. */

@@ -70,6 +70,7 @@ export type * from "./OciConfig";
 export type * from "./Operation";
 export type * from "./OperationId";
 export type * from "./Os";
+export type * from "./OvftoolCheck";
 export type * from "./OvftoolLocation";
 export type * from "./OvftoolPlaced";
 export type * from "./OvftoolRefusal";

@@ -232,7 +232,9 @@ declined, nothing runs and nothing fails (a stop called off leaves the lab runni
   (`tools/ovftool/` in its app data), then the first `ovftool` on `PATH`. The launcher's `PATH`
   lists those folders in that order from startup, so a copy placed while it runs is used by the
   next lab without a restart; on macOS the runner's ovftool wrapper for ESXi hands over to that
-  same first `ovftool`. On macOS, a picked folder is checked on the copy (the program and every
+  same first `ovftool`. Only the ESXi setup asks for the tool's version (`ovftool_check`); the
+  machine check (`system_check`) leaves it out, since Fusion's copy is built for Intel Macs and
+  running it on Apple silicon has macOS warn about Cyber CTF. On macOS, a picked folder is checked on the copy (the program and every
   library validly signed by VMware's Developer ID, team `EG7KH642X6`: `codesign --verify --strict`,
   then the same against a requirement naming that team) before the copy's `com.apple.quarantine`
   attribute is removed.
