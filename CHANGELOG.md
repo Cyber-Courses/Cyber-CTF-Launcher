@@ -16,7 +16,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   tour lights each step in turn: the lab's row in Labs, its Start, its network, the attack box
   and its shell, the objective where the flag is pasted, how it was deployed, and how a lab ends
   (Pause or Delete). The lab always gets the Cyber CTF attack box, whatever image Settings
-  names, so the tour's command works. It can be skipped at any step. Settings → About →
+  names, so the tour's command works. What matters in each step's text is in bold. It can be
+  skipped at any step. Settings → About →
   Tutorial offers it again.
 
 - **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
@@ -191,6 +192,14 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   "Starting…" button were under the 4.5:1 minimum.
 
 - **Cancelling a start no longer said "Couldn't start"**, nor cut the stop short.
+
+- **Signing in to AWS works on a computer where the AWS CLI was just installed.** `aws login`
+  asks for a region when none is configured, and failed in the cloud setup, which gives it no
+  terminal to answer on. The setup now passes it the region chosen in the form.
+
+- **A container lab's network shows the range its machines are in.** The diagram labelled a
+  network with the range its spec declares (`10.77.0.0/24`) while the lab's containers sat in
+  the Docker range the launcher gave it (`10.79.0.x`).
 
 - **"Install Terraform failed" on a Mac with old Command Line Tools says what to do**: update
   them in Software Update, then install again. It ended on "`brew` exited with exit status: 1"

@@ -14,46 +14,46 @@
   },
   "labs": {
     "title": "Your labs are here",
-    "body": "Labs lists every lab you can run. Your first one is lit: click it to open its page.",
+    "body": "<b>Labs</b> lists every lab you can run. Your first one is lit: <b>click it</b> to open its page.",
     "open": "Go to Labs"
   },
   "start": {
     "title": "Start the lab",
-    "body": "This is the lab’s page: what it is, and what it asks. Start it: the launcher runs its machine in Docker on this computer.",
+    "body": "This is the lab’s page: what it is, and what it asks. <b>Start it</b>: the launcher runs its machine in Docker on this computer.",
     "button": "Start lab"
   },
   "starting": {
     "title": "Starting your first lab",
-    "body": "Each step of the start shows here: the lab’s machine, then its attack box. The first start downloads both and takes a few minutes.",
+    "body": "Each step of the start shows here: the lab’s machine, then its attack box. The first start downloads both and <b>takes a few minutes</b>.",
     "wait": "Getting ready…"
   },
   "diagram": {
     "title": "The lab’s network",
-    "body": "The lab as it runs: web is its one machine, with the service it offers on port 80, and the attack box is yours. This network has no internet: only the two machines are on it."
+    "body": "The lab as it runs: <b>web</b> is its one machine, with the service it offers on <b>port 80</b>. This network has <b>no internet</b>: nothing on it reaches outside the lab. The attack box joins it once it runs."
   },
   "box": {
     "title": "The attack box",
-    "body": "The machine you attack from, with its tools. Its address in the lab and the account to sign in with are here, and it can be stopped on its own."
+    "body": "<b>The machine you attack from</b>, with its tools. Once it runs, its <b>address</b> in the lab and the <b>account</b> to sign in with are here, and it can be stopped on its own."
   },
   "attackStart": {
     "title": "Start the attack box",
-    "body": "The attack box is the machine you attack from. Start it here."
+    "body": "The attack box is the machine you attack from. <b>Start it here</b>."
   },
   "shell": {
     "title": "Open the attack box",
-    "body": "The attack box is ready. Open its shell: you work on every lab from there."
+    "body": "The attack box is ready. <b>Open its shell</b>: you work on every lab from there."
   },
   "flag": {
     "title": "Read the flag",
-    "body": "In the shell, ask the web server for its page with this command. Then paste the flag it shows in the objective lit here, and submit it."
+    "body": "In the shell, ask the web server for its page with <b>this command</b>. Then <b>paste the flag</b> it shows in the objective lit here, and submit it."
   },
   "deployment": {
     "title": "How it was deployed",
-    "body": "Right. The steps the start went through are kept here, each with its log: the place to look when a lab doesn’t come up."
+    "body": "Right. The steps the start went through are kept here, each with its <b>log</b>: the place to look when a lab doesn’t come up."
   },
   "end": {
     "title": "Well done",
-    "body": "That is a lab: start it, work from the attack box, find the flag. When you are done with one, Pause keeps it for later and Delete removes it.",
+    "body": "That is a lab: start it, work from the attack box, find the flag. When you are done with one, <b>Pause</b> keeps it for later and <b>Delete</b> removes it.",
     "finish": "Finish"
   }
 }

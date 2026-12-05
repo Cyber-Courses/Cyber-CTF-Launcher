@@ -2,7 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey, type T } from "@/lib/i18n";
 import type { TargetBox } from "@/features/tutorial/use-tour-target";
 
 /** The room left around a lit target, and between it and the bubble. */
@@ -60,3 +60,6 @@ export function Bubble({ title, at, onSkip, children }: { title: string; at?: CS
     </section>
   );
 }
+
+/** A step's words, what matters in them in bold (`<b>…</b>` in the message). */
+export const said = (t: T, key: MessageKey): ReactNode[] => t.rich(key, { b: (s) => <strong className="font-semibold text-foreground">{s}</strong> });

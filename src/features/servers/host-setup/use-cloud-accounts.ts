@@ -55,7 +55,7 @@ export function useCloudAccounts(v: ServerHostInput, setV: SetInput, editing: bo
   /** The AWS CLI's browser sign-in for the chosen profile, then who it signed in as. */
   const awsSignIn = () => {
     void cliSignIn.run(PROVIDER_NAMES.aws, async (onLog) => {
-      await awsLogin(v.awsProfile ?? null, onLog);
+      await awsLogin(v.awsProfile ?? null, v.host || null, onLog);
       const id = await awsCliIdentity(v.awsProfile ?? undefined);
       awsAccount.setAwsIdentity(id);
       return id ? translate("servers.setup.credentials.logSignedInAs", { id }) : translate("servers.setup.credentials.logNotSignedIn");

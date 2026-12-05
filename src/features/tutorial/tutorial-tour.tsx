@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/lib/i18n";
-import { Bubble, Spotlight, bubblePlace } from "@/features/tutorial/tour-parts";
+import { Bubble, Spotlight, bubblePlace, said } from "@/features/tutorial/tour-parts";
 import { TUTORIAL_LAB, setTutorial, useTutorial } from "@/features/labs/first-lab/tutorial-store";
 import { useTourTarget } from "@/features/tutorial/use-tour-target";
 
@@ -102,7 +102,7 @@ function PickTheLab({ onOpenLabs }: { onOpenLabs: () => void }) {
   useClickOn(ROW, toStart);
   return (
     <Step targets={ROW} title={t("tutorial.labs.title")} way={<Way label={t("tutorial.labs.open")} onClick={onOpenLabs} />}>
-      <p>{t("tutorial.labs.body")}</p>
+      <p>{said(t, "tutorial.labs.body")}</p>
     </Step>
   );
 }
@@ -120,7 +120,7 @@ function StartTheLab({ onOpenLab }: { onOpenLab: () => void }) {
   }, [running]);
   return (
     <Step targets="tutorial-start" title={t("tutorial.start.title")} way={<Way label={t("tutorial.openLab")} onClick={onOpenLab} />}>
-      <p>{t("tutorial.start.body")}</p>
+      <p>{said(t, "tutorial.start.body")}</p>
     </Step>
   );
 }
@@ -130,7 +130,7 @@ function Starting({ line }: { line: string | null }) {
   const t = useT();
   return (
     <Step targets="deploy" title={t("tutorial.starting.title")}>
-      <p>{t("tutorial.starting.body")}</p>
+      <p>{said(t, "tutorial.starting.body")}</p>
       <p className="flex items-center gap-2 font-mono text-[0.6875rem] text-faint">
         <Spinner className="size-3.5 shrink-0" />
         <span className="truncate">{line ?? t("tutorial.starting.wait")}</span>
@@ -152,7 +152,7 @@ function Look({ stage, onOpenLab }: { stage: keyof typeof LOOKS; onOpenLab: () =
   const { target, next } = LOOKS[stage];
   return (
     <Step targets={target} title={t(`tutorial.${stage}.title`)} way={<Way label={t("tutorial.openLab")} onClick={onOpenLab} />}>
-      <p>{t(`tutorial.${stage}.body`)}</p>
+      <p>{said(t, `tutorial.${stage}.body`)}</p>
       <Button
         size="sm"
         onClick={() => {
@@ -174,7 +174,7 @@ function ReachTheBox({ onOpenLab }: { onOpenLab: () => void }) {
   const words = target?.name === "attack-start" ? "attackStart" : "shell";
   return (
     <Step targets="attack-shell attack-start" title={t(`tutorial.${words}.title`)} way={<Way label={t("tutorial.openLab")} onClick={onOpenLab} />}>
-      <p>{t(`tutorial.${words}.body`)}</p>
+      <p>{said(t, `tutorial.${words}.body`)}</p>
     </Step>
   );
 }
@@ -185,7 +185,7 @@ function ReadTheFlag({ onOpenLab }: { onOpenLab: () => void }) {
   const t = useT();
   return (
     <Step targets="tutorial-objectives" title={t("tutorial.flag.title")} way={<Way label={t("tutorial.openLab")} onClick={onOpenLab} />}>
-      <p>{t("tutorial.flag.body")}</p>
+      <p>{said(t, "tutorial.flag.body")}</p>
       <CopyValue text={COMMAND} />
     </Step>
   );
@@ -196,7 +196,7 @@ function EndTheLab() {
   const t = useT();
   return (
     <Step targets="lab-end" title={t("tutorial.end.title")}>
-      <p>{t("tutorial.end.body")}</p>
+      <p>{said(t, "tutorial.end.body")}</p>
       <Button
         size="sm"
         onClick={() => {

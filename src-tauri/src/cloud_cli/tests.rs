@@ -42,8 +42,12 @@ async fn the_cloud_commands_read_their_clis() {
     cloud_login(Cloud::Azure, channel).await.unwrap();
     assert_eq!(*seen.lock().unwrap(), ["$ az login", "signed in"]);
     let (channel, seen) = sink();
-    aws_login(Some("labs".into()), channel).await.unwrap();
+    aws_login(Some("labs".into()), None, channel).await.unwrap();
     assert_eq!(seen.lock().unwrap()[0], "$ aws login --profile labs");
+    // The setup's region goes with it: a CLI with none configured would ask for one and fail.
+    let (channel, seen) = sink();
+    aws_login(None, Some("eu-west-3".into()), channel).await.unwrap();
+    assert_eq!(seen.lock().unwrap()[0], "$ aws login --region eu-west-3");
     let (channel, seen) = sink();
     cloud_login(Cloud::Gcp, channel).await.unwrap();
     // gcloud's login also writes the credentials Terraform reads.
