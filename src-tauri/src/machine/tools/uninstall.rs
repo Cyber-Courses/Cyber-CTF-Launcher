@@ -108,7 +108,7 @@ pub async fn installed_tools(dirs: AppDirs) -> Vec<Installed> {
 
 /// The VirtualBox installer image its uninstaller runs from (isothrum-machine's
 /// [`virtualbox_image_with`](isothrum_machine::install::macos::virtualbox_image_with)): the one
-/// Homebrew keeps, fetched again first as the player, or with MacPorts Oracle's latest, downloaded
+/// Homebrew keeps, fetched again first as the player, or, with MacPorts, Oracle's latest, downloaded
 /// into the app's cache.
 async fn virtualbox_dmg(dirs: &AppDirs, packages: Packages, arch: isothrum_machine::Arch, on_line: &mut impl FnMut(String)) -> Result<String> {
     use isothrum_machine::install::macos::{ImageMissing, virtualbox_image_with};
@@ -361,7 +361,11 @@ mod tests {
         let plan = |dep, dmg| plan_on(dep, &MAC, &[Item::Tool(dep)], dmg);
         // Regression: VMware's utility, installed from HashiCorp's package without Homebrew, could
         // only be removed with Homebrew; so could every other tool from its vendor's package.
-        let without = Host { packages: None, ..MAC.clone() };
+        let without = {
+            let mut host = MAC.clone();
+            host.packages = None;
+            host
+        };
         let whole = |dep| [Item::Tool(dep)];
         assert!(
             plan_on(Dependency::Terraform, &without, &whole(Dependency::Terraform), None).err().is_some_and(|e| e.to_string().contains("Homebrew is needed"))

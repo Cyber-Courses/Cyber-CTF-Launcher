@@ -90,13 +90,8 @@ pub(crate) fn search_path() -> Option<std::ffi::OsString> {
 /// devices.
 fn this_machine() -> isothrum_machine::Context {
     let os = isothrum_runner::this_host();
-    let host = isothrum_machine::Host {
-        os,
-        arch: isothrum_runner::this_arch(),
-        // Detection doesn't read it; the setup's own installs look it up.
-        packages: None,
-        devices: isothrum_machine::Devices::here(os),
-    };
+    // No package manager: detection doesn't read it; the setup's own installs look it up.
+    let host = isothrum_machine::Host::new(os, isothrum_runner::this_arch(), None, isothrum_machine::Devices::here(os));
     isothrum_machine::Context::new(crate::platform::processes::system(), host)
 }
 
@@ -280,18 +275,13 @@ pub(crate) mod testing {
 
     /// This OS and CPU, its devices under `root` (none there until a test makes them).
     pub(crate) fn host(root: &std::path::Path) -> isothrum_machine::Host {
-        isothrum_machine::Host {
-            os: isothrum_runner::this_host(),
-            arch: isothrum_runner::this_arch(),
-            packages: None,
-            devices: isothrum_machine::Devices::under(root),
-        }
+        isothrum_machine::Host::new(isothrum_runner::this_host(), isothrum_runner::this_arch(), None, isothrum_machine::Devices::under(root))
     }
 
     /// A computer on `os` and `arch` going through `packages`, its devices nowhere: a rule's
     /// test host.
     pub(crate) fn host_on(os: isothrum_machine::HostOs, arch: isothrum_machine::Arch, packages: Option<isothrum_machine::Packages>) -> isothrum_machine::Host {
-        isothrum_machine::Host { os, arch, packages, devices: isothrum_machine::Devices::under(std::path::Path::new("/nonexistent/cyberctf-test-machine")) }
+        isothrum_machine::Host::new(os, arch, packages, isothrum_machine::Devices::under(std::path::Path::new("/nonexistent/cyberctf-test-machine")))
     }
 
     /// [`super::search_path`] in a test: this process's `PATH` in a real-lab scenario where the
