@@ -116,7 +116,7 @@ pub(super) async fn ensure_box(dirs: &AppDirs, p: isothrum_runner::Provider, bx:
                         on_line(l);
                     }
                 };
-                let added = hypervisor::add_box(&cx, p, bx, &mut line).await;
+                let added = add_box_patiently(&cx, p, bx, &mut line, on_line).await;
                 downloading.say(Flight::Done(added.as_ref().map(drop).map_err(Clone::clone)));
                 super::keep(dirs, added.map_err(Error::Invalid)?).await;
                 return Ok(waited);
@@ -136,6 +136,44 @@ pub(super) async fn ensure_box(dirs: &AppDirs, p: isothrum_runner::Provider, bx:
             if flight.changed().await.is_err() {
                 break;
             }
+        }
+    }
+}
+
+/// How long to wait before each new try of a box download the box server turned away for too
+/// many requests (HTTP 429): Vagrant Cloud limits downloads per address for a while.
+const BUSY_WAITS: [std::time::Duration; 2] = [std::time::Duration::from_secs(30), std::time::Duration::from_secs(60)];
+
+/// Whether a failed `vagrant box add` was the box server turning the download away for too many
+/// requests (`The requested URL returned error: 429`).
+fn turned_away(error: &str) -> bool {
+    error.contains("returned error: 429") || error.contains("429 Too Many Requests")
+}
+
+/// The box server's refusal, in the player's words: nothing is wrong on this computer.
+pub(super) const BOX_SERVER_BUSY: &str = "Vagrant's box server is turning downloads away right now (too many requests, HTTP 429): nothing is wrong on this computer. Wait a few minutes, then press Retry.";
+
+/// `vagrant box add` of `bx` for `p`, tried again after a wait when the box server turns it away
+/// for too many requests ([`BUSY_WAITS`]), each wait said to `on_line`; a last refusal in the
+/// player's words ([`BOX_SERVER_BUSY`]), any other failure as Vagrant said it.
+async fn add_box_patiently(
+    cx: &isothrum_machine::Context,
+    p: isothrum_runner::Provider,
+    bx: &'static str,
+    line: &mut (dyn FnMut(&str) + Send),
+    on_line: &(dyn Fn(String) + Send + Sync),
+) -> std::result::Result<Option<isothrum_runner::DownloadToAdopt>, String> {
+    let mut waits = BUSY_WAITS.iter();
+    loop {
+        match hypervisor::add_box(cx, p, bx, line).await {
+            Err(e) if turned_away(&e) => match waits.next() {
+                Some(wait) => {
+                    on_line(format!("The box server is busy (too many requests): trying again in {} s…", wait.as_secs()));
+                    tokio::time::sleep(*wait).await;
+                }
+                None => return Err(BOX_SERVER_BUSY.to_owned()),
+            },
+            added => return added,
         }
     }
 }

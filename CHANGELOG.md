@@ -64,6 +64,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   lab" and "Shared folder" sit side by side, the shared folder in one line with where it works in
   its tooltip; the Exegol cards say their editions in a few words; macOS's Terminal note joins the
   small print at the bottom.
+- **The VM test waits when Vagrant's box server turns it away.** A box download refused with too
+  many requests (HTTP 429) is tried again after 30 s, then 60 s. If the server still refuses, the
+  step says the server is busy, that nothing is wrong on this computer, and to retry in a few
+  minutes, instead of showing Vagrant's error.
 
 - **In Light, the attack box's shell reads on its light background.** Its colours were a dark
   terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
