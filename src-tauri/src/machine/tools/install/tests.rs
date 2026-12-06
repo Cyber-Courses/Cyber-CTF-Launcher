@@ -12,6 +12,7 @@ fn docker_is_named_as_the_setup_installs_it_on_each_os() {
     assert_eq!(name_on(Dependency::Docker, HostOs::Macos), "Docker Desktop");
     assert_eq!(name_on(Dependency::Docker, HostOs::Windows), "Docker Desktop");
     assert_eq!(name_on(Dependency::Awscli, HostOs::Linux), "AWS CLI");
+    assert_eq!(name_on(Dependency::SessionManagerPlugin, HostOs::Windows), "Session Manager plugin");
 }
 
 #[test]
@@ -238,6 +239,7 @@ fn dependencies_use_lowercase_names() {
     assert_eq!(serde_json::to_string(&Dependency::Azurecli).unwrap(), "\"azurecli\"");
     assert_eq!(serde_json::from_str::<Dependency>("\"wsl\"").unwrap(), Dependency::Wsl);
     assert_eq!(serde_json::to_string(&Dependency::Hyperv).unwrap(), "\"hyperv\"");
+    assert_eq!(serde_json::to_string(&Dependency::SessionManagerPlugin).unwrap(), "\"session-manager-plugin\"");
 }
 
 use std::sync::Arc;
@@ -443,6 +445,10 @@ fn linux_installs_and_removals_are_isothrum_machines_said_in_the_players_words()
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &APT, Some("ada")))) {
         match dep {
             Dependency::Utm | Dependency::Wsl | Dependency::Hyperv => assert!(plan.is_err(), "{dep:?}"),
+            // AWS ships it for Linux outside any repository: the player installs it from AWS's page.
+            Dependency::SessionManagerPlugin => {
+                assert!(plan.err().is_some_and(|e| e.to_string().contains("install it from AWS's page")), "{dep:?}")
+            }
             _ => assert_eq!(plan.unwrap()[0].program, "pkexec", "{dep:?}"),
         }
     }
