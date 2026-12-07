@@ -142,7 +142,7 @@ try {
     });
   } else r.skip("box-desktop", "the attack box's desktop downloads about 1 GB more and takes 4 GB: set CYBERCTF_TEST_BOX_DESKTOP=1");
 
-  await r.step("stop", "Stop & remove ends the lab, its screens with it", () => stopAndRemoveOnPage(b, STOP_MS));
+  await r.step("stop", "Delete ends the lab, its screens with it", () => stopAndRemoveOnPage(b, STOP_MS));
 } catch (e) {
   r.fail("error", e.message);
   if (b) console.log("main text:", JSON.stringify((await mainText(b)).slice(0, 800)));

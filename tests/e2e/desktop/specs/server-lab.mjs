@@ -207,7 +207,7 @@ try {
       async () => `picked: ${await startFromDialog(b, { place: "host", host: NAME })}`,
     );
     const running = started && (await r.step("lab-running", `${LAB} runs on the server, as its page says`, () => waitLabPageRunning(b, VM_START_MS)));
-    if (started) await r.step("lab-stop", "Stop & remove takes it off the server", () => stopAndRemoveOnPage(b, STOP_MS));
+    if (started) await r.step("lab-stop", "Delete takes it off the server", () => stopAndRemoveOnPage(b, STOP_MS));
     else r.skip("lab-stop", "the lab never started");
     if (!running) console.log("(the lab didn't reach running; see lab-running)");
   }
