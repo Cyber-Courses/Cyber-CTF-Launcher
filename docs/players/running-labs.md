@@ -22,8 +22,9 @@ to your account and stop on their own after the account's auto-stop time.
 **Pause** and **Shut down** keep a lab for later, and **Resume** brings it back as it was. Pause
 holds the lab where it is, for a resume in seconds: a VM lab's machines save their state, a
 container lab's containers are frozen. Shut down powers the machines off (stops the containers),
-keeping them: Resume boots them again. **Stop & remove** removes the lab's machines, and the next
-start begins from scratch. Closing the launcher doesn't stop a lab.
+keeping them: Resume boots them again. **Delete** removes the lab's machines, then the launcher's
+copy of the lab ([removing a lab](#removing-a-lab-from-this-computer)), and the next start begins
+from scratch. Closing the launcher doesn't stop a lab.
 
 ## The attack box
 
@@ -91,15 +92,18 @@ the folder again.
 
 ## Removing a lab from this computer
 
-A stopped lab's page has **On this computer > Remove lab**: an imported lab always, a catalogue
-lab once it has been started here. It asks first, then deletes the launcher's copy of the lab and
-everything the launcher keeps for it, including its attack box's password. The folder an imported
-lab came from is never touched, and a catalogue lab's progress stays in your Cyber CTF account.
+**Delete** on the lab's page, offered while the lab is up, paused or shut down, asks first. It
+deletes the lab's machines (a cloud lab's services), then the launcher's copy of the lab and
+everything the launcher keeps for it, including its attack box's password. When the machines
+can't be deleted, the lab's files stay. The folder an imported lab came from is never touched, and
+a catalogue lab's progress stays in your Cyber CTF account.
 
-Remove lab is disabled, saying "Stop the lab first", while anything of the lab is up or an
-operation runs on it. If something can't be deleted (a file held open), the launcher lists it with
-why. The images and boxes the lab downloaded stay for the next lab:
-**Settings > Maintenance > Cleanup** removes them once no lab uses them.
+Deleting an imported lab takes it out of the launcher: its page closes, and importing the folder
+again brings it back. That is why an imported lab that isn't up still has **Delete**; a catalogue
+lab that isn't up has none, since its copy here is the launcher's own. If something can't be
+deleted (a file held open), the launcher lists it with why. The images and boxes the lab
+downloaded stay for the next lab: **Settings > Maintenance > Cleanup** removes them once no lab
+uses them.
 
 ## Servers and cloud accounts
 

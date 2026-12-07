@@ -13,7 +13,7 @@ const draw = (parkLocked: boolean) =>
   render(<RunningActions state={up} locked={false} parkLocked={parkLocked} acting={null} resetting={false} onAct={vi.fn()} onRemove={vi.fn()} />);
 
 describe("RunningActions", () => {
-  it("holds Pause and Shut down while an attack box is added, and keeps Stop & remove", () => {
+  it("holds Pause and Shut down while an attack box is added, and keeps Delete", () => {
     draw(true);
     expect(screen.getByRole("button", { name: /shut down/i })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: /delete/i })).toHaveProperty("disabled", false);

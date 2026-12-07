@@ -73,9 +73,9 @@ Solve the lab's objectives; your progress is saved to your Cyber CTF account.
 
 ## 6. Stop it
 
-On the lab's page, **Pause** or **Shut down** keep the lab's state for later; **Stop & remove**
-removes its machines, and the next start begins from scratch. Closing the launcher doesn't stop
-a lab.
+On the lab's page, **Pause** or **Shut down** keep the lab's state for later; **Delete** removes
+its machines and the launcher's copy of the lab, and the next start begins from scratch. Closing
+the launcher doesn't stop a lab.
 
 ## Next
 

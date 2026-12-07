@@ -234,7 +234,7 @@ describe("a start that failed", () => {
   });
 });
 
-describe("a Stop & remove that failed", () => {
+describe("a Delete that failed", () => {
   it("says so under the header and keeps the lab's panels through the stop", async () => {
     installTauri({ ...idle, lab_status: () => up });
     const page = (deploy: DeployRun) => (
