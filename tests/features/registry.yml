@@ -1384,7 +1384,7 @@ areas:
     title: The lab page
     features:
       - id: lab-page.header-actions
-        what: The lab page's header shows the lab's state and offers what fits it (Start, Delete, Pause, Shut down, Resume, Retry, Open in browser).
+        what: The lab page's header shows the lab's state and offers what fits it (Start, Retry, Cancel start, Pause or Shut down, Delete, Resume, Stop & clean up).
         host: false
         tests:
           unit:
