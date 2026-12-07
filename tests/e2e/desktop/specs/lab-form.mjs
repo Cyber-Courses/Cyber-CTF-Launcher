@@ -1,7 +1,7 @@
 // A catalogue lab started on this machine in one of its forms, through its page's real "Where
 // should it run?" dialog, until its page says it runs; what runs checked on the engine itself
 // (its containers in Docker, its VMs in the hypervisor's own list), its published address
-// answering, then Stop & remove from the page (the system confirmation answered) and nothing of it
+// answering, then Delete from the page (the system confirmation answered) and nothing of it
 // left. One form a run (`CYBERCTF_TEST_LAB_FORM`), so the runner gives each its own verdict:
 //
 //   container    the lab as containers on this machine's engine
@@ -16,6 +16,7 @@ import {
   CATALOGUE_LAB,
   docker,
   dockerUp,
+  endButton,
   eventually,
   finish,
   hypervisorVms,
@@ -103,8 +104,8 @@ try {
     r.skip("address", "the lab never ran");
   }
 
-  await r.step("stop", "Stop & remove from the page leaves nothing of the lab", async () => {
-    if (await (await mainButton(b, "Stop & remove", "Stop & clean up")).isExisting()) await stopAndRemoveOnPage(b, STOP_MS);
+  await r.step("stop", "Delete from the page leaves nothing of the lab", async () => {
+    if (await (await endButton(b, { cleanUp: true })).isExisting()) await stopAndRemoveOnPage(b, STOP_MS);
     let left = [];
     const nothingLeft = () => {
       const after = snapshot();
