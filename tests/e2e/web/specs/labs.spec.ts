@@ -84,7 +84,7 @@ test.describe("labs", () => {
     await expect(attackBox).toContainText("10.42.0.9");
   });
 
-  test("Stop & remove asks first, and Cancel keeps the lab", async ({ page, app, lab, labs }) => {
+  test("Delete asks first, and Cancel keeps the lab", async ({ page, app, lab, labs }) => {
     await labs.open("Invoice portal API").click();
     await expect(app.title).toHaveText("Invoice portal API");
 

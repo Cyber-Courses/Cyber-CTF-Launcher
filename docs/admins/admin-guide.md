@@ -499,7 +499,7 @@ folder**. Logs name labs, servers and paths: read them before sending them outsi
 
 ## Uninstall
 
-First, in the launcher, **stop every lab** (_Stop & remove_ on the lab's page), above all those on
+First, in the launcher, **stop every lab** (_Delete_ on the lab's page), above all those on
 a server or in a cloud account: their Terraform state in the app data folder is what destroys
 them. Settings > Maintenance > Cleanup removes leftover labs, the images and boxes the launcher
 downloaded, and the tools it installed. A lab's VMs on this computer go with the lab; once the
