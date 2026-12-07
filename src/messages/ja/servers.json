@@ -163,7 +163,19 @@
         "notVmware": "VMware（EG7KH642X6）ではなくチーム {team} が署名しているため、使用しませんでした。",
         "notVmwareUnknown": "VMware（EG7KH642X6）の署名がないため、使用しませんでした。"
       },
-      "terraformProxmox": "Proxmox API を操作します。Proxmox ラボを実行するにはインストールしてください。"
+      "terraformProxmox": "Proxmox API を操作します。Proxmox ラボを実行するにはインストールしてください。",
+      "descriptionEsxi": "ホスト上でラボの VM を作成・実行する Vagrant とその ESXi プラグイン。VMware の OVF Tool は次の手順です。"
+    },
+    "ovftool": {
+      "title": "VMware OVF Tool",
+      "description": "ESXi のラボは VMware の OVF Tool で VM をアップロードします。VMware はランチャーによる代理インストールを認めていないため、下のいずれかの方法で入手してください。この手順が自動で見つけます。",
+      "watching": "数秒ごとに確認しています…",
+      "waysTitle": "次のいずれかの方法で入手",
+      "hypervisorTitle": "{name} をインストール",
+      "hypervisorDetail": "Broadcom から無料（無料アカウントでサインイン）。OVF Tool は {name} に含まれています。",
+      "linuxBundle": "Linux ではダウンロードは .bundle インストーラーです。ターミナルで次を実行してください:",
+      "standaloneTitle": "OVF Tool 単体をダウンロード",
+      "standaloneDetail": "Broadcom から無料（無料アカウント）。解凍して、解凍したフォルダーを選んでください。ランチャーが自身のツールフォルダーにコピーします。"
     },
     "server": {
       "title": "{kind} サーバー",

@@ -34,6 +34,7 @@ describe("server connection step", () => {
     const user = userEvent.setup();
     await renderSetup({ ...EMPTY_HOST, provider: "vmware_esxi" }, readyReport());
     await go(user, /^continue$/i);
+    await go(user, /^continue$/i);
     expect(document.body.textContent).toContain("4.6.3");
     await go(user, /^continue$/i);
     expect(heading()).toBe("Connect to VMware ESXi");
@@ -353,7 +354,7 @@ describe("server tools step", () => {
     expect(h.onRefresh).toHaveBeenCalled();
   });
 
-  it("needs Vagrant before the ESXi plugin, and links to the OVF Tool", async () => {
+  it("needs Vagrant before the ESXi plugin, and leaves the OVF Tool to its own step", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     await renderSetup({ ...EMPTY_HOST, provider: "vmware_esxi" }, freshReport());
@@ -362,8 +363,8 @@ describe("server tools step", () => {
     expect(button(/install plugin/i).hasAttribute("disabled")).toBe(true);
     await go(user, /install vagrant/i);
     expect(argsOf(calls, "install_dependency")[0]).toMatchObject({ dependency: "vagrant" });
-    await go(user, /get the standalone ovf tool/i);
-    expect(argsOf(calls, "plugin:opener|open_url")[0]?.url).toMatch(/broadcom\.com/);
+    expect(screen.queryByText("VMware OVF Tool")).toBeNull();
+    expect(button(/^continue$/i).hasAttribute("disabled")).toBe(true);
   });
 
   // Regression: on Linux arm64 (no Vagrant build from HashiCorp) the Install button ran an install

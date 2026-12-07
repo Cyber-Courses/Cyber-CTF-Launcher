@@ -38,7 +38,7 @@ describe("setupSteps", () => {
   it("walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in", () => {
     expect(setupSteps("proxmox", false)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test"]);
     expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test"]);
-    expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "connection", "placement", "test"]);
+    expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "ovftool", "connection", "placement", "test"]);
     expect(setupSteps("vmware_esxi", true)).toEqual(["connection", "placement", "test"]);
   });
 
@@ -204,11 +204,11 @@ describe("connectionReady", () => {
 });
 
 describe("machineTools", () => {
-  it("needs Vagrant, its ESXi plugin and OVF Tool for ESXi", () => {
+  it("needs Vagrant and its ESXi plugin for ESXi, and says apart whether OVF Tool is there", () => {
     const ovftool = (installed: boolean) => ({ tool: tool(installed), location: null });
-    expect(machineTools("vmware_esxi", report(), ovftool(true)).toolsOk).toBe(true);
-    expect(machineTools("vmware_esxi", report(), ovftool(false)).toolsOk).toBe(false);
-    expect(machineTools("vmware_esxi", report()).toolsOk, "the OVF Tool not checked yet").toBe(false);
+    expect(machineTools("vmware_esxi", report(), ovftool(true))).toMatchObject({ toolsOk: true, ovftoolOk: true });
+    expect(machineTools("vmware_esxi", report(), ovftool(false)), "OVF Tool has a step of its own").toMatchObject({ toolsOk: true, ovftoolOk: false });
+    expect(machineTools("vmware_esxi", report()).ovftoolOk, "the OVF Tool not checked yet").toBe(false);
     expect(machineTools("vmware_esxi", null, ovftool(true)).toolsOk).toBe(false);
   });
 

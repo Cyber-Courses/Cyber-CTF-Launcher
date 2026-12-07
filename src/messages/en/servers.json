@@ -163,7 +163,19 @@
         "notVmware": "It's signed by team {team}, not by VMware (EG7KH642X6), so it wasn't used.",
         "notVmwareUnknown": "It isn't signed by VMware (EG7KH642X6), so it wasn't used."
       },
-      "terraformProxmox": "Drives the Proxmox API. Install it to run Proxmox labs."
+      "terraformProxmox": "Drives the Proxmox API. Install it to run Proxmox labs.",
+      "descriptionEsxi": "Vagrant and its ESXi plugin, which build and run the lab VMs on the host. VMware's OVF Tool comes next."
+    },
+    "ovftool": {
+      "title": "VMware OVF Tool",
+      "description": "ESXi labs upload their VMs with VMware's OVF Tool. VMware doesn't let the launcher install it for you, so get it one of the ways below: this step finds it on its own.",
+      "watching": "Checking every few seconds…",
+      "waysTitle": "Get it one of these ways",
+      "hypervisorTitle": "Install {name}",
+      "hypervisorDetail": "Free from Broadcom (sign in with a free account). The OVF Tool comes with {name}.",
+      "linuxBundle": "On Linux the download is a .bundle installer: run it in a terminal with",
+      "standaloneTitle": "Download the OVF Tool on its own",
+      "standaloneDetail": "Free from Broadcom (free account). Unzip it, then choose the unpacked folder: the launcher copies it into its own tools folder."
     },
     "server": {
       "title": "Your {kind} server",

@@ -119,6 +119,6 @@ export const OCI_REGIONS: [string, string][] = [
   ["ca-toronto-1", "Toronto"],
 ];
 
-export type StepKey = "provider" | "hypervisor" | "tools" | "server" | "connection" | "placement" | "account" | "credentials" | "options" | "test";
+export type StepKey = "provider" | "hypervisor" | "tools" | "ovftool" | "server" | "connection" | "placement" | "account" | "credentials" | "options" | "test";
 /** A cloud's logo, in public/brands. */
 export const cloudLogo = (id: string) => `/brands/${id}.svg`;
