@@ -3,6 +3,7 @@
 import { cn } from "@/lib/class-names";
 import { HypervisorStep } from "@/features/servers/host-setup/hypervisor-step";
 import { ToolsStep } from "@/features/servers/host-setup/tools-step";
+import { OvftoolStep } from "@/features/servers/host-setup/ovftool-step";
 import { ConnectionStep, ServerStep } from "@/features/servers/host-setup/connection-step";
 import { PlacementStep } from "@/features/servers/host-setup/placement-step";
 import { AccountStep } from "@/features/servers/host-setup/account-step";
@@ -56,6 +57,8 @@ export function HostSetupPage({
         {key === "hypervisor" && <HypervisorStep s={s} />}
 
         {key === "tools" && <ToolsStep s={s} />}
+
+        {key === "ovftool" && <OvftoolStep s={s} />}
 
         {key === "server" && <ServerStep s={s} />}
 

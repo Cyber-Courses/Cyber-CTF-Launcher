@@ -163,7 +163,19 @@
         "notVmware": "Está firmado por el equipo {team}, no por VMware (EG7KH642X6), así que no se usó.",
         "notVmwareUnknown": "No está firmado por VMware (EG7KH642X6), así que no se usó."
       },
-      "terraformProxmox": "Controla la API de Proxmox. Instálalo para ejecutar labs en Proxmox."
+      "terraformProxmox": "Controla la API de Proxmox. Instálalo para ejecutar labs en Proxmox.",
+      "descriptionEsxi": "Vagrant y su plugin de ESXi, que crean y ejecutan las VM del lab en el host. El OVF Tool de VMware viene después."
+    },
+    "ovftool": {
+      "title": "VMware OVF Tool",
+      "description": "Los labs de ESXi suben sus VM con el OVF Tool de VMware. VMware no deja que el launcher lo instale por ti, así que consíguelo de una de las formas de abajo: este paso lo encuentra solo.",
+      "watching": "Comprobando cada pocos segundos…",
+      "waysTitle": "Consíguelo de una de estas formas",
+      "hypervisorTitle": "Instalar {name}",
+      "hypervisorDetail": "Gratis en Broadcom (inicia sesión con una cuenta gratuita). El OVF Tool viene con {name}.",
+      "linuxBundle": "En Linux la descarga es un instalador .bundle: ejecútalo en una terminal con",
+      "standaloneTitle": "Descargar el OVF Tool por separado",
+      "standaloneDetail": "Gratis en Broadcom (cuenta gratuita). Descomprímelo y elige la carpeta descomprimida: el launcher lo copia a su propia carpeta de herramientas."
     },
     "server": {
       "title": "Tu servidor {kind}",

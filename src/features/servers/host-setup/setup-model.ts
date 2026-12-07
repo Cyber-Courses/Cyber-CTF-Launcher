@@ -42,12 +42,15 @@ const isCliAuthCloud = (p: RemoteProvider) => HOST_KINDS[p].signIn === "cliSignI
  * The ordered steps for this setup. Editing skips choosing the provider or hypervisor and
  * installing the tools; a cloud setup opened on a chosen provider (`providerChosen`, the Cloud
  * page's Connect rows) skips choosing it too; only AWS asks how to connect (CLI or access keys).
- * Proxmox describes the server first, then picks how to sign in to it.
+ * Proxmox describes the server first, then picks how to sign in to it. ESXi gets VMware's OVF
+ * Tool in a step after its other tools.
  */
 export function setupSteps(provider: RemoteProvider, editing: boolean, providerChosen = false): StepKey[] {
   if (!isCloudProvider(provider)) {
     const connect: StepKey[] = provider === "proxmox" ? ["server", "connection"] : ["connection"];
-    return editing ? [...connect, "placement", "test"] : ["hypervisor", "tools", ...connect, "placement", "test"];
+    // ESXi's OVF Tool has a step of its own after Vagrant's: it isn't installed for the player.
+    const tools: StepKey[] = provider === "vmware_esxi" ? ["tools", "ovftool"] : ["tools"];
+    return editing ? [...connect, "placement", "test"] : ["hypervisor", ...tools, ...connect, "placement", "test"];
   }
   const account: StepKey[] = provider === "aws" ? ["account"] : [];
   const choose: StepKey[] = editing ? [] : providerChosen ? ["tools"] : ["provider", "tools"];
@@ -220,9 +223,9 @@ export function cloudCli(provider: CloudProvider) {
 
 /**
  * What this machine needs to drive the chosen server or cloud, and what it has: ESXi goes through
- * Vagrant, its ESXi plugin and VMware's OVF Tool (`ovftool`, its own check: the machine report
- * leaves it out); Proxmox through Terraform (installed locally); a cloud through Terraform and its
- * CLI (the token and key clouds have none).
+ * Vagrant and its ESXi plugin (`toolsOk`), then VMware's OVF Tool (`ovftoolOk`, its own step and
+ * check: the machine report leaves it out); Proxmox through Terraform (installed locally); a cloud
+ * through Terraform and its CLI (the token and key clouds have none).
  */
 export function machineTools(provider: RemoteProvider, report: SystemReport | null, ovftool: OvftoolCheck | null = null) {
   const cloud = isCloudProvider(provider);
@@ -246,7 +249,7 @@ export function machineTools(provider: RemoteProvider, report: SystemReport | nu
   const toolsOk = cloud
     ? (cloudHasCli ? tools.cloudCliOk : true) && tools.terraformOk
     : provider === "vmware_esxi"
-      ? tools.vagrantOk && tools.esxiPluginOk && tools.ovftoolOk
+      ? tools.vagrantOk && tools.esxiPluginOk
       : tools.terraformOk;
   return { ...tools, toolsOk };
 }
