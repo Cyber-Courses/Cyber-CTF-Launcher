@@ -99,7 +99,7 @@ describe("lab page actions during a runner service operation", () => {
       />,
     );
 
-  it("disables Stop & remove while the backend reports an operation in flight (after a reload)", async () => {
+  it("disables Delete while the backend reports an operation in flight (after a reload)", async () => {
     installTauri({
       lab_status: () => status(),
       busy_labs: () => ["lab-w"],

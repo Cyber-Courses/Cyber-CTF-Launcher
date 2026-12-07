@@ -484,7 +484,7 @@ describe("Lab page, driven through the Labs screen", () => {
     expect(commands(calls)).not.toContain("lab_launch");
   });
 
-  it("cancels Stop & remove in the system dialog and stays on the lab page", async () => {
+  it("cancels Delete in the system dialog and stays on the lab page", async () => {
     const { calls, onDetailChange } = renderLabs("invoice-portal-api", { "plugin:dialog|message": answersDialog(false) });
     const user = userEvent.setup();
     await flush(80);

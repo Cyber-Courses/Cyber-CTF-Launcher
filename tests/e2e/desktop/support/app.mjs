@@ -915,6 +915,23 @@ export async function closeWindow(b, label) {
  *  more than one element (its strict selectors). */
 export const mainButton = (b, ...labels) => b.$(`(//main//button[${labels.map((l) => `normalize-space()=${JSON.stringify(l)}`).join(" or ")}])[1]`);
 
+/** What a lab's page offers while the lab isn't up. An imported lab keeps a quiet Delete beside
+ *  them, which deletes its files here (`useRemoveLab`): not the Delete of a lab that is up. */
+const START_LABELS = ["Start lab", "Retry", "Sign in to start"];
+
+/**
+ * The lab page's Delete of a lab that is up, running or parked (the header's: it stops the lab,
+ * then deletes its files here), and with `cleanUp` its Stop & clean up (a run left half up). A
+ * Delete counts only while the page offers no start (`START_LABELS`), so an imported lab's quiet
+ * Delete beside its Start lab is never taken for it. One selector, which WebdriverIO's waits ask
+ * again until it matches.
+ */
+export function endButton(b, { cleanUp = false } = {}) {
+  const starts = START_LABELS.map((l) => `normalize-space()=${JSON.stringify(l)}`).join(" or ");
+  const clean = cleanUp ? ' or normalize-space()="Stop & clean up"' : "";
+  return b.$(`(//main//button[(normalize-space()="Delete" and not(ancestor::main//button[${starts}]))${clean}])[1]`);
+}
+
 /** The Test button of the Machine page's provider row whose name holds `name` ("libvirt",
  *  "VirtualBox"): the row picked by its name cell alone. Any element mentioning the name took a
  *  button of the nearest div holding one, which for Machine details' "installed · vagrant-libvirt"
@@ -1011,13 +1028,13 @@ export async function openImportedLab(b, title, timeout = 60000) {
   );
 }
 
-/** Whether the lab page says the lab runs: its header offers Stop & remove, enabled (nothing in
- *  flight: a start, a stop, a park), and no Resume (a parked lab offers both). Throws the page's
- *  failure when its start failed. */
+/** Whether the lab page says the lab runs: its header offers Delete (`endButton`), enabled
+ *  (nothing in flight: a start, a stop, a park), and no Resume (a parked lab offers both).
+ *  Throws the page's failure when its start failed. */
 export async function labPageRunning(b) {
   const t = await mainText(b);
   if (/Couldn.t start/.test(t)) throw new Error(`the start failed: ${t.slice(0, 1200)}`);
-  const remove = await mainButton(b, "Stop & remove");
+  const remove = await endButton(b);
   return (await remove.isExisting()) && (await remove.isEnabled()) && !(await (await mainButton(b, "Resume")).isExisting());
 }
 
@@ -1027,12 +1044,13 @@ export function waitLabPageRunning(b, timeout) {
 }
 
 /**
- * Before a spec starts its lab: a lab the page already shows running is stopped (Stop & remove)
- * only when the run started it, an earlier spec's; otherwise (the player's own copy, which the
- * app's running-labs scan shows too) the spec skips, leaving it as it is (owned.mjs says whose).
+ * Before a spec starts its lab: a lab the page already shows up is deleted (Delete, or Stop &
+ * clean up) only when the run started it, an earlier spec's; otherwise (the player's own copy,
+ * which the app's running-labs scan shows too) the spec skips, leaving it as it is (owned.mjs
+ * says whose).
  */
 export async function stopLeftover(b, r) {
-  if (!(await (await mainButton(b, "Stop & remove", "Stop & clean up")).isExisting())) return;
+  if (!(await (await endButton(b, { cleanUp: true })).isExisting())) return;
   const leftover = leftoverIsTheRuns(runRoot());
   if (!leftover.ok) r.skipAll(`the lab already runs here: ${leftover.why}`);
   console.log("the lab is up (or half up) from an earlier spec: stopping it first");
@@ -1065,10 +1083,11 @@ export async function recordAnswers(b, cmd) {
 /** The last answer to `cmd` `recordAnswers` kept (undefined before one came). */
 export const answerOf = (b, cmd) => b.execute((c) => window.__wdioAnswers?.[c], cmd);
 
-/** Stop & remove from the lab page, its system confirmation answered yes, then waits until the
- *  page offers a start again (Start lab, or Import a lab for an imported one). */
+/** Delete (or Stop & clean up) from the lab page, its system confirmation answered yes, then
+ *  waits until the page offers a start again: Start lab, or for an imported lab, which Delete
+ *  takes off this computer, the Labs screen's Import a lab, where its page goes back to. */
 export async function stopAndRemoveOnPage(b, timeout = STOP_MS) {
-  const stop = await mainButton(b, "Stop & remove", "Stop & clean up");
+  const stop = await endButton(b, { cleanUp: true });
   await stop.waitForClickable({ timeout: 60000 });
   await confirmSystemDialogs(b);
   await stop.click();
