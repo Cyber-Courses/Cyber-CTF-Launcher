@@ -1,10 +1,13 @@
 //! The Docker-compatible engines, as isothrum-machine finds them ([`isothrum_machine::docker`]),
 //! in the launcher's errors; and switching or starting one the way the player would.
 
+use std::time::Duration;
+
 use isothrum_machine::HostOs;
 pub use isothrum_machine::docker::{Engine, EngineStatus};
 use isothrum_machine::docker::{NoAnswer, START_POLL, START_TRIES, StartFailed};
 use isothrum_machine::install::{run_steps, step};
+use tokio::time::Instant;
 
 use crate::error::{Code, Error, Result};
 use crate::platform::exec::docker_denied_error;
@@ -75,18 +78,34 @@ async fn start_desktop_on_linux(cx: &isothrum_machine::Context, kvm_refused: boo
         )));
     }
     run_steps(cx, &[step("systemctl", &["--user", "start", "docker-desktop"])], &mut |_| {}).await.map_err(|e| failed(StartFailed::Step(e)))?;
+    let started = Instant::now();
+    let deadline = started + START_WAIT;
     let mut last = String::new();
-    for _ in 0..START_TRIES {
-        drop(use_engine(cx, engine).await);
-        match daemon_os(cx).await {
-            Ok(_) => return Ok(()),
-            Err(NoAnswer::Denied(said)) => return Err(failed(StartFailed::Denied(said))),
-            Err(why) => last = why.to_string(),
+    while Instant::now() < deadline {
+        // Each ask is cut short at the deadline: its Docker CLI calls, each given a probe's time
+        // and made again once when they run out of it, can take a minute and more on an engine
+        // that never comes up.
+        let asked = tokio::time::timeout_at(deadline, async {
+            drop(use_engine(cx, engine).await);
+            daemon_os(cx).await
+        });
+        match asked.await {
+            Err(_) => break,
+            Ok(Ok(_)) => return Ok(()),
+            Ok(Err(NoAnswer::Denied(said))) => return Err(failed(StartFailed::Denied(said))),
+            Ok(Err(why)) => last = why.to_string(),
         }
-        tokio::time::sleep(START_POLL).await;
+        tokio::time::sleep_until(deadline.min(Instant::now() + START_POLL)).await;
     }
-    Err(failed(StartFailed::NoAnswer { engine, waited: START_POLL * START_TRIES, last }))
+    if last.is_empty() {
+        last = format!("the Docker CLI gave no answer within {} s", START_WAIT.as_secs());
+    }
+    Err(failed(StartFailed::NoAnswer { engine, waited: started.elapsed(), last }))
 }
+
+/// How long a started engine is waited for: isothrum-machine's asks ([`START_TRIES`],
+/// [`START_POLL`] apart), however long each takes.
+const START_WAIT: Duration = START_POLL.saturating_mul(START_TRIES);
 
 /// Why `engine` (its name) wasn't started, in the player's words.
 fn start_failed(engine: &str, failed: StartFailed) -> Error {
