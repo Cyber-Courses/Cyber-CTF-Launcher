@@ -12,7 +12,7 @@ import { useT } from "@/lib/i18n";
 // The cells of a lab's list row (see LabRow): its dot, title and columns (its action and the
 // stop dialog are in lab-row-actions).
 
-/** The status dot: busy or starting (pulsing), running, a failed start, solved (jewel) or idle,
+/** The status dot: busy or starting (pulsing), running, a failed start, not known, solved (jewel) or idle,
  *  and its word. */
 export function RowDot({ phase, running, solved, label }: { phase: RowPhase; running: boolean; solved: boolean; label: string | null }) {
   return (
@@ -23,6 +23,8 @@ export function RowDot({ phase, running, solved, label }: { phase: RowPhase; run
         <StatusDot tone="ok" />
       ) : phase === "failed" ? (
         <StatusDot tone="fail" />
+      ) : phase === "unknown" ? (
+        <StatusDot tone="warn" />
       ) : solved ? (
         <span aria-hidden className="dot dot-jewel" />
       ) : (

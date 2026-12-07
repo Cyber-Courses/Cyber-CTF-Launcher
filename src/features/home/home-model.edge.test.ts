@@ -34,7 +34,8 @@ describe("home model: edges", () => {
   it("keeps the catalogue order for labs launched at the same time, and lists none for a limit of 0", () => {
     const labs = [lab("x"), lab("y"), lab("z")];
     const same = () => 42;
-    expect(recentLabs(labs, {}, same).map((r) => r.lab.id)).toEqual(["x", "y", "z"]);
-    expect(recentLabs(labs, {}, same, 0)).toEqual([]);
+    const noneRuns = () => "no" as const;
+    expect(recentLabs(labs, noneRuns, same).map((r) => r.lab.id)).toEqual(["x", "y", "z"]);
+    expect(recentLabs(labs, noneRuns, same, 0)).toEqual([]);
   });
 });

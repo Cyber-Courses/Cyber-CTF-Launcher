@@ -16,7 +16,8 @@
     "notStarted": "Non démarré",
     "solved": "Résolu",
     "working": "En cours",
-    "failed": "Échec du démarrage"
+    "failed": "Échec du démarrage",
+    "unknown": "État inconnu"
   },
   "places": {
     "container": "Conteneur sur cette machine",
@@ -322,6 +323,7 @@
     "pausedNote": "Le lab est en pause, son état est enregistré. Reprenez-le pour continuer là où vous vous étiez arrêté.",
     "shutDownNote": "Le lab est éteint ; ses machines gardent leur état. Reprenez-le pour les redémarrer.",
     "readingRemote": "Lecture des machines du lab depuis son hôte…",
+    "unknownNote": "Impossible de savoir pour l'instant si le lab tourne : ses machines s'afficheront dès que possible.",
     "startToSee": "Démarrez le lab pour voir ses machines et son réseau.",
     "observers": "Observateurs",
     "objective": "Objectif",

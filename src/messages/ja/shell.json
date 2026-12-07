@@ -12,7 +12,8 @@
     "find": "検索…",
     "soon": "近日公開",
     "running": "実行中",
-    "labRunning": "実行中"
+    "labRunning": "実行中",
+    "labStatusUnknown": "状態不明"
   },
   "header": {
     "dockerNotRunning": "Docker が起動していません",

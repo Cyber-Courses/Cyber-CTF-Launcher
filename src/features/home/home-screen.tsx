@@ -38,22 +38,23 @@ type HomeProps = {
 /** The labs as the Overview shows them: the catalogue, what runs and deploys, what to jump back
  *  into, and the actions on them. */
 function useOverviewLabs(loggedIn: boolean) {
-  const { labs, imported, error, retry, statuses, scanned, completed, refreshStatus } = useLabs(loggedIn);
+  const { labs, imported, error, retry, statuses, runningOf, known, completed, refreshStatus } = useLabs(loggedIn);
   const servers = useSavedHosts().hosts;
   const actions = useLabActions(refreshStatus);
   // Operations running in the backend (started before a reload, or from the website), for the rows.
   const ops = useActiveOperations();
   const all = labs ?? [];
-  const running = labsRunning(all, statuses);
+  const running = labsRunning(all, runningOf);
   // Running here but not in the catalogue: an imported lab (its page opens like any lab's), or any
   // lab while the catalogue couldn't be loaded (listed by id).
-  const unlisted = runningUnlisted(labs, statuses, scanned);
+  const unlisted = runningUnlisted(labs, known, runningOf);
   const importedRunning = (imported ?? []).filter((l) => unlisted.includes(l.id));
   return {
     labs,
     error,
     retry,
     statuses,
+    runningOf,
     completed,
     actions,
     operations: ops,
@@ -63,7 +64,7 @@ function useOverviewLabs(loggedIn: boolean) {
     unlisted: unlisted.filter((id) => !importedRunning.some((l) => l.id === id)),
     labContainers: labContainerCount(running, statuses),
     activeOps: [...ops.values()],
-    recent: recentLabs(all, statuses, getLastRun),
+    recent: recentLabs(all, runningOf, getLastRun),
   };
 }
 
@@ -86,6 +87,7 @@ function useRowContext(
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {
     statuses: o.statuses,
+    runningOf: o.runningOf,
     runs: o.actions.runs,
     completed: o.completed,
     operations: o.operations,

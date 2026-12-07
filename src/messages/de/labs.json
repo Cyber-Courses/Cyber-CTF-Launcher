@@ -16,7 +16,8 @@
     "notStarted": "Nicht gestartet",
     "solved": "Gelöst",
     "working": "In Arbeit",
-    "failed": "Start fehlgeschlagen"
+    "failed": "Start fehlgeschlagen",
+    "unknown": "Status unbekannt"
   },
   "places": {
     "container": "Container auf diesem Rechner",
@@ -322,6 +323,7 @@
     "pausedNote": "Das Lab ist pausiert, sein Zustand ist gesichert. Setze es fort, um dort weiterzumachen, wo du aufgehört hast.",
     "shutDownNote": "Das Lab ist heruntergefahren; seine Maschinen behalten ihren Zustand. Setze es fort, um sie wieder hochzufahren.",
     "readingRemote": "Maschinen des Labs werden von seinem Host gelesen…",
+    "unknownNote": "Ob das Lab läuft, lässt sich gerade nicht lesen: Seine Maschinen erscheinen, sobald es geht.",
     "startToSee": "Starte das Lab, um seine Maschinen und sein Netzwerk zu sehen.",
     "observers": "Beobachter",
     "objective": "Ziel",

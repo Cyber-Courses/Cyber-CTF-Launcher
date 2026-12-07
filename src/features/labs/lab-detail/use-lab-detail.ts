@@ -14,6 +14,7 @@ import { CALLED_OFF } from "@/features/labs/lab-operations";
 import { placeOf, targetPlace } from "@/features/labs/place";
 import { useObjectives } from "@/features/labs/objectives/use-objectives";
 import { useLabPageState } from "@/features/labs/lab-detail/use-lab-page-state";
+import { useLabRuns } from "@/features/labs/lab-running";
 import { useLabScreen } from "@/features/labs/lab-detail/use-lab-screen";
 import { useLabShell } from "@/features/labs/lab-detail/use-lab-shell";
 import { useLabTools } from "@/features/labs/lab-detail/use-lab-tools";
@@ -148,6 +149,7 @@ export function useLabDetail(p: LabDetailProps) {
   const { acting, act, provisionTarget, setProvisionTarget } = usePageActions(p);
   const s = useLabPageState(lab.id, {
     status,
+    runs: useLabRuns(lab.id, status),
     runtime: rt,
     hostArch: p.hostArch,
     readyVms,

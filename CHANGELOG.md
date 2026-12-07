@@ -192,6 +192,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **A lab no longer reads "Running" in the sidebar and "Not started" on its page.** When a lab's
+  status couldn't be read (Docker down, the runner service unreachable), the sidebar guessed it
+  ran and the page guessed it didn't. Every screen now goes by one rule: with Docker down, the
+  lab's containers aren't running; when nothing else says, the lab reads "Status unknown", with no
+  Start that could collide with it, until a read succeeds.
+
 - **No more macOS warning that Cyber CTF needs an update once VMware Fusion is installed.** On a
   Mac with Apple silicon, every machine check ran the OVF Tool inside VMware Fusion, which is built
   for Intel Macs, and macOS warned that Cyber CTF holds a component its next major release won't
