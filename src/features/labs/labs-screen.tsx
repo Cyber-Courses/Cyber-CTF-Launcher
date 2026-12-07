@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +11,7 @@ import { filterLabs, NO_FILTERS, type LabFilters } from "@/features/labs/lab-fil
 import { LabsFilterBar } from "@/features/labs/labs-filter-bar";
 import { LabListSkeleton, LabsCatalogue, LabsHeader, SignInBanner, UnlistedRunning, type RowContext } from "@/features/labs/labs-list";
 import { runningUnlisted } from "@/features/labs/lab-row-state";
+import { mayRun, type RunningOf } from "@/features/labs/lab-running";
 import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
 import { isDockerReady } from "@/features/machine/setup-steps/steps";
 import { ImportedLabs } from "@/features/labs/imported-labs-list";
@@ -28,15 +29,14 @@ import { cn } from "@/lib/class-names";
 /** Each lab's status, by id: none for a lab not asked yet. */
 type Statuses = Partial<Record<string, LabStatus>>;
 
-/** Whether `lab`'s status says it runs (not known yet: no). */
-const isRunning = (statuses: Statuses, lab: Lab) => statuses[lab.id]?.running ?? false;
-
 /** The labs the filters keep: running ones pinned on top, with those being started (`busy`:
  *  an operation runs on them, so they read "Starting…"), the rest following in one list, by
  *  title. A lab being started sat in the rest, while the Overview showed it beside the running. */
-function useFilteredLabs(labs: Lab[] | null, filters: LabFilters, statuses: Statuses, completed: Set<string>, busy: (lab: Lab) => boolean) {
-  const filtered = useMemo(() => (labs ? filterLabs(labs, filters, (l) => isRunning(statuses, l), completed) : []), [labs, filters, statuses, completed]);
-  const pinned = (l: Lab) => isRunning(statuses, l) || busy(l);
+function useFilteredLabs(labs: Lab[] | null, filters: LabFilters, runningOf: RunningOf, completed: Set<string>, busy: (lab: Lab) => boolean) {
+  // A lab that may run counts among the running, as the sidebar lists it.
+  const isRunning = useCallback((l: Lab) => mayRun(runningOf(l.id)), [runningOf]);
+  const filtered = useMemo(() => (labs ? filterLabs(labs, filters, isRunning, completed) : []), [labs, filters, isRunning, completed]);
+  const pinned = (l: Lab) => isRunning(l) || busy(l);
   const running = filtered.filter(pinned);
   const rest = filtered.filter((l) => !pinned(l)).sort((a, b) => a.title.localeCompare(b.title));
   return { filtered, running, rest };
@@ -104,7 +104,7 @@ function useLabsScreen({ loggedIn, report, openLab, onDetailChange }: ViewProps)
   // changes in any window.
   const vmProvider = useVmProvider();
   const readyVms = useMemo(() => (report ? preferredFirst(report.readyHypervisors, vmProvider) : []), [report, vmProvider]);
-  const shown = useFilteredLabs(labs, filters, statuses, completed, (l) => operations.has(l.id) || !!actions.runs[l.id]?.busy);
+  const shown = useFilteredLabs(labs, filters, catalogue.runningOf, completed, (l) => operations.has(l.id) || !!actions.runs[l.id]?.busy);
   const detail = useOpenDetail(openable, detailSlug, !labs);
   useDetailTitle(detail?.title ?? null, onDetailChange);
   return { ...catalogue, statuses, actions, operations, detailSlug, setDetailSlug, filters, setFilters, servers, readyVms, shown, detail };
@@ -133,6 +133,7 @@ function useRowContext(v: ReturnType<typeof useLabsScreen>, { loggedIn, onLogin,
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {
     statuses: v.statuses,
+    runningOf: v.runningOf,
     runs: actions.runs,
     completed: v.completed,
     operations: v.operations,
@@ -158,7 +159,7 @@ function LabsView(props: ViewProps) {
 
   // An imported lab's page needs no catalogue: it opens while the catalogue can't be read too.
   if (v.error && !detail?.imported)
-    return <LabsUnreachable statuses={statuses} scanned={v.scanned} labs={labs} imported={v.imported} ctx={ctx} onRetry={onRetry} />;
+    return <LabsUnreachable known={v.known} runningOf={v.runningOf} labs={labs} imported={v.imported} ctx={ctx} onRetry={onRetry} />;
   if (v.detailSlug && !detail && !labs) return <OpenLabLoading />;
   if (detail) {
     return (
@@ -187,7 +188,7 @@ function LabsView(props: ViewProps) {
   // The catalogue stops at LIST_SCREEN; a lab's page (above) takes the shell's full width.
   return (
     <div className={cn("space-y-5", LIST_SCREEN)}>
-      <LabsHeader labs={labs} completed={v.completed} isRunning={(l) => isRunning(statuses, l)} loggedIn={loggedIn} />
+      <LabsHeader labs={labs} completed={v.completed} isRunning={(l) => mayRun(v.runningOf(l.id))} loggedIn={loggedIn} />
       {!loggedIn && authReady && onLogin && <SignInBanner onLogin={onLogin} />}
       {/* Already on the list the tour begins on: nothing to open. */}
       <TutorialOffer dockerReady={report ? isDockerReady(report) : null} onOpenLabs={() => {}} />
@@ -207,15 +208,15 @@ function LabsView(props: ViewProps) {
  *  last loaded, else by id), and the imported labs, which need no catalogue, still open, above the
  *  error and its Retry. */
 function LabsUnreachable({
-  statuses,
-  scanned,
+  known,
+  runningOf,
   labs,
   imported,
   ctx,
   onRetry,
 }: {
-  statuses: Statuses;
-  scanned: Set<string>;
+  known: string[];
+  runningOf: RunningOf;
   labs: Lab[] | null;
   imported: Lab[] | null;
   ctx: RowContext;
@@ -225,7 +226,7 @@ function LabsUnreachable({
   const importedIds = new Set((imported ?? []).map((l) => l.id));
   return (
     <div className={cn("space-y-5", LIST_SCREEN)}>
-      <UnlistedRunning ids={runningUnlisted(null, statuses, scanned).filter((id) => !importedIds.has(id))} labs={labs} />
+      <UnlistedRunning ids={runningUnlisted(null, known, runningOf).filter((id) => !importedIds.has(id))} labs={labs} />
       <ImportedLabs labs={imported} ctx={ctx} />
       <EmptyState
         icon="alert"

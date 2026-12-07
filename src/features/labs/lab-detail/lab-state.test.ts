@@ -109,6 +109,16 @@ describe("deriveLabState", () => {
     expect(derive({ status: status({ running: true, place: "container", controls: ["shutdown"], machines: stopped }) }).canResumeDown).toBe(false);
   });
 
+  it("says whether it runs can't be told: not started, parked nor interrupted, whatever an older status kept", () => {
+    const kept = status({ parked: "pause", machines: [machine("web", "exited")] });
+    const s = derive({ status: kept, runs: "unknown" });
+    expect(s).toMatchObject({ running: false, unknown: true, parked: null, interrupted: false, phase: "unknown" });
+    expect(headerMode(s, { loggedIn: true, canLogin: true, canResume: true })).toBe("unknown");
+    expect(networkView(s, { busy: false, acting: null, hasMachines: true })).toBe("unknownNote");
+    // An operation in flight says more.
+    expect(derive({ runs: "unknown", busy: true }).phase).toBe("operation");
+  });
+
   it("is native unless the lab is built for another CPU, and emulates with QEMU ready", () => {
     expect(derive({ runtime: vm, hostArch: "arm64" }).native).toBe(false);
     expect(derive({ runtime: vm, hostArch: "" }).native).toBe(true);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LabStatus, ServerCheck, ServerHost, ServerTest } from "@/lib/tauri";
 import type { Lab } from "@/features/labs/use-labs";
 import { budgetedAccounts, cloudAccounts, credentialOf, labsOnAccounts } from "@/features/cloud/cloud-model";
+import { runningFrom } from "@/features/labs/labs-test-kit";
 import { outcomeOf } from "@/features/servers/test-outcome";
 
 const host = (id: string, provider: ServerHost["provider"], patch: Partial<ServerHost> = {}) => ({ id, name: id, provider, ...patch }) as ServerHost;
@@ -33,7 +34,7 @@ describe("cloud model", () => {
       local: status(true, null),
       "no-runtime": status(true, "aws"),
     };
-    expect(labsOnAccounts(labs, statuses, [host("aws", "aws")]).map((l) => l.id)).toEqual(["on-aws"]);
+    expect(labsOnAccounts(labs, statuses, runningFrom(statuses), [host("aws", "aws")]).map((l) => l.id)).toEqual(["on-aws"]);
   });
 
   it("names the AWS CLI profile an account signs in with", () => {

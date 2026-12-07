@@ -11,6 +11,7 @@ import { StatusDot } from "@/components/ui/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImportLab } from "@/features/labs/import-lab";
 import { LabRow } from "@/features/labs/lab-row";
+import { mayRun, type RunningOf } from "@/features/labs/lab-running";
 import { needsCloudAccount, setupNeeded } from "@/features/labs/lab-readiness";
 import type { Lab } from "@/features/labs/use-labs";
 import { startFailed, type DeployRun } from "@/features/labs/runs/deploy-runs";
@@ -99,8 +100,9 @@ export function SignInBanner({ onLogin }: { onLogin: () => Promise<boolean> }) {
 /** What a row of the list reads besides its lab. The handlers keep their identity across
  *  renders (the rows are memoized). */
 export type RowContext = {
-  /** By lab id: none for a lab not asked yet. */
+  /** By lab id: none for a lab not asked yet. Whether each runs is `runningOf`'s to say. */
   statuses: Partial<Record<string, LabStatus>>;
+  runningOf: RunningOf;
   /** By lab id: none for a lab not run since the app started. */
   runs: Partial<Record<string, DeployRun>>;
   completed: Set<string>;
@@ -123,7 +125,7 @@ export type RowContext = {
  *  machine is missing to run it. Values and the context's stable handlers only, so the memoized
  *  row skips a render that changes nothing for its lab. */
 export function catalogueRowProps(lab: Lab, c: RowContext): ComponentProps<typeof LabRow> {
-  const running = c.statuses[lab.id]?.running ?? false;
+  const runs = c.runningOf(lab.id);
   const run = c.runs[lab.id];
   const backend = c.operations.get(lab.id);
   // This window's run names the operation until the backend reports it; after a reload, or for a
@@ -133,13 +135,14 @@ export function catalogueRowProps(lab: Lab, c: RowContext): ComponentProps<typeo
     lab,
     status: c.statuses[lab.id],
     situation: {
+      runs,
       // A provisioning run leaves the lab in its running phase, as on the lab page.
       busy: ((run?.busy ?? false) || backend !== undefined) && !(operation && keepsRunningPhase(operation)),
       operation,
       deploying: backend?.deploying ?? false,
       solved: c.completed.has(lab.id),
       failed: startFailed(c.runs[lab.id]),
-      setup: running ? null : setupNeeded(lab, c.report ?? null, c.servers),
+      setup: mayRun(runs) ? null : setupNeeded(lab, c.report ?? null, c.servers),
       connectCloud: needsCloudAccount(lab, c.servers),
     },
     loggedIn: c.loggedIn,
@@ -153,11 +156,6 @@ export function catalogueRowProps(lab: Lab, c: RowContext): ComponentProps<typeo
   };
 }
 
-/** One lab of the list. */
-function CatalogueRow({ lab, ctx }: { lab: Lab; ctx: RowContext }) {
-  return <LabRow {...catalogueRowProps(lab, ctx)} />;
-}
-
 /** The list: a placeholder while it loads, a note when empty or nothing matches, else the running
  *  labs on top and the rest below. */
 export function LabsCatalogue({ labs, filtered, running, rest, ctx }: { labs: Lab[] | null; filtered: Lab[]; running: Lab[]; rest: Lab[]; ctx: RowContext }) {
@@ -165,7 +163,7 @@ export function LabsCatalogue({ labs, filtered, running, rest, ctx }: { labs: La
   if (!labs) return <LabListSkeleton />;
   if (labs.length === 0) return <EmptyState icon="labs" title={t("labs.list.emptyTitle")} description={t("labs.list.emptyDescription")} />;
   if (filtered.length === 0) return <EmptyState icon="labs" title={t("labs.list.noMatchTitle")} description={t("labs.list.noMatchDescription")} />;
-  const row = (lab: Lab) => <CatalogueRow key={lab.id} lab={lab} ctx={ctx} />;
+  const row = (lab: Lab) => <LabRow key={lab.id} {...catalogueRowProps(lab, ctx)} />;
   return (
     <>
       {running.length > 0 && (

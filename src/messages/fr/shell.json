@@ -12,7 +12,8 @@
     "find": "Rechercher…",
     "soon": "Bientôt",
     "running": "En cours",
-    "labRunning": "en cours"
+    "labRunning": "en cours",
+    "labStatusUnknown": "état inconnu"
   },
   "header": {
     "dockerNotRunning": "Docker n'est pas lancé",

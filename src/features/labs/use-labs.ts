@@ -5,6 +5,7 @@ import { apiQuery, type LabChallenge, type LabFileProblem, type Provider, type R
 import { catalogueFor, refreshStatus, setCatalogue, useLabState } from "@/features/labs/lab-store";
 import { useWatchLabs } from "@/features/labs/lab-watch";
 import { useImportedLabs } from "@/features/labs/imported-labs";
+import { useKnownLabs, useRunningOf } from "@/features/labs/lab-running";
 import type { T } from "@/lib/i18n";
 import { describeError } from "@/lib/errors";
 import { ignore } from "@/lib/failure";
@@ -107,12 +108,13 @@ const NONE_COMPLETED = new Set<string>();
  */
 export function useLabs(reloadKey: unknown = 0) {
   const { labs, error, completed, retry } = useCatalogue(reloadKey);
-  // Each lab's own status alone says whether it runs: the infrastructure scan only tells the
-  // core which labs to read again. A lab whose launch failed has its machines up, which the scan
-  // sees, but is not running.
+  // Each lab's status, for what it says beside whether it runs (`runningOf` says that).
   const statuses = useLabState("statuses");
-  // What the scan sees up: only for the labs the catalogue doesn't list (`runningUnlisted`).
-  const scanned = useLabState("scanRunning");
+  // Whether each lab runs, by the rule every screen goes by.
+  const runningOf = useRunningOf();
+  // The labs anything is known of (read, or seen up by the scan): the catalogue may not list
+  // them all (`runningUnlisted`).
+  const known = useKnownLabs();
   // Labs whose status has been asked at least once (answered or not): a page can wait for its
   // first answer instead of rendering a "not started" lab that flips to running a beat later.
   const probed = useLabState("probed");
@@ -121,7 +123,7 @@ export function useLabs(reloadKey: unknown = 0) {
   // The labs imported from a folder: no catalogue lists them, their statuses watched the same way.
   const imported = useImportedLabs();
   useWatchLabs(imported);
-  return { labs, imported, error, retry, statuses, scanned, completed, refreshStatus, probed };
+  return { labs, imported, error, retry, statuses, runningOf, known, completed, refreshStatus, probed };
 }
 
 const DIFFICULTY_KEYS: Partial<Record<number, "easy" | "medium" | "hard">> = { 1: "easy", 2: "medium", 3: "hard" };

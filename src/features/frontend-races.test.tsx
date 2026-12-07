@@ -302,9 +302,9 @@ describe("the running scan", () => {
     const { result } = renderHook(() => useLabs("failed-launch"));
     await advance(0);
     expect(commands(calls)).toContain("labs_watch");
-    expect([...result.current.scanned]).toEqual(["lab-e"]);
-    // Seen up by the scan, it stays not running: its status alone says.
-    expect(result.current.statuses["lab-e"].running).toBe(false);
+    expect(result.current.known).toEqual(["lab-e"]);
+    // Seen up by the scan, it stays not running: its status says.
+    expect(result.current.runningOf("lab-e")).toBe("no");
   });
 });
 

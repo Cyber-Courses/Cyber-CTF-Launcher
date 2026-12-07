@@ -40,7 +40,7 @@ export function useCloudPage() {
   const spend = useMonthSpend(budgeted);
   // A catalogue that can't be loaded is said: the labs running on an account would be missing
   // from Running now without a word, while they bill.
-  const { labs, error: labsError, statuses, refreshStatus } = useLabs();
+  const { labs, error: labsError, statuses, runningOf, refreshStatus } = useLabs();
   // Through the shared lab actions: the lab reads busy everywhere (this list, Labs, its page)
   // until its status after the stop is read, so Stop can't be pressed twice.
   const { runs, stop } = useLabActions(refreshStatus);
@@ -73,7 +73,7 @@ export function useCloudPage() {
     tests,
     spend,
     statuses,
-    running: labsOnAccounts(labs ?? [], statuses, hosts ?? []),
+    running: labsOnAccounts(labs ?? [], statuses, runningOf, hosts ?? []),
     over: (hosts ?? []).filter((h) => spend[h.id]?.over),
     budgets: list?.budgets ?? {},
     budgeted,

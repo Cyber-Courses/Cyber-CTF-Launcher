@@ -103,15 +103,23 @@ describe("Sidebar", () => {
         {...props}
         onNavigate={onNavigate}
         activeLabs={[
-          { id: "a", slug: "invoice-portal-api", title: "Invoice portal API", category: "Web", op: null },
+          { id: "a", slug: "invoice-portal-api", title: "Invoice portal API", category: "Web", op: null, runs: "yes" },
           {
             id: "b",
             slug: "goad-light",
             title: "GOAD Light",
             category: "AD",
             op: { labId: "b", op: "provision", machine: "isoloom-DC01", deploying: true, step: "TASK [users]" },
+            runs: "yes",
           },
-          { id: "c", slug: "blind", title: "Blind orders", category: "Web", op: { labId: "c", op: "stop", machine: null, deploying: false, step: null } },
+          {
+            id: "c",
+            slug: "blind",
+            title: "Blind orders",
+            category: "Web",
+            op: { labId: "c", op: "stop", machine: null, deploying: false, step: null },
+            runs: "yes",
+          },
         ]}
       />,
     );
