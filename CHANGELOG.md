@@ -192,6 +192,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **Starting Docker Desktop on Linux gives up after its 3 minutes.** The wait for its engine
+  asked it 90 times, 2 s apart, without counting how long each ask took: with an engine that
+  never came up, each Docker CLI call ran out of its own time and the wait said to be 3 minutes
+  could last over an hour. It now ends at its time, an ask still running then cut short.
+
 - **No more macOS warning that Cyber CTF needs an update once VMware Fusion is installed.** On a
   Mac with Apple silicon, every machine check ran the OVF Tool inside VMware Fusion, which is built
   for Intel Macs, and macOS warned that Cyber CTF holds a component its next major release won't
