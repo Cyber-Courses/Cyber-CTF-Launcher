@@ -16,7 +16,8 @@
     "notStarted": "Not started",
     "solved": "Solved",
     "working": "Working",
-    "failed": "Failed to start"
+    "failed": "Failed to start",
+    "unknown": "Status unknown"
   },
   "places": {
     "container": "Container on this machine",
@@ -317,6 +318,7 @@
     "pausedNote": "The lab is paused with its state saved. Resume it to pick up where you left off.",
     "shutDownNote": "The lab is shut down; its machines keep their state. Resume it to boot them again.",
     "readingRemote": "Reading the lab's machines from its host…",
+    "unknownNote": "Whether the lab runs can't be read right now: its machines show once it can.",
     "startToSee": "Start the lab to see its machines and network.",
     "observers": "Observers",
     "objective": "Objective",

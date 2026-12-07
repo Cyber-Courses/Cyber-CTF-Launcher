@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { labStatus, type LabStatus } from "@/lib/tauri";
 import type { Lab } from "@/features/labs/use-labs";
 import { structurallyEqual } from "@/lib/equal";
-import { describeError, errorCode } from "@/lib/errors";
+import { describeError } from "@/lib/errors";
 import { warn } from "@/lib/failure";
 import type { LabEvent } from "@/lib/tauri/run-events";
 
@@ -103,12 +103,9 @@ export function refreshStatus(lab: Lab, { fresh = false }: { fresh?: boolean } =
 }
 
 /** Records why `id`'s status read failed (`undefined`: it succeeded), logging a new failure once,
- *  not on every poll that repeats it. A read that failed because Docker is down says the lab's
- *  containers aren't running: its kept status stops saying it runs (and offering its controls),
- *  or the sidebar listed it running beside the page's failed read. */
+ *  not on every poll that repeats it. What the failure says of whether the lab runs is
+ *  `labRunning`'s to tell. */
 function setStatusError(id: string, error: unknown) {
-  const kept = state.statuses[id] as LabStatus | undefined;
-  if (kept?.running && errorCode(error) === "dockerNotRunning") set({ statuses: { ...state.statuses, [id]: { ...kept, running: false, controls: [] } } });
   const had = id in state.statusErrors;
   if (error === undefined ? !had : had && describeError(state.statusErrors[id]) === describeError(error)) return;
   if (error !== undefined) warn(`reading the status of lab ${id}`)(error);

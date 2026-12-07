@@ -3,8 +3,9 @@
 // when nothing matches. A catalogue lab's page: its title, its brief, where it can run. Then the
 // real "Import a lab" button, the system's folder picker answered with the lab folder
 // (`answerPickers`): the lab starts, the "Imported from a folder" list holds it, its page shows
-// what its `.ctf/` folder defines, it runs, and Stop & remove (its confirmation answered) stops it
-// and keeps it listed. Starting a catalogue lab is the lab-form-* cases'.
+// what its `.ctf/` folder defines, it runs, and Delete (its confirmation answered) stops it and
+// takes it off this computer, the folder it came from kept. Starting a catalogue lab is the
+// lab-form-* cases'.
 //
 //   CYBERCTF_TEST_CATALOGUE_LAB  the catalogue lab whose page to open (default Supplier portal API)
 //   CYBERCTF_TEST_LOCAL_LAB      the lab folder to import (none: the import checks skipped)
@@ -14,9 +15,9 @@ import {
   answerPickers,
   CATALOGUE_LAB,
   dockerUp,
+  eventually,
   finish,
   goTo,
-  holdsFor,
   importedLabs,
   LAB_START_MS,
   localLab,
@@ -111,10 +112,12 @@ try {
           throw new Error("the lab has .ctf/objectives.json but its page shows no Objectives");
       });
       await r.step("imported-runs", "the imported lab runs, as its page says", () => waitLabPageRunning(b, LAB_START_MS));
-      await r.step("imported-stop", "Stop & remove stops it (confirmed in the system dialog) and it stays listed", async () => {
+      await r.step("imported-stop", "Delete stops it (confirmed in the system dialog) and takes it off this computer, its folder kept", async () => {
         await stopAndRemoveOnPage(b);
-        const installed = async () => (await importedLabs(b)).some((l) => l.id === id);
-        if (!(await holdsFor(installed, 2000))) throw new Error("the lab is no longer installed after its stop");
+        // Delete stops the lab, then removes its copy here: the list drops it once both are done.
+        const gone = async () => !(await importedLabs(b)).some((l) => l.id === id);
+        if (!(await eventually(gone, 30000, 2000))) throw new Error("the lab is still listed under Imported from a folder after its Delete");
+        if (!existsSync(LAB)) throw new Error(`Delete took the folder the lab was imported from: ${LAB}`);
       });
     } else {
       for (const c of ["imported-page", "imported-runs", "imported-stop"]) r.skip(c, "the import didn't go through");

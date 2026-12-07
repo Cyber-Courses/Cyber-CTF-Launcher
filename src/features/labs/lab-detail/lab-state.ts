@@ -3,6 +3,7 @@ import type { LabRuntimeInfo } from "@/features/labs/use-labs";
 import { emulatorReady, vmFormTarget, isCloudLab, isContainerLab, isLocalHypervisor, runsNativelyHere } from "@/features/labs/lab-runtime";
 import { keepsRunningPhase, type LabOperation } from "@/features/labs/runs/operations";
 import { lifecyclePhase } from "@/features/labs/lab-phase";
+import type { Running } from "@/features/labs/lab-running";
 import type { LabControl, LabMachine, LabStatus, Provider, Runtime, ServerHost } from "@/lib/tauri";
 
 // What the lab page shows, derived from the lab's status and what is in flight on it.
@@ -13,6 +14,8 @@ export type LabAction = "pause" | "shutdown" | "resume" | "provision";
 
 export type LabStateInput = {
   status: LabStatus | undefined;
+  /** Whether it runs, by the rule every screen goes by (`labRunning`). */
+  runs: Running;
   runtime: LabRuntimeInfo | null;
   hostArch: string;
   /** Local hypervisors ready on this machine. */
@@ -36,7 +39,7 @@ export type LabStateInput = {
 };
 
 /** The page's state as one word (see the status strip). */
-export type LabPhase = "operation" | "running" | "starting" | "failed" | "paused" | "shutDown" | "interrupted" | "notStarted";
+export type LabPhase = "operation" | "running" | "starting" | "failed" | "unknown" | "paused" | "shutDown" | "interrupted" | "notStarted";
 
 /** What the page can do on the built lab: what the backend says the lifecycle accepts where it
  *  runs (its status's `controls`), when this page has the handler wired (the repair, a resume,
@@ -59,7 +62,7 @@ function labPhase({
   ...lifecycle
 }: {
   operation: LabOperation | null;
-  running: boolean;
+  running: Running;
   starting: boolean;
   parked: LabStatus["parked"];
   interrupted: boolean;
@@ -94,20 +97,22 @@ export function deriveLabState(i: LabStateInput) {
   const native = runsNativelyHere(rt, i.hostArch);
   // A VM lab built for another CPU runs here only through an emulator (QEMU), when one is ready.
   const emulates = emulatorReady(i.readyVms);
-  const running = status?.running ?? false;
+  const running = i.runs === "yes";
+  // Nothing says whether it runs (no status, its read failed): neither parked nor interrupted.
+  const unknown = i.runs === "unknown";
   // A deploy this session started sets `busy`; one still running after a window reload (which
   // loses the in-memory deploy state) is recovered from the backend, so the page shows "Starting"
   // instead of a bare Start button that would invite a colliding second start.
   const deploying = i.busy || i.backendDeploying;
   const starting = deploying && !running;
   // Parked by the launcher: its stopped machines are expected, and come back on Resume.
-  const parked = !running && !deploying ? (status?.parked ?? null) : null;
+  const parked = !running && !deploying && !unknown ? (status?.parked ?? null) : null;
   const operation = deploying ? operationInFlight(i, running) : null;
   const tearingDown = operation === "stop" || operation === "shutdown" || operation === "pause";
   // Infrastructure exists but nothing is deploying and the lab isn't fully up: a run was cut off
   // (a crash or a restart mid-start). Offer to clean it up rather than a Start that would collide.
   const isCloud = isCloudLab(rt);
-  const interrupted = !deploying && !running && !parked && leftovers(status, isCloud);
+  const interrupted = !deploying && !running && !unknown && !parked && leftovers(status, isCloud);
   // Machines that went down while the lab runs. Not while it's starting or stopping: machines
   // come up one after another then (a web server waits for its database), and that's normal.
   // The controller is powered off by design once the lab is built: never "down".
@@ -126,12 +131,13 @@ export function deriveLabState(i: LabStateInput) {
   // the resume naming it, so the lab is reset (stopped, started again) instead.
   const canResumeDown = canRepair && down.length > 0 && down.every((m) => m.state !== "absent");
 
-  const phase = labPhase({ operation, running, starting, parked, interrupted, failed: !!i.startFailed && !deploying });
+  const phase = labPhase({ operation, running: i.runs, starting, parked, interrupted, failed: !!i.startFailed && !deploying });
 
   return {
     native,
     emulates,
     running,
+    unknown,
     deploying,
     starting,
     parked,
@@ -214,7 +220,7 @@ export function restartTarget(
 }
 
 /** The header's actions, by what the lab is doing. */
-export type HeaderMode = "running" | "parked" | "stopping" | "starting" | "interrupted" | "signIn" | "failed" | "start";
+export type HeaderMode = "running" | "parked" | "stopping" | "starting" | "interrupted" | "unknown" | "signIn" | "failed" | "start";
 
 export function headerMode(s: LabState, { loggedIn, canLogin, canResume }: { loggedIn: boolean; canLogin: boolean; canResume: boolean }): HeaderMode {
   if (s.running) return "running";
@@ -222,6 +228,9 @@ export function headerMode(s: LabState, { loggedIn, canLogin, canResume }: { log
   // Cleaning up an interrupted run: not running, but this is a stop, not a start.
   if (s.starting) return s.operation === "stop" ? "stopping" : "starting";
   if (s.interrupted) return "interrupted";
+  // It may run: a start would collide with it. The notice under the header says why it can't be
+  // told, and the next read that succeeds says the rest.
+  if (s.unknown) return "unknown";
   if (!loggedIn && canLogin) return "signIn";
   // Its start failed: Retry (and, for a port clash, Retry on random ports).
   if (s.phase === "failed") return "failed";
@@ -229,7 +238,7 @@ export function headerMode(s: LabState, { loggedIn, canLogin, canResume }: { log
 }
 
 /** The note the network panel shows in place of the diagram (`labs.detail.<note>`). */
-export type NetworkNote = "interruptedProvision" | "interruptedClean" | "pausedNote" | "shutDownNote" | "readingRemote" | "startToSee";
+export type NetworkNote = "interruptedProvision" | "interruptedClean" | "pausedNote" | "shutDownNote" | "readingRemote" | "unknownNote" | "startToSee";
 
 /** The network panel: the diagram once the lab is up (or parked, or interrupted with machines
  *  left, or an action of this page runs on it), nothing while it deploys, else a note saying why
@@ -252,6 +261,7 @@ export function networkView(
   if (s.interrupted) return s.canProvision ? "interruptedProvision" : "interruptedClean";
   if (s.parked) return s.parked === "pause" ? "pausedNote" : "shutDownNote";
   if (s.running && s.remote) return "readingRemote";
+  if (s.unknown) return "unknownNote";
   return "startToSee";
 }
 
@@ -267,7 +277,8 @@ export function interruptedNote(s: LabState, { busy, hasMachines }: { busy: bool
  *  deploys, else a note (`labs.detail.<note>`): services left behind, or what a start does. */
 export function cloudView(s: LabState, { busy }: { busy: boolean }): "services" | "none" | "cloudLeftover" | "cloudIdle" {
   if (s.running && !busy) return "services";
-  if (busy || s.starting) return "none";
+  // Whether its services are up can't be told: not what a start would do either.
+  if (busy || s.starting || s.unknown) return "none";
   return s.interrupted ? "cloudLeftover" : "cloudIdle";
 }
 

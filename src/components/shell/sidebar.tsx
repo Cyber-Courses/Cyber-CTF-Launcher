@@ -195,7 +195,7 @@ const ActiveLabItem = memo(function ActiveLabItem({ lab, onNavigate }: { lab: Ac
       }}
       className="flex w-full items-start gap-2.5 rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-glass"
     >
-      <StatusDot tone={op ? "warn" : "ok"} pulse={!!op} className="mt-[0.4rem]" />
+      <StatusDot tone={op || lab.runs === "unknown" ? "warn" : "ok"} pulse={!!op} className="mt-[0.4rem]" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.8125rem] text-foreground">{lab.title}</span>
         {op ? (
@@ -204,7 +204,9 @@ const ActiveLabItem = memo(function ActiveLabItem({ lab, onNavigate }: { lab: Ac
             {op.step && <StepLine step={op.step} />}
           </>
         ) : (
-          <span className="block truncate font-mono text-[0.625rem] text-faint">{t("shell.sidebar.labRunning")}</span>
+          <span className="block truncate font-mono text-[0.625rem] text-faint">
+            {t(lab.runs === "unknown" ? "shell.sidebar.labStatusUnknown" : "shell.sidebar.labRunning")}
+          </span>
         )}
       </span>
     </button>

@@ -1,5 +1,6 @@
 import { HOST_KINDS, PROVIDER_NAMES, isCloudProvider, type CloudProvider, type LabStatus, type ServerHost } from "@/lib/tauri";
 import type { Lab } from "@/features/labs/use-labs";
+import { mayRun, type RunningOf } from "@/features/labs/lab-running";
 
 // The Cloud page's logic, as pure functions of the saved accounts, their spend and the labs.
 
@@ -21,13 +22,13 @@ export function budgetedAccounts(hosts: ServerHost[], budgets: Partial<Record<st
   });
 }
 
-/** Labs running on one of these accounts right now, by the id of the host the lab's status
- *  names (as `placeOf` reads it): a name can be shared, or changed since. */
-export function labsOnAccounts(labs: Lab[], statuses: Partial<Record<string, LabStatus>>, accounts: ServerHost[]) {
+/** Labs running on one of these accounts right now (`labRunning`), by the id of the host the
+ *  lab's status names (as `placeOf` reads it): a name can be shared, or changed since. */
+export function labsOnAccounts(labs: Lab[], statuses: Partial<Record<string, LabStatus>>, runningOf: RunningOf, accounts: ServerHost[]) {
   const ids = new Set(accounts.map((h) => h.id));
   return labs.filter((l) => {
     const s = statuses[l.id];
-    return l.runtime && s?.running && s.hostId !== null && ids.has(s.hostId);
+    return l.runtime && mayRun(runningOf(l.id)) && s !== undefined && s.hostId !== null && ids.has(s.hostId);
   });
 }
 

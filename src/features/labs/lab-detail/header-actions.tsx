@@ -71,6 +71,9 @@ export function HeaderActions({
       return <CleanUpButton locked={locked} busy={busy} onStop={onStop} />;
     case "signIn":
       return <SignInButton onLogin={onLogin} />;
+    // It may run: no Start that would collide with it (the notice under the header says why).
+    case "unknown":
+      return null;
   }
 }
 

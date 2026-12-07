@@ -3,7 +3,7 @@
 import { memo } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Lab } from "@/features/labs/use-labs";
-import { IDLE_ROW, rowFacts, rowPhase, type RowPhase, type RowSituation } from "@/features/labs/lab-row-state";
+import { rowFacts, rowPhase, type RowPhase, type RowSituation } from "@/features/labs/lab-row-state";
 import { structurallyEqual } from "@/lib/equal";
 import { RowColumns, RowDot, RowTitle } from "@/features/labs/lab-row-parts";
 import { RowAction } from "@/features/labs/lab-row-actions";
@@ -15,6 +15,7 @@ import { useT } from "@/lib/i18n";
 const PHASE_WORDS = {
   running: "labs.state.running",
   failed: "labs.state.failed",
+  unknown: "labs.state.unknown",
   paused: "labs.state.paused",
   shutDown: "labs.state.shutDown",
   solved: "labs.state.solved",
@@ -24,8 +25,8 @@ const PHASE_WORDS = {
 type LabRowProps = {
   lab: Lab;
   status?: LabStatus;
-  /** What the list knows of it beside its status (none: nothing is happening to it). */
-  situation?: RowSituation;
+  /** What the list knows of it beside its status: whether it runs, what happens to it. */
+  situation: RowSituation;
   loggedIn: boolean;
   /** Logged out: the start button logs in instead of being greyed out. */
   onLogin?: () => Promise<boolean>;
@@ -79,9 +80,9 @@ export const LabRow = memo(function LabRow(props: LabRowProps) {
 
 /** Where a row's lab stands: its facts here, its phase, what it is doing while busy and the word
  *  its dot says. */
-function useRowState({ lab, status, situation = IDLE_ROW, hostArch, emulates = false }: LabRowProps) {
+function useRowState({ lab, status, situation, hostArch, emulates = false }: LabRowProps) {
   const t = useT();
-  const facts = rowFacts({ runtime: lab.runtime, status, hostArch, emulates });
+  const facts = rowFacts({ runtime: lab.runtime, status, runs: situation.runs, hostArch, emulates });
   const { busy, operation } = situation;
   // While busy, what is actually happening: a lab being started reports running long before
   // the launch is done, so "Stopping…" there would be wrong.
@@ -100,7 +101,7 @@ const parksAs = (status: LabStatus | undefined): Park | null =>
 /** The row itself: the dot, the title, the columns, the action and the chevron. */
 function RowLine(props: LabRowProps & { onAskStop: () => void }) {
   const t = useT();
-  const { lab, status, situation = IDLE_ROW, hostArch, emulates = false, onResume, onPark } = props;
+  const { lab, status, situation, hostArch, emulates = false, onResume, onPark } = props;
   const { emulated, running, parked, doing, phase, stateLabel } = useRowState(props);
   const { busy, setup, connectCloud, solved } = situation;
   return (
