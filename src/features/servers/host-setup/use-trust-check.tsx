@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { serverIdentity, serverTrustSshKeys, type ServerHostInput, type ServerIdentity } from "@/lib/tauri";
 import { TrustDialog, type Unconfirmed } from "@/features/servers/host-setup/trust-dialog";
 
-// Trust on first use for a Proxmox server: before the launcher signs in to it, the player is shown
-// its self-signed certificate's fingerprint and its node's SSH host keys, to compare with what the
-// server itself shows, and confirms them. The certificate's is saved with the host; the keys go to
+// Trust on first use for a Proxmox or ESXi server: before the launcher signs in to it, the player is
+// shown its self-signed certificate's fingerprint (and a Proxmox node's SSH host keys), to compare
+// with what the server itself shows, and confirms them. The certificate's is saved with the host; the keys go to
 // the launcher's own known_hosts. A server that shows the confirmed ones goes on without a question.
 
 /** A fingerprint as the core writes it, to compare with one typed or stored in any case. */
@@ -17,10 +17,10 @@ function unconfirmed(v: ServerHostInput, identity: ServerIdentity): Unconfirmed 
   const pinned = v.tlsFingerprint ?? null;
   const tls = identity.tls !== null && normal(identity.tls) !== normal(pinned) ? { presented: identity.tls, pinned: normal(pinned) ? pinned : null } : null;
   const ssh = identity.ssh && identity.ssh.state !== "confirmed" ? identity.ssh : null;
-  return tls || ssh ? { tls, ssh, sshError: identity.sshError } : null;
+  return tls || ssh ? { tls, ssh, sshError: identity.sshError, esxi: v.provider === "vmware_esxi" } : null;
 }
 
-/** Asks the player to confirm what a Proxmox server offers, when it isn't confirmed yet: `ensure`
+/** Asks the player to confirm what a Proxmox or ESXi server offers, when it isn't confirmed yet: `ensure`
  *  resolves to the payload with the confirmed certificate, or null when the player cancelled.
  *  `dialog` is the question, rendered by the step. */
 export function useTrustCheck(setV: React.Dispatch<React.SetStateAction<ServerHostInput>>) {
@@ -32,7 +32,7 @@ export function useTrustCheck(setV: React.Dispatch<React.SetStateAction<ServerHo
     answer.current = null;
   };
   const ensure = async (v: ServerHostInput): Promise<ServerHostInput | null> => {
-    if (v.provider !== "proxmox") return v;
+    if (v.provider !== "proxmox" && v.provider !== "vmware_esxi") return v;
     const open = unconfirmed(v, await serverIdentity(v));
     if (!open) return v;
     const yes = await new Promise<boolean>((resolve) => {

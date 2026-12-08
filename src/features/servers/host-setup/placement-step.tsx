@@ -27,11 +27,13 @@ export function PlacementStep({ s }: { s: HostSetup }) {
           </Field>
         </div>
       )}
-      {v.provider === "proxmox" && (
+      {(v.provider === "proxmox" || v.provider === "vmware_esxi") && (
         <Note className="mt-4 flex items-center gap-3">
           <span className="min-w-0 flex-1">
             <span className="block text-[0.8125rem] text-foreground">{t("servers.setup.placement.selfSigned")}</span>
-            <span className="block text-[0.75rem] text-muted-foreground">{t("servers.setup.placement.selfSignedHint")}</span>
+            <span className="block text-[0.75rem] text-muted-foreground">
+              {t(v.provider === "vmware_esxi" ? "servers.setup.placement.selfSignedHintEsxi" : "servers.setup.placement.selfSignedHint")}
+            </span>
           </span>
           <Switch
             checked={v.insecureTls ?? false}

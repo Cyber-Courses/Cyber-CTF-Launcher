@@ -47,11 +47,11 @@ describe("server connection step", () => {
     fireEvent.change(field("22"), { target: { value: "2222" } });
     await go(user, /^continue$/i);
     expect(screen.getByText("Port group")).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
     fireEvent.change(field("datastore1"), { target: { value: "ssd" } });
     await go(user, /save and test/i);
     expect(argsOf(calls, "server_save")[0]).toMatchObject({
-      input: { provider: "vmware_esxi", name: "10.0.4.12", host: "10.0.4.12", port: 2222, password: "hunter2", datastore: "ssd" },
+      input: { provider: "vmware_esxi", name: "10.0.4.12", host: "10.0.4.12", port: 2222, password: "hunter2", datastore: "ssd", insecureTls: true },
     });
   });
 

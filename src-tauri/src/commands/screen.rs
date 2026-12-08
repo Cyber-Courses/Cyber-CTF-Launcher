@@ -32,10 +32,14 @@ pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection>
         }
         let located = host::locate(&dirs, &dir, &which.id, which.runtime).await?.ok_or_else(|| Error::Invalid("this lab doesn't run anywhere".into()))?;
         let trust = match (located.run.site(), &located.conn) {
-            (crate::runtime::isothrum::Site::Server(_), Some(conn)) => crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust(),
+            (crate::runtime::isothrum::Site::Server(_) | crate::runtime::isothrum::Site::Esxi(_), Some(conn)) => {
+                crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust()
+            }
             _ => crate::runtime::server::tls_pin::Trust::System,
         };
-        let (mut reached, tunnel) = Reached::of(located.graphical_console(&dirs, &which.machine).await?, trust)?;
+        let esxi = matches!(located.run.site(), crate::runtime::isothrum::Site::Esxi(_));
+        let console = located.graphical_console(&dirs, &which.machine).await.map_err(|e| unconfirmed_esxi(e, esxi))?;
+        let (mut reached, tunnel) = Reached::of(console, trust)?;
         if let Some(tunnel) = tunnel {
             reached.hold(watch_tunnel(window.app_handle().clone(), label.clone(), tunnel));
         }
@@ -43,6 +47,17 @@ pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection>
         screen::connect(&label, reached, client.as_ref())
     })
     .await
+}
+
+/// `e`, said in the launcher's terms when it is an ESXi host's certificate the runner wouldn't
+/// trust: the learner confirms it in Servers, never through a run variable.
+fn unconfirmed_esxi(e: Error, esxi: bool) -> Error {
+    if esxi && e.to_string().contains("ESXI_TLS_FINGERPRINT") {
+        return Error::Invalid(
+            "this ESXi host's certificate isn't confirmed: edit the server in Servers, turn on \"Self-signed certificate\", and confirm its fingerprint".into(),
+        );
+    }
+    e
 }
 
 /// The command that carries the screen of window `which`'s machine when it is the lab's attack

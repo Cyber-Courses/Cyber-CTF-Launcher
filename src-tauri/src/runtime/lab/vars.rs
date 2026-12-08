@@ -23,6 +23,9 @@ pub fn esxi_env(h: &HostProfile, password: &str) -> Vec<(String, String)> {
     if let Some(v) = &h.network {
         env.push((esxi::VIRTUAL_NETWORK.into(), v.clone()));
     }
+    if let (true, Some(pin)) = (h.insecure_tls, h.tls_fingerprint) {
+        env.push((esxi::TLS_FINGERPRINT.into(), pin.to_string()));
+    }
     env
 }
 
@@ -128,6 +131,18 @@ mod tests {
         assert_eq!(names, ["ESXI_HOSTNAME", "ESXI_HOSTPORT", "ESXI_USERNAME", "ESXI_PASSWORD", "ESXI_DATASTORE", "ESXI_VIRTUAL_NETWORK"]);
         assert_eq!(get(&env, "ESXI_DATASTORE"), Some("ssd1"));
         assert!(get(&esxi_env(&profile(Provider::VmwareEsxi), "x"), "ESXI_DATASTORE").is_none());
+        assert!(get(&env, "ESXI_TLS_FINGERPRINT").is_none(), "no pin, none handed on");
+    }
+
+    #[test]
+    fn an_esxi_host_s_confirmed_certificate_is_handed_to_the_run() {
+        use crate::runtime::server::tls_pin::{Fingerprint, tests::FINGERPRINT_A};
+        let mut h = full_profile(Provider::VmwareEsxi);
+        (h.insecure_tls, h.tls_fingerprint) = (true, Fingerprint::parse(FINGERPRINT_A));
+        let env = esxi_env(&h, "s3cret");
+        assert_eq!(get(&env, "ESXI_TLS_FINGERPRINT"), Some(Fingerprint::parse(FINGERPRINT_A).unwrap().to_string().as_str()));
+        h.insecure_tls = false;
+        assert!(get(&esxi_env(&h, "s3cret"), "ESXI_TLS_FINGERPRINT").is_none(), "a trusted certificate pins nothing");
     }
 
     #[test]
