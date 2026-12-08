@@ -476,9 +476,11 @@ cap_of() {
     # take 10 to 15 minutes before the page answers; the rest of the cloud tier's labs are one
     # small Linux VM or container, the 480 s cap.
     cloud-lab-*-windows*) echo 1800 ;;
-    # cloud-lab-aws-container (2026-12-07, eu-west-3): up and checked in 270 s, then ECS took over
-    # 3 min to drain the service on stop and was cut at 480 s mid-destroy, leaving the lab billed.
-    cloud-lab-*-container@aws) echo 900 ;;
+    # A container service's stop outruns 480 s: cloud-lab-aws-container (2026-12-07, eu-west-3) up
+    # and checked in 270 s, then ECS took over 3 min to drain the service; cloud-lab-azure-container
+    # (2026-12-08, francecentral) up in 243 s, then its Container Apps environment over 3 min to
+    # go. Each was cut mid-destroy, leaving the lab billed.
+    cloud-lab-*-container@*) echo 900 ;;
     # The VM test on the nested Proxmox test server (2026-11-17): its build, the image, the VM up
     # with its address and SSH took past 480 s under load, cut before its command and teardown.
     server-lab-vm-test-proxmox@proxmox) echo 1200 ;;
