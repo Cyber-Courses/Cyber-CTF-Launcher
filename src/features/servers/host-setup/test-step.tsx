@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Play, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -8,20 +7,18 @@ import { Nav, Note, Step } from "@/features/servers/host-setup/form";
 import type { ServerCheck } from "@/lib/tauri";
 import { outcomeOf, type Outcome } from "@/features/servers/test-outcome";
 import type { HostSetup } from "@/features/servers/host-setup/use-host-setup";
-import { ServerSelfTest } from "@/features/servers/server-self-test";
 import { useT } from "@/lib/i18n";
 
 export function TestStep({ s }: { s: HostSetup }) {
   const t = useT();
   const { onDone } = s;
-  const { v } = s.form;
+  const { cloud } = s.traits;
   const { saved, test, runTest } = s.save;
+  const { next } = s.nav;
   // Each part checked (a cloud's checklist, the parts of a Proxmox setup made with an SSH key).
   const parts = test !== null && test !== "testing" ? test.checks : [];
-  // Once Proxmox answers as a launch needs, a real throwaway lab proves it can run one: a new
-  // one each time the connection is tested again.
-  const [round, setRound] = useState(0);
-  const vmHost = v.provider === "proxmox" && test !== null && test !== "testing" && test.ok ? saved : null;
+  // A server goes on to its test VM once the connection test passes.
+  const passed = test !== null && test !== "testing" && test.ok;
   return (
     <Step icon={CheckCircle2} title={t("servers.setup.test.title")} description={t("servers.setup.test.description")}>
       {test === null || test === "testing" ? (
@@ -40,19 +37,12 @@ export function TestStep({ s }: { s: HostSetup }) {
         </Note>
       )}
       {parts.length > 0 && <Checklist checks={parts} />}
-      {vmHost && (
-        <div className="mt-4 space-y-2">
-          <p className="text-[0.75rem] text-muted-foreground">{t("servers.setup.test.vmLead")}</p>
-          <ServerSelfTest key={round} id={vmHost.id} provider="proxmox" onDone={() => {}} />
-        </div>
-      )}
       <Nav
         left={
           <Button
             variant="outline"
             onClick={() => {
               if (!saved) return;
-              setRound((n) => n + 1);
               runTest(saved.id);
             }}
             disabled={test === "testing"}
@@ -61,9 +51,20 @@ export function TestStep({ s }: { s: HostSetup }) {
           </Button>
         }
         right={
-          <Button onClick={onDone}>
-            <Play className="size-4" /> {t("servers.setup.nav.done")}
-          </Button>
+          cloud ? (
+            <Button onClick={onDone}>
+              <Play className="size-4" /> {t("servers.setup.nav.done")}
+            </Button>
+          ) : (
+            <span className="flex gap-2">
+              <Button variant="ghost" onClick={onDone}>
+                {t("servers.setup.nav.skipVmTest")}
+              </Button>
+              <Button onClick={next} disabled={!passed}>
+                {t("servers.setup.nav.continue")}
+              </Button>
+            </span>
+          )
         }
       />
     </Step>

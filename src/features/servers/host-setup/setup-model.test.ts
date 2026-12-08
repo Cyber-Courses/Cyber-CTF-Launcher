@@ -36,10 +36,10 @@ const report = (patch: Partial<SystemReport> = {}) =>
 
 describe("setupSteps", () => {
   it("walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in", () => {
-    expect(setupSteps("proxmox", false)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test"]);
-    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test"]);
-    expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "ovftool", "connection", "placement", "test"]);
-    expect(setupSteps("vmware_esxi", true)).toEqual(["connection", "placement", "test"]);
+    expect(setupSteps("proxmox", false)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test", "vmtest"]);
+    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test", "vmtest"]);
+    expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "ovftool", "connection", "placement", "test", "vmtest"]);
+    expect(setupSteps("vmware_esxi", true)).toEqual(["connection", "placement", "test", "vmtest"]);
   });
 
   it("asks only AWS how to connect, and skips choosing when editing", () => {
@@ -50,7 +50,7 @@ describe("setupSteps", () => {
     // Opened on a chosen provider (a Connect row): no choosing, straight to its tools.
     expect(setupSteps("azure", false, true)).toEqual(["tools", "credentials", "options", "test"]);
     expect(setupSteps("aws", false, true)).toEqual(["tools", "account", "credentials", "options", "test"]);
-    expect(setupSteps("proxmox", false, true)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test"]);
+    expect(setupSteps("proxmox", false, true)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test", "vmtest"]);
   });
 });
 
@@ -284,7 +284,7 @@ describe("withProvider: edges", () => {
 
 describe("setupSteps: edges", () => {
   it("editing skips choosing and the tools for every provider, and only AWS keeps its account step", () => {
-    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test"]);
+    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test", "vmtest"]);
     expect(setupSteps("oci", true)).toEqual(["credentials", "options", "test"]);
     expect(setupSteps("aws", true)).toEqual(["account", "credentials", "options", "test"]);
     expect(setupSteps("oci", false)).toEqual(["provider", "tools", "credentials", "options", "test"]);

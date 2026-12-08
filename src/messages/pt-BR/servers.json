@@ -103,7 +103,8 @@
       "done": "Concluir",
       "saveAndTest": "Salvar e testar",
       "recheck": "Verificar de novo",
-      "testAgain": "Testar de novo"
+      "testAgain": "Testar de novo",
+      "skipVmTest": "Concluir sem ela"
     },
     "kinds": {
       "proxmox": "Entra na API do Proxmox",
@@ -351,10 +352,14 @@
       "description": "Salvo. Veja o que o launcher conseguiu verificar a partir desta máquina.",
       "testing": "Testando a conexão…",
       "checks": "O que foi verificado",
-      "vmLead": "Agora um lab de teste real no servidor, executado como um lab: uma VM pequena em sua própria rede, depois removida. Leva alguns minutos.",
       "passed": "Aprovado",
       "warning": "Aprovado, com um aviso",
       "failed": "Falhou"
+    },
+    "vmTest": {
+      "title": "VM de teste",
+      "description": "Agora um lab de teste real no servidor, executado como um lab: uma VM pequena em sua própria rede, depois removida. Leva alguns minutos.",
+      "again": "Executar de novo"
     },
     "trust": {
       "title": "Confirme a identidade deste servidor",
