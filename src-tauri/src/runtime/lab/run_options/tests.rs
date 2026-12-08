@@ -53,10 +53,8 @@ fn a_vm_lab_runs_its_vms_where_its_spec_and_isoloom_allow() {
     assert!(matches!(&utm.cause, RefusalCause::Isoloom { reason } if reason.contains("boxes.utm")), "{:?}", utm.cause);
     // Proxmox's own target has one form: no provider in its evidence.
     assert_eq!(paths_of(&o.servers), [(Some(Provider::VmwareEsxi), "vagrant", Some("vmware_esxi")), (Some(Provider::Proxmox), "proxmox", None)]);
-    // Windows runs on the clouds whose cloud-vm module takes it, and each other says why not.
-    assert_eq!(providers(&o.cloud_vm), [Provider::Aws, Provider::Azure]);
-    let gcp = o.refused.iter().find(|r| r.provider == Some(Provider::Gcp)).expect("GCP's refusal");
-    assert_eq!(gcp.target, "cloud-vm");
+    // Windows runs on the clouds whose cloud-vm module takes it: AWS, Azure and Google Cloud.
+    assert_eq!(providers(&o.cloud_vm), [Provider::Aws, Provider::Azure, Provider::Gcp]);
     // Its targets leave Proxmox out: ESXi only.
     let o = options(&format!("{VMS}targets: [vagrant]\n"), Runtime::Vm);
     assert_eq!(providers(&o.servers), [Provider::VmwareEsxi]);
@@ -85,7 +83,13 @@ fn a_windows_vm_given_a_labs_input_runs_on_no_cloud_and_says_why() {
 fn a_container_lab_of_published_images_runs_on_a_clouds_container_service() {
     let images = "version: 1\nname: t\nnetworks: { lab: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { app: { image: nginx:1.27 }, networks: { lab: 10 } }\n";
     let o = options(images, Runtime::Docker);
-    assert_eq!(paths_of(&o.cloud_container), [(Some(Provider::Aws), "cloud-container", Some("aws"))]);
+    assert_eq!(
+        paths_of(&o.cloud_container),
+        [(Some(Provider::Aws), "cloud-container", Some("aws")), (Some(Provider::Azure), "cloud-container", Some("azure"))]
+    );
+    // Cloud Run serves HTTP on one port only: a machine that declares none isn't one, and it says so.
+    let gcp = o.refused.iter().find(|r| r.provider == Some(Provider::Gcp) && r.target == "cloud-container").expect("Cloud Run's refusal");
+    assert!(matches!(&gcp.cause, RefusalCause::Isoloom { reason } if reason.contains("plain HTTP on one port")), "{:?}", gcp.cause);
     // A machine the service can't run: Fargate runs no privileged container, and says so.
     let privileged = images.replace("networks: { lab: 10 } }", "networks: { lab: 10 }, privileged: true }");
     let o = options(&privileged, Runtime::Docker);

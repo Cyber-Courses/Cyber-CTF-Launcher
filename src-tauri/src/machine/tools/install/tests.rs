@@ -148,8 +148,8 @@ fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
         host.arch = Arch::Arm64;
         host
     };
-    let said = plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(said.contains("Vagrant") && said.contains("2.4.0"), "{said}");
+    // HashiCorp ships no Linux arm64 Vagrant either, but isothrum-machine builds it from source there.
+    assert!(plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).is_ok());
     let linux = APT.clone();
     assert!(plan_on(Dependency::Vagrant, &linux, Some("ada")).is_ok());
 }

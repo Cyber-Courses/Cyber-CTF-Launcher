@@ -43,6 +43,8 @@ pub(crate) fn name_on(dep: Dependency, os: HostOs) -> &'static str {
         Dependency::Virtualbox | Dependency::Qemu | Dependency::Utm | Dependency::Libvirt | Dependency::Hyperv => {
             dep.hypervisor().map_or("", |p| Provider::from(p).label())
         }
+        // A tool isothrum-machine knows and this list doesn't yet: its own name for it.
+        _ => dep.name(),
     }
 }
 

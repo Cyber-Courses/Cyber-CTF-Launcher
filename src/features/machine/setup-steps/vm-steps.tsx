@@ -24,7 +24,8 @@ import { needsHypervRights } from "@/features/machine/hypervisor-addons";
 export function choiceNote(t: T, report: SystemReport, p: ProviderStatus) {
   if (p.hypervisor === true) return cantRun(report, p) ? t("machine.vm.cantRunHere") : t("machine.vm.installedHere");
   const get = getActions(report, p.provider).at(0);
-  if (get?.kind === "manual") return get.reason === "distribution" ? t("machine.vm.installYourself") : t("machine.vm.vendorSite");
+  // Not its vendor's to get: the player installs it (this distribution, or no build the setup installs here).
+  if (get?.kind === "manual") return get.reason !== "vendor" ? t("machine.vm.installYourself") : t("machine.vm.vendorSite");
   return t("machine.vm.canInstall");
 }
 

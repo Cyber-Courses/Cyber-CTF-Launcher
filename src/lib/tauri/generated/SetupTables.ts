@@ -67,7 +67,7 @@ export const OWN_INSTALLS: Record<string, Dependency[]> = {
   "linux/x86_64/apt": ["session-manager-plugin"],
   "linux/x86_64/dnf": ["session-manager-plugin", "azurecli", "gcloud", "vmware-utility"],
   "linux/x86_64/none": ["docker", "vagrant", "terraform", "virtualbox", "qemu", "libvirt", "awscli", "session-manager-plugin", "azurecli", "gcloud", "vmware-utility"],
-  "linux/aarch64/apt": ["vagrant", "session-manager-plugin"],
+  "linux/aarch64/apt": ["session-manager-plugin"],
   "linux/aarch64/dnf": ["vagrant", "session-manager-plugin", "azurecli", "gcloud", "vmware-utility"],
   "linux/aarch64/none": ["docker", "vagrant", "terraform", "virtualbox", "qemu", "libvirt", "awscli", "session-manager-plugin", "azurecli", "gcloud", "vmware-utility"],
 };
