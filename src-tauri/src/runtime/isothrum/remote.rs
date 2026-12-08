@@ -52,28 +52,30 @@ fn unreachable(home: &Path, e: &ClientError) -> Error {
 }
 
 /// The service operations this process queued last (its own, told by its run service already),
-/// by id, oldest first: the last [`OURS_KEPT`], not one more per operation for the life of the
-/// process.
-static OURS: LazyLock<std::sync::Mutex<std::collections::VecDeque<i64>>> = LazyLock::new(Default::default);
+/// by home and id, oldest first: the last [`OURS_KEPT`] of each home, not one more per operation
+/// for the life of the process. By home, as each home's service numbers its operations from 1:
+/// one home's operations never push another's out, nor stand for them.
+static OURS: LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, std::collections::VecDeque<i64>>>> = LazyLock::new(Default::default);
 
-/// How many of this process's operations [`OURS`] keeps. Not dropped when its operation returns:
-/// the following of the service's stream ([`follow_others`]) can read an operation's last events
+/// How many of a home's operations [`OURS`] keeps. Not dropped when its operation returns: the
+/// following of the service's stream ([`follow_others`]) can read an operation's last events
 /// after its queuer has, and would tell one no longer ours as another process's. It is never this
 /// many operations behind.
 const OURS_KEPT: usize = 256;
 
-/// Records the service's operation `id` as one this process queued.
-fn queued(id: i64) {
-    let mut ours = OURS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+/// Records `home`'s service operation `id` as one this process queued.
+fn queued(home: &Path, id: i64) {
+    let mut all = OURS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let ours = all.entry(home.to_path_buf()).or_default();
     if ours.len() == OURS_KEPT {
         ours.pop_front();
     }
     ours.push_back(id);
 }
 
-/// Whether the service's operation `id` is one this process queued.
-fn ours(id: isothrum_client::v1::OperationId) -> bool {
-    OURS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&id.0)
+/// Whether `home`'s service operation `id` is one this process queued.
+fn ours(home: &Path, id: isothrum_client::v1::OperationId) -> bool {
+    OURS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(home).is_some_and(|ours| ours.contains(&id.0))
 }
 
 /// Stops `home`'s service and forgets its connection, for a test that changes the home under it
@@ -240,7 +242,7 @@ impl Served {
         // Queued on a connection that answers: one found dead first is made again, and one that
         // ended before the service answered is followed again, not queued twice.
         let mut followed = follow(&self.home, command(act, self.target(), opts)).await?;
-        queued(followed.accepted.operation.0);
+        queued(&self.home, followed.accepted.operation.0);
         let mut outcome = None;
         while let Some(event) = followed.next().await {
             let event = event.map_err(Failure::of_client)?;
@@ -551,7 +553,7 @@ pub(crate) enum Others {
 /// # Errors
 ///
 /// The service's stream can't be read, or ended.
-pub(crate) async fn follow_others(client: &Client, on: &mut impl FnMut(Others)) -> std::result::Result<(), String> {
+pub(crate) async fn follow_others(home: &Path, client: &Client, on: &mut impl FnMut(Others)) -> std::result::Result<(), String> {
     let mut under = std::collections::HashSet::new();
     for run in client.list().await.map_err(|e| e.to_string())? {
         under.extend(under_way(client, &run.name).await.into_iter().map(|o| o.0));
@@ -560,7 +562,7 @@ pub(crate) async fn follow_others(client: &Client, on: &mut impl FnMut(Others)) 
     let mut events = client.subscribe(None, None).await.map_err(|e| e.to_string())?;
     while let Some(item) = events.next().await {
         let (_, event) = item.map_err(|e| e.to_string())?;
-        let mine = event.operation.is_some_and(ours);
+        let mine = event.operation.is_some_and(|id| ours(home, id));
         others.take(&event, mine, on);
     }
     Err("the runner service's stream ended".into())

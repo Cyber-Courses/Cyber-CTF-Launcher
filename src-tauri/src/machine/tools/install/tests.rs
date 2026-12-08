@@ -442,7 +442,9 @@ fn linux_installs_and_removals_are_isothrum_machines_said_in_the_players_words()
     // isothrum-machine's root scripts, through pkexec; every plan's steps and refusals are tested there.
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &APT, Some("ada")))) {
         match dep {
-            Dependency::Utm | Dependency::Wsl | Dependency::Hyperv => assert!(plan.is_err(), "{dep:?}"),
+            // AWS ships the Session Manager plugin for Linux outside any repository: the player
+            // installs it from AWS's page.
+            Dependency::Utm | Dependency::Wsl | Dependency::Hyperv | Dependency::SessionManagerPlugin => assert!(plan.is_err(), "{dep:?}"),
             _ => assert_eq!(plan.unwrap()[0].program, "pkexec", "{dep:?}"),
         }
     }

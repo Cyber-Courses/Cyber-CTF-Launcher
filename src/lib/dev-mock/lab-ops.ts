@@ -178,7 +178,7 @@ function flatPlacement(args: Args): Args {
   const p = (args?.placement ?? { kind: "docker" }) as LabPlacement;
   const host = p.kind === "server" ? p.host : p.kind === "cloud" ? p.account : null;
   const provider = p.kind === "vms" ? p.provider : null;
-  const perMachineVm = p.kind === "vms" || (p.kind === "cloud" && p.perMachine);
+  const perMachineVm = p.kind === "vms" || (p.kind === "cloud" && p.form === "vmPerMachine");
   return { ...args, host, provider, perMachineVm, defaultPorts: p.kind === "docker" && p.defaultPorts };
 }
 

@@ -9,6 +9,7 @@ import { hostStatus, type HostTest } from "@/features/servers/servers-model";
 import { StatusPill, type Tone } from "@/components/ui/status-pill";
 import { TypeIcon } from "@/components/ui/type-icon";
 import { ProviderGlyph } from "@/features/servers/provider-glyph";
+import { isBetaProvider } from "@/components/beta-badge";
 import { HypervisorLogo } from "@/features/machine/hypervisor-logo";
 import { ENGINES, engineName } from "@/features/machine/setup-steps/engines";
 import { vmFormTarget } from "@/features/labs/lab-runtime";
@@ -27,6 +28,8 @@ type Option = {
   why?: string;
   logo: React.ReactNode;
   status?: Status;
+  /** A place still in beta (a cloud account, ESXi): its name carries the Beta badge. */
+  beta?: boolean;
 };
 export type OptionGroup = { id: string; label: string; options: Option[] };
 /** Each host's test result, by id; none yet while it runs. */
@@ -95,18 +98,23 @@ function engineStatus(t: T, dockerRunning: boolean | null): Status | undefined {
 }
 
 /** The "How should it run?" step, shown only when there are two forms: when `account` is a cloud
- *  account, its one VM (cloud-docker) and one VM per machine (cloud-vm); this machine's VM form of
+ *  account, its one VM (cloud-docker), one VM per machine (cloud-vm) and container service
+ *  (cloud-container), those the lab has there; this machine's VM form of
  *  a container lab (one VM per machine) otherwise. The hypervisor is a later step for a local
  *  form, so it isn't named by one; a cloud form runs on the account, so Start finishes it. */
 export function vmFormOptions(t: T, options: LabRunOptions | null, forms: RunTarget[], account?: ServerHost | null): Option[] {
   return forms.map((form) => {
     // A cloud account's forms: the account's own logo.
     if (form.kind === "host") {
-      const perMachine = !!form.perMachine;
+      const [title, subtitle] = form.service
+        ? (["labs.runOn.cloudFormService", "labs.runOn.cloudServiceHint"] as const)
+        : form.perMachine
+          ? (["labs.runOn.cloudFormPerMachine", "labs.runOn.cloudPerMachineHint"] as const)
+          : (["labs.runOn.cloudFormOneVm", "labs.runOn.cloudOneVmHint"] as const);
       return {
         target: form,
-        title: t(perMachine ? "labs.runOn.cloudFormPerMachine" : "labs.runOn.cloudFormOneVm"),
-        subtitle: t(perMachine ? "labs.runOn.cloudPerMachineHint" : "labs.runOn.cloudOneVmHint"),
+        title: t(title),
+        subtitle: t(subtitle),
         ok: true,
         logo: account ? <ProviderGlyph provider={account.provider} /> : <HypervisorLogo provider={null} />,
         status: { tone: "ok", label: t("labs.runOn.ready") },
@@ -132,6 +140,7 @@ export function hypervisorOptions(t: T, form: LocalVmForm["kind"], hypervisors: 
     title: PROVIDER_NAMES[p],
     ok: true,
     logo: <HypervisorLogo provider={p} />,
+    beta: isBetaProvider(p),
     status: { tone: "ok", label: t(p === fallback ? "labs.runOn.defaultChoice" : "labs.runOn.ready") },
   }));
 }
@@ -207,6 +216,7 @@ function hostOption(t: T, options: LabRunOptions | null, h: ServerHost, ok: bool
     why: refusalOn(t, options, h.provider) ?? t("labs.runOn.unsupportedKind", { kind }),
     logo: <ProviderGlyph provider={h.provider} />,
     status: ok ? hostPill(t, check) : undefined,
+    beta: isBetaProvider(h.provider),
   };
 }
 

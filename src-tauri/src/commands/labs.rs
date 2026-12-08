@@ -345,7 +345,7 @@ fn box_is_vm(runtime: Runtime, last: Option<&Placement>) -> bool {
         || match last {
             None | Some(Placement::Docker { .. }) => false,
             Some(Placement::Vms { .. } | Placement::Server { .. }) => true,
-            Some(Placement::Cloud { per_machine, .. }) => *per_machine,
+            Some(Placement::Cloud { form, .. }) => form.is_vms(),
         }
 }
 
@@ -801,7 +801,10 @@ mod tests {
     fn a_box_not_yet_in_a_run_is_a_vm_wherever_the_labs_machines_are_vms() {
         let server = Placement::Server { host: "pve".into() };
         let local = Placement::Docker { engine: None, default_ports: false };
-        let cloud = |per_machine| Placement::Cloud { account: "aws".into(), per_machine };
+        let cloud = |per_machine| Placement::Cloud {
+            account: "aws".into(),
+            form: if per_machine { crate::runtime::lab::CloudForm::VmPerMachine } else { crate::runtime::lab::CloudForm::OneVm },
+        };
         // A container lab last started on Proxmox: its machines, and so its box, are VMs.
         assert!(box_is_vm(Runtime::Docker, Some(&server)));
         assert!(box_is_vm(Runtime::Docker, Some(&cloud(true))) && !box_is_vm(Runtime::Docker, Some(&cloud(false))));

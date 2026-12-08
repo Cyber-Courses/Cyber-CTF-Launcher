@@ -7,6 +7,7 @@
 #
 #   tests/integration/run.sh                                            the local tier: Docker, VMs here
 #   CYBERCTF_TEST_INTEGRATION_TIERS="local aws" tests/integration/run.sh   and the AWS tier (billed while it runs)
+#   CYBERCTF_TEST_INTEGRATION_TIERS="azure gcp" tests/integration/run.sh   the Azure and Google Cloud tiers (billed too)
 #   CYBERCTF_TEST_INTEGRATION_TIERS=server tests/integration/run.sh        a lab on a Proxmox / ESXi host (its settings below)
 #   ONLY="attack-box-docker attack-box-vm" tests/integration/run.sh
 #   tests/integration/run.sh --only vm-lab@virtualbox                   one scenario on one hypervisor (the rig's shard)
@@ -40,12 +41,17 @@
 #   -h, --help          this
 #
 # Knobs:
-#   CYBERCTF_TEST_INTEGRATION_TIERS  local, aws, server (default: local)
+#   CYBERCTF_TEST_INTEGRATION_TIERS  local, aws, azure, gcp, server (default: local)
 #   CYBERCTF_TEST_INTEGRATION_LOGS   where each scenario's log goes (default: tests/integration/.state/logs)
 #   CYBERCTF_TEST_INTEGRATION_TIMEOUT seconds a scenario may take (480; the attack-box ones 600)
 #   CYBERCTF_TEST_ISOLOOM_DIR        an Isoloom checkout, for its example labs (default: ../isoloom)
 #   CYBERCTF_TEST_VM_PROVIDER        the hypervisor for VM labs (default: qemu)
 #   CYBERCTF_TEST_AWS_REGION         the AWS tier's region (default: eu-west-3)
+#   CYBERCTF_TEST_AZURE_SUBSCRIPTION the Azure tier's subscription (default: the Azure CLI's own)
+#   CYBERCTF_TEST_AZURE_REGION       the Azure tier's region (default: francecentral)
+#   CYBERCTF_TEST_GCP_PROJECT        the Google Cloud tier's project, billed to the account (default: gcloud's own)
+#   CYBERCTF_TEST_GCP_BILLING        its billing account, for a project the launcher makes (optional)
+#   CYBERCTF_TEST_GCP_REGION         the Google Cloud tier's region (default: europe-west1)
 #   CYBERCTF_TEST_CORPUS_LABS        lab folders, comma-separated, for the corpus-docker scenario
 #   CYBERCTF_TEST_PVE_HOST, _PASSWORD (and _TOKEN_ID, _TOKEN_SECRET, _SSH_KEY, _FINGERPRINT, _STORAGE,
 #                                    _BRIDGE, _NODE): the Proxmox host of server-lab-proxmox-connection
@@ -113,6 +119,8 @@ EXAMPLES="$ISOLOOM/examples"
 TIERS=${CYBERCTF_TEST_INTEGRATION_TIERS:-local}
 VM_PROVIDER=${CYBERCTF_TEST_VM_PROVIDER:-qemu}
 AWS_REGION=${CYBERCTF_TEST_AWS_REGION:-eu-west-3}
+AZURE_REGION=${CYBERCTF_TEST_AZURE_REGION:-francecentral}
+GCP_REGION=${CYBERCTF_TEST_GCP_REGION:-europe-west1}
 LOGS=${CYBERCTF_TEST_INTEGRATION_LOGS:-$ROOT/tests/integration/.state/logs}
 [ -n "$LISTING" ] || mkdir -p "$LOGS"
 cd "$ROOT/src-tauri" || exit 2
@@ -141,6 +149,7 @@ BOX_CAP=${CYBERCTF_TEST_INTEGRATION_TIMEOUT:-600}
 BOX=integration_tests::attack_box
 LOCAL_BOX="$BOX::the_attack_box_is_a_machine_of_the_lab_on_every_local_form"
 AWS_BOX="$BOX::the_attack_box_is_a_machine_of_an_aws_lab"
+CLOUD_LAB=integration_tests::cloud_lab::a_lab_runs_in_a_cloud_account_end_to_end
 HELLO_STACK=integration_tests::docker_lab::hello_stack_runs_end_to_end
 SEGMENTED=integration_tests::docker_lab::segmented_runs_end_to_end
 INVOICE_PORTAL=integration_tests::docker_lab::supplier_portal_runs_end_to_end
@@ -175,6 +184,7 @@ reads() {
   case $1 in
     "$LOCAL_BOX") echo CYBERCTF_TEST_BOX_LAB CYBERCTF_TEST_BOX_FORM CYBERCTF_TEST_BOX_TARGET CYBERCTF_TEST_BOX_SHARED_FOLDER CYBERCTF_TEST_VM_PROVIDER ;;
     "$AWS_BOX") echo CYBERCTF_TEST_BOX_LAB CYBERCTF_TEST_BOX_FORM CYBERCTF_TEST_BOX_TARGET CYBERCTF_TEST_AWS_REGION CYBERCTF_TEST_CLOUD_REAL_IP ;;
+    "$CLOUD_LAB") echo CYBERCTF_TEST_CLOUD CYBERCTF_TEST_CLOUD_LAB CYBERCTF_TEST_CLOUD_FORM CYBERCTF_TEST_CLOUD_RUNTIME CYBERCTF_TEST_CLOUD_OS CYBERCTF_TEST_CLOUD_TPM CYBERCTF_TEST_CLOUD_REGION CYBERCTF_TEST_AZURE_SUBSCRIPTION CYBERCTF_TEST_GCP_PROJECT CYBERCTF_TEST_GCP_BILLING CYBERCTF_TEST_CLOUD_REAL_IP ;;
     "$HELLO_STACK") echo CYBERCTF_TEST_HELLO_LAB CYBERCTF_TEST_BOX_IMAGE ;;
     "$SEGMENTED") echo CYBERCTF_TEST_SEGMENTED_LAB CYBERCTF_TEST_BOX_IMAGE ;;
     "$INVOICE_PORTAL") echo CYBERCTF_TEST_INVOICE_LAB CYBERCTF_TEST_BOX_IMAGE ;;
@@ -462,6 +472,13 @@ cap_of() {
     per-machine@virtualbox) echo 930 ;;
     per-machine@vmware_desktop) echo 870 ;;
     attack-box-*) echo "$BOX_CAP" ;;
+    # A Windows VM in a cloud: its image's first boot and sysprep, then WinRM and its set-up,
+    # take 10 to 15 minutes before the page answers; the rest of the cloud tier's labs are one
+    # small Linux VM or container, the 480 s cap.
+    cloud-lab-*-windows*) echo 1800 ;;
+    # cloud-lab-aws-container (2026-12-07, eu-west-3): up and checked in 270 s, then ECS took over
+    # 3 min to drain the service on stop and was cut at 480 s mid-destroy, leaving the lab billed.
+    cloud-lab-*-container@aws) echo 900 ;;
     # The VM test on the nested Proxmox test server (2026-11-17): its build, the image, the VM up
     # with its address and SSH took past 480 s under load, cut before its command and teardown.
     server-lab-vm-test-proxmox@proxmox) echo 1200 ;;
@@ -559,6 +576,33 @@ shared_for() {
 }
 
 SOLO="$EXAMPLES/solo-web"
+# The cloud tiers' own labs (tests/integration/labs): one Linux VM each run puts an OS on, and
+# one container from a published image, which every cloud's container service takes.
+CLOUD_OS="$ROOT/tests/integration/labs/cloud-os"
+CLOUD_RUN="$ROOT/tests/integration/labs/cloud-run"
+
+# cloud_scenarios <cloud> <OS…>: the cloud's tier, each lab in a real account through the
+# launcher's cloud start, then stopped and nothing of it left: the container form on its
+# container service, and one VM per OS it offers that the products added or changed.
+cloud_scenarios() {
+  local cloud=$1 os
+  shift
+  scenario "cloud-lab-$cloud-container" cloud-container "$cloud" "$CLOUD_LAB" CYBERCTF_TEST_CLOUD="$cloud" \
+    CYBERCTF_TEST_CLOUD_LAB="$CLOUD_RUN" CYBERCTF_TEST_CLOUD_FORM=cloud-container CYBERCTF_TEST_CLOUD_REAL_IP=1
+  for os in "$@"; do
+    scenario "cloud-lab-$cloud-${os/@/-}" cloud-vm "$cloud" "$CLOUD_LAB" CYBERCTF_TEST_CLOUD="$cloud" \
+      CYBERCTF_TEST_CLOUD_LAB="$CLOUD_OS" CYBERCTF_TEST_CLOUD_FORM=cloud-vm CYBERCTF_TEST_CLOUD_RUNTIME=vm \
+      CYBERCTF_TEST_CLOUD_OS="$os" CYBERCTF_TEST_CLOUD_REAL_IP=1
+  done
+}
+
+# cloud_windows <cloud> <name> [tpm]: windows-hello as a Windows VM in the cloud's account; with
+# `tpm`, a virtual TPM asked for it.
+cloud_windows() {
+  scenario "cloud-lab-$1-$2" cloud-vm "$1" "$CLOUD_LAB" CYBERCTF_TEST_CLOUD="$1" CYBERCTF_TEST_CLOUD_LAB="$EXAMPLES/windows-hello" \
+    CYBERCTF_TEST_CLOUD_FORM=cloud-vm CYBERCTF_TEST_CLOUD_RUNTIME=vm CYBERCTF_TEST_CLOUD_TPM="$([ "${3:-}" = tpm ] && echo 1)" \
+    CYBERCTF_TEST_CLOUD_REAL_IP=1
+}
 
 if in_tier local; then
   # The attack box, a machine of the lab, on each local form: added, reached from, the shared
@@ -620,6 +664,36 @@ if in_tier aws; then
   scenario attack-box-aws-vm cloud-vm aws "$AWS_BOX" CYBERCTF_TEST_BOX_LAB="$SOLO" CYBERCTF_TEST_BOX_FORM=cloud-vm \
     CYBERCTF_TEST_AWS_REGION="$AWS_REGION" CYBERCTF_TEST_CLOUD_REAL_IP=1 \
     CYBERCTF_TEST_BOX_SKIP_TOOLS=1
+  CYBERCTF_TEST_CLOUD_REGION="$AWS_REGION" cloud_scenarios aws debian@11 ubuntu@16.04 ubuntu@18.04 ubuntu@20.04 rocky@9 alma@9 centos@7
+  # Windows with a TPM: Amazon's NitroTPM image of its OS.
+  CYBERCTF_TEST_CLOUD_REGION="$AWS_REGION" cloud_windows aws windows-tpm tpm
+fi
+
+if in_tier azure; then
+  # Signed in first, the subscription the Azure CLI's own unless one is given.
+  if [ -z "$LISTING" ]; then
+    CYBERCTF_TEST_AZURE_SUBSCRIPTION=${CYBERCTF_TEST_AZURE_SUBSCRIPTION:-$(az account show --query id -o tsv 2>/dev/null)}
+    [ -n "$CYBERCTF_TEST_AZURE_SUBSCRIPTION" ] || NOT_HERE="the Azure CLI isn't signed in (az login)"
+    export CYBERCTF_TEST_AZURE_SUBSCRIPTION
+  fi
+  # No Ubuntu 16.04: its Azure image has no NVMe driver, which the sizes Isoloom picks boot from.
+  CYBERCTF_TEST_CLOUD_REGION="$AZURE_REGION" cloud_scenarios azure ubuntu@18.04 ubuntu@20.04 ubuntu@22.04 alma@9 centos@7
+fi
+
+if in_tier gcp; then
+  # Signed in first, the project gcloud's own unless one is given.
+  if [ -z "$LISTING" ]; then
+    CYBERCTF_TEST_GCP_PROJECT=${CYBERCTF_TEST_GCP_PROJECT:-$(gcloud config get-value project 2>/dev/null)}
+    if ! gcloud auth print-access-token >/dev/null 2>&1; then
+      NOT_HERE="the Google Cloud CLI isn't signed in (gcloud auth login, gcloud auth application-default login)"
+    elif [ -z "$CYBERCTF_TEST_GCP_PROJECT" ]; then
+      NOT_HERE="no Google Cloud project: set CYBERCTF_TEST_GCP_PROJECT (or gcloud config set project)"
+    fi
+    export CYBERCTF_TEST_GCP_PROJECT
+  fi
+  CYBERCTF_TEST_CLOUD_REGION="$GCP_REGION" cloud_scenarios gcp ubuntu@18.04 ubuntu@20.04 rocky@9 alma@9
+  # Windows Server, its startup script making the administrator and WinRM.
+  CYBERCTF_TEST_CLOUD_REGION="$GCP_REGION" cloud_windows gcp windows
 fi
 
 if in_tier server; then

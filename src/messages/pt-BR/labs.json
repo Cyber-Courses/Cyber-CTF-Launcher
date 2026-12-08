@@ -83,8 +83,10 @@
     "defaultChoice": "Padrão",
     "cloudFormOneVm": "Uma VM",
     "cloudFormPerMachine": "Uma VM por máquina",
+    "cloudFormService": "Serviço de contêineres",
     "cloudOneVmHint": "Seus contêineres em uma VM na nuvem",
-    "cloudPerMachineHint": "Cada máquina como sua própria instância na nuvem"
+    "cloudPerMachineHint": "Cada máquina como sua própria instância na nuvem",
+    "cloudServiceHint": "Seus contêineres no serviço de contêineres da nuvem, sem VM para gerenciar"
   },
   "ports": {
     "question": "Quais portas {title} deve usar?",

@@ -136,7 +136,7 @@ isothrum-machine = { version = "5.0.0", features = ["ts-rs"] }
 # The launcher's own store (`store`): servers, tools, the storage record and the settings, one
 # SQLite file in WAL mode, every change a transaction. Bundled, so every platform runs the same
 # SQLite; the same version as the runner's store, which links the same library.
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 # The Isothrum runner service (`run_service::host`): this executable, run as `serve --home <home>`,
 # is the service of a home; the app and the command line reach it through its client.
 isothrum-service = "5.0.0"

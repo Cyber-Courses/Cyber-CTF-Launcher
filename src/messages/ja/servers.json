@@ -134,6 +134,8 @@
       "installing": "{name} をインストール中…",
       "installDone": "✓ インストール済み",
       "terraformCloud": "クラウドラボを作成・破棄します。プロバイダープラグインは初回実行時に自動で取得されます。",
+      "sessionManagerTitle": "Session Manager プラグイン（任意）",
+      "sessionManagerDetail": "AWS のコンテナサービス上のラボ用：シェルとチェックはこのプラグイン経由で実行されます。",
       "vagrant": "ホスト上でラボの VM を構築・実行します。",
       "esxiPlugin": "ESXi 用 Vagrant プラグイン",
       "esxiPluginPending": "{plugin}（Vagrant のインストール後）。",
@@ -360,5 +362,9 @@
       "confirmChanged": "自分で入れ替えた: 新しいものを信頼する",
       "cancel": "キャンセル"
     }
+  },
+  "beta": {
+    "label": "ベータ",
+    "hint": "テスト中です。不具合がある可能性があります。ラボの停止後に残ったものを確認してください。"
   }
 }

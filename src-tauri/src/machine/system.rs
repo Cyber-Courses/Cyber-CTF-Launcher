@@ -59,6 +59,10 @@ pub struct SystemReport {
     pub terraform: Tool,
     /// The cloud providers' CLIs.
     pub cloud_clis: CloudClis,
+    /// AWS's Session Manager plugin (`session-manager-plugin`), which the AWS CLI reaches a
+    /// container on ECS through (ECS Exec): a container service lab's shells and checks. Not
+    /// needed for anything else on AWS.
+    pub session_manager_plugin: Tool,
     /// Vagrant providers (local hypervisors and remote hosts such as ESXi).
     /// Whether a given VM lab can run also depends on its boxes existing for
     /// this architecture: x86-only boxes (e.g. pfSense) cannot run on ARM hosts
@@ -87,8 +91,11 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
     // A tool installed since the last check (from the app or not) is found without a restart.
     let cx = providers::machine_setup().await;
     crate::platform::env_path::refresh(&cx).await;
-    let (found, command_line_tools_outdated) =
-        tokio::join!(Box::pin(isothrum_machine::check::check(&cx, wsl::marks(&dirs))), command_line_tools_outdated(cx.host.packages));
+    let (found, command_line_tools_outdated, session_manager_plugin) = tokio::join!(
+        Box::pin(isothrum_machine::check::check(&cx, wsl::marks(&dirs))),
+        command_line_tools_outdated(cx.host.packages),
+        isothrum_machine::tools::version(&cx, SESSION_MANAGER_PLUGIN),
+    );
     let docker_denied = found.daemon.denied();
     let host = &cx.host;
     let mut report = SystemReport {
@@ -107,6 +114,7 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
         vagrant: found.vagrant,
         terraform: found.terraform,
         cloud_clis: found.clouds,
+        session_manager_plugin,
         ready_hypervisors: found.ready.into_iter().map(providers::Provider::from).collect(),
         vm_providers: found.providers,
         wsl: found.wsl.map(|w| wsl::report(&dirs, &w)),
@@ -119,6 +127,9 @@ pub async fn system_check(dirs: crate::platform::AppDirs) -> SystemReport {
     report.setup = crate::machine::setup::options(&report, hyperv_restart);
     report
 }
+
+/// AWS's Session Manager plugin's version probe.
+const SESSION_MANAGER_PLUGIN: (&str, &[&str]) = ("session-manager-plugin", &["--version"]);
 
 /// What Homebrew's own check prints when the Command Line Tools are older than it installs with
 /// (also the line a refused `brew install` prints: `machine::tools::steps`).

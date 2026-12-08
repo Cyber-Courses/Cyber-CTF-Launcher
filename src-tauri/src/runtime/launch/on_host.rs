@@ -4,14 +4,15 @@
 use super::{
     AppDirs, CONTAINERS_NOT_ON_SERVERS, Error, Inputs, LabRef, PER_MACHINE_NOT_ON_SERVERS, Path, Provider, Result, Runtime, isothrum, lab, runner_home, server,
 };
+use crate::runtime::lab::CloudForm;
 
-/// Starts `lab` on server `host` with the launch's `inputs`; `per_machine`: as one VM per machine
-/// (a cloud account only). Only an ESXi host takes the default-ports choice: Terraform's labs
+/// Starts `lab` on server `host` with the launch's `inputs`; `form`: how it runs there (a cloud
+/// account only). Only an ESXi host takes the default-ports choice: Terraform's labs
 /// (Proxmox, a cloud account) publish their own.
 pub(super) async fn start_on_server(
     dirs: &AppDirs,
     lab: LabRef<'_>,
-    (host, per_machine): (&str, bool),
+    (host, form): (&str, CloudForm),
     inputs: Inputs<'_>,
     log: &mut impl FnMut(String),
 ) -> Result<()> {
@@ -29,7 +30,7 @@ pub(super) async fn start_on_server(
     // Every server lab runs through the Isothrum runner: a cloud account, an ESXi host (Vagrant),
     // or a Proxmox server (Terraform). The runner keeps the state, the slot and the connection.
     if conn.provider.is_cloud() {
-        return start_cloud_run(dirs, CloudStart { dir, id, runtime, host, conn, inputs, per_machine }, log).await;
+        return start_cloud_run(dirs, CloudStart { dir, id, runtime, host, conn, inputs, form }, log).await;
     }
     if conn.provider == Provider::VmwareEsxi {
         lab::prepare(dir, lab::Target::Vagrant)?;
@@ -112,10 +113,10 @@ pub(crate) struct CloudStart<'a> {
     pub(crate) conn: server::Connection,
     /// The launch's values for the lab's input slots.
     pub(crate) inputs: isothrum::Inputs<'a>,
-    /// The player picked "one VM per machine" (cloud-vm): a container lab's machines as cloud
-    /// instances, not its containers on one cloud VM (cloud-docker). Only for a lab with VM
-    /// recipes; ignored for a VM lab, which is cloud-vm already.
-    pub(crate) per_machine: bool,
+    /// The form the player picked for a container lab: its containers on one cloud VM
+    /// (cloud-docker), its machines as cloud instances (cloud-vm), or its containers on the
+    /// cloud's container service (cloud-container). A VM lab is cloud-vm whatever it says.
+    pub(crate) form: CloudForm,
 }
 
 /// A cloud VM lab (`cloud-vm`, `cloud-docker`) in the player's cloud account through the Isothrum
@@ -124,15 +125,14 @@ pub(crate) struct CloudStart<'a> {
 /// the runner does the work: it delivers the lab over SSH, applies the egress seal, reads the
 /// module's `ssh_user` output and keeps the Terraform state and the run's expiry.
 pub(crate) async fn start_cloud_run(dirs: &AppDirs, start: CloudStart<'_>, log: &mut impl FnMut(String)) -> Result<()> {
-    let CloudStart { dir, id, runtime, host, conn, inputs, per_machine } = start;
+    let CloudStart { dir, id, runtime, host, conn, inputs, form } = start;
     let cloud = conn.terraform()?;
-    // The form the player picked, resolved to the runtime that drives the cloud module (cloud-vm
-    // for one VM per machine, else cloud-docker): the run's record keeps its module's folder, which
-    // every later cloud dispatch (status, stop, check, the attack box) reads it from.
-    let runtime = cloud_form(runtime, per_machine);
+    // The form the player picked, as the cloud module runs it: the run's record keeps its module's
+    // folder, which every later cloud dispatch (status, stop, check, the attack box) reads it from.
+    let form = cloud_form(runtime, form);
     // Generate the lab's module for this cloud (a cloud a lab can't run on has no module, and the
     // run surfaces that when the directory is missing).
-    let (_, target) = lab::terraform(dir, runtime, cloud);
+    let (_, target) = lab::cloud_module(dir, form, cloud);
     lab::prepare(dir, target)?;
     if conn.provider == Provider::Aws {
         check_aws_budget(dirs, host, log).await?;
@@ -141,15 +141,14 @@ pub(crate) async fn start_cloud_run(dirs: &AppDirs, start: CloudStart<'_>, log: 
     // The firewall opens the lab's SSH and published ports to this machine's public IP only.
     let allowed = public_ip().await?;
     let place = isothrum::CloudPlace::launch(&conn, Some(&allowed));
-    isothrum::Deployment::in_cloud(&runner_home(dirs)?, dir, id, (runtime, cloud), place)?.up(inputs, None, log).await
+    isothrum::Deployment::in_cloud(&runner_home(dirs)?, dir, id, (form, cloud), place)?.up(inputs, None, log).await
 }
 
-/// The runtime that drives a `runtime` lab's Terraform module on a cloud account: for a container
-/// lab, "one VM per machine" (`per_machine`) runs cloud-vm (its VM recipes, one instance per
-/// machine), anything else cloud-docker (its containers on one cloud VM). A VM lab is cloud-vm
-/// whatever the pick says.
-pub(super) fn cloud_form(runtime: Runtime, per_machine: bool) -> Runtime {
-    if per_machine && runtime == Runtime::Docker { Runtime::Vm } else { runtime }
+/// The form a `runtime` lab's Terraform module takes on a cloud account for the player's `form`:
+/// a container lab's as picked, a VM lab's (and a cloud-services lab's, read so) one VM per
+/// machine whatever the pick says.
+pub(super) fn cloud_form(runtime: Runtime, form: CloudForm) -> CloudForm {
+    if runtime == Runtime::Docker { form } else { CloudForm::of_runtime(runtime) }
 }
 
 /// Stops before spending if this AWS account is over its monthly budget, or if a budget is set

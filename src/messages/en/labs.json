@@ -83,8 +83,10 @@
     "defaultChoice": "Default",
     "cloudFormOneVm": "One VM",
     "cloudFormPerMachine": "One VM per machine",
+    "cloudFormService": "Container service",
     "cloudOneVmHint": "Your containers on one cloud VM",
-    "cloudPerMachineHint": "Each machine as its own cloud instance"
+    "cloudPerMachineHint": "Each machine as its own cloud instance",
+    "cloudServiceHint": "Your containers on the cloud's container service, no VM to manage"
   },
   "ports": {
     "question": "Which ports should {title} use?",

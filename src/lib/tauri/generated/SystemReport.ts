@@ -85,6 +85,12 @@ terraform: Tool,
  */
 cloudClis: CloudClis, 
 /**
+ * AWS's Session Manager plugin (`session-manager-plugin`), which the AWS CLI reaches a
+ * container on ECS through (ECS Exec): a container service lab's shells and checks. Not
+ * needed for anything else on AWS.
+ */
+sessionManagerPlugin: Tool, 
+/**
  * Vagrant providers (local hypervisors and remote hosts such as ESXi).
  * Whether a given VM lab can run also depends on its boxes existing for
  * this architecture: x86-only boxes (e.g. pfSense) cannot run on ARM hosts

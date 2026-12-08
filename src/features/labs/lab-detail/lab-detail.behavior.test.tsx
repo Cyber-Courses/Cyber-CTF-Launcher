@@ -55,6 +55,7 @@ const runOptions = (paths: Partial<LabRunOptions>): LabRunOptions => ({
   servers: [],
   cloudDocker: [],
   cloudVm: [],
+  cloudContainer: [],
   cloudServices: [],
   emulated: false,
   portsFixed: false,
@@ -78,12 +79,12 @@ const vmRunning = status({ machines: [machine("DC01", "running")], place: "local
 
 /** A container lab with VM recipes too, `id`, whose one saved place is cloud `account` (its test
  *  answering at once), the backend's answers installed. */
-function dualLabOnCloud(id: string, account: { id: string; name: string; provider: Provider; host: string }): Lab {
+function dualLabOnCloud(id: string, account: { id: string; name: string; provider: Provider; host: string }, options: () => LabRunOptions = bothForms): Lab {
   installTauri({
     ...quiet,
     server_list: () => ({ default: null, hosts: [account] }),
     server_test: () => ({ ok: true, reachable: true, authenticated: true, latencyMs: 9, message: "Connected", checks: [] }),
-    lab_run_options: bothForms,
+    lab_run_options: options,
   });
   return { ...dockerLab, id, runtime: { runtime: "DOCKER", architectures: [], providers: [account.provider], docker: true, vm: true, ...SOURCE } };
 }
@@ -248,18 +249,36 @@ describe("LabDetail: starting", () => {
     expect(h.onStart).toHaveBeenCalledWith({ kind: "local-vms", provider: "virtualbox" });
   });
 
-  it("offers a dual-form container lab on a cloud the two cloud forms, and starts one VM per machine", async () => {
-    const bothCloud = dualLabOnCloud("lab-cloud", { id: "aws1", name: "AWS sandbox", provider: "aws", host: "eu-west-3" });
-    const { user, h } = await clickStart({ lab: bothCloud, readyVms: [] });
+  /** Starts `lab` on its AWS account's form titled `form`, picked on the form step ("How should it
+   *  run?", one VM first among its rows); the dialog, before Start, and what Start was called with. */
+  async function startOnCloudForm(lab: Lab, form: string) {
+    const { user, h } = await clickStart({ lab, readyVms: [] });
     const dialog = screen.getByRole("dialog");
-    // Pick the AWS account → the form step ("How should it run?"), with the two cloud forms as rows.
     await user.click(within(dialog).getByText("AWS sandbox"));
     expect(within(dialog).getByText("How should it run?")).toBeTruthy();
     expect(within(dialog).getByText("One VM")).toBeTruthy();
-    expect(within(dialog).getByText("One VM per machine")).toBeTruthy();
-    await user.click(within(dialog).getByText("One VM per machine"));
+    const rows = within(dialog)
+      .queryAllByRole("radio")
+      .map((r) => r.textContent);
+    expect(rows.length).toBeGreaterThan(1);
+    await user.click(within(dialog).getByText(form));
     await user.click(within(dialog).getByRole("button", { name: /^Start$/ }));
-    expect(h.onStart).toHaveBeenCalledWith({ kind: "host", id: "aws1", perMachine: true });
+    return { rows, onStart: h.onStart };
+  }
+
+  it("offers a dual-form container lab on a cloud the two cloud forms, and starts one VM per machine", async () => {
+    const bothCloud = dualLabOnCloud("lab-cloud", { id: "aws1", name: "AWS sandbox", provider: "aws", host: "eu-west-3" });
+    const { onStart } = await startOnCloudForm(bothCloud, "One VM per machine");
+    expect(onStart).toHaveBeenCalledWith({ kind: "host", id: "aws1", perMachine: true });
+  });
+
+  it("offers a container lab of published images a cloud's container service as a form, and starts it there", async () => {
+    // One VM (cloud-docker) and the container service (cloud-container) on AWS; no cloud-vm.
+    const onService = () => runOptions({ cloudDocker: [path("aws")], cloudContainer: [path("aws")] });
+    const lab = dualLabOnCloud("lab-service", { id: "aws1", name: "AWS sandbox", provider: "aws", host: "eu-west-3" }, onService);
+    const { rows, onStart } = await startOnCloudForm(lab, "Container service");
+    expect(rows.some((r) => r.includes("One VM per machine"))).toBe(false);
+    expect(onStart).toHaveBeenCalledWith({ kind: "host", id: "aws1", service: true });
   });
 
   it("offers a saved server only of a kind the lab's spec runs on, as the backend says", async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { EMPTY_CLOUD } from "@/features/servers/host-setup";
@@ -140,6 +140,20 @@ describe("AWS account setup", () => {
     await go(user, /^continue$/i);
     await go(user, /sign in with the browser \(aws login\)/i);
     expect(argsOf(calls, "aws_login")).toHaveLength(1);
+  });
+
+  it("offers AWS's Session Manager plugin as an optional tool, installed through the setup, never holding it back", async () => {
+    const calls = installTauri({ aws_cli_identity: () => null, install_dependency: () => null });
+    const user = userEvent.setup();
+    await renderSetup({ ...EMPTY_CLOUD }, readyReport());
+    for (let step = 0; !screen.queryByText("Session Manager plugin (optional)") && step < 3; step++) await go(user, /^continue$/i);
+    const row = screen.getByText("Session Manager plugin (optional)").closest("[data-requirement]");
+    expect(row?.getAttribute("data-requirement")).toBe("todo");
+    expect(row?.textContent).toContain("For labs on AWS's container service");
+    // Missing, it doesn't hold the setup back: the CLI and Terraform are what it needs.
+    expect(screen.getByRole("button", { name: /^continue$/i }).hasAttribute("disabled")).toBe(false);
+    await user.click(within(row as HTMLElement).getByRole("button"));
+    expect(argsOf(calls, "install_dependency")[0]).toMatchObject({ dependency: "session-manager-plugin" });
   });
 
   it("says an AWS CLI older than 2.32 has no browser sign-in, and where to update it, instead of a sign-in that fails", async () => {

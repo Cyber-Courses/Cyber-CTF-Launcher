@@ -66,6 +66,11 @@ provider: string | null,
  */
 perMachine: boolean, 
 /**
+ * A container lab running on a cloud account's container service (cloud-container): its
+ * containers there, not on a cloud VM. Set by the status dispatcher. The UI names the form.
+ */
+containerService: boolean, 
+/**
  * What a cloud-services lab exposes (its module's outputs, by the spec's names): its
  * entry points and credentials. Empty for the other labs.
  */

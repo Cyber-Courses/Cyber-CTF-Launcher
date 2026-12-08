@@ -165,12 +165,23 @@ pub struct StartArgs {
     /// Start the installed copy without asking Cyber CTF.
     #[arg(long)]
     pub offline: bool,
-    /// Run a container lab as one VM per machine.
-    #[arg(long)]
-    pub per_machine_vm: bool,
+    /// How a container lab runs beyond plain containers.
+    #[command(flatten)]
+    pub form: FormArgs,
     /// The Docker engine (context) to run a container lab on.
     #[arg(long)]
     pub docker_engine: Option<String>,
+}
+
+/// A container lab's form, beside plain containers: one at most.
+#[derive(Args, Debug)]
+pub struct FormArgs {
+    /// Run a container lab as one VM per machine.
+    #[arg(long)]
+    pub per_machine_vm: bool,
+    /// Run a container lab on the cloud account's container service (with --host).
+    #[arg(long, conflicts_with = "per_machine_vm")]
+    pub container_service: bool,
 }
 
 /// The attack box commands.

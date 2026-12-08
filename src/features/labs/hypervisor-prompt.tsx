@@ -4,6 +4,7 @@ import { useState } from "react";
 import { RadioList, RadioRow } from "@/components/ui/radio-row";
 import { StartQuestion } from "@/features/labs/start-question";
 import { HypervisorLogo } from "@/features/machine/hypervisor-logo";
+import { BetaBadge, isBetaProvider } from "@/components/beta-badge";
 import { providerName } from "@/features/machine/hypervisors";
 import { createAsk } from "@/lib/ask";
 import { setVmProvider } from "@/lib/settings";
@@ -76,6 +77,7 @@ function Choices({ ready, os, picked, onPick }: { ready: Provider[]; os: string 
             <span className="flex items-center gap-2">
               <HypervisorLogo provider={p} size="sm" />
               {providerName(p, os)}
+              {isBetaProvider(p) && <BetaBadge />}
             </span>
           }
         />

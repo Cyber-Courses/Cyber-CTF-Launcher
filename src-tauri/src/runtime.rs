@@ -162,6 +162,7 @@ pub(crate) mod test_support {
             place: None,
             provider: None,
             per_machine: false,
+            container_service: false,
             outputs: Vec::new(),
             message: None,
             reap_error: None,

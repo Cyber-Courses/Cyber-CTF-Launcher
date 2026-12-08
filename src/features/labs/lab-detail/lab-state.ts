@@ -202,6 +202,7 @@ export function restartTarget(
   if (status?.hostId) {
     const host = hosts.find((h) => h.id === status.hostId);
     if (!host) return runOn;
+    if (status.containerService) return { kind: "host", id: host.id, service: true };
     return status.perMachine ? { kind: "host", id: host.id, perMachine: true } : { kind: "host", id: host.id };
   }
   if (status?.place !== "local_vm") return { kind: "local" };

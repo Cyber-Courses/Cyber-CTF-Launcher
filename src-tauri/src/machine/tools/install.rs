@@ -35,6 +35,7 @@ pub(crate) fn name_on(dep: Dependency, os: HostOs) -> &'static str {
         Dependency::Vagrant => "Vagrant",
         Dependency::Terraform => "Terraform",
         Dependency::Awscli => "AWS CLI",
+        Dependency::SessionManagerPlugin => "Session Manager plugin",
         Dependency::Azurecli => "Azure CLI",
         Dependency::Gcloud => "Google Cloud CLI",
         Dependency::Wsl => "WSL 2",

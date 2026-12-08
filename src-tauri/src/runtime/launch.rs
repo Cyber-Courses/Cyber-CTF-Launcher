@@ -8,6 +8,7 @@ use crate::platform::AppDirs;
 #[cfg(feature = "cloud-services")]
 use super::cloud_services;
 pub(crate) use super::isothrum::Inputs;
+use super::lab::CloudForm;
 use super::paths::runner_home;
 use super::placement::Placement;
 use super::providers::Provider;
@@ -124,7 +125,7 @@ pub(crate) async fn start(dirs: &AppDirs, lab: LabRef<'_>, to: Destination<'_>, 
         Place::Here(run) => start_on_this_machine(dirs, lab, run, inputs, &mut log).await,
         // On a cloud account the per-machine form is cloud-vm (one instance per machine). The
         // dispatch on the provider is `start_on_server`'s to make (the connection).
-        Place::Host(host, per_machine) => start_on_server(dirs, lab, (host, per_machine), inputs, &mut log).await,
+        Place::Host(host, form) => start_on_server(dirs, lab, (host, form), inputs, &mut log).await,
     }
 }
 
@@ -267,8 +268,8 @@ pub(crate) fn check_destination(dirs: &AppDirs, runtime: Runtime, to: &Destinati
 enum Place<'a> {
     /// On this machine, in this form.
     Here(LocalRun),
-    /// On this saved server host or cloud account; one VM per machine there.
-    Host(&'a str, bool),
+    /// On this saved server host or cloud account, in this form in a cloud account.
+    Host(&'a str, CloudForm),
 }
 
 /// Where a `runtime` lab starts at `to`, as its placement says, or why it can't, from what is
@@ -292,16 +293,16 @@ fn destination<'a>(dirs: &AppDirs, runtime: Runtime, to: &Destination<'a>) -> Re
             if kind.is_some_and(Provider::is_cloud) {
                 return Err(Error::Refused("this host is a cloud account, not a server".into()));
             }
-            Ok(Place::Host(host, false))
+            Ok(Place::Host(host, CloudForm::of_runtime(runtime)))
         }
-        Placement::Cloud { account, per_machine } => {
+        Placement::Cloud { account, form } => {
             let kind = server::host_provider(dirs, account)?;
-            if *per_machine {
+            if form.is_vms() {
                 per_machine_runs_on(kind)?;
             } else {
                 containers_run_on(kind)?;
             }
-            Ok(Place::Host(account, *per_machine))
+            Ok(Place::Host(account, *form))
         }
     }
 }

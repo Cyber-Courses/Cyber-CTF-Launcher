@@ -144,10 +144,11 @@ async fn the_attack_box_is_a_machine_of_the_lab_on_every_local_form() {
 }
 
 /// What of lab `name` AWS still holds in `region`: its instances not terminated, its networks, its
-/// key pairs (Isoloom's names start `isoloom-<lab>-`).
-async fn left_in_aws(region: &str, name: &str) -> String {
+/// key pairs, its ECS clusters (Isoloom's names start `isoloom-<lab>-`).
+pub(super) async fn left_in_aws(region: &str, name: &str) -> String {
     let prefix = format!("isoloom-{name}-*");
-    let queries: [&[&str]; 3] = [
+    let clusters = format!("clusterArns[?contains(@, ':cluster/isoloom-{name}-')]");
+    let queries: [&[&str]; 4] = [
         &[
             "ec2",
             "describe-instances",
@@ -159,6 +160,7 @@ async fn left_in_aws(region: &str, name: &str) -> String {
         ],
         &["ec2", "describe-vpcs", "--filters", &format!("Name=tag:Name,Values={prefix}"), "--query", "Vpcs[].VpcId"],
         &["ec2", "describe-key-pairs", "--filters", &format!("Name=key-name,Values={prefix}"), "--query", "KeyPairs[].KeyName"],
+        &["ecs", "list-clusters", "--query", &clusters],
     ];
     let mut left = String::new();
     for query in queries {
@@ -176,7 +178,10 @@ async fn left_in_aws(region: &str, name: &str) -> String {
 async fn the_attack_box_is_a_machine_of_an_aws_lab() {
     use crate::testing::test_app::TestApp;
     let Some(src) = super::support::knob("CYBERCTF_TEST_BOX_LAB") else { return };
-    let per_machine = std::env::var("CYBERCTF_TEST_BOX_FORM").is_ok_and(|f| f == "cloud-vm");
+    let form = std::env::var("CYBERCTF_TEST_BOX_FORM")
+        .ok()
+        .and_then(|f| crate::runtime::lab::CloudForm::of_folder(&f))
+        .unwrap_or(crate::runtime::lab::CloudForm::OneVm);
     let region = std::env::var("CYBERCTF_TEST_AWS_REGION").unwrap_or_else(|_| "eu-west-3".into());
     let target = std::env::var("CYBERCTF_TEST_BOX_TARGET").unwrap_or_else(|_| "web".into());
     // The system's place, not the scenario's temp folder (TestApp::scenario): past its cap the
@@ -201,7 +206,7 @@ async fn the_attack_box_is_a_machine_of_an_aws_lab() {
                 host: &host,
                 conn,
                 inputs: crate::runtime::launch::Inputs::default(),
-                per_machine,
+                form,
             };
             let started = start_cloud_run(&dirs, start, &mut l).await;
             check(started.is_ok(), format!("the lab starts ({:?})", started.as_ref().err()), f);

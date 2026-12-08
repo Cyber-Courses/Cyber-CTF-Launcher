@@ -8,6 +8,19 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **Container labs on a cloud's container service.** A container lab whose machines are
+  published images can run in a cloud account on its container service instead of on a cloud
+  instance: AWS ECS (Fargate), Azure Container Apps or Google Cloud Run. Start lab's "How should
+  it run?" step offers it as **Container service** beside One VM and One VM per machine. On AWS
+  its checks and shells go through ECS Exec, which needs the AWS CLI's Session Manager plugin: the
+  AWS account's setup now offers it as an optional tool, and installs it. A Cloud Run page asks
+  for your Google identity. The CLI takes it as
+  `cyberctf labs start <lab> --host <account> --container-service`.
+
+- **A Beta badge** on what is still being tested widely: cloud accounts, ESXi servers and
+  Parallels. It shows in the server setup, the servers list, the Machine page's providers and
+  Start lab's "Where should it run?" step.
+
 - **A System theme**: Settings → Appearance → Theme → System follows your computer's light or
   dark mode, and switches with it.
 
@@ -191,6 +204,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **A brief that opens with a heading no longer starts with a gap.**
 
 ### Fixed
+
+- **A lab in a Google Cloud account runs in the account's labs project.** The project wasn't
+  handed to the lab's module, which then made a project of its own and failed for want of a
+  billing account. A Cloud Run lab's link now opens its page too.
 
 - **No more macOS warning that Cyber CTF needs an update once VMware Fusion is installed.** On a
   Mac with Apple silicon, every machine check ran the OVF Tool inside VMware Fusion, which is built

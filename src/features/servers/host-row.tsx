@@ -7,6 +7,7 @@ import { PROVIDER_NAMES, type HostCapacity, type ServerHost } from "@/lib/tauri"
 import { ServerSelfTest } from "@/features/servers/server-self-test";
 import { StatusPill } from "@/components/ui/status-pill";
 import { ProviderGlyph } from "@/features/servers/provider-glyph";
+import { BetaBadge, isBetaProvider } from "@/components/beta-badge";
 import { HostMenu } from "@/features/servers/host-menu";
 import { HostExtras, LocalNetworkHint } from "@/features/servers/host-extras";
 import { hostStatus, isPrivateHost, type HostTest } from "@/features/servers/servers-model";
@@ -77,6 +78,7 @@ function HostSummary({ host, view, now, status, onDefault }: { host: ServerHost;
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] font-medium text-foreground">
         <span className="truncate">{host.name}</span>
+        {isBetaProvider(host.provider) && <BetaBadge />}
         <DefaultToggle isDefault={view.isDefault} onClick={onDefault} />
       </p>
       {/* Wraps between facts (never inside one): CPU and memory stay readable in a narrow

@@ -222,7 +222,8 @@ export function cloudCli(provider: CloudProvider) {
  * What this machine needs to drive the chosen server or cloud, and what it has: ESXi goes through
  * Vagrant, its ESXi plugin and VMware's OVF Tool (`ovftool`, its own check: the machine report
  * leaves it out); Proxmox through Terraform (installed locally); a cloud through Terraform and its
- * CLI (the token and key clouds have none).
+ * CLI (the token and key clouds have none). AWS's Session Manager plugin is offered beside, for
+ * labs on its container service; it never holds the setup back.
  */
 export function machineTools(provider: RemoteProvider, report: SystemReport | null, ovftool: OvftoolCheck | null = null) {
   const cloud = isCloudProvider(provider);
@@ -242,6 +243,9 @@ export function machineTools(provider: RemoteProvider, report: SystemReport | nu
     cloudCliOk: !!cloudCliTool?.installed,
     /** The cloud's CLI (its program, the dependency that installs it), when it has one. */
     cloudCli: cli,
+    /** AWS's Session Manager plugin, which its container service's shells and checks go through
+     *  (ECS Exec): offered on AWS, never required (null elsewhere). */
+    execPlugin: provider === "aws" ? (report?.sessionManagerPlugin ?? null) : null,
   };
   const toolsOk = cloud
     ? (cloudHasCli ? tools.cloudCliOk : true) && tools.terraformOk

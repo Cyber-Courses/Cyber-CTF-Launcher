@@ -134,6 +134,8 @@
       "installing": "Instalando {name}…",
       "installDone": "✓ Instalado",
       "terraformCloud": "Cria e destrói o lab na nuvem. Os plugins de provider dele são baixados automaticamente na primeira execução.",
+      "sessionManagerTitle": "Plugin do Session Manager (opcional)",
+      "sessionManagerDetail": "Para labs no serviço de contêineres da AWS: os shells e as verificações passam por ele.",
       "vagrant": "Constrói e roda as VMs do lab no host.",
       "esxiPlugin": "Plugin Vagrant para ESXi",
       "esxiPluginPending": "{plugin}, depois que o Vagrant estiver instalado.",
@@ -360,5 +362,9 @@
       "confirmChanged": "Eu o troquei: confiar no novo",
       "cancel": "Cancelar"
     }
+  },
+  "beta": {
+    "label": "Beta",
+    "hint": "Ainda em testes: espere algumas arestas e confira o que um lab deixa para trás depois de parar."
   }
 }

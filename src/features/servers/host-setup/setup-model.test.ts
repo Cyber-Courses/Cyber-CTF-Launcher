@@ -30,6 +30,7 @@ const report = (patch: Partial<SystemReport> = {}) =>
     vagrant: tool(true),
     terraform: tool(true),
     cloudClis: { aws: tool(true), azure: tool(false), gcloud: tool(true) },
+    sessionManagerPlugin: tool(false),
     vmProviders: [{ provider: "vmware_esxi", pluginInstalled: true }],
     ...patch,
   }) as SystemReport;

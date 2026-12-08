@@ -59,7 +59,10 @@ fn known(report: &ErrorReport) -> Option<Error> {
         | ErrorCode::StateConflict
         | ErrorCode::StoreVersion
         | ErrorCode::StoreCorrupt
-        | ErrorCode::LeaseHeld => Error::Invalid(report.message.clone()),
+        | ErrorCode::LeaseHeld
+        // A Proxmox VE node without the memory for the VMs: the runner names the node, what they
+        // need and what it has free, and says what to do.
+        | ErrorCode::ServerFull => Error::Invalid(report.message.clone()),
         _ => return None,
     })
 }

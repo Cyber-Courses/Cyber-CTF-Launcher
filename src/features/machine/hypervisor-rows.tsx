@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tip";
 import { HypervisorLogo } from "@/features/machine/hypervisor-logo";
+import { isBetaProvider } from "@/components/beta-badge";
 import { cantRun, providerLabel, vagrantDrives } from "@/features/machine/hypervisors";
 import { blockedReason } from "@/features/machine/setup-steps/plan";
 import { ProviderRow } from "@/features/machine/provider-row";
@@ -59,6 +60,7 @@ function RunsLabsRow({ p, vm, onUseServer, ...row }: Props & { p: ProviderStatus
       kind="vm"
       icon={<HypervisorLogo provider={p.provider} />}
       title={providerLabel(p, row.report.os)}
+      beta={isBetaProvider(p.provider)}
       status={testedStatus(last)}
       isDefault
       detail={
@@ -106,6 +108,7 @@ function OtherHypervisorRow({ p, onUseServer, ...row }: RowProps & { p: Provider
     kind: "vm" as const,
     icon: <HypervisorLogo provider={p.provider} />,
     title: providerLabel(p, report.os),
+    beta: isBetaProvider(p.provider),
     testing: false,
     onTestDone: () => {},
   };
@@ -177,6 +180,7 @@ function IdleHypervisorRow({ p, ...row }: RowProps & { p: ProviderStatus }) {
       kind="vm"
       icon={<HypervisorLogo provider={p.provider} />}
       title={providerLabel(p, report.os)}
+      beta={isBetaProvider(p.provider)}
       status={testedStatus(last)}
       onUseDefault={() => {
         setVmProvider(p.provider);
