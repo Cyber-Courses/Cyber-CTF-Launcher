@@ -644,10 +644,51 @@ areas:
             - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > offers a dual-form container lab on a cloud the two cloud forms
           integration:
             - attack-box-aws-vm
+            - cloud-lab-aws-debian-11
+            - cloud-lab-aws-ubuntu-16.04
+            - cloud-lab-aws-ubuntu-18.04
+            - cloud-lab-aws-ubuntu-20.04
+            - cloud-lab-aws-rocky-9
+            - cloud-lab-aws-alma-9
+            - cloud-lab-aws-centos-7
+            - cloud-lab-aws-windows-tpm
+            - cloud-lab-azure-ubuntu-18.04
+            - cloud-lab-azure-ubuntu-20.04
+            - cloud-lab-azure-ubuntu-22.04
+            - cloud-lab-azure-alma-9
+            - cloud-lab-azure-centos-7
+            - cloud-lab-gcp-ubuntu-18.04
+            - cloud-lab-gcp-ubuntu-20.04
+            - cloud-lab-gcp-rocky-9
+            - cloud-lab-gcp-alma-9
+            - cloud-lab-gcp-windows
         rig:
           - cloud
         gaps:
-          integration: AWS only, opt-in billed tier; the other five clouds never run a lab; rig's cloud column excluded
+          integration: AWS, Azure and Google Cloud, opt-in billed tiers; DigitalOcean, Linode and OCI never run a lab; rig's cloud column excluded
+
+      - id: lab-run.cloud-container
+        what: Start a container lab whose machines are published images on a cloud's container service (AWS ECS on Fargate, Azure Container Apps, Google Cloud Run), reach its page, then destroy it.
+        providers:
+          - aws
+          - azure
+          - gcp
+        host: true
+        tests:
+          unit:
+            - src-tauri/src/runtime/lab/run_options/tests.rs > a_container_lab_of_published_images_runs_on_a_clouds_container_service
+            - src-tauri/src/runtime/isothrum/cloud_runs/tests.rs > a_container_service_labs_checks_run_in_its_check_containers_through_ecs_exec
+            - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > offers a container lab of published images a cloud's container service as a form, and starts it there
+          integration:
+            - cloud-lab-aws-container
+            - cloud-lab-azure-container
+            - cloud-lab-gcp-container
+        rig:
+          - cloud
+        gaps:
+          web: no web spec starts a lab on a container service
+          desktop: no desktop spec starts a lab in a cloud
+          integration: opt-in billed tiers only; Cloud Run's page answers the signed-in user only
 
       - id: lab-run.cloud-services
         what: Start a cloud-services lab (its own Terraform module and its lab file, `cloud/lab.yml`; a build feature) in the player's account, see its outputs, then destroy it.
