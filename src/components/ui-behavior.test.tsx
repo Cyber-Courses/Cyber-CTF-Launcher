@@ -130,6 +130,16 @@ describe("Sidebar", () => {
     await user.click(screen.getByText("GOAD Light"));
     expect(onNavigate).toHaveBeenCalledWith("labs", "goad-light");
   });
+
+  it("says a lab runs once its status is read, after the scan alone left it unknown", () => {
+    installTauri();
+    const lab = { id: "a", slug: "invoice-portal-api", title: "Invoice portal API", category: "Web", op: null };
+    const { rerender } = render(<Sidebar {...props} activeLabs={[{ ...lab, runs: "unknown" }]} />);
+    expect(screen.getByText(/status unknown/i)).toBeTruthy();
+    rerender(<Sidebar {...props} activeLabs={[{ ...lab, runs: "yes" }]} />);
+    expect(screen.queryByText(/status unknown/i)).toBeNull();
+    expect(screen.getByText("Running")).toBeTruthy();
+  });
 });
 
 describe("ShellHeader", () => {

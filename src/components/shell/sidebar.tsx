@@ -154,15 +154,21 @@ const NavItem = memo(function NavItem({
   );
 });
 
-/** The same entry: its lab and what it is doing (a new object on each list rebuild). */
-const sameActiveLab = (a: { lab: ActiveLab; onNavigate: unknown }, b: { lab: ActiveLab; onNavigate: unknown }) =>
-  a.onNavigate === b.onNavigate &&
-  a.lab.id === b.lab.id &&
-  a.lab.slug === b.lab.slug &&
-  a.lab.title === b.lab.title &&
-  a.lab.op?.op === b.lab.op?.op &&
-  a.lab.op?.machine === b.lab.op?.machine &&
-  a.lab.op?.step === b.lab.op?.step;
+type ActiveLabProps = { lab: ActiveLab; onNavigate: unknown };
+
+/** The same entry (its lab is a new object on each list rebuild): every field of its lab the same,
+ *  a field added later included, its operation by what the entry shows of it. */
+function sameActiveLab({ lab: { op: opA, ...a }, onNavigate: navA }: ActiveLabProps, { lab: { op: opB, ...b }, onNavigate: navB }: ActiveLabProps) {
+  const keys = Object.keys(a) as (keyof typeof a)[];
+  return (
+    navA === navB &&
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.is(a[k], b[k])) &&
+    opA?.op === opB?.op &&
+    opA?.machine === opB?.machine &&
+    opA?.step === opB?.step
+  );
+}
 
 /** How often the step line may change: a pull's progress changes many times a second. */
 const STEP_EVERY_MS = 1000;
