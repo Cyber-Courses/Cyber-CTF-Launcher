@@ -203,7 +203,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   status couldn't be read (Docker down, the runner service unreachable), the sidebar guessed it
   ran and the page guessed it didn't. Every screen now goes by one rule: with Docker down, the
   lab's containers aren't running; when nothing else says, the lab reads "Status unknown", with no
-  Start that could collide with it, until a read succeeds.
+  Start that could collide with it, until a read succeeds. The sidebar's entry follows when it
+  does: it no longer stays on "status unknown" beside a page that says "Running".
 
 - **Starting Docker Desktop on Linux gives up after its 3 minutes.** The wait for its engine
   asked it 90 times, 2 s apart, without counting how long each ask took: with an engine that
