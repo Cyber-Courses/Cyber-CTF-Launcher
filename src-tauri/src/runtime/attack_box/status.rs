@@ -11,7 +11,7 @@ use serde::Serialize;
 #[allow(clippy::struct_excessive_bools, reason = "what the lab page reads of the box, each its own fact: not a state machine")]
 pub struct AttackStatus {
     /// Whether the launcher reaches a run of the lab to put a box in (`attack_box::locate`):
-    /// not on an ESXi host, nor beside a cloud-services lab.
+    /// never beside a cloud-services lab.
     pub reachable: bool,
     /// Whether the box is in the lab (the launcher added it), up or not: a box the runner has
     /// stopped is started where it is, never added again.

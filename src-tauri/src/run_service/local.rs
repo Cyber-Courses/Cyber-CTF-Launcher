@@ -516,8 +516,8 @@ async fn with_attack_box(env: Env<'_>, id: &str, runtime: Runtime, log: Log) {
 }
 
 /// The attack box added to a lab just up, as `settings` say: only with "start it with each lab"
-/// on, only where the launcher reaches a run to put it in (`status`: not on an ESXi host, nor
-/// beside a cloud-services lab) and the box isn't in the lab already (one that is came up with
+/// on, only where the launcher reaches a run to put it in (`status`: never beside a
+/// cloud-services lab) and the box isn't in the lab already (one that is came up with
 /// the lab's own start; added again, it would be a second box), from the saved image and with the
 /// saved desktop choice (`attach`). The lab stays up and usable whatever happens to its box:
 /// a box that can't be added is said in the log, never a failed launch.

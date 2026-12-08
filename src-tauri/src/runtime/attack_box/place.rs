@@ -31,14 +31,12 @@ pub(crate) struct Placed {
 }
 
 /// Where lab `id`, installed in `dir` and declared `runtime`, runs, as [`host::locate`] finds it:
-/// its run on this machine, on a Proxmox server or in a cloud account. `None` where the launcher
-/// adds no box: on an ESXi host, not supported yet (a choice, not a limit of the run: the runner
-/// updates an ESXi run like any other), beside cloud services, which have no machines for it
-/// to join ([`Host::has_machines`]), wherever they run.
+/// its run on this machine, on a Proxmox or ESXi server or in a cloud account. `None` where the
+/// launcher adds no box: beside cloud services, which have no machines for it to join
+/// ([`Host::has_machines`]), wherever they run.
 pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtime) -> Result<Option<Placed>> {
     Ok(match host::locate(dirs, dir, id, runtime).await? {
         None => None,
-        Some(host) if host.on_esxi() => None,
         Some(host) if !host.has_machines() => None,
         // Its machines are VMs wherever its target runs them (on Proxmox, whatever its catalogue form).
         Some(host) => host.target().map(|target| Placed { target, host, dir: dir.to_path_buf(), vm: !matches!(target, Target::Docker | Target::CloudDocker) }),
