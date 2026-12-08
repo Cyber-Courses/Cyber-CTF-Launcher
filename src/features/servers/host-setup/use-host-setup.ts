@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   isCloudProvider,
   ovftoolCheck,
@@ -103,9 +103,11 @@ export function useHostSetup({ initial, providerChosen, report, onRefresh, onSav
     /** Leaving the Connection step (an SSH key sign-in makes its token there). */
     connect: connecting,
     /** The tools this server type needs here, and their install with its log. */
-    tools: { ...tools, ...machineTools(v.provider, report, ovftool) },
+    tools: { ...tools, ...machineTools(v.provider, report, ovftool.found) },
     /** VMware's OVF Tool, for ESXi: null until checked, and for the other providers. */
-    ovftool,
+    ovftool: ovftool.found,
+    /** Asks the core for the OVF Tool again (the OVF Tool step, while it waits for it). */
+    recheckOvftool: ovftool.recheck,
     /** Saving the host and testing it. */
     save: saving,
     /** The question confirming a Proxmox server's certificate and node keys, while it is asked. */
@@ -114,24 +116,27 @@ export function useHostSetup({ initial, providerChosen, report, onRefresh, onSav
 }
 
 /**
- * VMware's OVF Tool, asked of the core only while the provider is ESXi, and again with each new
- * machine report (after an install, or a copy placed). The machine check leaves it out: Fusion's
+ * VMware's OVF Tool, asked of the core only while the provider is ESXi, again with each new
+ * machine report (after an install, or a copy placed), and on `recheck` (the OVF Tool step's own
+ * checks while it waits for the player to install it). The machine check leaves it out: Fusion's
  * copy is built for Intel Macs, and running it on Apple silicon has macOS warn about Cyber CTF.
  */
 function useOvftool(esxi: boolean, report: SystemReport | null) {
   const [found, setFound] = useState<OvftoolCheck | null>(null);
   // Only the newest check's answer is kept, as the page does for the machine report.
   const begin = useLatest();
-  useEffect(() => {
-    if (!esxi || !report) return;
+  const check = useCallback(() => {
     const isLatest = begin();
     ovftoolCheck()
       .then((c) => {
         if (isLatest()) setFound(c);
       })
       .catch(warn("OVF Tool check"));
-  }, [esxi, report, begin]);
-  return esxi ? found : null;
+  }, [begin]);
+  useEffect(() => {
+    if (esxi && report) check();
+  }, [esxi, report, check]);
+  return { found: esxi ? found : null, recheck: check };
 }
 
 /** The form's values, and the helpers its fields and the provider tiles change them with. */

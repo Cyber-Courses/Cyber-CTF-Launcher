@@ -93,15 +93,19 @@ test.describe("server setup", () => {
     await expect(app.main).toContainText("10.0.0.5");
   });
 
-  test("ESXi: the tools step waits for VMware's OVF Tool", async ({ page, app }) => {
+  test("ESXi: Vagrant's step, then one that waits for VMware's OVF Tool", async ({ page, app }) => {
     await page.goto("/server-setup?mock");
     await setup(page)
       .getByRole("radio", { name: /^VMware ESXi/ })
       .click();
     await app.button("Continue").click();
-    await expect(stepOf(page)).toHaveText("Step 2 of 5");
-    await expect(app.main).toContainText("OVF Tool");
+    await expect(stepOf(page)).toHaveText("Step 2 of 6");
+    await expect(app.main).toContainText("Vagrant plugin for ESXi");
+    await app.button("Continue").click();
+    await expect(stepOf(page)).toHaveText("Step 3 of 6");
+    await expect(app.main).toContainText("Get it one of these ways");
     await expect(app.button("Continue")).toBeDisabled();
+    await app.button("Back").click();
     await app.button("Back").click();
     await expect(page.getByRole("radio", { name: /^VMware ESXi/ })).toHaveAttribute("aria-checked", "true");
   });

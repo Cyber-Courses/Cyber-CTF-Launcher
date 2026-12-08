@@ -103,7 +103,8 @@
       "done": "Concluir",
       "saveAndTest": "Salvar e testar",
       "recheck": "Verificar de novo",
-      "testAgain": "Testar de novo"
+      "testAgain": "Testar de novo",
+      "skipVmTest": "Concluir sem ela"
     },
     "kinds": {
       "proxmox": "Entra na API do Proxmox",
@@ -163,7 +164,19 @@
         "notVmware": "Ele foi assinado pela equipe {team}, não pela VMware (EG7KH642X6), então não foi usado.",
         "notVmwareUnknown": "Ele não foi assinado pela VMware (EG7KH642X6), então não foi usado."
       },
-      "terraformProxmox": "Controla a API do Proxmox. Instale-o para rodar labs no Proxmox."
+      "terraformProxmox": "Controla a API do Proxmox. Instale-o para rodar labs no Proxmox.",
+      "descriptionEsxi": "O Vagrant e seu plugin do ESXi, que criam e executam as VMs do lab no host. O OVF Tool da VMware vem a seguir."
+    },
+    "ovftool": {
+      "title": "VMware OVF Tool",
+      "description": "Os labs do ESXi enviam suas VMs com o OVF Tool da VMware. A VMware não deixa o launcher instalá-lo para você, então obtenha-o de uma das formas abaixo: esta etapa o encontra sozinha.",
+      "watching": "Verificando a cada poucos segundos…",
+      "waysTitle": "Obtenha de uma destas formas",
+      "hypervisorTitle": "Instalar o {name}",
+      "hypervisorDetail": "Grátis na Broadcom (entre com uma conta gratuita). O OVF Tool vem com o {name}.",
+      "linuxBundle": "No Linux, o download é um instalador .bundle: execute-o em um terminal com",
+      "standaloneTitle": "Baixar só o OVF Tool",
+      "standaloneDetail": "Grátis na Broadcom (conta gratuita). Descompacte-o e escolha a pasta descompactada: o launcher o copia para a própria pasta de ferramentas."
     },
     "server": {
       "title": "Seu servidor {kind}",
@@ -339,10 +352,14 @@
       "description": "Salvo. Veja o que o launcher conseguiu verificar a partir desta máquina.",
       "testing": "Testando a conexão…",
       "checks": "O que foi verificado",
-      "vmLead": "Agora um lab de teste real no servidor, executado como um lab: uma VM pequena em sua própria rede, depois removida. Leva alguns minutos.",
       "passed": "Aprovado",
       "warning": "Aprovado, com um aviso",
       "failed": "Falhou"
+    },
+    "vmTest": {
+      "title": "VM de teste",
+      "description": "Agora um lab de teste real no servidor, executado como um lab: uma VM pequena em sua própria rede, depois removida. Leva alguns minutos.",
+      "again": "Executar de novo"
     },
     "trust": {
       "title": "Confirme a identidade deste servidor",
