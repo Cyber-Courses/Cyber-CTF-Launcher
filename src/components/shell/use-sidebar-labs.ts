@@ -5,6 +5,7 @@ import { apiQuery, type ActiveOperation } from "@/lib/tauri";
 import { useLabState } from "@/features/labs/lab-store";
 import { useImportedLabs } from "@/features/labs/imported-labs";
 import { useScannedRunning } from "@/features/labs/lab-watch";
+import { useRunningOf } from "@/features/labs/lab-running";
 import { activeLabs, type SidebarLab } from "@/components/shell/shell-model";
 import { warn } from "@/lib/failure";
 
@@ -38,7 +39,7 @@ export function useSidebarLabs(loggedIn: boolean | undefined, ops: Map<string, A
 
   // What the core's scan sees up, told as it changes (an operation's end included).
   const runningIds = useScannedRunning(enabled);
-  const statuses = useLabState("statuses");
+  const runningOf = useRunningOf();
   // When this light list couldn't be read (offline), the catalogue a screen loaded since (its
   // Retry) stands in, so the entries and the palette come back with it.
   const catalogue = useLabState("catalogue");
@@ -51,6 +52,6 @@ export function useSidebarLabs(loggedIn: boolean | undefined, ops: Map<string, A
   );
 
   // The same list object until one of its inputs changes, so the sidebar's entries don't re-render.
-  const active = useMemo(() => activeLabs(list, ops, runningIds, statuses), [list, ops, runningIds, statuses]);
+  const active = useMemo(() => activeLabs(list, ops, runningIds, runningOf), [list, ops, runningIds, runningOf]);
   return { labs: list, active };
 }

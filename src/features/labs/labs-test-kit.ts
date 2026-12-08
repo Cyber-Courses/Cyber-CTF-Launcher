@@ -5,6 +5,7 @@
 import { screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { deriveLabState, type LabStateInput } from "@/features/labs/lab-detail/lab-state";
+import { labRunning, type RunningOf } from "@/features/labs/lab-running";
 import type { Lab } from "@/features/labs/use-labs";
 import { stopped } from "@/lib/dev-mock/labs";
 import type { LabMachine, LabStatus } from "@/lib/tauri";
@@ -55,10 +56,21 @@ export const labMachine = (name: string, state = "running", p: Partial<LabMachin
 export const containerMachine = (name: string, state = "running", p: Partial<LabMachine> = {}): LabMachine =>
   labMachine(name, state, { ip: "10.42.0.3", interfaces: [{ network: "default", ip: "10.42.0.3" }], ...p });
 
-/** The lab page's state for a settled Docker lab on an x86_64 machine, `p` over its inputs. */
+/** `labRunning` over these statuses, what the scan sees up and the reads that failed. */
+export const runningFrom =
+  (
+    statuses: Partial<Record<string, LabStatus>>,
+    { scanned = [], errors = {} }: { scanned?: Iterable<string>; errors?: Record<string, unknown> } = {},
+  ): RunningOf =>
+  (id) =>
+    labRunning({ status: statuses[id], readError: errors[id], scanned: new Set(scanned).has(id) });
+
+/** The lab page's state for a settled Docker lab on an x86_64 machine, `p` over its inputs: it
+ *  runs as its status says, unless `p.runs` says otherwise. */
 export const deriveState = (p: Partial<LabStateInput>) =>
   deriveLabState({
     status: undefined,
+    runs: p.status?.running ? "yes" : "no",
     runtime: { runtime: "DOCKER", architectures: [], providers: [] },
     hostArch: "x86_64",
     readyVms: [],

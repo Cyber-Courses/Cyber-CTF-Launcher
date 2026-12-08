@@ -51,7 +51,7 @@ test.describe("failure states", () => {
     await expect(labs.titleCell("Blind orders")).toContainText("Failed to start");
   });
 
-  test("a failed Stop & remove keeps the panels and says so under the header", async ({ page, app, labs, lab }) => {
+  test("a failed Delete keeps the panels and says so under the header", async ({ page, app, labs, lab }) => {
     await forceCommands(page, { lab_stop: { error: "Couldn't remove network lab-invoice_default: has active endpoints", held: true } });
     await openApp(page);
     await app.nav("Labs").click();

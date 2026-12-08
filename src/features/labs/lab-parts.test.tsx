@@ -17,7 +17,7 @@ import type { ActiveOperation, LabCheck, LabRunOptions, LabStatus, ServerHost } 
 import { answersDialog, commands, dialogsAsked, installTauri } from "@/test/tauri";
 import { flush } from "@/test/ui";
 import { must, startInAct } from "@/components/test-support";
-import { invoiceRowLab, rejectWith } from "@/features/labs/labs-test-kit";
+import { invoiceRowLab, rejectWith, runningFrom } from "@/features/labs/labs-test-kit";
 
 afterEach(() => {
   setPortMode(null);
@@ -471,9 +471,10 @@ describe("LabRow", () => {
   /** A row with `p`, its situation's fields among them. */
   function renderRow(p: Partial<ComponentProps<typeof LabRow>> & Partial<RowSituation> = {}) {
     const h = { onOpen: vi.fn(), onStop: vi.fn(), onResume: vi.fn() };
-    const { busy, operation, deploying, solved, failed, setup, connectCloud, ...props } = p;
+    const { runs, busy, operation, deploying, solved, failed, setup, connectCloud, ...props } = p;
     const given = Object.entries({ busy, operation, deploying, solved, failed, setup, connectCloud }).filter(([, v]) => v !== undefined);
-    const situation: RowSituation = { ...IDLE_ROW, ...Object.fromEntries(given) };
+    // It runs as its status says, unless `runs` says otherwise.
+    const situation: RowSituation = { ...IDLE_ROW, runs: runs ?? (props.status?.running ? "yes" : "no"), ...Object.fromEntries(given) };
     render(<LabRow lab={lab} loggedIn hostArch="x86_64" {...h} situation={situation} {...props} />);
     return h;
   }
@@ -514,7 +515,17 @@ describe("LabRow", () => {
   it("doesn't offer to keep a lab on a server, where the backend offers no shutdown", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<LabRow lab={lab} loggedIn hostArch="x86_64" onOpen={vi.fn()} onStop={vi.fn()} status={running({ host: "pve", url: null, controls: [] })} />);
+    render(
+      <LabRow
+        lab={lab}
+        loggedIn
+        hostArch="x86_64"
+        onOpen={vi.fn()}
+        onStop={vi.fn()}
+        status={running({ host: "pve", url: null, controls: [] })}
+        situation={{ ...IDLE_ROW, runs: "yes" }}
+      />,
+    );
     expect(screen.queryByRole("button", { name: /^Open$/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
@@ -575,6 +586,7 @@ describe("LabRow", () => {
     const op = (o: ActiveOperation["op"]): ActiveOperation => ({ labId: lab.id, op: o, machine: null, deploying: true, step: null });
     const ctx = (operations: [string, ActiveOperation][], runs: RowContext["runs"] = {}): RowContext => ({
       statuses: { [lab.id]: running() },
+      runningOf: runningFrom({ [lab.id]: running() }),
       runs,
       completed: new Set(),
       operations: new Map(operations),
@@ -597,7 +609,7 @@ describe("LabRow", () => {
     const provisioning = catalogueRowProps(lab, ctx([[lab.id, op("provision")]]));
     expect(provisioning.situation).toMatchObject({ busy: false, operation: "provision" });
     const mine = catalogueRowProps(lab, ctx([], { [lab.id]: { busy: true, logs: [], times: [], op: "provision" } }));
-    expect(mine.situation?.busy).toBe(false);
+    expect(mine.situation.busy).toBe(false);
     // This window's run names the operation until the backend reports it.
     const clicked = catalogueRowProps(lab, ctx([], { [lab.id]: { busy: true, logs: [], times: [], op: "stop" } }));
     expect(clicked.situation).toMatchObject({ busy: true, operation: "stop" });

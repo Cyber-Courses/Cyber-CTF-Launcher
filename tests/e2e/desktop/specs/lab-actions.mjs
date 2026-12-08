@@ -1,6 +1,6 @@
 // A running lab's actions on its page, on a catalogue container lab: Pause and Resume (and Shut
 // down when the lab offers it), Reset (one of its containers stopped behind its back: the page
-// says it is down and offers Reset lab, which starts the lab again clean), and Stop & remove, whose
+// says it is down and offers Reset lab, which starts the lab again clean), and Delete, whose
 // system confirmation (`confirmSystemDialogs`) is first answered Cancel (the lab keeps running),
 // then Remove (nothing of it left). Each checked in Docker as well as on the page. The same
 // actions on other forms are the integration tests' (park and resume per form); the commands
@@ -13,6 +13,7 @@ import {
   confirmSystemDialogs,
   docker,
   dockerUp,
+  endButton,
   eventually,
   finish,
   holdsFor,
@@ -122,9 +123,9 @@ try {
     r.skip("reset", "no container of the lab to stop");
   }
 
-  await r.step("remove-cancel", "Stop & remove, answered Cancel in the system dialog, leaves the lab running", async () => {
+  await r.step("remove-cancel", "Delete, answered Cancel in the system dialog, leaves the lab running", async () => {
     await confirmSystemDialogs(b, "cancel");
-    await (await mainButton(b, "Stop & remove")).click();
+    await (await endButton(b)).click();
     // A Cancel shows nothing: the page and the lab's containers are watched for a stop starting.
     let why = "";
     const stillUp = async () => {
@@ -134,7 +135,7 @@ try {
     };
     if (!(await holdsFor(stillUp, 5000, 1000))) throw new Error(why);
   });
-  await r.step("remove", "Stop & remove, confirmed, leaves nothing of the lab", async () => {
+  await r.step("remove", "Delete, confirmed, leaves nothing of the lab", async () => {
     await stopAndRemoveOnPage(b);
     let left = [];
     const gone = await eventually(() => (left = mine(before).map(([n]) => n)).length === 0, 30000, 1000);

@@ -9,7 +9,6 @@ import { PROVIDER_NAMES, installVagrantPlugin } from "@/lib/tauri";
 import { Step } from "@/features/servers/host-setup/form";
 import { BackNav, ContinueButton } from "@/features/servers/host-setup/step-nav";
 import { InstallToolButton } from "@/features/servers/host-setup/install-tool-button";
-import { OvftoolRequirement } from "@/features/servers/host-setup/ovftool-requirement";
 import type { HostSetup } from "@/features/servers/host-setup/use-host-setup";
 import { useT, type T } from "@/lib/i18n";
 import { InstallsOffNote } from "@/components/installs-off-note";
@@ -17,25 +16,26 @@ import { InstallsOffNote } from "@/components/installs-off-note";
 /** The install log's title: the tool it installs, once one is (the log's own title before). */
 const logTitle = (t: T, tool: string | null) => (tool ? t("servers.setup.tools.install", { name: tool }) : undefined);
 
+/** What the step is for: the cloud's CLI (or none) and Terraform, or the server's tools. */
+function description(t: T, s: HostSetup): string {
+  const { provider } = s.form.v;
+  if (s.traits.cloud) {
+    const cloud = PROVIDER_NAMES[s.cloudProvider];
+    return s.tools.cloudHasCli ? t("servers.setup.tools.descriptionCli", { cloud }) : t("servers.setup.tools.descriptionToken", { cloud });
+  }
+  if (provider === "vmware_esxi") return t("servers.setup.tools.descriptionEsxi");
+  return t("servers.setup.tools.descriptionServer", { kind: PROVIDER_NAMES[provider] });
+}
+
 export function ToolsStep({ s }: { s: HostSetup }) {
   const t = useT();
-  const { report, onRefresh, onDone, cloudProvider } = s;
+  const { report, onRefresh, onDone } = s;
   const { v } = s.form;
   const { cloud } = s.traits;
   const { i, next, back } = s.nav;
-  const { pluginLog, toolLabel, toolBusy, cloudHasCli, toolsOk } = s.tools;
+  const { pluginLog, toolLabel, toolBusy, toolsOk } = s.tools;
   return (
-    <Step
-      icon={HardDrive}
-      title={cloud ? t("servers.setup.tools.titleCloud") : t("servers.setup.tools.titleServer")}
-      description={
-        cloud
-          ? cloudHasCli
-            ? t("servers.setup.tools.descriptionCli", { cloud: PROVIDER_NAMES[cloudProvider] })
-            : t("servers.setup.tools.descriptionToken", { cloud: PROVIDER_NAMES[cloudProvider] })
-          : t("servers.setup.tools.descriptionServer", { kind: PROVIDER_NAMES[v.provider] })
-      }
-    >
+    <Step icon={HardDrive} title={cloud ? t("servers.setup.tools.titleCloud") : t("servers.setup.tools.titleServer")} description={description(t, s)}>
       <div className="surface-panel overflow-hidden rounded-control">
         {!report ? (
           <div className="flex items-center gap-2 px-4 py-3 text-[0.8125rem] text-muted-foreground">
@@ -106,8 +106,8 @@ function CloudTools({ s }: { s: HostSetup }) {
   );
 }
 
-/** An ESXi host's tools: Vagrant, its ESXi plugin, and VMware's OVF Tool (a download, or inside
- *  VMware's desktop hypervisor). */
+/** An ESXi host's tools: Vagrant and its ESXi plugin, both installed here (VMware's OVF Tool,
+ *  which isn't, has the next step). */
 function EsxiTools({ s }: { s: HostSetup }) {
   const t = useT();
   const { report } = s;
@@ -138,7 +138,6 @@ function EsxiTools({ s }: { s: HostSetup }) {
           </Button>
         }
       />
-      <OvftoolRequirement s={s} />
     </>
   );
 }

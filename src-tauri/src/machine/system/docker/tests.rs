@@ -176,6 +176,33 @@ async fn docker_desktop_on_linux_is_started_as_its_users_service() {
     assert_eq!(tools.calls().iter().filter(|c| c.program == "systemctl").count(), before);
 }
 
+/// Regression (Windows on Arm, Docker Desktop whose engine never came up): each ask's Docker CLI
+/// calls ran out of their probe's time, about 50 s an ask, and a wait said to be 3 minutes lasted
+/// 76, its 90 asks made in full. It ends at its time however long each ask takes, the one still
+/// running then cut short.
+#[tokio::test(start_paused = true)]
+async fn a_started_engine_whose_cli_answers_late_is_given_up_on_at_the_end_of_the_wait() {
+    // Once its service is started, Docker Desktop's CLI answers late: within a probe's time, or
+    // never.
+    for late in [Duration::from_secs(20), Duration::from_secs(3600)] {
+        let up = Switch::default();
+        let running = up.clone();
+        let _tools = fake(FakeProcesses::model(move |call| {
+            if call.program == "systemctl" {
+                running.turn_on();
+                return Reply::ok("");
+            }
+            let down = Reply::fail(1, DOWN);
+            if running.is_on() { down.after(late) } else { down }
+        }));
+        let started = tokio::time::Instant::now();
+        let said = start_desktop_on_linux(&machine(), false).await.unwrap_err().to_string();
+        assert!(up.is_on(), "{late:?}: started");
+        assert_eq!(started.elapsed(), START_WAIT, "{late:?}");
+        assert!(said.contains("didn't answer within 3 minutes"), "{late:?}: {said}");
+    }
+}
+
 #[tokio::test]
 async fn an_account_kvm_refuses_is_told_how_to_join_its_group_and_nothing_is_started() {
     let (tools, up) = desktop_on_linux();

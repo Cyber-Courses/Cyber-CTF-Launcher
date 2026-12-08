@@ -209,6 +209,17 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   handed to the lab's module, which then made a project of its own and failed for want of a
   billing account. A Cloud Run lab's link now opens its page too.
 
+- **A lab no longer reads "Running" in the sidebar and "Not started" on its page.** When a lab's
+  status couldn't be read (Docker down, the runner service unreachable), the sidebar guessed it
+  ran and the page guessed it didn't. Every screen now goes by one rule: with Docker down, the
+  lab's containers aren't running; when nothing else says, the lab reads "Status unknown", with no
+  Start that could collide with it, until a read succeeds.
+
+- **Starting Docker Desktop on Linux gives up after its 3 minutes.** The wait for its engine
+  asked it 90 times, 2 s apart, without counting how long each ask took: with an engine that
+  never came up, each Docker CLI call ran out of its own time and the wait said to be 3 minutes
+  could last over an hour. It now ends at its time, an ask still running then cut short.
+
 - **No more macOS warning that Cyber CTF needs an update once VMware Fusion is installed.** On a
   Mac with Apple silicon, every machine check ran the OVF Tool inside VMware Fusion, which is built
   for Intel Macs, and macOS warned that Cyber CTF holds a component its next major release won't

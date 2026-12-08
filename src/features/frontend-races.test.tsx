@@ -100,7 +100,7 @@ describe("lab page actions during a runner service operation", () => {
       />,
     );
 
-  it("disables Stop & remove while the backend reports an operation in flight (after a reload)", async () => {
+  it("disables Delete while the backend reports an operation in flight (after a reload)", async () => {
     installTauri({
       lab_status: () => status(),
       busy_labs: () => ["lab-w"],
@@ -303,9 +303,9 @@ describe("the running scan", () => {
     const { result } = renderHook(() => useLabs("failed-launch"));
     await advance(0);
     expect(commands(calls)).toContain("labs_watch");
-    expect([...result.current.scanned]).toEqual(["lab-e"]);
-    // Seen up by the scan, it stays not running: its status alone says.
-    expect(result.current.statuses["lab-e"].running).toBe(false);
+    expect(result.current.known).toEqual(["lab-e"]);
+    // Seen up by the scan, it stays not running: its status says.
+    expect(result.current.runningOf("lab-e")).toBe("no");
   });
 });
 

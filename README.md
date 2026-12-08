@@ -93,7 +93,7 @@ missing.
 2. Follow the setup: it installs a container engine and the attack box, and tests them.
 3. Open **Labs**, pick a lab, select **Start lab**, and choose **This machine**.
 4. When it is up, **Open attacker shell** and start hacking.
-5. **Stop & remove** when you're done.
+5. **Delete** the lab from its page when you're done, or **Pause** it to come back later.
 
 [Getting started](docs/players/getting-started.md) walks through it in detail;
 [troubleshooting](docs/players/troubleshooting.md) helps when something goes wrong.

@@ -97,7 +97,7 @@ function LabHeader({ page, props, onRemove }: { page: LabPage; props: LabDetailP
   const t = useT();
   const mode = headerMode(s, { loggedIn, canLogin: !!props.onLogin, canResume: !!props.onResume });
   const files = useRemoveLab(lab, props.onBack);
-  const idle = !(s.running || s.deploying || !!s.parked || s.interrupted || page.busy);
+  const idle = !(s.running || s.unknown || s.deploying || !!s.parked || s.interrupted || page.busy);
   return (
     <PageHeader
       // Opened from the list (whose row is gone now): the focus starts here, not on <body>.

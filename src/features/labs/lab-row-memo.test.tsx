@@ -40,7 +40,7 @@ describe("LabRow memo", () => {
     installTauri();
     const user = userEvent.setup();
     const h = { onOpen: vi.fn(), onStop: vi.fn(), onResume: vi.fn() };
-    const row = (s: LabStatus) => <LabRow lab={lab} status={s} loggedIn hostArch="x86_64" {...h} />;
+    const row = (s: LabStatus) => <LabRow lab={lab} status={s} situation={{ ...IDLE_ROW, runs: s.running ? "yes" : "no" }} loggedIn hostArch="x86_64" {...h} />;
     const { rerender } = render(row(status));
     const first = cells.title;
     expect(first).toBeGreaterThan(0);
@@ -62,7 +62,7 @@ describe("LabRow memo", () => {
     installTauri();
     const h = { onOpen: vi.fn(), onStop: vi.fn() };
     // A list builds each row's situation afresh on every render.
-    const row = (busy: boolean) => <LabRow lab={lab} status={status} situation={{ ...IDLE_ROW, busy }} loggedIn hostArch="x86_64" {...h} />;
+    const row = (busy: boolean) => <LabRow lab={lab} status={status} situation={{ ...IDLE_ROW, runs: "yes", busy }} loggedIn hostArch="x86_64" {...h} />;
     const { rerender } = render(row(false));
     const first = cells.title;
     rerender(row(false));

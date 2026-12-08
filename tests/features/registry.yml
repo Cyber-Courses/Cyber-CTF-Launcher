@@ -490,7 +490,7 @@ areas:
     title: Running a lab
     features:
       - id: lab-run.container
-        what: Start a container lab on this machine's Docker engine, then Stop & remove it with nothing left.
+        what: Start a container lab on this machine's Docker engine, then Delete it with nothing left.
         providers:
           - docker
         host: true
@@ -506,8 +506,8 @@ areas:
             - src/features/labs/use-lab-actions.test.tsx > stops a lab with its runtime
           web:
             - lab-flow.spec.ts > search, open, start, watch the steps, open the shell, stop
-            - labs.spec.ts > Stop & remove asks first, and Cancel keeps the lab
-            - failures.spec.ts > a failed Stop & remove keeps the panels and says so under the header
+            - labs.spec.ts > Delete asks first, and Cancel keeps the lab
+            - failures.spec.ts > a failed Delete keeps the panels and says so under the header
           desktop:
             - launch
             - stop
@@ -885,7 +885,7 @@ areas:
             - src-tauri/src/run_service/tests.rs > an_operation_cut_off_with_its_process_leaves_nothing_holding_the_lab
             - src-tauri/src/runtime/isothrum/errors/tests.rs > a_refusal_or_the_runners_own_words_keep_the_sentence_the_player_reads
             - src/features/labs/lab-failures.test.tsx > says another operation is still running, as a refusal and not a failed start
-            - src/features/frontend-races.test.tsx > disables Stop & remove while the backend reports an operation in flight
+            - src/features/frontend-races.test.tsx > disables Delete while the backend reports an operation in flight
           web:
             - coded-errors.spec.ts > a command that failed, then a start refused while another operation runs
           desktop:
@@ -1425,7 +1425,7 @@ areas:
     title: The lab page
     features:
       - id: lab-page.header-actions
-        what: The lab page's header shows the lab's state and offers what fits it (Start, Stop & remove, Pause, Shut down, Resume, Retry, Open in browser).
+        what: The lab page's header shows the lab's state and offers what fits it (Start, Retry, Cancel start, Pause or Shut down, Delete, Resume, Stop & clean up).
         host: false
         tests:
           unit:
@@ -1433,7 +1433,7 @@ areas:
             - src/features/labs/lab-detail/lab-state.test.ts > offers what the backend says the lifecycle accepts where the lab runs
             - src/features/labs/lab-detail/up-actions.test.tsx
             - src-tauri/src/runtime/lifecycle/tests.rs > the_page_is_offered_what_the_lifecycle_accepts_where_the_lab_runs
-            - src/features/labs/labs-interaction.test.tsx > cancels Stop & remove in the system dialog and stays on the lab page
+            - src/features/labs/labs-interaction.test.tsx > cancels Delete in the system dialog and stays on the lab page
           web:
             - labs.spec.ts > Escape on a lab page goes back to the list
             - lab-flow.spec.ts > search, open, start, watch the steps, open the shell, stop
@@ -2509,9 +2509,9 @@ areas:
             - src-tauri/src/machine/tools/ovftool/tests.rs > placing_is_refused_when_the_policy_turns_tool_installs_off
             - src-tauri/src/commands/machine.rs > placing_a_folder_without_the_ovf_tool_is_refused
             - src-tauri/src/commands/machine.rs > the_ovf_tool_check_finds_none_before_a_copy_is_placed
-            - src/features/servers/host-setup/ovftool-requirement.test.tsx
+            - src/features/servers/host-setup/ovftool-step.test.tsx
           web:
-            - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"
+            - "setup-wizards.spec.ts > ESXi: Vagrant's step, then one that waits for VMware's OVF Tool"
         gaps:
           desktop: server-lab/tools fails when the OVF Tool is missing; it never places one
           integration: no test places a real download of the OVF Tool
@@ -3072,9 +3072,9 @@ areas:
             - src-tauri/src/runtime/server/setup/tests.rs > passwords_are_kept_when_blank_and_bounded_when_given
             - src-tauri/src/runtime/server/input/tests.rs > hosts_are_bare_names_or_ips
             - src/features/servers/host-setup/host-setup.test.tsx > explores the ESXi variant
-            - src/features/servers/host-setup/setup-model.test.ts > needs Vagrant, its ESXi plugin and OVF Tool for ESXi
+            - src/features/servers/host-setup/setup-model.test.ts > needs Vagrant and its ESXi plugin for ESXi, and says apart whether OVF Tool is there
           web:
-            - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"
+            - "setup-wizards.spec.ts > ESXi: Vagrant's step, then one that waits for VMware's OVF Tool"
           desktop:
             - server-lab/test
         rig:
@@ -3085,7 +3085,7 @@ areas:
           integration: server-lab-esxi runs a lab with the settings given directly, never through a saved host
 
       - id: servers.host-tools
-        what: The server setup's tools step installs what this machine needs for the host (Terraform for Proxmox; Vagrant and its ESXi plugin for ESXi) and points to the OVF Tool.
+        what: The server setup's tools step installs what this machine needs for the host (Terraform for Proxmox; Vagrant and its ESXi plugin for ESXi); ESXi's OVF Tool follows in a step of its own.
         providers:
           - proxmox
           - esxi
@@ -3093,11 +3093,11 @@ areas:
         tests:
           unit:
             - src/features/servers/host-setup/server-setup.test.tsx > installs Terraform for Proxmox
-            - src/features/servers/host-setup/server-setup.test.tsx > needs Vagrant before the ESXi plugin, and links to the OVF Tool
+            - src/features/servers/host-setup/server-setup.test.tsx > needs Vagrant before the ESXi plugin, and leaves the OVF Tool to its own step
             - src/features/servers/host-setup/server-setup.test.tsx > installs the ESXi plugin once Vagrant is there
             - src-tauri/src/runtime/server_selftest/tests.rs > a_missing_plugin_or_ovftool_fails_up_front_before_the_host_is_reached
           web:
-            - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"
+            - "setup-wizards.spec.ts > ESXi: Vagrant's step, then one that waits for VMware's OVF Tool"
           desktop:
             - server-lab/tools
         rig:
@@ -3138,7 +3138,7 @@ areas:
         note: Reading whether a node sources its SDN config is isothrum-machine's place::proxmox::node, tested there.
 
       - id: servers.vm-test
-        what: Run a real VM test on a Proxmox or ESXi host (a small VM on its own network, upload progress, then torn down), from the setup window or the host's menu.
+        what: Run a real VM test on a Proxmox or ESXi host (a small VM on its own network, upload progress, then torn down), as the setup window's last step or from the host's menu.
         providers:
           - proxmox
           - esxi
@@ -3152,7 +3152,9 @@ areas:
             - src-tauri/src/runtime/server_selftest/tests.rs > the_failures_people_hit_are_said_with_what_to_do
             - src-tauri/src/runtime/server_selftest/tests.rs > a_failed_teardown_says_what_is_left_and_where_its_state_is_kept
             - src-tauri/src/commands/server.rs > the_vm_test_runs_on_proxmox_and_esxi_hosts_only
-            - src/features/servers/host-setup/server-setup.test.tsx > runs a real test lab once the connection test passes
+            - src/features/servers/host-setup/server-setup.test.tsx > runs a real test lab on Proxmox, step by step, and again with Run again
+            - src/features/servers/host-setup/server-setup.test.tsx > runs ESXi's own test lab, its VM uploaded with the OVF Tool
+            - src/features/servers/host-setup/server-setup.test.tsx > goes on to no test VM while the connection test fails, and can finish without it
           desktop:
             - server-lab/vm-test
           integration:
