@@ -43,14 +43,17 @@ const isCliAuthCloud = (p: RemoteProvider) => HOST_KINDS[p].signIn === "cliSignI
  * installing the tools; a cloud setup opened on a chosen provider (`providerChosen`, the Cloud
  * page's Connect rows) skips choosing it too; only AWS asks how to connect (CLI or access keys).
  * Proxmox describes the server first, then picks how to sign in to it. ESXi gets VMware's OVF
- * Tool in a step after its other tools.
+ * Tool in a step after its other tools. A server's setup ends on a test VM: a throwaway lab run
+ * on it the way a lab is.
  */
 export function setupSteps(provider: RemoteProvider, editing: boolean, providerChosen = false): StepKey[] {
   if (!isCloudProvider(provider)) {
     const connect: StepKey[] = provider === "proxmox" ? ["server", "connection"] : ["connection"];
     // ESXi's OVF Tool has a step of its own after Vagrant's: it isn't installed for the player.
     const tools: StepKey[] = provider === "vmware_esxi" ? ["tools", "ovftool"] : ["tools"];
-    return editing ? [...connect, "placement", "test"] : ["hypervisor", ...tools, ...connect, "placement", "test"];
+    // A server ends on a real test lab, after the connection test.
+    const test: StepKey[] = ["placement", "test", "vmtest"];
+    return editing ? [...connect, ...test] : ["hypervisor", ...tools, ...connect, ...test];
   }
   const account: StepKey[] = provider === "aws" ? ["account"] : [];
   const choose: StepKey[] = editing ? [] : providerChosen ? ["tools"] : ["provider", "tools"];

@@ -11,6 +11,7 @@ import { CredentialsStep } from "@/features/servers/host-setup/credentials-step"
 import { OptionsStep } from "@/features/servers/host-setup/options-step";
 import { ProviderStep } from "@/features/servers/host-setup/provider-step";
 import { TestStep } from "@/features/servers/host-setup/test-step";
+import { VmTestStep } from "@/features/servers/host-setup/vm-test-step";
 import { useHostSetup } from "@/features/servers/host-setup/use-host-setup";
 import type { ServerHost, ServerHostInput, SystemReport } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
@@ -75,6 +76,8 @@ export function HostSetupPage({
         {key === "provider" && <ProviderStep s={s} />}
 
         {key === "test" && <TestStep s={s} />}
+
+        {key === "vmtest" && <VmTestStep s={s} />}
       </div>
     </>
   );

@@ -3097,7 +3097,7 @@ areas:
         note: Reading whether a node sources its SDN config is isothrum-machine's place::proxmox::node, tested there.
 
       - id: servers.vm-test
-        what: Run a real VM test on a Proxmox or ESXi host (a small VM on its own network, upload progress, then torn down), from the setup window or the host's menu.
+        what: Run a real VM test on a Proxmox or ESXi host (a small VM on its own network, upload progress, then torn down), as the setup window's last step or from the host's menu.
         providers:
           - proxmox
           - esxi
@@ -3111,7 +3111,9 @@ areas:
             - src-tauri/src/runtime/server_selftest/tests.rs > the_failures_people_hit_are_said_with_what_to_do
             - src-tauri/src/runtime/server_selftest/tests.rs > a_failed_teardown_says_what_is_left_and_where_its_state_is_kept
             - src-tauri/src/commands/server.rs > the_vm_test_runs_on_proxmox_and_esxi_hosts_only
-            - src/features/servers/host-setup/server-setup.test.tsx > runs a real test lab once the connection test passes
+            - src/features/servers/host-setup/server-setup.test.tsx > runs a real test lab on Proxmox, step by step, and again with Run again
+            - src/features/servers/host-setup/server-setup.test.tsx > runs ESXi's own test lab, its VM uploaded with the OVF Tool
+            - src/features/servers/host-setup/server-setup.test.tsx > goes on to no test VM while the connection test fails, and can finish without it
           desktop:
             - server-lab/vm-test
           integration:

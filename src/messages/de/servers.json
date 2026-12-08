@@ -103,7 +103,8 @@
       "done": "Fertig",
       "saveAndTest": "Speichern und testen",
       "recheck": "Erneut prüfen",
-      "testAgain": "Erneut testen"
+      "testAgain": "Erneut testen",
+      "skipVmTest": "Ohne beenden"
     },
     "kinds": {
       "proxmox": "Meldet sich bei der Proxmox-API an",
@@ -351,10 +352,14 @@
       "description": "Gespeichert. Das konnte der Launcher von diesem Rechner aus prüfen.",
       "testing": "Verbindung wird getestet…",
       "checks": "Was geprüft wurde",
-      "vmLead": "Jetzt ein echtes Test-Lab auf dem Server, so gestartet wie ein Lab: eine kleine VM in ihrem eigenen Netz, danach entfernt. Das dauert ein paar Minuten.",
       "passed": "Bestanden",
       "warning": "Bestanden, mit einer Warnung",
       "failed": "Fehlgeschlagen"
+    },
+    "vmTest": {
+      "title": "Test-VM",
+      "description": "Jetzt ein echtes Test-Lab auf dem Server, so gestartet wie ein Lab: eine kleine VM in ihrem eigenen Netz, danach entfernt. Das dauert ein paar Minuten.",
+      "again": "Erneut ausführen"
     },
     "trust": {
       "title": "Bestätige die Identität dieses Servers",

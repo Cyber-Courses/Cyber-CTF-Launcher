@@ -6,7 +6,7 @@ import { EMPTY_HOST } from "@/features/servers/host-setup";
 import { argsOf, failsWith, field, go, heading, input, renderSetup, selects } from "@/features/servers/host-setup/setup-test-kit";
 import type { ServerHostInput } from "@/lib/tauri";
 import { freshReport, readyReport } from "@/test/fixtures";
-import { installTauri, stream } from "@/test/tauri";
+import { installTauri, stream, type Handler } from "@/test/tauri";
 import { button, flush } from "@/test/ui";
 
 /** From a new Proxmox setup's first step (its address filled) to its sign-in step. */
@@ -293,50 +293,75 @@ describe("Proxmox server and sign-in steps", () => {
   });
 });
 
-describe("Proxmox VM test after the connection test", () => {
-  it("runs a real test lab once the connection test passes, step by step, and again with Test again", async () => {
-    const calls = installTauri({
-      server_selftest: (a) => {
-        stream(
-          a,
-          { step: "connect", label: "Reach the host", state: "ok", detail: "homelab" },
-          { step: "image", label: "Download", state: "ok", detail: null },
-          {
-            step: "uplink",
-            label: "Uplink",
-            state: "fail",
-            detail:
-              "The test VM got no address on bridge vmbr1: the bridge has no DHCP server reachable from the VMs (or no internet). Use an uplink bridge with DHCP and internet.",
-          },
-          { step: "cleanup", label: "Cleanup", state: "ok", detail: "Nothing of the test is left on the server." },
-        );
-        return null;
-      },
-    });
+describe("the test VM step, after the connection test", () => {
+  /** The server_selftest handler: streams `events`, then ends. */
+  const selftest = (...events: unknown[]): Record<string, Handler> => ({
+    server_selftest: (a) => {
+      stream(a, ...events);
+      return null;
+    },
+  });
+
+  it("runs a real test lab on Proxmox, step by step, and again with Run again", async () => {
+    const calls = installTauri(
+      selftest(
+        { step: "connect", label: "Reach the host", state: "ok", detail: "homelab" },
+        { step: "image", label: "Download", state: "ok", detail: null },
+        {
+          step: "uplink",
+          label: "Uplink",
+          state: "fail",
+          detail:
+            "The test VM got no address on bridge vmbr1: the bridge has no DHCP server reachable from the VMs (or no internet). Use an uplink bridge with DHCP and internet.",
+        },
+        { step: "cleanup", label: "Cleanup", state: "ok", detail: "Nothing of the test is left on the server." },
+      ),
+    );
     const user = userEvent.setup();
     await renderSetup(editing({}));
     await go(user, /^continue$/i);
     await go(user, /^continue$/i);
     await go(user, /save and test/i);
-    await flush(30);
+    expect(argsOf(calls, "server_selftest"), "not before the step").toEqual([]);
+    await go(user, /^continue$/i);
+    expect(heading()).toBe("Test VM");
     expect(argsOf(calls, "server_selftest")[0]).toMatchObject({ id: "pve" });
     for (const label of ["Download the Debian cloud image", "Create the test's lab network", "Start the test VMs", "Remove everything the test created"]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     expect(screen.getByText(/got no address on bridge vmbr1/)).toBeTruthy();
     expect(screen.getByText("VM test failed")).toBeTruthy();
-    await go(user, /test again/i);
-    await flush(30);
+    await go(user, /run again/i);
     expect(argsOf(calls, "server_selftest")).toHaveLength(2);
   });
 
-  it("runs no VM test while the connection test fails", async () => {
+  it("runs ESXi's own test lab, its VM uploaded with the OVF Tool", async () => {
+    const calls = installTauri({
+      ...selftest({ step: "connect", label: "Reach the host", state: "ok", detail: "esxi" }),
+      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
+    });
+    const user = userEvent.setup();
+    const handlers = await renderSetup(editing({ provider: "vmware_esxi", host: "10.0.4.12", username: "root", datastore: "datastore1" }));
+    await go(user, /^continue$/i);
+    await go(user, /save and test/i);
+    await go(user, /^continue$/i);
+    expect(heading()).toBe("Test VM");
+    expect(argsOf(calls, "server_selftest")[0]).toMatchObject({ id: "pve" });
+    expect(screen.getByText("Upload the test VM to the ESXi datastore")).toBeTruthy();
+    await go(user, /^\s*done$/i);
+    expect(handlers.onDone).toHaveBeenCalled();
+  });
+
+  it("goes on to no test VM while the connection test fails, and can finish without it", async () => {
     const calls = installTauri({ server_test: () => ({ ok: false, reachable: true, authenticated: false, latencyMs: 4, message: "rejected", checks: [] }) });
     const user = userEvent.setup();
-    await renderSetup(editing({}));
+    const handlers = await renderSetup(editing({}));
     await go(user, /^continue$/i);
     await go(user, /^continue$/i);
     await go(user, /save and test/i);
+    expect(button(/^continue$/i).hasAttribute("disabled")).toBe(true);
+    await go(user, /finish without it/i);
+    expect(handlers.onDone).toHaveBeenCalled();
     expect(argsOf(calls, "server_selftest")).toEqual([]);
   });
 });
