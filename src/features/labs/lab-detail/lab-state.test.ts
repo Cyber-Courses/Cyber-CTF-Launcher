@@ -242,6 +242,8 @@ describe("restartTarget", () => {
     const vms = status({ host: "My AWS", hostId: "aws1", place: "cloud", perMachine: true });
     expect(restartTarget(vms, hosts, "DOCKER", here, null)).toEqual({ kind: "host", id: "aws1", perMachine: true });
     expect(restartTarget({ ...vms, perMachine: false }, hosts, "DOCKER", here, null)).toEqual({ kind: "host", id: "aws1" });
+    const service = status({ host: "My AWS", hostId: "aws1", place: "cloud", containerService: true });
+    expect(restartTarget(service, hosts, "DOCKER", here, null)).toEqual({ kind: "host", id: "aws1", service: true });
   });
   it("keeps the pick when the host it ran on is no longer saved (a renamed one is still found)", () => {
     const pick: RunTarget = { kind: "local-vms", provider: "qemu" };

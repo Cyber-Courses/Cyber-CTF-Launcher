@@ -447,7 +447,7 @@ describe("--list", () => {
       tier: "bare-machine",
       test: "integration_tests::setup::the_guided_setup_readies_this_machine",
     });
-    expect(new Set(all.map((c) => c.tier))).toEqual(new Set(["local", "aws", "server", "bare-machine"]));
+    expect(new Set(all.map((c) => c.tier))).toEqual(new Set(["local", "aws", "azure", "gcp", "server", "bare-machine"]));
     for (const c of all) {
       const [, file = "", name = ""] = c.test.split("::");
       expect(rust(join(SCENARIOS, `${file}.rs`)), c.test).toMatch(new RegExp(`async fn ${name}\\(`));

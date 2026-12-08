@@ -88,6 +88,7 @@ pub(crate) fn bare(os: HostOs, arch: Arch) -> SystemReport {
         vagrant: missing(),
         terraform: missing(),
         cloud_clis: CloudClis { aws: missing(), azure: missing(), gcloud: missing() },
+        session_manager_plugin: missing(),
         vm_providers: offered(&crate::runtime::providers::testing::host_on(os, arch, None)).into_iter().map(|p| status(p, false, false, false, None)).collect(),
         ready_hypervisors: Vec::new(),
         wsl,

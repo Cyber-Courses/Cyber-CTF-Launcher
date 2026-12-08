@@ -6,6 +6,7 @@ One command runs it, one verdict per scenario:
 ```sh
 tests/integration/run.sh                                                 # the local tier (pnpm test:integration)
 CYBERCTF_TEST_INTEGRATION_TIERS="local aws" tests/integration/run.sh     # and the AWS tier: billed while it runs, ~20 minutes
+CYBERCTF_TEST_INTEGRATION_TIERS="azure gcp" tests/integration/run.sh     # the Azure and Google Cloud tiers: billed too
 CYBERCTF_TEST_INTEGRATION_TIERS=server tests/integration/run.sh          # a lab on a Proxmox / ESXi host
 ONLY="attack-box-docker attack-box-vm" tests/integration/run.sh
 ```
@@ -94,6 +95,35 @@ A sign-in that runs out mid-run left a lab's network behind once (an empty VPC, 
 key): the launcher now asks the cloud's CLI before every change and refuses, saying to sign in
 again (`runtime/isothrum/cloud_runs.rs`, unit-tested); the runner skips the AWS tier's scenarios
 signed out (a failure under `STRICT=1`).
+
+## Cloud labs: the AWS, Azure and Google Cloud tiers
+
+Each cloud's tier also runs its own small labs (`tests/integration/labs`) through
+`cloud_lab.rs`'s scenario: started in a real account through the launcher's cloud start in a given
+form, every machine running and its page answering on this machine, then stopped and the account
+checked for anything of it left (AWS: instances, networks, key pairs, ECS clusters; Azure: the
+lab's resource group; Google Cloud: instances, networks, Cloud Run services). Each skips signed
+out of its CLI.
+
+- **AWS:** the AWS CLI signed in, `CYBERCTF_TEST_AWS_REGION`.
+- **Azure:** the Azure CLI signed in (`az login`); `CYBERCTF_TEST_AZURE_SUBSCRIPTION` (default:
+  the CLI's own), `CYBERCTF_TEST_AZURE_REGION` (default `francecentral`).
+- **Google Cloud:** gcloud signed in, with application-default credentials for Terraform
+  (`gcloud auth application-default login`); `CYBERCTF_TEST_GCP_PROJECT` (default: gcloud's
+  own), an existing project billed to the account, `CYBERCTF_TEST_GCP_REGION` (default
+  `europe-west1`).
+
+| Scenario                      | Proves                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cloud-lab-<cloud>-container` | cloud-container: `labs/cloud-run`, one container from a published image, on the cloud's service (ECS Fargate, Container Apps, Cloud Run), its page answering |
+| `cloud-lab-<cloud>-<os>`      | cloud-vm: `labs/cloud-os` with that OS on its VM (`CYBERCTF_TEST_CLOUD_OS`): the cloud's image found, booted and set up, its page answering                  |
+| `cloud-lab-aws-windows-tpm`   | cloud-vm: Isoloom's `windows-hello` with a virtual TPM (Amazon's NitroTPM image of Windows), set up over WinRM                                               |
+| `cloud-lab-gcp-windows`       | cloud-vm: `windows-hello` on Google Cloud, its startup script making the administrator and WinRM                                                             |
+
+The OSes are each cloud's images the products added or changed: AWS Debian 11, Ubuntu 16.04 to
+20.04, Rocky 9, AlmaLinux 9, CentOS 7; Azure Ubuntu 16.04 to 20.04, AlmaLinux 9, CentOS 7; Google
+Cloud Ubuntu 18.04 and 20.04, Rocky 9, AlmaLinux 9. A Windows VM's first boot takes 10 to 15
+minutes: its cap is 30.
 
 ## Server tier
 

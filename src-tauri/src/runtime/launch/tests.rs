@@ -26,7 +26,7 @@ fn here(provider: Option<Provider>) -> Placement {
 /// Saved host `host`, of the kind it is saved as: a server, or a cloud account (one VM there).
 fn on_host(t: &TestApp, host: &str) -> Placement {
     let cloud = server::host_provider(&t.dirs(), host).unwrap().is_some_and(Provider::is_cloud);
-    if cloud { Placement::Cloud { account: host.into(), per_machine: false } } else { Placement::Server { host: host.into() } }
+    if cloud { Placement::Cloud { account: host.into(), form: crate::runtime::lab::CloudForm::OneVm } } else { Placement::Server { host: host.into() } }
 }
 
 /// A start of installed lab `id` at `to`, with the lines it logged.
@@ -133,7 +133,7 @@ async fn one_vm_per_machine_is_refused_on_a_server() {
     t.host("pve1", "proxmox", serde_json::json!({}));
     let tools = no_tools();
     // A server's id sent as a cloud account's, one VM per machine there: refused, never run.
-    let to = Placement::Cloud { account: "pve1".into(), per_machine: true };
+    let to = Placement::Cloud { account: "pve1".into(), form: crate::runtime::lab::CloudForm::VmPerMachine };
     let err = start(&t.dirs(), LabRef { dir: &dir, id: "both", runtime: Runtime::Docker }, Destination::at(&to), &[], |_| {}).await.unwrap_err().to_string();
     assert_eq!(err, super::PER_MACHINE_NOT_ON_SERVERS);
     assert!(tools.calls().is_empty() && Recorded::of(&t.dirs(), "both").await.unwrap().record().is_none(), "{:?}", tools.calls());
@@ -179,13 +179,14 @@ fn one_vm_per_machine_runs_on_every_cloud_and_on_no_server() {
 
 #[test]
 fn the_cloud_form_sets_the_runtime() {
-    // A container lab picked as one VM per machine on a cloud: cloud-vm (the runtime that drives
-    // the module); its containers on one cloud VM: cloud-docker. A VM lab is cloud-vm whatever
-    // the pick says.
-    assert_eq!(cloud_form(Runtime::Docker, true), Runtime::Vm);
-    assert_eq!(cloud_form(Runtime::Docker, false), Runtime::Docker);
-    assert_eq!(cloud_form(Runtime::Vm, true), Runtime::Vm);
-    assert_eq!(cloud_form(Runtime::Vm, false), Runtime::Vm);
+    // A container lab's module is the form picked: one VM per machine (cloud-vm), its containers
+    // on one cloud VM (cloud-docker) or on the cloud's container service (cloud-container). A VM
+    // lab is cloud-vm whatever the pick says.
+    use crate::runtime::lab::CloudForm;
+    for form in CloudForm::ALL {
+        assert_eq!(cloud_form(Runtime::Docker, form), form);
+        assert_eq!(cloud_form(Runtime::Vm, form), CloudForm::VmPerMachine);
+    }
 }
 
 #[test]
@@ -342,35 +343,47 @@ fn with_a_server_and_an_account() -> TestApp {
     t
 }
 
+/// A start here, on the current Docker context and free ports.
+fn docker() -> Placement {
+    Placement::Docker { engine: None, default_ports: false }
+}
+
+/// A start on saved server `host`.
+fn server(host: &str) -> Placement {
+    Placement::Server { host: host.into() }
+}
+
+/// A start on cloud account `account`, in `form`.
+fn cloud(account: &str, form: crate::runtime::lab::CloudForm) -> Placement {
+    Placement::Cloud { account: account.into(), form }
+}
+
 #[test]
 fn a_start_with_nowhere_to_run_is_refused_by_its_code_before_anything_is_downloaded() {
+    use crate::runtime::lab::CloudForm::{OneVm, Service, VmPerMachine};
     let t = with_a_server_and_an_account();
     let dirs = t.dirs();
     let check = |runtime, to: Placement| super::check_destination(&dirs, runtime, &Destination::at(&to));
-    let docker = || Placement::Docker { engine: None, default_ports: false };
     let vms = |provider| Placement::Vms { provider };
-    let server = |host: &str| Placement::Server { host: host.into() };
-    let cloud = |account: &str, per_machine| Placement::Cloud { account: account.into(), per_machine };
     // Taken as it is: each kind runs the lab it fits.
     assert!(check(Runtime::Docker, docker()).is_ok());
     assert!(check(Runtime::Docker, vms(Provider::Virtualbox)).is_ok());
     assert!(check(Runtime::Vm, vms(Provider::Qemu)).is_ok());
     assert!(check(Runtime::Vm, server("pve")).is_ok());
-    assert!(check(Runtime::Cloud, cloud("aws1", false)).is_ok());
-    assert!(check(Runtime::Docker, cloud("aws1", true)).is_ok());
-    assert!(check(Runtime::Docker, cloud("aws1", false)).is_ok());
+    assert!(check(Runtime::Cloud, cloud("aws1", OneVm)).is_ok());
+    assert!(check(Runtime::Docker, cloud("aws1", VmPerMachine)).is_ok());
+    assert!(check(Runtime::Docker, cloud("aws1", OneVm)).is_ok());
+    assert!(check(Runtime::Docker, cloud("aws1", Service)).is_ok());
 }
 
 #[test]
 fn a_placement_the_lab_has_no_form_for_is_refused_by_its_code_as_it_is() {
     use crate::error::Code;
     use crate::platform::policy::{Key, Override};
+    use crate::runtime::lab::CloudForm::{OneVm, VmPerMachine};
     let t = with_a_server_and_an_account();
     let dirs = t.dirs();
     let check = |runtime, to: Placement| super::check_destination(&dirs, runtime, &Destination::at(&to));
-    let docker = || Placement::Docker { engine: None, default_ports: false };
-    let server = |host: &str| Placement::Server { host: host.into() };
-    let cloud = |account: &str, per_machine| Placement::Cloud { account: account.into(), per_machine };
     // A cloud-services lab anywhere but a cloud account; a VM lab as containers.
     assert_eq!(check(Runtime::Cloud, docker()).unwrap_err().code(), Code::PickCloudAccount);
     assert_eq!(check(Runtime::Cloud, server("pve")).unwrap_err().code(), Code::PickCloudAccount);
@@ -379,14 +392,14 @@ fn a_placement_the_lab_has_no_form_for_is_refused_by_its_code_as_it_is() {
     assert!(check(Runtime::Vm, Placement::Vms { provider: Provider::Proxmox }).unwrap_err().to_string().contains("pick a server host"));
     // A server sent as a cloud account, for one VM per machine or containers on one VM; a
     // container lab on a server is its VM form there.
-    assert_eq!(check(Runtime::Docker, cloud("pve", true)).unwrap_err().to_string(), super::PER_MACHINE_NOT_ON_SERVERS);
-    assert_eq!(check(Runtime::Docker, cloud("pve", false)).unwrap_err().to_string(), super::CONTAINERS_NOT_ON_SERVERS);
+    assert_eq!(check(Runtime::Docker, cloud("pve", VmPerMachine)).unwrap_err().to_string(), super::PER_MACHINE_NOT_ON_SERVERS);
+    assert_eq!(check(Runtime::Docker, cloud("pve", OneVm)).unwrap_err().to_string(), super::CONTAINERS_NOT_ON_SERVERS);
     assert!(check(Runtime::Docker, server("pve")).is_ok());
     // A cloud account sent as a server.
     assert_eq!(check(Runtime::Vm, server("aws1")).unwrap_err().to_string(), "this host is a cloud account, not a server");
     // A start on a cloud account under DisableCloudLaunches, which needs no spec.
     let _policy = Override::with(&[Key::DisableCloudLaunches]);
-    assert_eq!(check(Runtime::Docker, cloud("aws1", false)).unwrap_err().code(), Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
+    assert_eq!(check(Runtime::Docker, cloud("aws1", OneVm)).unwrap_err().code(), Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
     assert!(check(Runtime::Vm, server("pve")).is_ok());
 }
 

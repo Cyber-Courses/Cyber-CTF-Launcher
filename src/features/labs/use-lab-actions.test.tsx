@@ -59,7 +59,7 @@ function flatLaunch(c: Call | undefined) {
     provider: p.kind === "vms" ? p.provider : null,
     host: p.kind === "server" ? p.host : p.kind === "cloud" ? p.account : null,
     defaultPorts: p.kind === "docker" && p.defaultPorts,
-    perMachineVm: p.kind === "vms" || (p.kind === "cloud" && p.perMachine),
+    perMachineVm: p.kind === "vms" || (p.kind === "cloud" && p.form === "vmPerMachine"),
   };
 }
 /** A container lab's run options here (the dev mock's), over which a test sets what it reads. */
@@ -128,7 +128,8 @@ describe("useLabActions: launch", () => {
     expect(commands(calls)).not.toContain("lab_launch");
     expect(logsOf("act-cloud").at(-1)).toMatch(/^✗ .*pick one of your cloud accounts/);
     await act(() => hook.result.current.launch(cloudLab, "aws1", undefined));
-    expect(rawLaunchArgs(calls)).toEqual({ labId: "act-cloud", provider: null, host: "aws1", defaultPorts: false, perMachineVm: false });
+    // A cloud lab's placement is the account's VM-per-machine form, as the backend's rule gives it.
+    expect(rawLaunchArgs(calls)).toEqual({ labId: "act-cloud", provider: null, host: "aws1", defaultPorts: false, perMachineVm: true });
     expect(logsOf("act-cloud").at(-1)).toBe("✓ Lab is running");
   });
 
@@ -347,7 +348,7 @@ describe("useLabActions: launch", () => {
       id: "act-vm-here",
       runtime: "VM",
       source: { repository: "CyberCTF/goad", commit: SHA },
-      choice: { here: true, host: null, provider: null, perMachineVm: false, engine: null, defaultPorts: null },
+      choice: { here: true, host: null, provider: null, perMachineVm: false, containerService: false, engine: null, defaultPorts: null },
     });
     expect(rawLaunchArgs(calls)).toEqual({ labId: "act-vm-here", provider: "parallels", host: null, defaultPorts: false, perMachineVm: true });
     expect(calls.find((c) => c.cmd === "lab_launch")?.args?.placement).toEqual({ kind: "vms", provider: "parallels" });
@@ -410,7 +411,15 @@ describe("useLabActions: launch", () => {
   it("starts a lab with nothing picked where the saved preference places it", async () => {
     const { calls, hook } = setup({ lab_placement: () => ({ kind: "server", host: "pve" }) });
     await act(() => hook.result.current.launch({ ...sourcedVmLab, id: "act-vm-def" }, undefined, undefined));
-    expect(choiceSent(calls)).toEqual({ here: false, host: null, provider: null, perMachineVm: false, engine: null, defaultPorts: null });
+    expect(choiceSent(calls)).toEqual({
+      here: false,
+      host: null,
+      provider: null,
+      perMachineVm: false,
+      containerService: false,
+      engine: null,
+      defaultPorts: null,
+    });
     expect(launchArgs(calls)).toMatchObject({ provider: null, host: "pve" });
   });
 
@@ -428,10 +437,19 @@ describe("useLabActions: launch", () => {
         host: null,
         provider: "libvirt",
         perMachineVm: false,
+        containerService: false,
         engine: null,
         defaultPorts: null,
       });
-      expect(choiceSent(calls, "act-again-pve")).toEqual({ here: false, host: "pve", provider: null, perMachineVm: false, engine: null, defaultPorts: null });
+      expect(choiceSent(calls, "act-again-pve")).toEqual({
+        here: false,
+        host: "pve",
+        provider: null,
+        perMachineVm: false,
+        containerService: false,
+        engine: null,
+        defaultPorts: null,
+      });
       const launched = calls.filter((c) => c.cmd === "lab_launch").map((c) => c.args?.placement);
       expect(launched).toEqual([
         { kind: "vms", provider: "libvirt" },
@@ -443,18 +461,22 @@ describe("useLabActions: launch", () => {
       const { calls, hook } = setup();
       setLastRun("act-again-docker", { kind: "docker", engine: "colima", defaultPorts: true });
       setLastRun("act-again-pervm", { kind: "vms", provider: "qemu" });
-      setLastRun("act-again-cloud", { kind: "cloud", account: "aws1", perMachine: true });
-      for (const id of ["act-again-docker", "act-again-pervm", "act-again-cloud"]) await act(() => hook.result.current.launch({ ...dockerLab, id }));
+      setLastRun("act-again-cloud", { kind: "cloud", account: "aws1", form: "vmPerMachine" });
+      setLastRun("act-again-service", { kind: "cloud", account: "aws1", form: "service" });
+      for (const id of ["act-again-docker", "act-again-pervm", "act-again-cloud", "act-again-service"])
+        await act(() => hook.result.current.launch({ ...dockerLab, id }));
       expect(choiceSent(calls, "act-again-docker")).toEqual({
         here: true,
         host: null,
         provider: null,
         perMachineVm: false,
+        containerService: false,
         engine: "colima",
         defaultPorts: true,
       });
       expect(choiceSent(calls, "act-again-pervm")).toMatchObject({ here: true, provider: "qemu", perMachineVm: true });
-      expect(choiceSent(calls, "act-again-cloud")).toMatchObject({ here: false, host: "aws1", perMachineVm: true });
+      expect(choiceSent(calls, "act-again-cloud")).toMatchObject({ here: false, host: "aws1", perMachineVm: true, containerService: false });
+      expect(choiceSent(calls, "act-again-service")).toMatchObject({ here: false, host: "aws1", perMachineVm: false, containerService: true });
       expect(calls.find((c) => c.cmd === "lab_launch" && c.args?.labId === "act-again-docker")?.args?.placement).toEqual({
         kind: "docker",
         engine: "colima",

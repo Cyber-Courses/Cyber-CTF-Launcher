@@ -146,7 +146,8 @@ fn choice_of(s: &StartArgs) -> Result<placement::Choice, Failure> {
         here: false,
         host: s.host.clone(),
         provider,
-        per_machine_vm: s.per_machine_vm,
+        per_machine_vm: s.form.per_machine_vm,
+        container_service: s.form.container_service,
         engine,
         // Unset, the player's saved port mode decides, as in the window.
         default_ports: s.default_ports.then_some(true),
@@ -486,10 +487,13 @@ mod tests {
             host: Some("aws1".into()),
             provider: Some(Provider::Utm),
             per_machine_vm: true,
+            container_service: false,
             engine: Some(Engine::Colima),
             default_ports: Some(true),
         };
         assert_eq!(choice_of(&all).unwrap(), expected);
+        let service = choice_of(&start(&["--host", "aws1", "--container-service"])).unwrap();
+        assert_eq!(service, placement::Choice { host: Some("aws1".into()), container_service: true, ..placement::Choice::default() });
         assert!(choice_of(&start(&["--provider", "nope"])).is_err());
         assert!(choice_of(&start(&["--docker-engine", "nope"])).is_err());
     }

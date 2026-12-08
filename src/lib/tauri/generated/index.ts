@@ -11,6 +11,7 @@ export type * from "./Bridge";
 export type * from "./BrowserWarns";
 export type * from "./Change";
 export type * from "./CloudClis";
+export type * from "./CloudForm";
 export type * from "./CloudLoginProvider";
 export type * from "./CloudPreview";
 export type * from "./CommandError";

@@ -689,6 +689,9 @@ fn a_server_labs_entry_is_where_its_module_publishes_it() {
     // The module's forward wins over the VM's own address (a cloud VM's public one, whose
     // firewall opens the published port only).
     assert_eq!(url(Some(r#"{"web/site":"203.0.113.7:8080"}"#), Some("203.0.113.7")).as_deref(), Some("http://203.0.113.7:8080/"));
+    // A full URL already (Cloud Run's): kept as it is, not given a second scheme (live GCP tier,
+    // 2026-12-07: `http://https://…`).
+    assert_eq!(url(Some(r#"{"web/site":"https://web-x.a.run.app"}"#), None).as_deref(), Some("https://web-x.a.run.app/"));
     // The router's address not known yet: no link rather than a broken one.
     assert_eq!(url(Some(r#"{"web/site":":8080"}"#), None), None);
     // No such output: the machine's own address, as before.

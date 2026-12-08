@@ -13,15 +13,16 @@ A lab describes itself once, in an `isoloom.yml`. For each place the launcher as
 starts, reads, changes and stops the run. The launcher keeps the policy (where, with which
 account, what the player picked); the runner does the work and keeps the run's state.
 
-| Place          | Lab                                        | Isoloom target   | What runs                                                             |
-| -------------- | ------------------------------------------ | ---------------- | --------------------------------------------------------------------- |
-| This machine   | containers                                 | `docker`         | Docker Compose on the engine picked at launch                         |
-| This machine   | VMs, or containers as "one VM per machine" | `vagrant`        | one Vagrant VM per machine                                            |
-| Proxmox server | VMs                                        | `proxmox`        | one VM per machine, made by Terraform                                 |
-| ESXi server    | VMs                                        | `vagrant`        | Vagrant's `vmware_esxi`, the runner relaying the host from macOS      |
-| Cloud account  | containers                                 | `cloud-docker`   | one instance made by Terraform, Compose inside over SSH               |
-| Cloud account  | VMs, or containers as "one VM per machine" | `cloud-vm`       | one instance per machine (AWS, Azure, GCP, DigitalOcean, Linode, OCI) |
-| Cloud account  | cloud services (no machines)               | `cloud-services` | the lab's own Terraform module and `cloud/lab.yml` (a build feature)  |
+| Place          | Lab                                        | Isoloom target    | What runs                                                                              |
+| -------------- | ------------------------------------------ | ----------------- | -------------------------------------------------------------------------------------- |
+| This machine   | containers                                 | `docker`          | Docker Compose on the engine picked at launch                                          |
+| This machine   | VMs, or containers as "one VM per machine" | `vagrant`         | one Vagrant VM per machine                                                             |
+| Proxmox server | VMs                                        | `proxmox`         | one VM per machine, made by Terraform                                                  |
+| ESXi server    | VMs                                        | `vagrant`         | Vagrant's `vmware_esxi`, the runner relaying the host from macOS                       |
+| Cloud account  | containers                                 | `cloud-docker`    | one instance made by Terraform, Compose inside over SSH                                |
+| Cloud account  | VMs, or containers as "one VM per machine" | `cloud-vm`        | one instance per machine (AWS, Azure, GCP, DigitalOcean, Linode, OCI)                  |
+| Cloud account  | containers of published images             | `cloud-container` | the cloud's container service (AWS ECS on Fargate), shells and checks through ECS Exec |
+| Cloud account  | cloud services (no machines)               | `cloud-services`  | the lab's own Terraform module and `cloud/lab.yml` (a build feature)                   |
 
 A lab runs as true containers or true VMs, never as containers inside a helper VM. A run 1.9 left
 in its helper VM (Isoloom's former `docker-vm` folder) gets no handling of its own: the lab reads

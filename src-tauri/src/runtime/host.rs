@@ -38,6 +38,7 @@ pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtim
     }
     let home = runner_home(dirs)?;
     let form = recorded.form(runtime);
+    let cloud_form = recorded.cloud_form(runtime);
     let run = match &connection {
         None => return Ok(isothrum::Deployment::local_of(&home, dir, id, runtime, &recorded)?.map(Host::here)),
         Some(conn) if conn.provider == Provider::VmwareEsxi => super::launch::esxi_run(dirs, dir, id, conn)?,
@@ -47,10 +48,10 @@ pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtim
             let run = if runtime == Runtime::Cloud {
                 isothrum::Deployment::own(&home, dir, id, place)?
             } else {
-                isothrum::Deployment::in_cloud(&home, dir, id, (form, conn.terraform()?), place)?
+                isothrum::Deployment::in_cloud(&home, dir, id, (cloud_form, conn.terraform()?), place)?
             };
             #[cfg(not(feature = "cloud-services"))]
-            let run = isothrum::Deployment::in_cloud(&home, dir, id, (form, conn.terraform()?), place)?;
+            let run = isothrum::Deployment::in_cloud(&home, dir, id, (cloud_form, conn.terraform()?), place)?;
             run
         }
         Some(conn) => isothrum::Deployment::on_server(&home, dir, id, form, isothrum::ServerPlace::of(conn))?,
@@ -203,6 +204,8 @@ mod tests {
         assert_eq!(located(&t, &dir, Runtime::Docker).await, Some(("cloud", Some(lab::Target::CloudVm))));
         record_run(t.data(), "t", Some(&acct), "cloud-docker/aws", "ready");
         assert_eq!(located(&t, &dir, Runtime::Docker).await, Some(("cloud", Some(lab::Target::CloudDocker))));
+        record_run(t.data(), "t", Some(&acct), "cloud-container/aws", "ready");
+        assert_eq!(located(&t, &dir, Runtime::Docker).await, Some(("cloud", Some(lab::Target::CloudContainer))));
         #[cfg(feature = "cloud-services")]
         assert_eq!(located(&t, &dir, Runtime::Cloud).await, Some(("cloud", None)), "its own module: no Isoloom target");
         #[cfg(not(feature = "cloud-services"))]

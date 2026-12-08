@@ -75,11 +75,12 @@ export function ToolsStep({ s }: { s: HostSetup }) {
   );
 }
 
-/** A cloud account's tools: its CLI (for the clouds that sign in with one), then Terraform. */
+/** A cloud account's tools: its CLI (for the clouds that sign in with one), then Terraform; on
+ *  AWS, its Session Manager plugin last, optional (container service labs' shells and checks). */
 function CloudTools({ s }: { s: HostSetup }) {
   const t = useT();
   const { cloudProvider } = s;
-  const { cloudCli, cloudCliTool, cloudCliOk, terraformOk } = s.tools;
+  const { cloudCli, cloudCliTool, cloudCliOk, terraformOk, execPlugin } = s.tools;
   return (
     <>
       {cloudCli && (
@@ -91,6 +92,16 @@ function CloudTools({ s }: { s: HostSetup }) {
         />
       )}
       <TerraformRequirement s={s} detail={terraformOk ? null : t("servers.setup.tools.terraformCloud")} />
+      {execPlugin && (
+        <Requirement
+          ok={execPlugin.installed}
+          title={t("servers.setup.tools.sessionManagerTitle")}
+          detail={execPlugin.installed ? (execPlugin.version ?? t("servers.setup.tools.installed")) : t("servers.setup.tools.sessionManagerDetail")}
+          action={
+            <InstallToolButton s={s} dependency="session-manager-plugin" name="session-manager-plugin" label={t("servers.setup.tools.sessionManagerTitle")} />
+          }
+        />
+      )}
     </>
   );
 }

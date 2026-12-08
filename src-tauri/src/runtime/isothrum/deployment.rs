@@ -125,10 +125,10 @@ impl Deployment {
         Deployment::new(home, dir, id, (out, Format::Terraform, Form::Generated(target)), Site::Server(place))
     }
 
-    /// Lab `id`, installed in `dir`, in the account `place`, its module the one generated for
-    /// `runtime` on `cloud` (a container lab is `cloud-docker`, a VM lab `cloud-vm`).
-    pub(crate) fn in_cloud(home: &Path, dir: &Path, id: &str, (runtime, cloud): (Runtime, &str), place: CloudPlace) -> Result<Self> {
-        let (out, target) = lab::terraform(dir, runtime, cloud);
+    /// Lab `id`, installed in `dir`, in the account `place`, its module the one generated in
+    /// `form` on `cloud` (`cloud-docker`, `cloud-vm` or `cloud-container`).
+    pub(crate) fn in_cloud(home: &Path, dir: &Path, id: &str, (form, cloud): (lab::CloudForm, &str), place: CloudPlace) -> Result<Self> {
+        let (out, target) = lab::cloud_module(dir, form, cloud);
         Deployment::new(home, dir, id, (out, Format::Terraform, Form::Generated(target)), Site::Cloud(place))
     }
 
@@ -430,7 +430,7 @@ impl Deployment {
     pub(super) fn described(&self) -> Result<super::described::Described> {
         use super::described::{Described, Form as Of};
         match self.form {
-            Form::Generated(lab::Target::Docker | lab::Target::CloudDocker) => Described::of(&self.dir, Of::Containers),
+            Form::Generated(lab::Target::Docker | lab::Target::CloudDocker | lab::Target::CloudContainer) => Described::of(&self.dir, Of::Containers),
             Form::Generated(_) => Described::of(&self.dir, Of::Vms),
             Form::Own => Ok(Described::default()),
         }
@@ -439,14 +439,16 @@ impl Deployment {
     /// The lab's checks: here and on ESXi, the check runners its spec declares
     /// ([`Deployment::lab_check`]); on a server, each runner its module's `checks` output names,
     /// run in its machine by the runner's `exec` over SSH ([`Deployment::module_check`]); in a
-    /// cloud account, a cloud-services lab's pages, and none yet for a module Isoloom generates
-    /// (the runner runs no command in a Terraform module's VMs there).
+    /// cloud account, on the container service, the same through the cloud's exec (ECS Exec on
+    /// AWS); a cloud-services lab's pages; and none yet for the cloud VMs Isoloom generates (the
+    /// runner runs no command in a Terraform module's VMs there).
     pub(crate) async fn check(&self) -> Result<Check> {
         match (&self.site, self.form) {
             (Site::Here | Site::Esxi(_), _) => self.lab_check().await,
             (Site::Server(_), _) => self.module_check(&RunOptions::new()).await,
             #[cfg(feature = "cloud-services")]
             (Site::Cloud(_), Form::Own) => self.own_check().await,
+            (Site::Cloud(_), Form::Generated(lab::Target::CloudContainer)) => self.module_check(&RunOptions::new()).await,
             (Site::Cloud(_), _) => Ok(Check::default()),
         }
     }
@@ -529,7 +531,13 @@ impl Deployment {
     }
 
     /// [`Deployment::in_cloud`], on a runner built from `config`.
-    pub(crate) fn in_cloud_with(config: isothrum_runner::RunnerConfig, dir: &Path, id: &str, module: (Runtime, &str), place: CloudPlace) -> Result<Self> {
+    pub(crate) fn in_cloud_with(
+        config: isothrum_runner::RunnerConfig,
+        dir: &Path,
+        id: &str,
+        module: (lab::CloudForm, &str),
+        place: CloudPlace,
+    ) -> Result<Self> {
         let home = config.home.clone();
         crate::testing::service::serve_home(config);
         Deployment::in_cloud(&home, dir, id, module, place)
@@ -583,7 +591,7 @@ mod tests {
         let dir = home.join("lab");
         let values = [("CTF_LAUNCH_TOKEN".to_owned(), "t0k".to_owned()), ("CTF_FLAG_MAIN".to_owned(), "flag{s}".to_owned())];
         let server = Deployment::on_server(&home, &dir, "web", Runtime::Vm, ServerPlace::default()).unwrap();
-        let cloud = Deployment::in_cloud(&home, &dir, "web", (Runtime::Docker, "aws"), CloudPlace::default()).unwrap();
+        let cloud = Deployment::in_cloud(&home, &dir, "web", (crate::runtime::lab::CloudForm::OneVm, "aws"), CloudPlace::default()).unwrap();
         let esxi = Deployment::on_esxi(&home, &dir, "web", EsxiPlace::from_env("esxi", "ESXi", &[])).unwrap();
         crate::runtime::launch_values::keep("cyberctf-web", &values);
         crate::runtime::launch_values::restart();

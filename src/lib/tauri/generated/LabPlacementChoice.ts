@@ -23,6 +23,10 @@ provider: Provider | null,
  */
 perMachineVm: boolean, 
 /**
+ * A container lab on a cloud account's container service rather than on cloud VMs.
+ */
+containerService: boolean, 
+/**
  * The container engine of a container lab here.
  */
 engine: DockerEngine | null, 

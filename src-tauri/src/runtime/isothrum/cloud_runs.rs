@@ -75,7 +75,8 @@ impl CloudPlace {
         secrets
     }
 
-    /// The module's plain values: the region, the firewall CIDR, and a chosen AWS CLI profile.
+    /// The module's plain values: the region, the firewall CIDR, a chosen AWS CLI profile, and a
+    /// Google Cloud account's labs project (Isoloom's module makes a project of its own without it).
     fn values(&self) -> Vec<(String, String)> {
         let mut params = Vec::new();
         if let Some(region) = &self.region {
@@ -86,6 +87,9 @@ impl CloudPlace {
         }
         if let Some((_, profile)) = self.tf_env.iter().find(|(k, _)| k == "AWS_PROFILE") {
             params.push(("AWS_PROFILE".to_owned(), profile.clone()));
+        }
+        if let Some(project) = &self.project {
+            params.push(("project".to_owned(), project.clone()));
         }
         params
     }

@@ -5,6 +5,7 @@
 
 mod attack_box;
 mod cli_lab;
+mod cloud_lab;
 mod corpus_docker;
 mod docker_lab;
 mod flag_contract;
@@ -207,10 +208,13 @@ mod teardown {
 mod app_root {
 
     /// The files whose scenario keeps its app in the system's place, each with why.
-    const KEEPS_THE_SYSTEMS_PLACE: &[(&str, &str)] = &[(
-        "attack_box.rs",
-        "its AWS scenario: past its cap the cloud lab still bills, and its run's state, which destroys it, must outlive the scenario's folder",
-    )];
+    const KEEPS_THE_SYSTEMS_PLACE: &[(&str, &str)] = &[
+        (
+            "attack_box.rs",
+            "its AWS scenario: past its cap the cloud lab still bills, and its run's state, which destroys it, must outlive the scenario's folder",
+        ),
+        ("cloud_lab.rs", "past its cap the cloud lab still bills, and its run's state, which destroys it, must outlive the scenario's folder"),
+    ];
 
     /// What `code` runs before its unit tests (`mod tests`, last in a file).
     fn outside_unit_tests(code: &str) -> &str {

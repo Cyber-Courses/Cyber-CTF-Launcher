@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://www.isoloom.com/schema/v1.json
+# One Linux VM serving a page, for the integration tests' cloud tier: the run puts each OS a
+# cloud offers on it (CYBERCTF_TEST_CLOUD_OS), so one lab covers every image. Its set-up script
+# works on Debian, Ubuntu and the Red Hat family alike.
+version: 1
+name: cloud-os
+
+networks:
+  app: { cidr: 10.81.0.0/24, internet: true }
+
+machines:
+  web:
+    os: debian@12
+    networks: { app: 10 }
+    ports: { web: { port: 80, protocol: http, publish: 8080 } }
+    app:
+      steps: [{ run: provision/web.sh }]

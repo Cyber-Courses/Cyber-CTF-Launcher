@@ -91,7 +91,8 @@ export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) =>
    * way by the backend's one rule (`labPlacement`: for a lab never started, a VM lab on the saved
    * hypervisor or the first ready one, else the default server; a container lab here). `vm` runs a VM lab here on that hypervisor (none: the rule's),
    * or a container lab with VM recipes as one VM per machine there (`perMachine`; a cloud
-   * account's cloud-vm form with no hypervisor). The launch sends the rule's answer as it is.
+   * account's cloud-vm form with no hypervisor), or on a cloud account's container service
+   * (`service`, cloud-container). The launch sends the rule's answer as it is.
    * A cloud lab runs only on the cloud account `host` (never one picked implicitly: it costs).
    * `chosenPorts` = the host ports for a container lab here, already chosen ("Where should it run?").
    */
@@ -119,7 +120,14 @@ export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) =>
       await operate(
         lab,
         "launch",
-        localLaunch(lab, { host, vmProvider: vm?.provider ?? asked ?? undefined, ports, perMachineVm: vm?.perMachine ?? false, engine: here?.engine }),
+        localLaunch(lab, {
+          host,
+          vmProvider: vm?.provider ?? asked ?? undefined,
+          ports,
+          perMachineVm: vm?.perMachine ?? false,
+          containerService: vm?.service ?? false,
+          engine: here?.engine,
+        }),
       );
     },
     [operate],

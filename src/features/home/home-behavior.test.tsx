@@ -184,7 +184,15 @@ describe("HomeScreen", () => {
     await flush(50);
     const asked = calls.find((c) => c.cmd === "lab_placement");
     expect(asked?.args?.id).toBe("lab-kube");
-    expect(asked?.args?.choice).toEqual({ here: true, host: null, provider: "qemu", perMachineVm: true, engine: null, defaultPorts: null });
+    expect(asked?.args?.choice).toEqual({
+      here: true,
+      host: null,
+      provider: "qemu",
+      perMachineVm: true,
+      containerService: false,
+      engine: null,
+      defaultPorts: null,
+    });
     expect(commands(calls)).toContain("lab_launch");
   });
 });
