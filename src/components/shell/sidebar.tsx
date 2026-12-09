@@ -154,12 +154,15 @@ const NavItem = memo(function NavItem({
   );
 });
 
-/** The same entry: its lab and what it is doing (a new object on each list rebuild). */
+/** The same entry: its lab, whether it runs, and what it is doing (a new object on each list
+ *  rebuild). Regression: `runs` left out kept a lab listed before its status was read (one on a
+ *  server, seen up by the scan) on "status unknown" after the read said it runs. */
 const sameActiveLab = (a: { lab: ActiveLab; onNavigate: unknown }, b: { lab: ActiveLab; onNavigate: unknown }) =>
   a.onNavigate === b.onNavigate &&
   a.lab.id === b.lab.id &&
   a.lab.slug === b.lab.slug &&
   a.lab.title === b.lab.title &&
+  a.lab.runs === b.lab.runs &&
   a.lab.op?.op === b.lab.op?.op &&
   a.lab.op?.machine === b.lab.op?.machine &&
   a.lab.op?.step === b.lab.op?.step;
