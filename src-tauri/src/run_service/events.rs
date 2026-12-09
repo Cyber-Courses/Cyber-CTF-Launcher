@@ -82,7 +82,7 @@ pub enum RunEvent {
         /// Why it couldn't be read.
         error: Option<Wire>,
     },
-    /// The labs the scan of this machine sees up (Docker, the hypervisors), told when that
+    /// The labs the runner records up, on this machine, a server or a cloud, told when that
     /// changed: which labs started or went down outside the app, never whether one runs (its
     /// status says).
     Running {
