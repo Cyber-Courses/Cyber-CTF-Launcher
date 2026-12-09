@@ -109,6 +109,17 @@
       "headlessNote": "ツールとシェルのみ。最小のセットアップです。",
       "desktop": "デスクトップ",
       "desktopNote": "Kali の XFCE デスクトップ。ダウンロードが約 1 GB、ディスクが約 3 GB 増え、VM にはメモリ 4 GB と CPU 2 個が必要です。"
+    },
+    "size": {
+      "title": "攻撃マシンのサイズ",
+      "description": "CPU、メモリ、攻撃VMの場合はディスク。空欄のままにすると既定値になります（VMのディスクは40 GB、デスクトップはメモリ4 GBとCPU 2、それ以外はハイパーバイザーまたはDockerの既定値）。これから追加するマシンに適用されます。",
+      "cpus": "CPU",
+      "memory": "メモリ",
+      "disk": "ディスク（VM）",
+      "auto": "既定",
+      "save": "保存",
+      "range": "{lo}〜{hi}",
+      "invalid": "整数のみ：CPU {cpus}、メモリ {memory} GB、ディスク {disk} GB。"
     }
   },
   "hypervisor": {

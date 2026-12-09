@@ -109,6 +109,17 @@
       "headlessNote": "Nur Werkzeuge und eine Shell: die kleinste Einrichtung.",
       "desktop": "Desktop",
       "desktopNote": "Kalis XFCE-Desktop: etwa 1 GB mehr Download, 3 GB mehr auf ihrer Festplatte sowie 4 GB Arbeitsspeicher und 2 CPUs für die VM."
+    },
+    "size": {
+      "title": "Größe der Angriffsmaschine",
+      "description": "Ihre CPUs, ihr Arbeitsspeicher und bei einer Angriffs-VM ihre Festplatte. Lass ein Feld leer, um den Standard zu behalten: 40 GB Festplatte bei einer VM, 4 GB Arbeitsspeicher und 2 CPUs mit Desktop, sonst den Standard des Hypervisors oder von Docker. Gilt für ab jetzt hinzugefügte Maschinen.",
+      "cpus": "CPUs",
+      "memory": "Arbeitsspeicher",
+      "disk": "Festplatte (VM)",
+      "auto": "Standard",
+      "save": "Speichern",
+      "range": "{lo} bis {hi}",
+      "invalid": "Nur ganze Zahlen: CPUs {cpus}, Arbeitsspeicher {memory} GB, Festplatte {disk} GB."
     }
   },
   "hypervisor": {

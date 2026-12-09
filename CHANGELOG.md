@@ -8,6 +8,11 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Added
 
+- **Size the attack box yourself**: Settings → Labs → Attack box size sets its CPUs, its memory
+  and, for an attack VM, its disk. A field left empty keeps the box's own size (a VM's 40 GB disk,
+  the desktop's 4 GB of memory and 2 CPUs). It applies to boxes added from then on: take the box
+  out of a lab and add it again to resize it.
+
 - **A System theme**: Settings → Appearance → Theme → System follows your computer's light or
   dark mode, and switches with it.
 

@@ -1,4 +1,4 @@
-import type { Change, DockerEngine, PortMode, Provider, TestRecord, VmForm } from "@/lib/tauri";
+import type { BoxSize, Change, DockerEngine, PortMode, Provider, TestRecord, VmForm } from "@/lib/tauri";
 import { IMAGE_PATTERN } from "@/lib/tauri/generated/Patterns";
 import { translate } from "@/lib/i18n";
 import { changeSettings, settingsNow } from "@/lib/settings-store";
@@ -180,6 +180,19 @@ export const setAttackShellSystem = (on: boolean) => {
  *  else stays headless (the default: a shell is enough, and the desktop is a larger set-up). A
  *  container box gets its desktop from its image instead (`DESKTOP_ATTACK_IMAGE`). */
 export const getAttackDesktop = (): boolean => settingsNow().attackDesktop;
+
+/** The attack box's size the learner gave (each part null: the box's own). */
+export const getAttackSize = (): BoxSize => settingsNow().attackSize;
+
+/** Saves the attack box's size, for boxes added from now on; the core refuses one outside what a
+ *  box may be given. */
+export const setAttackSize = (size: BoxSize) => {
+  changeSettings({ setting: "attackSize", value: size });
+};
+
+/** What each part of the box's size may be (the core's `attack_box::{CPUS, MEMORY_MB,
+ *  DISK_GB_RANGE}`): memory and disk in GB here. */
+export const BOX_SIZE_BOUNDS = { cpus: [1, 32], memoryGb: [1, 128], diskGb: [30, 2048] } as const;
 
 export const setAttackDesktop = (on: boolean) => {
   changeSettings({ setting: "attackDesktop", value: on });

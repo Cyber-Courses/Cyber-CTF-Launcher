@@ -109,6 +109,17 @@
       "headlessNote": "Tools and a shell only: the smallest set-up.",
       "desktop": "Desktop",
       "desktopNote": "Kali's XFCE desktop: about 1 GB more to download, 3 GB more on its disk, and 4 GB of memory and 2 CPUs for the VM."
+    },
+    "size": {
+      "title": "Attack box size",
+      "description": "Its CPUs, memory and, for an attack VM, its disk. Leave a field empty to keep the box's own: a VM's 40 GB disk, the desktop's 4 GB of memory and 2 CPUs, else the default of the hypervisor or Docker. Applies to boxes added from now on.",
+      "cpus": "CPUs",
+      "memory": "Memory",
+      "disk": "Disk (VM)",
+      "auto": "Default",
+      "save": "Save",
+      "range": "{lo} to {hi}",
+      "invalid": "Whole numbers only: CPUs {cpus}, memory {memory} GB, disk {disk} GB."
     }
   },
   "hypervisor": {

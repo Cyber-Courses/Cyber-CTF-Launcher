@@ -558,8 +558,10 @@ async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: AttachPick, 
     let run = crate::runtime::attack_box::reachable(dirs, &dir, id, runtime).await?;
     let mut line = move |l: String| log(l);
     let image = image.unwrap_or_else(|| attack_box::default_image().to_owned());
+    // The size the learner gave the box in Settings (unreadable: the box's own).
+    let size = crate::settings::settings_get(dirs).map(|s| s.attack_size).unwrap_or_default();
     // The runner records the image its attach pulls (Storage cleans it).
-    Box::pin(run.add(env.ctx, dirs, attack_box::Pick { image: &image, desktop, network: network.as_deref() }, &mut line)).await
+    Box::pin(run.add(env.ctx, dirs, attack_box::Pick { image: &image, desktop, network: network.as_deref(), size }, &mut line)).await
 }
 
 /// Takes the attack box back out of running lab `id`, leaving the rest of the lab up.

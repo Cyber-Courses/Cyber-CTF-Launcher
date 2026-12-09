@@ -109,6 +109,17 @@
       "headlessNote": "Les outils et un shell seulement : l'installation la plus légère.",
       "desktop": "Bureau",
       "desktopNote": "Le bureau XFCE de Kali : environ 1 Go de plus à télécharger, 3 Go de plus sur son disque, et 4 Go de mémoire et 2 processeurs pour la VM."
+    },
+    "size": {
+      "title": "Taille de la machine d'attaque",
+      "description": "Ses CPU, sa mémoire et, pour une VM d'attaque, son disque. Laissez un champ vide pour garder la valeur par défaut : 40 Go de disque pour une VM, 4 Go de mémoire et 2 CPU pour le bureau, sinon la valeur de l'hyperviseur ou de Docker. S'applique aux machines ajoutées à partir de maintenant.",
+      "cpus": "CPU",
+      "memory": "Mémoire",
+      "disk": "Disque (VM)",
+      "auto": "Par défaut",
+      "save": "Enregistrer",
+      "range": "{lo} à {hi}",
+      "invalid": "Nombres entiers uniquement : CPU {cpus}, mémoire {memory} Go, disque {disk} Go."
     }
   },
   "hypervisor": {
