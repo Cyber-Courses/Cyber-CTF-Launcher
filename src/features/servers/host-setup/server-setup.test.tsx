@@ -352,6 +352,57 @@ describe("the test VM step, after the connection test", () => {
     expect(handlers.onDone).toHaveBeenCalled();
   });
 
+  it("says Done only once the test ended: while it runs, Close leaves it running", async () => {
+    let end = () => {};
+    installTauri({
+      server_selftest: (a) => {
+        stream(a, { step: "connect", label: "Reach the host", state: "ok", detail: "esxi" });
+        return new Promise<null>((resolve) => {
+          end = () => {
+            resolve(null);
+          };
+        });
+      },
+      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
+    });
+    const user = userEvent.setup();
+    const handlers = await renderSetup(editing({ provider: "vmware_esxi", host: "10.0.4.12", username: "root", datastore: "datastore1" }));
+    await go(user, /^continue$/i);
+    await go(user, /save and test/i);
+    await go(user, /^continue$/i);
+    expect(heading()).toBe("Test VM");
+    expect(screen.queryByRole("button", { name: /^\s*done$/i })).toBeNull();
+    expect(button(/run again/i).hasAttribute("disabled")).toBe(true);
+    end();
+    await flush();
+    expect(screen.queryByRole("button", { name: /keeps running/i })).toBeNull();
+    await go(user, /^\s*done$/i);
+    expect(handlers.onDone).toHaveBeenCalled();
+  });
+
+  it("leaves a running test with Close", async () => {
+    let end = () => {};
+    installTauri({
+      server_selftest: () =>
+        new Promise<null>((resolve) => {
+          end = () => {
+            resolve(null);
+          };
+        }),
+    });
+    const user = userEvent.setup();
+    const handlers = await renderSetup(editing({}));
+    await go(user, /^continue$/i);
+    await go(user, /^continue$/i);
+    await go(user, /save and test/i);
+    await go(user, /^continue$/i);
+    await go(user, /close, the test keeps running/i);
+    expect(handlers.onDone).toHaveBeenCalled();
+    // The run on the server ends on its own; the next test starts a new one.
+    end();
+    await flush();
+  });
+
   it("goes on to no test VM while the connection test fails, and can finish without it", async () => {
     const calls = installTauri({ server_test: () => ({ ok: false, reachable: true, authenticated: false, latencyMs: 4, message: "rejected", checks: [] }) });
     const user = userEvent.setup();

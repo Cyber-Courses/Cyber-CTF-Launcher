@@ -360,7 +360,8 @@
     "vmTest": {
       "title": "Test VM",
       "description": "Now a real test lab on the server, run the way a lab is: one small VM on its own network, then removed. It takes a few minutes.",
-      "again": "Run again"
+      "again": "Run again",
+      "closeRunning": "Close, the test keeps running"
     },
     "trust": {
       "title": "Confirm this server's identity",

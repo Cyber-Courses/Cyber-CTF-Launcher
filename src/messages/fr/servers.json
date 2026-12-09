@@ -360,7 +360,8 @@
     "vmTest": {
       "title": "VM de test",
       "description": "Maintenant un vrai lab de test sur le serveur, lancé comme un lab : une petite VM sur son propre réseau, puis supprimée. Cela prend quelques minutes.",
-      "again": "Relancer"
+      "again": "Relancer",
+      "closeRunning": "Fermer, le test continue"
     },
     "trust": {
       "title": "Confirmez l'identité de ce serveur",
