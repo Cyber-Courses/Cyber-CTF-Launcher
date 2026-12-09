@@ -26,6 +26,7 @@
     "account": "Account",
     "appearance": "Appearance",
     "labs": "Labs",
+    "attackBox": "Attack box",
     "maintenance": "Maintenance",
     "about": "About"
   },
@@ -249,5 +250,11 @@
       "RefusePrivilegedLabs": "Labs with privileged machines"
     },
     "installsOff": "Your organization turned off one-click tool installs and removals on this computer (DisableToolInstalls). Do it yourself, or ask your IT team."
+  },
+  "attackBoxTab": {
+    "title": "Attack box",
+    "description": "Your toolbox on each lab's network: its shared folder, when it starts, its size and where its shell opens. Saved on this computer only.",
+    "containers": "The box beside a container lab.",
+    "vms": "The box beside a VM lab."
   }
 }

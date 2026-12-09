@@ -26,6 +26,7 @@
     "account": "Cuenta",
     "appearance": "Apariencia",
     "labs": "Labs",
+    "attackBox": "Máquina de ataque",
     "maintenance": "Mantenimiento",
     "about": "Acerca de"
   },
@@ -249,5 +250,11 @@
       "RefusePrivilegedLabs": "Labs con máquinas privilegiadas"
     },
     "installsOff": "Tu organización desactivó la instalación y eliminación de herramientas con un clic en este equipo (DisableToolInstalls). Hazlo tú mismo o pide ayuda a tu equipo de TI."
+  },
+  "attackBoxTab": {
+    "title": "Máquina de ataque",
+    "description": "Tu caja de herramientas en la red de cada lab: su carpeta compartida, cuándo arranca, su tamaño y dónde se abre su shell. Guardado solo en este equipo.",
+    "containers": "La máquina junto a un lab en contenedores.",
+    "vms": "La máquina junto a un lab en VM."
   }
 }
