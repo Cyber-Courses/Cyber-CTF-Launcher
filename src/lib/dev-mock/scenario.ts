@@ -126,7 +126,7 @@ function localProviders({ os, fresh }: Pick<Scenario, "os" | "fresh">) {
   return [p("virtualbox"), p("vmware_desktop", "vagrant-vmware-desktop"), p("utm", "vagrant_utm"), p("parallels", "vagrant-parallels")];
 }
 
-const PKG_MANAGER: Record<Scenario["os"], string> = { windows: "winget", linux: "apt", macos: "brew" };
+const PKG_MANAGER: Record<Scenario["os"], string> = { windows: "winget", linux: "apt", macos: "Homebrew" };
 
 /** On an Apple Silicon Mac VirtualBox can't run, so a ready machine there has UTM instead. */
 function onAppleSilicon(p: ProviderStatus): ProviderStatus {

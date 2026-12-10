@@ -17,15 +17,15 @@ test.describe("server setup", () => {
     await app.nav("Servers").click();
     const [setup] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Add server" }).click()]);
 
-    await expect(stepOf(setup)).toHaveText("Step 1 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 1 of 7");
     await expect(setup.getByRole("radio", { name: /^Proxmox/ })).toHaveAttribute("aria-checked", "true");
     await button(setup, "Continue").click();
-    await expect(stepOf(setup)).toHaveText("Step 2 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 2 of 7");
     await expect(setup.getByText("Terraform", { exact: true })).toBeVisible();
     await button(setup, "Continue").click();
 
     // The server: Continue waits for its address.
-    await expect(stepOf(setup)).toHaveText("Step 3 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 3 of 7");
     await expect(setup.getByRole("heading", { level: 2, name: "Your Proxmox server" })).toBeVisible();
     const next = button(setup, "Continue");
     await expect(next).toBeDisabled();
@@ -36,7 +36,7 @@ test.describe("server setup", () => {
 
     // How the launcher signs in (an SSH key first): with a password, Continue waits for the user
     // and the password.
-    await expect(stepOf(setup)).toHaveText("Step 4 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 4 of 7");
     await expect(setup.getByRole("heading", { level: 2, name: "Connect to Proxmox" })).toBeVisible();
     await expect(setup.getByRole("radio", { name: "SSH key" })).toHaveAttribute("aria-checked", "true");
     await setup.getByRole("radio", { name: "Password" }).click();
@@ -49,16 +49,16 @@ test.describe("server setup", () => {
 
     // Placement, read from the node (another bridge picked), then Back: the sign-in and the
     // server are as typed.
-    await expect(stepOf(setup)).toHaveText("Step 5 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 5 of 7");
     const bridge = setup.getByRole("combobox", { name: /^Bridge/ });
     await bridge.selectOption("vmbr0");
     await button(setup, "Back").click();
-    await expect(stepOf(setup)).toHaveText("Step 4 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 4 of 7");
     await expect(setup.getByRole("radio", { name: "Password" })).toHaveAttribute("aria-checked", "true");
     await expect(field(setup, "Username")).toHaveValue("root");
     await expect(field(setup, "Password")).toHaveValue("s3cret");
     await button(setup, "Back").click();
-    await expect(stepOf(setup)).toHaveText("Step 3 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 3 of 7");
     await expect(field(setup, "Name")).toHaveValue("garage-pve");
     await expect(field(setup, "Host")).toHaveValue("https://10.0.0.5:8006");
     await button(setup, "Continue").click();
@@ -69,7 +69,7 @@ test.describe("server setup", () => {
     // and the step stays.
     await button(setup, "Save and test").click();
     await expect(setup.getByText("host must be a hostname or IP address, without https:// or a path")).toBeVisible();
-    await expect(stepOf(setup)).toHaveText("Step 5 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 5 of 7");
     await button(setup, "Back").click();
     await button(setup, "Back").click();
     await field(setup, "Host").fill("10.0.0.5");
@@ -83,10 +83,12 @@ test.describe("server setup", () => {
     await button(setup, "Save and test").click();
 
     // Saved and tested.
-    await expect(stepOf(setup)).toHaveText("Step 6 of 6");
+    await expect(stepOf(setup)).toHaveText("Step 6 of 7");
     await expect(setup.getByRole("heading", { level: 1, name: "garage-pve connected" })).toBeVisible();
     await expect(setup.getByText(/^Connected/)).toBeVisible();
-    await expect(button(setup, "Done")).toBeVisible();
+    // Both server setups end on a Test VM step: Continue runs it, or the setup finishes without it.
+    await expect(button(setup, "Continue")).toBeEnabled();
+    await expect(button(setup, "Finish without it")).toBeVisible();
 
     // The main window heard about it and lists the new host.
     await expect(app.main.getByText("garage-pve", { exact: true })).toBeVisible();
@@ -99,10 +101,10 @@ test.describe("server setup", () => {
       .getByRole("radio", { name: /^VMware ESXi/ })
       .click();
     await app.button("Continue").click();
-    await expect(stepOf(page)).toHaveText("Step 2 of 6");
+    await expect(stepOf(page)).toHaveText("Step 2 of 7");
     await expect(app.main).toContainText("Vagrant plugin for ESXi");
     await app.button("Continue").click();
-    await expect(stepOf(page)).toHaveText("Step 3 of 6");
+    await expect(stepOf(page)).toHaveText("Step 3 of 7");
     await expect(app.main).toContainText("Get it one of these ways");
     await expect(app.button("Continue")).toBeDisabled();
     await app.button("Back").click();
@@ -119,7 +121,9 @@ test.describe("cloud setup", () => {
     await openApp(page);
     await app.nav("Cloud").click();
     await expect(app.title).toHaveText("Cloud");
-    const [setup] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Set up cloud provider" }).click()]);
+    // Under the accounts, the providers not connected yet, then any other: the setup's own choice.
+    const connect = app.main.getByRole("region", { name: "Connect a cloud provider" });
+    const [setup] = await Promise.all([context.waitForEvent("page"), connect.getByRole("button", { name: "Other provider…" }).click()]);
 
     await expect(stepOf(setup)).toHaveText("Step 1 of 6");
     await expect(setup.getByRole("radio", { name: /^AWS/ })).toHaveAttribute("aria-checked", "true");
