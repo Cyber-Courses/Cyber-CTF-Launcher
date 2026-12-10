@@ -1,11 +1,9 @@
 //! The Docker-compatible engines, as isothrum-machine finds them ([`isothrum_machine::docker`]),
 //! in the launcher's errors; and switching or starting one the way the player would.
 
-use std::time::Duration;
-
 use isothrum_machine::HostOs;
 pub use isothrum_machine::docker::{Engine, EngineStatus};
-use isothrum_machine::docker::{NoAnswer, START_POLL, START_TRIES, StartFailed};
+use isothrum_machine::docker::{NoAnswer, START_POLL, START_WAIT, StartFailed};
 use isothrum_machine::install::{run_steps, step};
 use tokio::time::Instant;
 
@@ -102,10 +100,6 @@ async fn start_desktop_on_linux(cx: &isothrum_machine::Context, kvm_refused: boo
     }
     Err(failed(StartFailed::NoAnswer { engine, waited: started.elapsed(), last }))
 }
-
-/// How long a started engine is waited for: isothrum-machine's asks ([`START_TRIES`],
-/// [`START_POLL`] apart), however long each takes.
-const START_WAIT: Duration = START_POLL.saturating_mul(START_TRIES);
 
 /// Why `engine` (its name) wasn't started, in the player's words.
 fn start_failed(engine: &str, failed: StartFailed) -> Error {
