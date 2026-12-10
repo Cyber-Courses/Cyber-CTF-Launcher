@@ -53,7 +53,7 @@
 #   CYBERCTF_TEST_PVE_ENDPOINT, _TOKEN_ID, _TOKEN_SECRET, _NODE, _BRIDGE, _RUNNER_HOME (and _JUMP
 #                                    when the lab bridge is internal to the node): server-lab-proxmox
 #   CYBERCTF_TEST_ESXI_HOST, _PASSWORD (and _DATASTORE, _NETWORK): the ESXi host of server-lab-esxi
-#   CYBERCTF_TEST_XCPNG_HOST, _PASSWORD (and _SR, _NETWORK): the XCP-ng host of server-lab-xcp-ng-connection
+#   CYBERCTF_TEST_XCPNG_HOST, _PASSWORD (and _SR, _NETWORK): the XCP-ng host of server-xcpng-connection
 #   ONLY, SKIP, STRICT               as every suite runner (scripts/lib/suite.sh)
 #
 # Old names still read, while the workspace's test rig sets them (remove once it has moved):
@@ -652,7 +652,7 @@ if in_tier server; then
   needs=$(unset_of CYBERCTF_TEST_XCPNG_HOST CYBERCTF_TEST_XCPNG_PASSWORD)
   NOT_HERE=""
   [ -z "$needs" ] || NOT_HERE="not set: $needs"
-  scenario server-lab-xcp-ng-connection "" xcp-ng "$XCPNG_CONNECTION"
+  scenario server-xcpng-connection "" xcp-ng "$XCPNG_CONNECTION"
 fi
 
 if [ -n "$LISTING" ]; then

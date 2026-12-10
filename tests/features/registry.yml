@@ -3072,7 +3072,7 @@ areas:
             - src-tauri/src/runtime/lab/vars.rs > xcpng_vars_are_its_modules_with_the_certificate_always_checked
             - src/features/servers/host-setup/setup-model.test.ts > walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in
           integration:
-            - server-lab-xcp-ng-connection
+            - server-xcpng-connection
         gaps:
           unit: the wizard's XCP-ng screens are covered by the shared server tests only
           web: no spec walks the XCP-ng variant
