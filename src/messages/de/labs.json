@@ -217,7 +217,7 @@
     "emptyDescription": "Veröffentlichte Labs erscheinen hier, bereit für diesen Rechner.",
     "noMatchTitle": "Keine passenden Labs",
     "noMatchDescription": "Nichts passt zu diesen Filtern. Versuche eine andere Suche oder entferne einen Filter.",
-    "runningNow": "Läuft gerade",
+    "runningNow": "Gerade aktiv",
     "labCount": {
       "one": "{count} Lab",
       "other": "{count} Labs"

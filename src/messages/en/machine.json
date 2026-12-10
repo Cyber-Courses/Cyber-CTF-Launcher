@@ -95,7 +95,7 @@
     "description": "Install a container engine or a hypervisor to run labs on this machine."
   },
   "running": {
-    "title": "Running now",
+    "title": "Active now",
     "inUse": "{size} in use",
     "empty": "Nothing running.",
     "readFailed": "Couldn't read what runs on this machine ({why}).",

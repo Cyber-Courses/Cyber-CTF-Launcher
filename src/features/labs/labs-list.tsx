@@ -193,7 +193,7 @@ export function LabsCatalogue({ labs, filtered, running, rest, ctx }: { labs: La
 /** A lab running here that the catalogue doesn't list: its id made readable, so a running lab
  *  never vanishes from the Overview. Why there are no details depends on the catalogue: while it
  *  can't be reached, any lab is unlisted; once it is loaded, an unlisted lab is one installed
- *  outside it (imported from a folder), which Machine > Running now stops. */
+ *  outside it (imported from a folder), which Machine > Active now stops. */
 export function UnlistedRunningRow({ id, title, imported = false }: { id: string; title?: string; imported?: boolean }) {
   const t = useT();
   return (
@@ -211,7 +211,7 @@ export function UnlistedRunningRow({ id, title, imported = false }: { id: string
   );
 }
 
-/** The labs running here, by id, as their own "Running now" panel: while the catalogue can't be
+/** The labs running here, by id, as their own "Active now" panel: while the catalogue can't be
  *  read (titled from the one last loaded, when there is one). */
 export function UnlistedRunning({ ids, labs = null }: { ids: string[]; labs?: Lab[] | null }) {
   const t = useT();

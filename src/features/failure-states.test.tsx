@@ -99,7 +99,7 @@ afterEach(() => vi.restoreAllMocks());
 async function overviewRunningOne(title: string) {
   render(<HomeScreen report={readyReport()} auth={signedIn} onNavigate={vi.fn()} />);
   await flush(80);
-  expect(document.body.textContent).toContain("1 lab running on this machine.");
+  expect(document.body.textContent).toContain("1 lab active on this machine.");
   expect(screen.getByText(title)).toBeTruthy();
 }
 
@@ -140,7 +140,7 @@ describe("the catalogue can't be reached while labs run", () => {
     render(<Labs loggedIn hostArch="x86_64" report={readyReport()} openLab={{ slug: null, tick: 0 }} />);
     await flush(80);
     expect(document.body.textContent).toContain("Can’t reach the lab catalogue");
-    expect(document.body.textContent).toContain("Running now");
+    expect(document.body.textContent).toContain("Active now");
     expect(document.body.textContent).toContain("lab-invoice");
   });
 });
