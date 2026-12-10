@@ -61,6 +61,8 @@ pub(crate) struct Pick<'a> {
     pub(crate) desktop: bool,
     /// The lab network the box joins (else the seat the lab declares, else its first network).
     pub(crate) network: Option<&'a str>,
+    /// Its size, as the learner gave it in Settings.
+    pub(crate) size: super::BoxSize,
 }
 
 impl Placed {
@@ -88,7 +90,7 @@ impl Placed {
         };
         let shared = self.shared_folder(dirs, log).await?;
         let scripts = ctx.scripts.scripts(dirs, log).await?;
-        let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref() })
+        let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref(), size: pick.size })
             .and_then(|()| lab::prepare(&self.dir, self.target).map(drop));
         let failed = match written {
             Err(error) => Failed { error, run_changed: false },
@@ -361,7 +363,12 @@ mod tests {
         let placed = Placed { host: Host { run, conn: Some(conn) }, dir: dir.to_path_buf(), target, vm: false };
         let dirs = AppDirs::new(Some(home), None);
         let err = placed
-            .add(&crate::testing::context(), &dirs, Pick { image: "kalilinux/kali-rolling", desktop: false, network: None }, &mut |_| {})
+            .add(
+                &crate::testing::context(),
+                &dirs,
+                Pick { image: "kalilinux/kali-rolling", desktop: false, network: None, size: super::super::BoxSize::default() },
+                &mut |_| {},
+            )
             .await
             .unwrap_err();
         assert!(err.to_string().starts_with("Your sign-in to AWS has expired"), "{err}");
@@ -396,14 +403,7 @@ mod tests {
             ))
         };
         let dir = lab("app: { image: nginx }");
-        super::super::add(
-            &dir,
-            Kind::Container { image: "kalilinux/kali-rolling" },
-            Cpu::Lab,
-            None,
-            Inside { scripts: &super::super::test_scripts(), shared: None },
-        )
-        .unwrap();
+        super::super::add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, None);
         let home = dir.join("home");
         // A runner that never reaches this host's tools: the shell is worked out, nothing runs.
         crate::testing::service::serve_silent(&home);
@@ -424,7 +424,7 @@ mod tests {
         assert_eq!(placed(&dir, &home, false).desktop_command(NAME).await.unwrap(), None, "a headless box has no screen");
         super::super::remove(&dir).unwrap();
         let desktop = Kind::ContainerDesktop { image: super::super::DESKTOP_IMAGE };
-        super::super::add(&dir, desktop, Cpu::Lab, None, Inside { scripts: &super::super::test_scripts(), shared: None }).unwrap();
+        super::super::add_for_test(&dir, desktop, None);
         lab::prepare(&dir, Target::Docker).unwrap();
         let screen = placed(&dir, &home, false).desktop_command(NAME).await.unwrap().expect("the desktop's command");
         assert!(screen.args.join(" ").ends_with(&format!(" exec -T --user {PLAYER} {NAME} cyberctf-desktop connect")), "{:?}", screen.args);
@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(placed(&dir, &home, true).desktop_command(NAME).await.unwrap(), None, "a VM box's screen is the run's");
 
         let dir = lab("os: debian@12");
-        super::super::add(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None, Inside { scripts: &super::super::test_scripts(), shared: None }).unwrap();
+        super::super::add_for_test(&dir, Kind::Vm { desktop: false }, None);
         let home = dir.join("home");
         crate::testing::service::serve_silent(&home);
         let shell = box_shell(&dir, Target::Vagrant, isothrum::Deployment::vm(&home, &dir, "t"), true).await;

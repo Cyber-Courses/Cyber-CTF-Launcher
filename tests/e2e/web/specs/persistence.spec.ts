@@ -14,6 +14,7 @@ test.describe("settings persistence", () => {
     await page.goto("/?mock&window=settings");
     await sections(page).getByRole("button", { name: "Labs" }).click();
     await radio(page, "Lab ports", "Default").click();
+    await sections(page).getByRole("button", { name: "Attack box" }).click();
     await radio(page, "Attack box image", /^Kali/).click();
     await expect(radio(page, "Attack box image", /^Kali/)).toHaveAttribute("aria-checked", "true");
     await sections(page).getByRole("button", { name: "Appearance" }).click();
@@ -29,6 +30,7 @@ test.describe("settings persistence", () => {
     await expect(page.getByRole("combobox", { name: frSettings.appearance.language })).toHaveValue("fr");
     await sections(page).getByRole("button", { name: frSettings.tabs.labs }).click();
     await expect(radio(page, frSettings.labPorts.title, frSettings.labPorts.options.default)).toHaveAttribute("aria-checked", "true");
+    await sections(page).getByRole("button", { name: frSettings.tabs.attackBox }).click();
     await expect(radio(page, frSettings.attackBox.title, /^Kali/)).toHaveAttribute("aria-checked", "true");
     await expect(radio(page, frSettings.attackBox.title, /^Cyber CTF/)).toHaveAttribute("aria-checked", "false");
 

@@ -14,6 +14,8 @@ export type Unconfirmed = {
   tls: { presented: string; pinned: string | null } | null;
   ssh: ServerIdentity["ssh"];
   sshError: string | null;
+  /** An ESXi host's: where to find its certificate's fingerprint differs. */
+  esxi?: boolean;
 };
 
 /** The question: each fingerprint in full, where to find the server's own to compare, and a
@@ -33,7 +35,7 @@ export function TrustDialog({ asking, onConfirm, onCancel }: { asking: Unconfirm
       {asking.tls && (
         <section className="mt-3" aria-label={t("servers.setup.trust.certificate")}>
           <p className="font-medium text-foreground">{t("servers.setup.trust.certificate")}</p>
-          <p className="text-[0.75rem]">{t("servers.setup.trust.certificateWhere")}</p>
+          <p className="text-[0.75rem]">{t(asking.esxi ? "servers.setup.trust.certificateWhereEsxi" : "servers.setup.trust.certificateWhere")}</p>
           {asking.tls.pinned && <Fingerprint label={t("servers.setup.trust.previous")} value={asking.tls.pinned} />}
           <Fingerprint label={t("servers.setup.trust.sha256")} value={asking.tls.presented} />
         </section>

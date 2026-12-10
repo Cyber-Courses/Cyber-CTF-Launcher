@@ -1795,6 +1795,8 @@ areas:
       - id: attack-box.image-setting
         what: Pick the container attack box's image in Settings (presets or a custom one), pinned default migrated.
         host: false
+        pages:
+          - settings:attackBox
         tests:
           unit:
             - src-tauri/src/runtime/attack_box/tests.rs > the_default_image_is_the_cyber_ctf_image_pinned_by_its_digest
@@ -1811,6 +1813,20 @@ areas:
           - container
         gaps:
           desktop: no spec starts a box on a non-default image
+
+      - id: attack-box.size-setting
+        what: Size the attack box in Settings > Attack box (CPUs, memory, a VM's disk), each part left empty keeping the box's own; a size out of bounds is refused.
+        host: false
+        pages:
+          - settings:attackBox
+        tests:
+          unit:
+            - src-tauri/src/runtime/attack_box/tests.rs > the_size_the_learner_gave_the_box_is_its_own_each_part_left_out_the_boxs
+            - src-tauri/src/runtime/attack_box/tests.rs > a_size_outside_what_a_box_may_be_given_is_refused
+            - src-tauri/src/settings/tests.rs > the_attack_box_size_is_kept_refused_outside_its_bounds_and_cleared_back_to_the_boxs
+            - src/features/settings/attack-size.test.tsx > keeps the box's own size by default, saves the parts given, and refuses one out of bounds
+        gaps:
+          desktop: no spec starts a box at a size given in Settings
 
       - id: attack-box.shell-window
         what: Open attacker shell opens a terminal window (xterm.js over a pseudo-terminal) into the box; type, resize, reconnect, close.

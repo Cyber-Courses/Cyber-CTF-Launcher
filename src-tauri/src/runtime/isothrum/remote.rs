@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use isothrum_client::proto::{Command, OpOptions, Target};
-use isothrum_client::{Client, ClientError, Followed, HeldConsole, Pool};
+use isothrum_client::{Client, ClientError, Followed, HeldConsole, Pool, ShellInto};
 use isothrum_runner::{ErrorReport, EventKind, Format, NativeConsole, RunName, RunOptions, RunRecord, ServiceEndpoint, ShellCommand, Status};
 
 use super::super::deploy_log;
@@ -269,9 +269,11 @@ impl Served {
         record(&self.home, &self.name).await
     }
 
-    /// The command that opens a console into `machine`, as account `user` when given.
-    pub(super) async fn console_command(&self, machine: &str, user: Option<&str>) -> std::result::Result<ShellCommand, Failure> {
-        call(&self.home, |client| async move { client.console_command(&self.name, Some(self.target()), machine, user).await }).await
+    /// The command that opens a console into `machine`, as account `user` when given, its tool
+    /// given `opts`' values and secrets.
+    pub(super) async fn console_command(&self, machine: &str, user: Option<&str>, opts: &RunOptions) -> std::result::Result<ShellCommand, Failure> {
+        let into = ShellInto { machine, user };
+        call(&self.home, |client| async move { client.console_command_with(&self.name, Some(self.target()), wire(opts), into).await }).await
     }
 
     /// `machine`'s graphical console, its hypervisor asked with `opts`, held (with its tunnel)

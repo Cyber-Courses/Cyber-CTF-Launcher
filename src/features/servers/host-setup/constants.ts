@@ -18,7 +18,7 @@ export const EMPTY_HOST: ServerHostInput = {
   datastore: null,
   network: null,
   node: null,
-  // Proxmox ships with a self-signed certificate.
+  // Proxmox and ESXi ship with a self-signed certificate.
   insecureTls: true,
   autoStopHours: null,
 };

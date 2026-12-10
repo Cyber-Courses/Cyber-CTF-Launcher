@@ -228,6 +228,7 @@
       "portGroup": "Groupe de ports",
       "selfSigned": "Certificat autosigné",
       "selfSignedHint": "Proxmox en utilise un par défaut. Désactivez si votre hôte a un certificat de confiance.",
+      "selfSignedHintEsxi": "ESXi en utilise un par défaut. Cyber CTF affiche les écrans de vos VM à travers lui. Désactivez si votre hôte a un certificat de confiance.",
       "reading": "Lecture des nœuds, stockages et bridges du serveur…",
       "bridgeHint": "Présélectionné : le bridge du réseau par lequel cette machine joint le serveur",
       "noAddress": "pas d'adresse",
@@ -359,7 +360,8 @@
     "vmTest": {
       "title": "VM de test",
       "description": "Maintenant un vrai lab de test sur le serveur, lancé comme un lab : une petite VM sur son propre réseau, puis supprimée. Cela prend quelques minutes.",
-      "again": "Relancer"
+      "again": "Relancer",
+      "closeRunning": "Fermer, le test continue"
     },
     "trust": {
       "title": "Confirmez l'identité de ce serveur",
@@ -368,6 +370,7 @@
       "changedBody": "Il présente une empreinte différente de celle confirmée auparavant, donc rien ne lui a été envoyé. Si vous avez réinstallé le serveur ou remplacé son certificat, comparez la nouvelle empreinte avec celle qu'affiche le serveur et confirmez-la. Sinon, annulez : quelqu'un intercepte peut-être la connexion.",
       "certificate": "Certificat TLS (auto-signé)",
       "certificateWhere": "Dans l'interface web de Proxmox : le nœud > Système > Certificats, l'empreinte du certificat. Sur le nœud : pvenode cert info.",
+      "certificateWhereEsxi": "Sur l'hôte ESXi, en SSH ou depuis sa console : openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
       "sha256": "Empreinte SHA-256",
       "previous": "Confirmée auparavant",
       "sshKeys": "Clés d'hôte SSH du nœud",

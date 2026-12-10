@@ -228,6 +228,7 @@
       "portGroup": "Port group",
       "selfSigned": "Certificado autoassinado",
       "selfSignedHint": "O Proxmox usa um por padrão. Desative se o seu host tiver um certificado confiável.",
+      "selfSignedHintEsxi": "O ESXi usa um por padrão. O Cyber CTF mostra as telas das suas VMs por meio dele. Desative se o seu host tiver um certificado confiável.",
       "reading": "Lendo os nós, armazenamentos e bridges do servidor…",
       "bridgeHint": "Pré-selecionado: a bridge da rede pela qual esta máquina alcança o servidor",
       "noAddress": "sem endereço",
@@ -359,7 +360,8 @@
     "vmTest": {
       "title": "VM de teste",
       "description": "Agora um lab de teste real no servidor, executado como um lab: uma VM pequena em sua própria rede, depois removida. Leva alguns minutos.",
-      "again": "Executar de novo"
+      "again": "Executar de novo",
+      "closeRunning": "Fechar, o teste continua"
     },
     "trust": {
       "title": "Confirme a identidade deste servidor",
@@ -368,6 +370,7 @@
       "changedBody": "Ele mostra uma impressão digital diferente da confirmada antes, então nada foi enviado a ele. Se você reinstalou o servidor ou trocou o certificado, compare a nova impressão digital com a que o servidor mostra e confirme-a. Caso contrário, cancele: alguém pode estar interceptando a conexão.",
       "certificate": "Certificado TLS (autoassinado)",
       "certificateWhere": "Na interface web do Proxmox: o nó > Sistema > Certificados, a impressão digital do certificado. No nó: pvenode cert info.",
+      "certificateWhereEsxi": "No host ESXi, por SSH ou pelo console: openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
       "sha256": "Impressão digital SHA-256",
       "previous": "Confirmada antes",
       "sshKeys": "Chaves de host SSH do nó",

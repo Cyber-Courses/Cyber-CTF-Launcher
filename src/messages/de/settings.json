@@ -26,6 +26,7 @@
     "account": "Konto",
     "appearance": "Darstellung",
     "labs": "Labs",
+    "attackBox": "Angriffsmaschine",
     "maintenance": "Wartung",
     "about": "Info"
   },
@@ -109,6 +110,17 @@
       "headlessNote": "Nur Werkzeuge und eine Shell: die kleinste Einrichtung.",
       "desktop": "Desktop",
       "desktopNote": "Kalis XFCE-Desktop: etwa 1 GB mehr Download, 3 GB mehr auf ihrer Festplatte sowie 4 GB Arbeitsspeicher und 2 CPUs für die VM."
+    },
+    "size": {
+      "title": "Größe der Angriffsmaschine",
+      "description": "Ihre CPUs, ihr Arbeitsspeicher und bei einer Angriffs-VM ihre Festplatte. Lass ein Feld leer, um den Standard zu behalten: 40 GB Festplatte bei einer VM, 4 GB Arbeitsspeicher und 2 CPUs mit Desktop, sonst den Standard des Hypervisors oder von Docker. Gilt für ab jetzt hinzugefügte Maschinen.",
+      "cpus": "CPUs",
+      "memory": "Arbeitsspeicher",
+      "disk": "Festplatte (VM)",
+      "auto": "Standard",
+      "save": "Speichern",
+      "range": "{lo} bis {hi}",
+      "invalid": "Nur ganze Zahlen: CPUs {cpus}, Arbeitsspeicher {memory} GB, Festplatte {disk} GB."
     }
   },
   "hypervisor": {
@@ -238,5 +250,11 @@
       "RefusePrivilegedLabs": "Labs mit privilegierten Maschinen"
     },
     "installsOff": "Deine Organisation hat das Installieren und Entfernen von Tools mit einem Klick auf diesem Computer deaktiviert (DisableToolInstalls). Erledige es selbst oder frag dein IT-Team."
+  },
+  "attackBoxTab": {
+    "title": "Angriffsmaschine",
+    "description": "Deine Werkzeugkiste im Netzwerk jedes Labs: ihr geteilter Ordner, wann sie startet, ihre Größe und wo ihre Shell öffnet. Nur auf diesem Computer gespeichert.",
+    "containers": "Die Maschine neben einem Container-Lab.",
+    "vms": "Die Maschine neben einem VM-Lab."
   }
 }

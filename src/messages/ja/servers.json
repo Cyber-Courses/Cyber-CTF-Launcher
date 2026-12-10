@@ -228,6 +228,7 @@
       "portGroup": "ポートグループ",
       "selfSigned": "自己署名証明書",
       "selfSignedHint": "Proxmox はデフォルトで自己署名証明書を使用します。ホストに信頼された証明書がある場合はオフにしてください。",
+      "selfSignedHintEsxi": "ESXi はデフォルトで自己署名証明書を使用します。Cyber CTF はこれを通じて VM の画面を表示します。ホストに信頼された証明書がある場合はオフにしてください。",
       "reading": "サーバーのノード、ストレージ、ブリッジを読み込んでいます…",
       "bridgeHint": "既定: このマシンがサーバーに届くネットワーク上のブリッジ",
       "noAddress": "アドレスなし",
@@ -359,7 +360,8 @@
     "vmTest": {
       "title": "テスト VM",
       "description": "続いて、サーバー上で本物のテストラボをラボと同じ方法で実行します。独自のネットワーク上の小さな VM を 1 台起動し、その後削除します。数分かかります。",
-      "again": "もう一度実行"
+      "again": "もう一度実行",
+      "closeRunning": "閉じる（テストは続行します）"
     },
     "trust": {
       "title": "このサーバーの身元を確認",
@@ -368,6 +370,7 @@
       "changedBody": "以前に確認したものと異なるフィンガープリントが表示されたため、何も送信していません。サーバーを再インストールしたか証明書を入れ替えた場合は、新しいフィンガープリントをサーバーの表示と照合して確認してください。そうでなければキャンセルしてください。接続が傍受されている可能性があります。",
       "certificate": "TLS 証明書（自己署名）",
       "certificateWhere": "Proxmox の Web 画面: ノード > システム > 証明書 の証明書フィンガープリント。ノード上では pvenode cert info。",
+      "certificateWhereEsxi": "ESXi ホスト上で（SSH またはコンソールから）: openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
       "sha256": "SHA-256 フィンガープリント",
       "previous": "以前に確認したもの",
       "sshKeys": "ノードの SSH ホスト鍵",
