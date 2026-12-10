@@ -5,7 +5,7 @@
 Every feature the launcher offers its user, area by area, and how well each test tier checks it. The registry is
 [registry.yml](registry.yml); [tests/README.md](../README.md#the-feature-registry) says how a feature or a test is added.
 
-**198 features: 71 Strong, 126 Partial, 1 Unchecked.**
+**199 features: 71 Strong, 127 Partial, 1 Unchecked.**
 
 - A tier: ✔ its tests check the feature's behaviour; ◐ they check part of it (what is missing is under the table); ✖ no test.
 - **Strong**: unit tests, and a tier above that covers it: a real-host one (desktop E2E, integration, setup, package) when the feature depends on the
@@ -44,7 +44,7 @@ Every feature the launcher offers its user, area by area, and how well each test
 | [Running a lab](#running-a-lab)                                               | 25       | 10     | 15      | 0         |
 | [Hypervisors and engines](#hypervisors-and-engines)                           | 8        | 1      | 7       | 0         |
 | [The lab page](#the-lab-page)                                                 | 9        | 6      | 3       | 0         |
-| [The attack box](#the-attack-box)                                             | 13       | 4      | 9       | 0         |
+| [The attack box](#the-attack-box)                                             | 14       | 4      | 10      | 0         |
 | [The VM screen](#the-vm-screen)                                               | 3        | 0      | 3       | 0         |
 | [This machine](#this-machine)                                                 | 14       | 6      | 8       | 0         |
 | [Guided machine setup](#guided-machine-setup)                                 | 19       | 5      | 14      | 0         |
@@ -357,7 +357,7 @@ What the partial and missing tiers leave out:
 
 ## The attack box
 
-13 features: 4 Strong, 9 Partial, 0 Unchecked.
+14 features: 4 Strong, 10 Partial, 0 Unchecked.
 
 | Feature                                                                                                                                                                                                                                                                                               | Platforms | Unit | Web E2E | Desktop E2E | Integration | Setup | Package | Rig                          | Level       |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- | ------- | ----------- | ----------- | ----- | ------- | ---------------------------- | ----------- |
@@ -372,6 +372,7 @@ What the partial and missing tiers leave out:
 | `attack-box.desktop` Choose the attack VM's Kali XFCE desktop instead of headless (Settings); its Screen then shows the desktop.                                                                                                                                                                      | all       | ✔    | ✖       | ◐           | ✖           | ✖     | ✖       | Linux ·, macOS ·, Windows ·  | **Partial** |
 | `attack-box.container-desktop` Pick the Cyber CTF Desktop image for a container attack box (Settings); its Screen shows an XFCE desktop, carried through the container itself with no published port.                                                                                                 | all       | ✔    | ✖       | ✖           | ✖           | ✖     | ✖       | –                            | **Partial** |
 | `attack-box.image-setting` Pick the container attack box's image in Settings (presets or a custom one), pinned default migrated.                                                                                                                                                                      | all       | ✔    | ✔       | ✖           | ✔           | ✖     | ✖       | Linux ✅, macOS ·, Windows · | **Strong**  |
+| `attack-box.size-setting` Size the attack box in Settings > Attack box (CPUs, memory, a VM's disk), each part left empty keeping the box's own; a size out of bounds is refused.                                                                                                                      | all       | ✔    | ✖       | ✖           | ✖           | ✖     | ✖       | –                            | **Partial** |
 | `attack-box.shell-window` Open attacker shell opens a terminal window (xterm.js over a pseudo-terminal) into the box; type, resize, reconnect, close.                                                                                                                                                 | all       | ✔    | ✔       | ◐           | ✖           | ✖     | ✖       | Linux ·, macOS ·, Windows ·  | **Partial** |
 | `attack-box.system-terminal` Open the attack box's shell in the system terminal instead (System terminal button), or every time (Settings > Labs > Attack box shell).                                                                                                                                 | all       | ✔    | ✖       | ✖           | ✖           | ✖     | ✖       | –                            | **Partial** |
 
@@ -386,6 +387,7 @@ What the partial and missing tiers leave out:
 - `attack-box.desktop`: Desktop E2E ◐ screens/box-desktop needs CYBERCTF_TEST_BOX_DESKTOP=1 (1 GB more, 4 GB RAM) and a signed-in account; skips without them; settings/attack-desktop only stores the choice; Integration ✖ attack-box-vm is always headless
 - `attack-box.container-desktop`: Desktop E2E ✖ no end-to-end run; a_real_desktop_in_a_container_answers_through_the_bridge (ignored, needs a running desktop box) checks the handshake by hand; Integration ✖ the image's own smoke test (CyberCTF/attack-box) checks the desktop and its connect command
 - `attack-box.image-setting`: Desktop E2E ✖ no spec starts a box on a non-default image
+- `attack-box.size-setting`: Desktop E2E ✖ no spec starts a box at a size given in Settings
 - `attack-box.shell-window`: Desktop E2E ◐ container form only; whoami may fall back to terminal_write when the webview's keys don't reach xterm; Integration ✖ attack-box-* use the runner's console command, not the app's PTY window
 - `attack-box.system-terminal`: Web E2E ✖ only checks the button is there (lab-flow); Desktop E2E ✖ no spec opens a system terminal; Integration ✖ which terminal app opens on each OS is never exercised; The command line and the terminal each OS opens are isothrum-machine's terminal::open, tested there with fake processes; the launcher keeps the title and what the player reads.
 
@@ -402,6 +404,7 @@ What the partial and missing tiers leave out:
 - `attack-box.desktop`: Unit: `src-tauri/src/runtime/attack_box/tests.rs > a_desktop_box_gets_xfce_and_the_player_signed_in_after_its_account`, `src/features/settings/attack-desktop.test.tsx`, `src/features/labs/attack-box.test.tsx > gives a VM box Kali`. Desktop E2E: `settings/attack-desktop`, `screens/box-desktop`. Rig: `desktop-e2e`.
 - `attack-box.container-desktop`: Unit: `src-tauri/src/runtime/attack_box/tests.rs > the_desktop_build_is_the_one_the_pin_names_and_only_the_cyber_ctf_desktop_box_runs_it`, `src-tauri/src/runtime/attack_box/tests.rs > the_desktops_command_is_the_shells_exec_without_a_terminal`, `src-tauri/src/runtime/attack_box/place.rs > the_box_shell_opens_as_the_player_account_on_every_local_form`, `src-tauri/src/screen/bridge/tests.rs > a_screen_carried_by_a_command_is_relayed_through_its_input_and_output`, `src/lib/lib.test.ts > offers the Cyber CTF box with a desktop only where the launcher pins its build`.
 - `attack-box.image-setting`: Unit: `src-tauri/src/runtime/attack_box/tests.rs > the_default_image_is_the_cyber_ctf_image_pinned_by_its_digest`, `src-tauri/src/commands/labs.rs > image_errors_name_what_was_wrong`, `src/lib/attack-box-default.test.ts`, `src/lib/lib.test.ts > keeps a custom image, even another tag or digest of the Cyber CTF box`, `src/features/settings/settings-interaction.test.tsx > refuses a custom image name the core can`, `src/features/settings/settings-rows.test.tsx > picks a preset image and saves it`. Web E2E: `persistence.spec.ts > theme, language, lab ports and attack box image survive a reload`. Integration: `docker-lab-hello-stack`. Rig: `container`.
+- `attack-box.size-setting`: Unit: `src-tauri/src/runtime/attack_box/tests.rs > the_size_the_learner_gave_the_box_is_its_own_each_part_left_out_the_boxs`, `src-tauri/src/runtime/attack_box/tests.rs > a_size_outside_what_a_box_may_be_given_is_refused`, `src-tauri/src/settings/tests.rs > the_attack_box_size_is_kept_refused_outside_its_bounds_and_cleared_back_to_the_boxs`, `src/features/settings/attack-size.test.tsx > keeps the box's own size by default, saves the parts given, and refuses one out of bounds`.
 - `attack-box.shell-window`: Unit: `src-tauri/src/terminal/tests.rs > a_session_takes_input_resizes_and_ends_with_its_window`, `src-tauri/src/terminal/tests.rs > a_window_reaches_its_own_shells_only`, `src-tauri/src/terminal/tests.rs > the_pty_runs_the_runners_command_in_its_folder`, `src-tauri/src/commands/terminal.rs > a_lab_s_shell_window_opens_once`, `src/features/app/terminal-window.test.tsx`, `src/app/shell/use-terminal-session.test.tsx`. Web E2E: `shell.spec.ts > type commands, see the answers, exit, reconnect, close`, `lab-flow.spec.ts > search, open, start, watch the steps, open the shell, stop`. Desktop E2E: `attack-shell/shell-window`, `attack-shell/whoami`, `attack-box`. Rig: `desktop-e2e`.
 - `attack-box.system-terminal`: Unit: `src-tauri/src/runtime/terminal_launch.rs > a_terminal_that_macos_wont_let_the_app_open_says_why`, `src-tauri/src/runtime/terminal_launch.rs > no_terminal_says_the_command_to_run_by_hand`, `src-tauri/src/runtime/terminal_launch.rs > the_window_is_titled_as_the_attack_box`, `src/features/labs/lab-detail/use-lab-shell.test.tsx`, `src/features/settings/shell-terminal.test.tsx`, `src/features/app/terminal-window.test.tsx > says when the system terminal can`.
 
