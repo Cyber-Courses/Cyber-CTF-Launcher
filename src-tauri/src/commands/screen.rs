@@ -223,18 +223,11 @@ mod tests {
 
     #[tokio::test]
     async fn the_attack_box_screen_alone_gets_its_sign_in() {
-        use crate::runtime::attack_box::{self, Cpu, Inside, Kind, NAME, PLAYER};
+        use crate::runtime::attack_box::{self, Kind, NAME, PLAYER};
         let t = TestApp::new();
         let spec = "version: 1\nname: t\nnetworks: { lan: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { os: debian@12, networks: { lan: 10 } }\n";
         let dir = t.lab("signin", &[("isoloom.yml", spec)]);
-        attack_box::add(
-            &dir,
-            Kind::Vm { desktop: true },
-            Cpu::Lab,
-            None,
-            Inside { scripts: &attack_box::test_scripts(), shared: None, size: crate::runtime::attack_box::BoxSize::default() },
-        )
-        .unwrap();
+        attack_box::add_for_test(&dir, Kind::Vm { desktop: true }, None);
         let app = t.handle();
         let sign_in = |machine: &str| {
             let label = format!("screen-signin:{machine}");

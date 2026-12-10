@@ -399,6 +399,13 @@ pub(crate) struct Inside<'a> {
     pub(crate) size: BoxSize,
 }
 
+/// Adds a box of `kind` to the lab in `dir` as most tests do: the test scripts, the lab's CPU, the
+/// seat the lab declares and the default size, sharing `shared`.
+#[cfg(test)]
+pub(crate) fn add_for_test(dir: &Path, kind: Kind<'_>, shared: Option<&Shared>) {
+    add(dir, kind, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared, size: BoxSize::default() }).unwrap();
+}
+
 /// [`Networks`] for the box in the lab in `dir`, as [`add`] places it.
 pub(crate) fn networks(dir: &Path) -> Result<Networks> {
     let spec = lab::load(dir)?;
