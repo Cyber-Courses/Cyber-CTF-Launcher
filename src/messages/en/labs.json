@@ -217,7 +217,7 @@
     "emptyDescription": "Published labs will show up here, ready to run on this machine.",
     "noMatchTitle": "No labs match",
     "noMatchDescription": "Nothing matches these filters. Try another search or clear a filter.",
-    "runningNow": "Running now",
+    "runningNow": "Active now",
     "labCount": {
       "one": "{count} lab",
       "other": "{count} labs"

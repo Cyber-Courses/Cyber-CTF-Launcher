@@ -54,7 +54,7 @@ try {
   await r.step("page", "the Machine page shows the providers, the load, what runs and the downloads", async () => {
     await b.waitUntil(async () => /Providers/.test(await mainText(b)), { timeout: 60000, timeoutMsg: "no Providers panel (the machine check never answered)" });
     const text = await mainText(b);
-    const missing = ["Providers", "CPU", "Memory", "Disk", "Running now", "Downloads"].filter((w) => !text.includes(w));
+    const missing = ["Providers", "CPU", "Memory", "Disk", "Active now", "Downloads"].filter((w) => !text.includes(w));
     if (missing.length) throw new Error(`missing: ${missing.join(", ")}`);
     return `providers listed: ${/Ready for labs/.test(text) ? "ready for labs" : (text.match(/\d+ lab types? needs? setup/)?.[0] ?? "status unread")}`;
   });

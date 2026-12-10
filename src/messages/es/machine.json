@@ -95,7 +95,7 @@
     "description": "Instala un motor de contenedores o un hipervisor para ejecutar labs en esta máquina."
   },
   "running": {
-    "title": "En ejecución",
+    "title": "Activos ahora",
     "inUse": "{size} en uso",
     "empty": "Nada en ejecución.",
     "readFailed": "No se pudo leer lo que se ejecuta en esta máquina ({why}).",

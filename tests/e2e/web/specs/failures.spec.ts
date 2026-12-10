@@ -13,7 +13,7 @@ test.describe("failure states", () => {
     await forceCommands(page, { api_query: { error: "error sending request for url (https://api.cyberctf.com/graphql): connection refused" } });
     await openApp(page);
     // The Overview: the running lab, by its id, and the catalogue's error with a retry.
-    await expect(app.main).toContainText("1 lab running on this machine.");
+    await expect(app.main).toContainText("1 lab active on this machine.");
     await expect(app.main.getByText("Invoice", { exact: true })).toBeVisible();
     await expect(app.main).toContainText("Can’t reach the lab catalogue");
     await expect(app.main.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -23,7 +23,7 @@ test.describe("failure states", () => {
     await expect(app.sidebar).toContainText("Goad");
     // The Labs screen lists it above the error too.
     await app.nav("Labs").click();
-    await expect(app.main).toContainText("Running now");
+    await expect(app.main).toContainText("Active now");
     await expect(app.main).toContainText("lab-invoice");
   });
 
