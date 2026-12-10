@@ -104,19 +104,18 @@ pub(crate) fn parked(record: &RunRecord) -> Option<Park> {
 /// The labs whose runs run on this machine, as the runner records them ([`runs_here`]); none
 /// when the runner's runs can't be listed.
 pub(crate) async fn running_here(dirs: &AppDirs) -> Vec<String> {
-    match runs_here(dirs).await {
-        Ok(runs) => runs.into_iter().map(|(id, _)| id).collect(),
-        Err(e) => {
-            log::warn!("the runner's runs can't be listed: {e}");
-            Vec::new()
-        }
-    }
+    ids(runs_here(dirs).await)
 }
 
 /// The labs whose runs run anywhere, this machine, a server or a cloud ([`running_runs`]): the
 /// sidebar's running entries. None when the runner's runs can't be listed.
 pub(crate) async fn running_anywhere(dirs: &AppDirs) -> Vec<String> {
-    match running_runs(dirs, false).await {
+    ids(running_runs(dirs, false).await)
+}
+
+/// The labs of `listed`, runs by lab id; none, said in the log, when they couldn't be listed.
+fn ids<T>(listed: Result<Vec<(String, T)>>) -> Vec<String> {
+    match listed {
         Ok(runs) => runs.into_iter().map(|(id, _)| id).collect(),
         Err(e) => {
             log::warn!("the runner's runs can't be listed: {e}");

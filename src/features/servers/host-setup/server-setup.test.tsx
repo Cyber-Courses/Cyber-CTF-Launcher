@@ -335,17 +335,23 @@ describe("the test VM step, after the connection test", () => {
     expect(argsOf(calls, "server_selftest")).toHaveLength(2);
   });
 
-  it("runs ESXi's own test lab, its VM uploaded with the OVF Tool", async () => {
-    const calls = installTauri({
-      ...selftest({ step: "connect", label: "Reach the host", state: "ok", detail: "esxi" }),
-      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
-    });
+  /** An ESXi host's edit, walked from its connection to the Test VM step. */
+  const toEsxiVmTest = async () => {
     const user = userEvent.setup();
     const handlers = await renderSetup(editing({ provider: "vmware_esxi", host: "10.0.4.12", username: "root", datastore: "datastore1" }));
     await go(user, /^continue$/i);
     await go(user, /save and test/i);
     await go(user, /^continue$/i);
     expect(heading()).toBe("Test VM");
+    return { user, handlers };
+  };
+
+  it("runs ESXi's own test lab, its VM uploaded with the OVF Tool", async () => {
+    const calls = installTauri({
+      ...selftest({ step: "connect", label: "Reach the host", state: "ok", detail: "esxi" }),
+      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
+    });
+    const { user, handlers } = await toEsxiVmTest();
     expect(argsOf(calls, "server_selftest")[0]).toMatchObject({ id: "pve" });
     expect(screen.getByText("Upload the test VM to the ESXi datastore")).toBeTruthy();
     await go(user, /^\s*done$/i);
@@ -365,12 +371,7 @@ describe("the test VM step, after the connection test", () => {
       },
       ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
     });
-    const user = userEvent.setup();
-    const handlers = await renderSetup(editing({ provider: "vmware_esxi", host: "10.0.4.12", username: "root", datastore: "datastore1" }));
-    await go(user, /^continue$/i);
-    await go(user, /save and test/i);
-    await go(user, /^continue$/i);
-    expect(heading()).toBe("Test VM");
+    const { user, handlers } = await toEsxiVmTest();
     expect(screen.queryByRole("button", { name: /^\s*done$/i })).toBeNull();
     expect(button(/run again/i).hasAttribute("disabled")).toBe(true);
     end();
