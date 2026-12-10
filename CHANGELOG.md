@@ -56,6 +56,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   Software Update, with a button that opens it), and the Machine page's details list them as out
   of date. Before, nothing said so until an install failed on it, steps later.
 
+- **Vagrant on Linux on Arm**: HashiCorp ships no Vagrant there, so the setup builds it from
+  HashiCorp's source (Isothrum 6), and its step says so before the minute or two it takes, instead
+  of an empty line.
+
 ### Changed
 
 - **Lab rows keep the lab first.** A running lab's row in Overview and Labs offers Pause or Shut

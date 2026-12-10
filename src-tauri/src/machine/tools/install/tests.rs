@@ -148,7 +148,8 @@ fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
         host.arch = Arch::Arm64;
         host
     };
-    // HashiCorp's Linux packages cover arm64 now: Vagrant is planned there as anywhere on Linux.
+    // HashiCorp ships no Vagrant for Linux arm64: the setup builds it from source there, so it is
+    // planned as anywhere on Linux.
     assert!(plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).is_ok());
     // AWS ships the Session Manager plugin for Linux as its own .deb or .rpm, outside any repository.
     let said = plan_on(Dependency::SessionManagerPlugin, &APT, None).err().map(|e| e.to_string()).unwrap_or_default();
