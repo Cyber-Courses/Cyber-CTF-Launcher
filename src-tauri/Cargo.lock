@@ -2714,9 +2714,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-client"
-version = "6.0.0"
+version = "6.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "821661aeb2f428f6d7b7415c5a0ed422c36bad5b53b6093f7f5b506000ffc35d"
+checksum = "0a7aa94823b35fb0e8623e138194a882ec0eead213b45d9cbf1f80960e6a0378"
 dependencies = [
  "futures-core",
  "interprocess",
@@ -2731,10 +2731,11 @@ dependencies = [
 
 [[package]]
 name = "isothrum-machine"
-version = "6.0.0"
+version = "6.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf348d2552ba7aaceb5cab5e9a3ee78c59fdfa7e1d4615fc81ab9a97ebfa58eb"
+checksum = "ce936f2c8ad93592b23f975fc0da8fc92ba27c376b2971fcbb1a8949c2f219de"
 dependencies = [
+ "base64 0.23.1",
  "isothrum-runner",
  "reqwest",
  "serde",
@@ -2748,9 +2749,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-runner"
-version = "6.0.0"
+version = "6.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8291706669b1276e40226f61816a69066405c9095e0d5347eb3a5f561f3761ca"
+checksum = "1c48c32e64d436d0b2203c03b3075f4dd3b11e1ad0d9be271e4b1875ed51099a"
 dependencies = [
  "getrandom 0.4.3",
  "hcl-rs",
@@ -2775,9 +2776,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-service"
-version = "6.0.0"
+version = "6.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f61a98a9b718b033cb3c59ee100816afc88ba2f3b4550b4ab2d443797fcd2853"
+checksum = "7e173f254f4e54db050e7a89f8857b6c8dcd2fcef7b997e5fe62f4169316fc99"
 dependencies = [
  "getrandom 0.4.3",
  "interprocess",
@@ -4132,13 +4133,13 @@ dependencies = [
 
 [[package]]
 name = "process-wrap"
-version = "10.0.1"
+version = "11.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f21b97672d2dc848e7b25701ab4535618b92f4861c13cc3f7f7bed52ad3c8da"
+checksum = "4a09c5e166b18572c1a5a18ba88b6626bb6c869fb63f1f20da7246b173e9e140"
 dependencies = [
  "futures",
  "indexmap 2.14.2",
- "nix 0.31.3",
+ "nix 0.32.0",
  "tokio",
 ]
 
