@@ -403,14 +403,7 @@ mod tests {
             ))
         };
         let dir = lab("app: { image: nginx }");
-        super::super::add(
-            &dir,
-            Kind::Container { image: "kalilinux/kali-rolling" },
-            Cpu::Lab,
-            None,
-            Inside { scripts: &super::super::test_scripts(), shared: None, size: crate::runtime::attack_box::BoxSize::default() },
-        )
-        .unwrap();
+        super::super::add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, None);
         let home = dir.join("home");
         // A runner that never reaches this host's tools: the shell is worked out, nothing runs.
         crate::testing::service::serve_silent(&home);
@@ -431,14 +424,7 @@ mod tests {
         assert_eq!(placed(&dir, &home, false).desktop_command(NAME).await.unwrap(), None, "a headless box has no screen");
         super::super::remove(&dir).unwrap();
         let desktop = Kind::ContainerDesktop { image: super::super::DESKTOP_IMAGE };
-        super::super::add(
-            &dir,
-            desktop,
-            Cpu::Lab,
-            None,
-            Inside { scripts: &super::super::test_scripts(), shared: None, size: crate::runtime::attack_box::BoxSize::default() },
-        )
-        .unwrap();
+        super::super::add_for_test(&dir, desktop, None);
         lab::prepare(&dir, Target::Docker).unwrap();
         let screen = placed(&dir, &home, false).desktop_command(NAME).await.unwrap().expect("the desktop's command");
         assert!(screen.args.join(" ").ends_with(&format!(" exec -T --user {PLAYER} {NAME} cyberctf-desktop connect")), "{:?}", screen.args);
@@ -446,14 +432,7 @@ mod tests {
         assert_eq!(placed(&dir, &home, true).desktop_command(NAME).await.unwrap(), None, "a VM box's screen is the run's");
 
         let dir = lab("os: debian@12");
-        super::super::add(
-            &dir,
-            Kind::Vm { desktop: false },
-            Cpu::Lab,
-            None,
-            Inside { scripts: &super::super::test_scripts(), shared: None, size: crate::runtime::attack_box::BoxSize::default() },
-        )
-        .unwrap();
+        super::super::add_for_test(&dir, Kind::Vm { desktop: false }, None);
         let home = dir.join("home");
         crate::testing::service::serve_silent(&home);
         let shell = box_shell(&dir, Target::Vagrant, isothrum::Deployment::vm(&home, &dir, "t"), true).await;
