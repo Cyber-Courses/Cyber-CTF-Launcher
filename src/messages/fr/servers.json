@@ -1,7 +1,7 @@
 {
   "screen": {
     "title": "Serveurs",
-    "lead": "Lancez des labs plus lourds, à plusieurs machines, sur votre propre matériel. Proxmox ou ESXi, via votre réseau.",
+    "lead": "Lancez des labs plus gros, à plusieurs machines, sur votre propre matériel. Proxmox, ESXi ou XCP-ng, sur votre réseau.",
     "testAll": "Tout tester",
     "addServer": "Ajouter un serveur",
     "checking": "Vérification…",
@@ -24,7 +24,7 @@
   },
   "empty": {
     "title": "Aucun serveur connecté",
-    "description": "Ajoutez votre serveur Proxmox ou ESXi pour y lancer des labs plus lourds, à plusieurs VM, plutôt que sur cette machine."
+    "description": "Ajoutez votre serveur Proxmox, ESXi ou XCP-ng pour y lancer des labs plus lourds, à plusieurs VM, plutôt que sur cet ordinateur."
   },
   "host": {
     "status": {
@@ -94,7 +94,8 @@
     "trademarks": {
       "cloud": "Amazon Web Services et AWS sont des marques d'Amazon.com, Inc. Microsoft Azure et Google Cloud sont des marques de leurs propriétaires respectifs. Cyber CTF n'est affilié à aucun d'eux.",
       "proxmox": "Proxmox® est une marque déposée de Proxmox Server Solutions GmbH.",
-      "vmware": "VMware et ESXi sont des marques de Broadcom. Cyber CTF n'est affilié à aucun d'eux."
+      "vmware": "VMware et ESXi sont des marques de Broadcom. Cyber CTF n'est affilié à aucun d'eux.",
+      "xcpNg": "XCP-ng® est une marque déposée de Vates SAS."
     },
     "nav": {
       "back": "Retour",
@@ -114,7 +115,8 @@
       "gcp": "VM dans votre propre projet",
       "digitalocean": "Droplets dans votre propre compte",
       "linode": "Linodes dans votre propre compte",
-      "oci": "Instances dans votre propre tenancy"
+      "oci": "Instances dans votre propre tenancy",
+      "xcp_ng": "Se connecte à l'API XCP-ng"
     },
     "hypervisor": {
       "title": "Choisissez votre hyperviseur",
@@ -164,7 +166,7 @@
         "notVmware": "Il est signé par l'équipe {team}, pas par VMware (EG7KH642X6) : il n'a pas été utilisé.",
         "notVmwareUnknown": "Il n'est pas signé par VMware (EG7KH642X6) : il n'a pas été utilisé."
       },
-      "terraformProxmox": "Pilote l'API Proxmox. Installez-le pour lancer des labs Proxmox.",
+      "terraformServer": "Pilote l'API {kind}. Installez-le pour lancer des labs {kind}.",
       "descriptionEsxi": "Vagrant et son plugin ESXi, qui créent et lancent les VM du lab sur l'hôte. L'OVF Tool de VMware vient ensuite."
     },
     "ovftool": {
@@ -188,6 +190,7 @@
       "name": "Nom",
       "namePlaceholderProxmox": "Proxmox du garage",
       "namePlaceholderEsxi": "Serveur ESXi",
+      "namePlaceholderXcpNg": "XCP-ng maison",
       "host": "Hôte",
       "hostPlaceholder": "192.168.1.20 ou pve.lan",
       "apiPort": "Port de l'API",
@@ -226,6 +229,8 @@
       "datastore": "Datastore",
       "bridge": "Pont réseau",
       "portGroup": "Groupe de ports",
+      "storageRepository": "Dépôt de stockage",
+      "uplinkNetwork": "Réseau de sortie",
       "selfSigned": "Certificat autosigné",
       "selfSignedHint": "Proxmox en utilise un par défaut. Désactivez si votre hôte a un certificat de confiance.",
       "selfSignedHintEsxi": "ESXi en utilise un par défaut. Cyber CTF affiche les écrans de vos VM à travers lui. Désactivez si votre hôte a un certificat de confiance.",
@@ -371,6 +376,7 @@
       "certificate": "Certificat TLS (auto-signé)",
       "certificateWhere": "Dans l'interface web de Proxmox : le nœud > Système > Certificats, l'empreinte du certificat. Sur le nœud : pvenode cert info.",
       "certificateWhereEsxi": "Sur l'hôte ESXi, en SSH ou depuis sa console : openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
+      "certificateWhereXcpNg": "Sur l'hôte XCP-ng, en SSH ou sur sa console : openssl x509 -in /etc/xensource/xapi-ssl.pem -noout -fingerprint -sha256",
       "sha256": "Empreinte SHA-256",
       "previous": "Confirmée auparavant",
       "sshKeys": "Clés d'hôte SSH du nœud",

@@ -455,9 +455,9 @@ fn a_start_gives_the_launch_values_as_secrets_and_the_ports_choice_as_a_value() 
     assert_eq!(opts.provider, None);
     let hypervisor = runner_provider("virtualbox").unwrap();
     assert_eq!(start_options(Inputs::default(), Some(hypervisor)).provider, Some(isothrum_runner::Provider::Virtualbox), "a VM lab's hypervisor");
-    // Every Vagrant provider the launcher starts a lab on has the runner's name (Proxmox is a
-    // target of its own, never one); anything else is refused.
-    for p in crate::runtime::providers::Provider::ALL.into_iter().filter(|p| *p != crate::runtime::providers::Provider::Proxmox) {
+    // Every Vagrant provider the launcher starts a lab on has the runner's name (Proxmox and
+    // XCP-ng are targets of their own, never one); anything else is refused.
+    for p in crate::runtime::providers::Provider::ALL.into_iter().filter(|p| p.vagrant().is_some()) {
         assert!(runner_provider(p.id()).is_ok(), "{}", p.id());
     }
     assert!(runner_provider("nonsense").is_err());

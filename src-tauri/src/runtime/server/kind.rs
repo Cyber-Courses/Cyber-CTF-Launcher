@@ -26,7 +26,7 @@ pub enum HostField {
 /// What a profile's `username` field holds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AccountField {
-    /// A login: an ESXi user, a Proxmox `user@realm` (or token id).
+    /// A login: an ESXi or XCP-ng user, a Proxmox `user@realm` (or token id).
     Login,
     /// An AWS access key id (empty with the AWS CLI's own credentials).
     AccessKeyId,
@@ -82,7 +82,7 @@ pub struct Kind {
     pub provider: Provider,
     /// The Terraform target (state folder, Isoloom module) its labs use; None for Vagrant.
     pub terraform: Option<&'static str>,
-    /// The port a new host of this kind gets (SSH's for ESXi, the API's for Proxmox).
+    /// The port a new host of this kind gets (SSH's for ESXi, the API's for Proxmox and XCP-ng).
     pub default_port: u16,
     /// What its `host` field holds.
     pub host: HostField,
@@ -108,12 +108,13 @@ const fn shape(valid: fn(&str) -> bool, message: &'static str) -> Shape {
     Shape { valid, message }
 }
 
-/// Every kind of host the launcher runs labs on.
-pub const KINDS: [Kind; 8] = [
+/// A server of the player's own (`provider`, its Terraform target, its default port): reached at
+/// an address, signed in to with a login and its password.
+const fn server(provider: Provider, terraform: Option<&'static str>, default_port: u16) -> Kind {
     Kind {
-        provider: Provider::VmwareEsxi,
-        terraform: None,
-        default_port: 22,
+        provider,
+        terraform,
+        default_port,
         host: HostField::Address,
         region: None,
         account: AccountField::Login,
@@ -122,20 +123,18 @@ pub const KINDS: [Kind; 8] = [
         secret: Secret::Password,
         terraform_env: no_env,
         cli_sign_in: None,
-    },
+    }
+}
+
+/// Every kind of host the launcher runs labs on.
+pub const KINDS: [Kind; 9] = [
+    // ESXi is driven over SSH by Vagrant's plugin (no Terraform target).
+    server(Provider::VmwareEsxi, None, 22),
     Kind {
-        provider: Provider::Proxmox,
-        terraform: Some("proxmox"),
-        default_port: 8006,
-        host: HostField::Address,
-        region: None,
-        account: AccountField::Login,
         account_shape: Some(shape(|u| u.contains('@'), "Proxmox users include a realm, e.g. root@pam")),
-        size_var: None,
-        secret: Secret::Password,
-        terraform_env: no_env,
-        cli_sign_in: None,
+        ..server(Provider::Proxmox, Some("proxmox"), 8006)
     },
+    server(Provider::XcpNg, Some("xcp-ng"), 443),
     Kind {
         provider: Provider::Aws,
         terraform: Some("aws"),
@@ -252,14 +251,22 @@ mod tests {
 
     #[test]
     fn every_host_provider_has_one_row_and_no_local_one_has_any() {
-        for p in
-            [Provider::VmwareEsxi, Provider::Proxmox, Provider::Aws, Provider::Azure, Provider::Gcp, Provider::DigitalOcean, Provider::Linode, Provider::Oci]
-        {
+        for p in [
+            Provider::VmwareEsxi,
+            Provider::Proxmox,
+            Provider::XcpNg,
+            Provider::Aws,
+            Provider::Azure,
+            Provider::Gcp,
+            Provider::DigitalOcean,
+            Provider::Linode,
+            Provider::Oci,
+        ] {
             assert_eq!(KINDS.iter().filter(|k| k.provider == p).count(), 1, "{p:?}");
             let k = kind(p).unwrap();
             // A cloud is reached at a region, through Terraform, and says how big its instance is.
             assert_eq!(p.is_cloud(), k.host == HostField::Region && k.region.is_some() && k.size_var.is_some(), "{p:?}");
-            assert!(p.is_cloud() == (k.default_port == 443), "{p:?}");
+            assert!((p.is_cloud() || p == Provider::XcpNg) == (k.default_port == 443), "{p:?}: a cloud's API, and XCP-ng's XAPI, is HTTPS's port");
         }
         for p in Provider::ALL.iter().filter(|p| !p.is_remote()) {
             assert!(kind(*p).is_none(), "{p:?}");
@@ -274,6 +281,7 @@ mod tests {
             [
                 ("vmware_esxi", "login", None),
                 ("proxmox", "login", None),
+                ("xcp_ng", "login", None),
                 ("aws", "accessKeys", Some("aws")),
                 ("azure", "cliSignIn", Some("az")),
                 ("gcp", "cliSignIn", Some("gcloud")),

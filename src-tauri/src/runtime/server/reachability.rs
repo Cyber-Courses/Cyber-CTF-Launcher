@@ -1,5 +1,6 @@
 //! Can the launcher reach a host: the per-provider "Test connection" dispatch, and the probes
-//! for the player's own servers (TCP, then the SSH banner on ESXi or an API sign-in on Proxmox).
+//! for the player's own servers (TCP, then the SSH banner on ESXi or an API sign-in on Proxmox
+//! and XCP-ng).
 
 use isothrum_machine::place::{self, REACH_TIMEOUT, Unreachable, esxi};
 
@@ -69,6 +70,11 @@ async fn test_server(dirs: &AppDirs, h: &HostProfile, password: &str) -> TestRes
                 Err(e) => return TestResult::reached(false, None, latency_ms, format!("The launcher's SSH key couldn't be made ({e}).")),
             };
             let r = crate::runtime::proxmox::test(h, password, &key).await;
+            TestResult::reached(r.ok, r.authenticated, latency_ms, r.message)
+        }
+        // XCP-ng: sign in to its API on the confirmed certificate, then check the placement.
+        Provider::XcpNg => {
+            let r = super::xcpng::test(h, password).await;
             TestResult::reached(r.ok, r.authenticated, latency_ms, r.message)
         }
         _ => TestResult::reached(true, None, latency_ms, "Reachable"),

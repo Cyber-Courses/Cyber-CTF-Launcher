@@ -31,6 +31,7 @@ export const RIG_COLUMNS: readonly (readonly [string, string])[] = [
   ["attack-box:vm", "Box: VM"],
   ["server:proxmox", "Proxmox"],
   ["server:esxi", "ESXi"],
+  ["server:xcp-ng", "XCP-ng"],
   ["cloud", "Cloud"],
   ["desktop-e2e", "App E2E"],
   ["package", "Package"],

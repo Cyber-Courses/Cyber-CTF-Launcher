@@ -10,7 +10,7 @@ import type {
   SshKeySignIn,
   SystemReport,
 } from "@/lib/tauri";
-import { CLOUD_PROVIDERS, HOST_KINDS, PROVIDER_NAMES, isCloudProvider, isServerProvider } from "@/lib/tauri";
+import { CLOUD_PROVIDERS, HOST_KINDS, PROVIDER_NAMES, hasVmTest, isCloudProvider, isServerProvider } from "@/lib/tauri";
 import { TOKEN_PATTERN } from "@/lib/tauri/generated/Patterns";
 import {
   AWS_REGIONS,
@@ -51,8 +51,8 @@ export function setupSteps(provider: RemoteProvider, editing: boolean, providerC
     const connect: StepKey[] = provider === "proxmox" ? ["server", "connection"] : ["connection"];
     // ESXi's OVF Tool has a step of its own after Vagrant's: it isn't installed for the player.
     const tools: StepKey[] = provider === "vmware_esxi" ? ["tools", "ovftool"] : ["tools"];
-    // A server ends on a real test lab, after the connection test.
-    const test: StepKey[] = ["placement", "test", "vmtest"];
+    // A server ends on a real test lab, after the connection test, when the core has one for it.
+    const test: StepKey[] = hasVmTest(provider) ? ["placement", "test", "vmtest"] : ["placement", "test"];
     return editing ? [...connect, ...test] : ["hypervisor", ...tools, ...connect, ...test];
   }
   const account: StepKey[] = provider === "aws" ? ["account"] : [];

@@ -75,7 +75,7 @@ fn copy_lab(knob: &str, name: &str, target: lab::Target) -> PathBuf {
 
 /// Confirms the SSH host keys `address` offers, as the player does in Servers on first use, in the
 /// node key file beside each of `identities` (`ssh::node_known_hosts`).
-async fn trust_on_first_use(address: &str, identities: &[&Path]) {
+pub(super) async fn trust_on_first_use(address: &str, identities: &[&Path]) {
     use crate::runtime::ssh::{known_hosts, node_known_hosts};
     // The real ssh-keyscan and ssh-keygen: a unit test's machine has no tools.
     crate::runtime::providers::testing::read_this_machine();

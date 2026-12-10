@@ -53,6 +53,7 @@
 #   CYBERCTF_TEST_PVE_ENDPOINT, _TOKEN_ID, _TOKEN_SECRET, _NODE, _BRIDGE, _RUNNER_HOME (and _JUMP
 #                                    when the lab bridge is internal to the node): server-lab-proxmox
 #   CYBERCTF_TEST_ESXI_HOST, _PASSWORD (and _DATASTORE, _NETWORK): the ESXi host of server-lab-esxi
+#   CYBERCTF_TEST_XCPNG_HOST, _PASSWORD (and _SR, _NETWORK): the XCP-ng host of server-lab-xcp-ng-connection
 #   ONLY, SKIP, STRICT               as every suite runner (scripts/lib/suite.sh)
 #
 # Old names still read, while the workspace's test rig sets them (remove once it has moved):
@@ -155,6 +156,7 @@ PROXMOX_SETUP=integration_tests::server_lab::a_proxmox_server_is_set_up_three_wa
 PROXMOX=integration_tests::server_lab::a_vm_lab_runs_on_proxmox_through_the_runner
 PROXMOX_VM_TEST=integration_tests::server_lab::the_vm_test_passes_on_proxmox
 ESXI=integration_tests::server_lab::a_vm_lab_runs_on_esxi_through_the_runner
+XCPNG_CONNECTION=integration_tests::server_xcpng::an_xcpng_host_passes_the_connection_test
 SETUP=integration_tests::setup::the_guided_setup_readies_this_machine
 RES=integration_tests::resilience
 RES_REMOVED="$RES::a_container_removed_while_the_lab_runs_shows_down_and_a_reset_brings_it_back"
@@ -187,6 +189,7 @@ reads() {
     "$PROXMOX_CONNECTION" | "$PROXMOX_SETUP") echo CYBERCTF_TEST_PVE_HOST CYBERCTF_TEST_PVE_PASSWORD CYBERCTF_TEST_PVE_TOKEN_ID CYBERCTF_TEST_PVE_TOKEN_SECRET CYBERCTF_TEST_PVE_SSH_KEY CYBERCTF_TEST_PVE_FINGERPRINT CYBERCTF_TEST_PVE_STORAGE CYBERCTF_TEST_PVE_BRIDGE CYBERCTF_TEST_PVE_NODE ;;
     "$PROXMOX") echo CYBERCTF_TEST_PVE_LAB CYBERCTF_TEST_PVE_ENDPOINT CYBERCTF_TEST_PVE_TOKEN_ID CYBERCTF_TEST_PVE_TOKEN_SECRET CYBERCTF_TEST_PVE_NODE CYBERCTF_TEST_PVE_BRIDGE CYBERCTF_TEST_PVE_JUMP CYBERCTF_TEST_PVE_RUNNER_HOME CYBERCTF_TEST_PVE_SSH_KEY CYBERCTF_TEST_PVE_STORAGE CYBERCTF_TEST_PVE_FINGERPRINT ;;
     "$ESXI") echo CYBERCTF_TEST_ESXI_LAB CYBERCTF_TEST_ESXI_HOST CYBERCTF_TEST_ESXI_PASSWORD CYBERCTF_TEST_ESXI_DATASTORE CYBERCTF_TEST_ESXI_NETWORK ;;
+    "$XCPNG_CONNECTION") echo CYBERCTF_TEST_XCPNG_HOST CYBERCTF_TEST_XCPNG_PASSWORD CYBERCTF_TEST_XCPNG_SR CYBERCTF_TEST_XCPNG_NETWORK ;;
     "$RES_REMOVED" | "$RES_STOPPED" | "$RES_REMOVED_STARTING") echo CYBERCTF_TEST_RESILIENCE_LAB CYBERCTF_TEST_RESILIENCE_MACHINE ;;
     "$RES_PORT") echo CYBERCTF_TEST_RESILIENCE_LAB ;;
     "$RES_KILLED") echo CYBERCTF_TEST_RESILIENCE_LAB ;;
@@ -645,6 +648,11 @@ if in_tier server; then
   NOT_HERE=""
   [ -z "$needs" ] || NOT_HERE="not set: $needs"
   scenario server-lab-esxi vm esxi "$ESXI" CYBERCTF_TEST_ESXI_LAB="$SOLO"
+  # An XCP-ng host's connection test, its capacity, and a run's preparation (the key let in to root).
+  needs=$(unset_of CYBERCTF_TEST_XCPNG_HOST CYBERCTF_TEST_XCPNG_PASSWORD)
+  NOT_HERE=""
+  [ -z "$needs" ] || NOT_HERE="not set: $needs"
+  scenario server-lab-xcp-ng-connection "" xcp-ng "$XCPNG_CONNECTION"
 fi
 
 if [ -n "$LISTING" ]; then

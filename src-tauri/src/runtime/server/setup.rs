@@ -105,7 +105,7 @@ pub struct Identity {
 /// handshake and an SSH key exchange.
 pub(crate) async fn identity(dirs: &AppDirs, input: &HostInput) -> Result<Identity> {
     if !super::input::pins_tls(input.provider) {
-        return Err(Error::Invalid("only Proxmox and ESXi servers are confirmed by their fingerprints".into()));
+        return Err(Error::Invalid("only Proxmox, ESXi and XCP-ng servers are confirmed by their fingerprints".into()));
     }
     let host = input.address()?;
     // ESXi's form gives its SSH port: its API (the certificate a VM's screen goes through) is on 443.
