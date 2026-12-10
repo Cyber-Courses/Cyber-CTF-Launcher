@@ -103,7 +103,7 @@ impl HostInput {
         self.ssh_key.as_ref().map_or(22, |k| k.port)
     }
 
-    /// Whether this is a server (Proxmox, ESXi) with a self-signed certificate.
+    /// Whether this is a server (Proxmox, ESXi, XCP-ng) with a self-signed certificate.
     pub(crate) fn self_signed(&self) -> bool {
         pins_tls(self.provider) && self.insecure_tls.unwrap_or(false)
     }
@@ -332,9 +332,9 @@ pub(super) fn valid_access_key_id(id: &str) -> bool {
 }
 
 /// Whether a server of `provider` may have a self-signed certificate the learner confirms by its
-/// fingerprint: Proxmox's API, ESXi's (a VM's screen goes through it).
+/// fingerprint: Proxmox's API, ESXi's (a VM's screen goes through it), XCP-ng's (XAPI).
 pub(crate) fn pins_tls(provider: Provider) -> bool {
-    matches!(provider, Provider::Proxmox | Provider::VmwareEsxi)
+    matches!(provider, Provider::Proxmox | Provider::VmwareEsxi | Provider::XcpNg)
 }
 
 #[cfg(test)]

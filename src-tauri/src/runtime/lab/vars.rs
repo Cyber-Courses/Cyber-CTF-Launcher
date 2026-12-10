@@ -29,10 +29,36 @@ pub fn esxi_env(h: &HostProfile, password: &str) -> Vec<(String, String)> {
     env
 }
 
-/// The variables of a lab's Isoloom module on host `h` (a cloud account or a Proxmox server),
-/// with its secret: where and how big, and how to reach it.
+/// The variables of a lab's Isoloom module on host `h` (a cloud account, a Proxmox or an XCP-ng
+/// server), with its secret: where and how big, and how to reach it.
 pub fn host_vars(h: &HostProfile, password: &str) -> Vec<(String, String)> {
-    if h.provider.is_cloud() { cloud_vars(h) } else { proxmox_vars(h, password) }
+    if h.provider.is_cloud() {
+        cloud_vars(h)
+    } else if h.provider == Provider::XcpNg {
+        xcpng_vars(h, password)
+    } else {
+        proxmox_vars(h, password)
+    }
+}
+
+/// Isoloom's XCP-ng module variables: the API connection, then storage repository and uplink
+/// network. The API's certificate is always checked, against the one the player confirmed, which
+/// a run writes as the module's CA file (`server::xcpng::prepare`); the control domain's SSH signs
+/// in with the runner's key (the module's `ssh_private_key_file`), which the run lets in.
+fn xcpng_vars(h: &HostProfile, password: &str) -> Vec<(String, String)> {
+    let mut vars = vec![
+        ("xcpng_host", h.host.clone()),
+        ("xcpng_username", h.username.clone()),
+        ("xcpng_password", password.to_string()),
+        ("xcpng_insecure", "false".to_string()),
+    ];
+    if let Some(v) = &h.datastore {
+        vars.push(("sr_name", v.clone()));
+    }
+    if let Some(v) = &h.network {
+        vars.push(("uplink_network", v.clone()));
+    }
+    vars.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
 /// A cloud module's variables: region, auto-stop, size, and the account's own placement.
@@ -268,6 +294,23 @@ mod tests {
         assert_eq!(get(&host_vars(&h, "pw"), TLS_PIN), Some(pin.to_string().as_str()));
         h.tls_fingerprint = None;
         assert!(get(&host_vars(&h, "pw"), TLS_PIN).is_none(), "none before the player confirmed one");
+    }
+
+    #[test]
+    fn xcpng_vars_are_its_modules_with_the_certificate_always_checked() {
+        let mut h = profile(Provider::XcpNg);
+        (h.datastore, h.network) = (Some("Local storage".into()), Some("Pool-wide network 0".into()));
+        let vars = host_vars(&h, "pw");
+        let names: Vec<&str> = vars.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, ["xcpng_host", "xcpng_username", "xcpng_password", "xcpng_insecure", "sr_name", "uplink_network"]);
+        assert_eq!(get(&vars, "xcpng_host"), Some("10.0.0.5"));
+        assert_eq!(get(&vars, "xcpng_username"), Some("root"));
+        assert_eq!(get(&vars, "xcpng_insecure"), Some("false"), "self-signed or not: the run writes its CA file");
+        assert_eq!(get(&vars, "uplink_network"), Some("Pool-wide network 0"));
+        (h.datastore, h.network) = (None, None);
+        let bare = host_vars(&h, "pw");
+        assert!(get(&bare, "sr_name").is_none() && get(&bare, "uplink_network").is_none(), "the module's defaults");
+        assert!(bare.iter().all(|(k, _)| !k.starts_with("proxmox_")));
     }
 
     #[test]

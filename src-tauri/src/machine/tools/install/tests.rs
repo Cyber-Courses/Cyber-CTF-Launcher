@@ -148,10 +148,11 @@ fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
         host.arch = Arch::Arm64;
         host
     };
-    let said = plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(said.contains("Vagrant") && said.contains("2.4.0"), "{said}");
-    let linux = APT.clone();
-    assert!(plan_on(Dependency::Vagrant, &linux, Some("ada")).is_ok());
+    // HashiCorp's Linux packages cover arm64 now: Vagrant is planned there as anywhere on Linux.
+    assert!(plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).is_ok());
+    // AWS ships the Session Manager plugin for Linux as its own .deb or .rpm, outside any repository.
+    let said = plan_on(Dependency::SessionManagerPlugin, &APT, None).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(said.starts_with("The guided setup doesn't offer the AWS CLI's Session Manager plugin on this computer"), "{said}");
 }
 
 #[tokio::test]
@@ -442,7 +443,7 @@ fn linux_installs_and_removals_are_isothrum_machines_said_in_the_players_words()
     // isothrum-machine's root scripts, through pkexec; every plan's steps and refusals are tested there.
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &APT, Some("ada")))) {
         match dep {
-            Dependency::Utm | Dependency::Wsl | Dependency::Hyperv => assert!(plan.is_err(), "{dep:?}"),
+            Dependency::Utm | Dependency::Wsl | Dependency::Hyperv | Dependency::SessionManagerPlugin => assert!(plan.is_err(), "{dep:?}"),
             _ => assert_eq!(plan.unwrap()[0].program, "pkexec", "{dep:?}"),
         }
     }

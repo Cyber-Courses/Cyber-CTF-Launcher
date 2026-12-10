@@ -1,7 +1,7 @@
 {
   "screen": {
     "title": "サーバー",
-    "lead": "大規模な複数マシンのラボを、自分のハードウェアで実行します。ネットワーク経由で Proxmox または ESXi を使用します。",
+    "lead": "自分のハードウェアで、複数マシンの大きなラボを実行します。Proxmox、ESXi、XCP-ng をネットワーク経由で。",
     "testAll": "すべてテスト",
     "addServer": "サーバーを追加",
     "checking": "確認中…",
@@ -24,7 +24,7 @@
   },
   "empty": {
     "title": "接続されたサーバーはありません",
-    "description": "Proxmox または ESXi サーバーを追加すると、このマシンの代わりにそのサーバーで重い複数 VM のラボを実行できます。"
+    "description": "Proxmox、ESXi、XCP-ng のサーバーを追加すると、複数 VM の重いラボをこのコンピューターではなくそこで実行できます。"
   },
   "host": {
     "status": {
@@ -94,7 +94,8 @@
     "trademarks": {
       "cloud": "Amazon Web Services および AWS は Amazon.com, Inc. の商標です。Microsoft Azure および Google Cloud は各所有者の商標です。Cyber CTF はこれらのいずれとも提携していません。",
       "proxmox": "Proxmox® は Proxmox Server Solutions GmbH の登録商標です。",
-      "vmware": "VMware および ESXi は Broadcom の商標です。Cyber CTF はこれらのいずれとも提携していません。"
+      "vmware": "VMware および ESXi は Broadcom の商標です。Cyber CTF はこれらのいずれとも提携していません。",
+      "xcpNg": "XCP-ng® は Vates SAS の登録商標です。"
     },
     "nav": {
       "back": "戻る",
@@ -114,7 +115,8 @@
       "gcp": "自分のプロジェクトの VM",
       "digitalocean": "自分のアカウントの Droplet",
       "linode": "自分のアカウントの Linode",
-      "oci": "自分のテナンシーのインスタンス"
+      "oci": "自分のテナンシーのインスタンス",
+      "xcp_ng": "XCP-ng API にサインインします"
     },
     "hypervisor": {
       "title": "ハイパーバイザーを選択",
@@ -164,7 +166,7 @@
         "notVmware": "VMware（EG7KH642X6）ではなくチーム {team} が署名しているため、使用しませんでした。",
         "notVmwareUnknown": "VMware（EG7KH642X6）の署名がないため、使用しませんでした。"
       },
-      "terraformProxmox": "Proxmox API を操作します。Proxmox ラボを実行するにはインストールしてください。",
+      "terraformServer": "{kind} API を操作します。{kind} でラボを実行するにはインストールしてください。",
       "descriptionEsxi": "ホスト上でラボの VM を作成・実行する Vagrant とその ESXi プラグイン。VMware の OVF Tool は次の手順です。"
     },
     "ovftool": {
@@ -188,6 +190,7 @@
       "name": "名前",
       "namePlaceholderProxmox": "自宅の Proxmox",
       "namePlaceholderEsxi": "ESXi サーバー",
+      "namePlaceholderXcpNg": "自宅の XCP-ng",
       "host": "ホスト",
       "hostPlaceholder": "192.168.1.20 または pve.lan",
       "apiPort": "API ポート",
@@ -226,6 +229,8 @@
       "datastore": "データストア",
       "bridge": "ブリッジ",
       "portGroup": "ポートグループ",
+      "storageRepository": "ストレージリポジトリ",
+      "uplinkNetwork": "アップリンクネットワーク",
       "selfSigned": "自己署名証明書",
       "selfSignedHint": "Proxmox はデフォルトで自己署名証明書を使用します。ホストに信頼された証明書がある場合はオフにしてください。",
       "selfSignedHintEsxi": "ESXi はデフォルトで自己署名証明書を使用します。Cyber CTF はこれを通じて VM の画面を表示します。ホストに信頼された証明書がある場合はオフにしてください。",
@@ -371,6 +376,7 @@
       "certificate": "TLS 証明書（自己署名）",
       "certificateWhere": "Proxmox の Web 画面: ノード > システム > 証明書 の証明書フィンガープリント。ノード上では pvenode cert info。",
       "certificateWhereEsxi": "ESXi ホスト上で（SSH またはコンソールから）: openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
+      "certificateWhereXcpNg": "XCP-ng ホストで、SSH またはコンソールから: openssl x509 -in /etc/xensource/xapi-ssl.pem -noout -fingerprint -sha256",
       "sha256": "SHA-256 フィンガープリント",
       "previous": "以前に確認したもの",
       "sshKeys": "ノードの SSH ホスト鍵",

@@ -3060,6 +3060,24 @@ areas:
           desktop: needs CYBERCTF_TEST_SERVER_ENV with an ESXi host; skips without it
           integration: server-lab-esxi runs a lab with the settings given directly, never through a saved host
 
+      - id: servers.xcp-ng-connect
+        what: Add or edit an XCP-ng host (address, root's password, storage repository, uplink network), its certificate and SSH host keys confirmed first; its Test signs in on that certificate and checks the placement, and a run on it lets the runner's key in to root and hands the module the confirmed certificate.
+        providers:
+          - xcp-ng
+        host: true
+        tests:
+          unit:
+            - src-tauri/src/runtime/server/xcpng/tests.rs > a_hosts_certificate_is_written_only_once_confirmed_and_while_it_is_the_one_offered
+            - src-tauri/src/runtime/server/xcpng/tests.rs > another_kind_of_host_needs_nothing_before_a_run
+            - src-tauri/src/runtime/lab/vars.rs > xcpng_vars_are_its_modules_with_the_certificate_always_checked
+            - src/features/servers/host-setup/setup-model.test.ts > walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in
+          integration:
+            - server-lab-xcp-ng-connection
+        gaps:
+          unit: the wizard's XCP-ng screens are covered by the shared server tests only
+          web: no spec walks the XCP-ng variant
+          integration: no lab runs on XCP-ng through the launcher yet, the core has no VM test for it, and the workspace rig's results have no XCP-ng column yet
+
       - id: servers.host-tools
         what: The server setup's tools step installs what this machine needs for the host (Terraform for Proxmox; Vagrant and its ESXi plugin for ESXi); ESXi's OVF Tool follows in a step of its own.
         providers:

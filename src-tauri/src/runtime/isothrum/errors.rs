@@ -59,7 +59,8 @@ fn known(report: &ErrorReport) -> Option<Error> {
         | ErrorCode::StateConflict
         | ErrorCode::StoreVersion
         | ErrorCode::StoreCorrupt
-        | ErrorCode::LeaseHeld => Error::Invalid(report.message.clone()),
+        | ErrorCode::LeaseHeld
+        | ErrorCode::ServerFull => Error::Invalid(report.message.clone()),
         _ => return None,
     })
 }

@@ -1353,7 +1353,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianDockerDenied": {
@@ -1679,7 +1681,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianDesktopWaitsForKvm": {
@@ -2000,7 +2004,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianLibvirtWithoutPlugin": {
@@ -2280,7 +2286,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianLibvirtWithoutKvm": {
@@ -2557,7 +2565,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianLibvirtAwaitsRelogin": {
@@ -2844,7 +2854,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianQemuAwaitsRelogin": {
@@ -3123,7 +3135,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "vagrant": []
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianQemuWithoutMkisofs": {
@@ -3407,7 +3421,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "vagrant": []
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianLibvirtWithoutVirtiofsd": {
@@ -3694,7 +3710,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           ]
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "debianQemuWithoutVirtiofsd": {
@@ -3981,7 +3999,9 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
           "vagrant": []
         }
       ],
-      "ownInstalls": []
+      "ownInstalls": [
+        "session-manager-plugin"
+      ]
     }
   },
   "bareFedora": {
@@ -4312,6 +4332,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         }
       ],
       "ownInstalls": [
+        "session-manager-plugin",
         "azurecli",
         "gcloud",
         "vmware-utility"
@@ -4576,10 +4597,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
               "reason": "distribution",
               "dependency": "vagrant",
               "url": "https://developer.hashicorp.com/vagrant/install"
-            },
-            {
-              "kind": "plugin",
-              "plugin": "vagrant-libvirt"
             }
           ]
         },
@@ -4601,10 +4618,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
               "reason": "distribution",
               "dependency": "vagrant",
               "url": "https://developer.hashicorp.com/vagrant/install"
-            },
-            {
-              "kind": "plugin",
-              "plugin": "vagrant-qemu"
             }
           ]
         }
@@ -4617,6 +4630,7 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "qemu",
         "libvirt",
         "awscli",
+        "session-manager-plugin",
         "azurecli",
         "gcloud",
         "vmware-utility"

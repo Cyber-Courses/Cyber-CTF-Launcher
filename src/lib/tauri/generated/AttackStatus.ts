@@ -7,7 +7,7 @@ import type { LabConsole } from "./LabConsole";
 export type AttackStatus = { 
 /**
  * Whether the launcher reaches a run of the lab to put a box in (`attack_box::locate`):
- * not on an ESXi host, nor beside a cloud-services lab.
+ * never beside a cloud-services lab.
  */
 reachable: boolean, 
 /**

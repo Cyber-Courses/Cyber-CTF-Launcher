@@ -415,12 +415,12 @@ describe("ServerScreen", () => {
     // The empty state carries the one Add server: the header has none of its own then.
     const empty = screen.getByRole("region", { name: "No server connected" });
     expect(within(empty).getByRole("heading", { level: 3 }).textContent).toBe("No server connected");
-    // The servers it takes, as avatars before Add server: Proxmox's logo, ESXi's initials "ES" (there is
-    // no VMware mark), named for screen readers and in tooltips, never as text.
+    // The servers it takes, as avatars before Add server: Proxmox's logo, ESXi's initials "ES" and
+    // XCP-ng's "XN" (no VMware or Vates mark), named for screen readers and in tooltips, never as text.
     const avatars = within(empty).getAllByRole("img");
     expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(SERVER_PROVIDERS.map((id) => PROVIDER_NAMES[id]));
-    expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(["Proxmox", "VMware ESXi"]);
-    expect(avatars.map((a) => a.textContent)).toEqual(["", "ES"]);
+    expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(["Proxmox", "VMware ESXi", "XCP-ng"]);
+    expect(avatars.map((a) => a.textContent)).toEqual(["", "ES", "XN"]);
     expect(must(avatars[0].querySelector("img"), "Proxmox's logo").getAttribute("src")).toBe("/brands/proxmox-icon.svg");
     expect(screen.getAllByRole("button", { name: /add server/i })).toHaveLength(1);
     await user.click(within(empty).getByRole("button", { name: /add server/i }));
