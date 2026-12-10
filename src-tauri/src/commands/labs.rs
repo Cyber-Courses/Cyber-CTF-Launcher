@@ -548,7 +548,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_cloud_lab_has_its_attack_box_in_both_forms_with_its_accounts_place() {
+    async fn a_lab_on_a_cloud_account_or_esxi_host_has_its_attack_box_with_its_place() {
         use crate::runtime::test_support::record_run;
         let t = TestApp::new();
         let _tools = no_tools();
@@ -568,6 +568,15 @@ mod tests {
         // One VM per machine (cloud-vm): a Kali VM among the lab's.
         record_run(t.data(), "srv", Some(&aws1), "cloud-vm/aws", "ready");
         assert_eq!(placed(Runtime::Docker).await, ("aws1".into(), crate::runtime::lab::Target::CloudVm, true));
+        // On an ESXi host, a Kali VM among the lab's, through Vagrant there. Regression: the
+        // launcher refused it ("no attack box the launcher can reach"), though the runner updates
+        // an ESXi run like any other.
+        crate::runtime::server::secrets::use_test_file(t.data().join("secrets.json"));
+        crate::runtime::server::secrets::set_secret("esx", "pw").unwrap();
+        record_run(t.data(), "srv", Some(&t.host("esx", "vmware_esxi", serde_json::json!({}))), "vagrant", "ready");
+        let esxi = crate::runtime::attack_box::locate(&t.dirs(), &dir, "srv", Runtime::Vm).await.unwrap().expect("a box");
+        assert!(esxi.host.on_esxi());
+        assert_eq!((esxi.target, esxi.vm), (crate::runtime::lab::Target::Vagrant, true));
     }
 
     #[tokio::test]
