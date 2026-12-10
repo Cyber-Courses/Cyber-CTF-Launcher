@@ -50,7 +50,7 @@ test.describe("servers and cloud", () => {
 // (on the mock's Apple Silicon Mac).
 test.describe("empty states", () => {
   const pages = [
-    { nav: "Servers", query: "&servers=none", title: "No server connected", action: "Add server", avatars: ["Proxmox", "VMware ESXi"] },
+    { nav: "Servers", query: "&servers=none", title: "No server connected", action: "Add server", avatars: ["Proxmox", "VMware ESXi", "XCP-ng"] },
     {
       nav: "Cloud",
       query: "&cloud=none",

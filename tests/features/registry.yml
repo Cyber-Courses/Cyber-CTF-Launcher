@@ -2016,7 +2016,7 @@ areas:
             - src-tauri/src/platform/exec/docker.rs > the_denied_message_names_the_command_to_run
             - src/features/machine/machine-screen.test.tsx > explains a denied or stopped current engine
           web:
-            - "docker-engine.spec.ts > engine stopped: the Overview, the header, the Machine page and the labs say to start it"
+            - "docker-engine.spec.ts > engine stopped: the Overview, the header and the Machine page say to start it, the labs list leaves it to them"
             - docker-engine.spec.ts > engine denied (Linux)
             - "docker-engine.spec.ts > engine denied (Windows): the hint names the docker-users group"
           desktop:

@@ -46,9 +46,10 @@ test.describe("lab flow", () => {
     await expect(lab.diagram).toBeVisible();
     await expect(lab.diagramNode("10.43.0.2")).toContainText("web");
     await expect(lab.diagramNode("Attack box")).toBeVisible();
-    // Its service is published on a random port of this machine, not its own.
-    await expect(app.main.getByRole("button", { name: /^:\d+$/ })).toBeVisible();
-    await expect(app.main.getByRole("button", { name: ":8443", exact: true })).toHaveCount(0);
+    // Its service is published on a random port of this machine, not its own: Details shows its
+    // full address.
+    await expect(app.main.getByRole("button", { name: /^127\.0\.0\.1:\d+$/ })).toBeVisible();
+    await expect(app.main.getByRole("button", { name: "127.0.0.1:8443", exact: true })).toHaveCount(0);
     // The sidebar lists it with the running labs.
     await expect(app.sidebar.getByRole("button", { name: /Exposed dashboard/ })).toBeVisible();
 
