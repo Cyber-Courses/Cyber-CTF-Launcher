@@ -6,6 +6,7 @@ import type {
   InstalledTool,
   InstallProgress,
   MachineMetrics,
+  OvftoolCheck,
   OvftoolPlaced,
   Provider,
   SelfTestEvent,
@@ -32,6 +33,7 @@ export type {
   ManualReason,
   Need,
   Os,
+  OvftoolCheck,
   OvftoolLocation,
   OvftoolPlaced,
   OvftoolRefusal,
@@ -75,6 +77,12 @@ export const machineOpenSetup = (step?: string, provider?: Provider) => invokeUn
 /** Restarts Windows in a few seconds, to finish turning `feature` on (WSL 2, Hyper-V); `reason` is
  *  the note Windows shows meanwhile. Windows only. */
 export const machineRestart = (reason: string, feature: WindowsFeature) => invokeUnit("machine_restart", { reason, feature });
+/** Restarts this Linux computer now (`systemctl reboot`), for a group joined since the session started. */
+export const machineReboot = () => invokeUnit("machine_reboot");
+
+/** Opens this app once at the next sign-in (Windows' RunOnce, a macOS LaunchAgent, a Linux
+ *  autostart entry), while the setup waits for a restart or a new login; whether it was written. */
+export const reopenAtNextSignIn = () => invoke<boolean>("reopen_at_next_sign_in");
 
 /** Assisted one-click install of a lab dependency, streaming the installer output. */
 /** Installs `dependency`, streaming its log and what each step asks of the player. It accepts
@@ -83,6 +91,11 @@ export const installDependency = (dependency: Dependency, onProgress: (p: Instal
   invokeStreaming("install_dependency", { dependency }, onProgress, "events");
 
 export const installedTools = () => invoke<InstalledTool[]>("installed_tools");
+
+/** VMware's OVF Tool: its version and where it was found. Only the ESXi server setup asks: the
+ *  machine check leaves it out, since running Fusion's Intel-only copy on Apple silicon has macOS
+ *  warn about Cyber CTF. */
+export const ovftoolCheck = () => invoke<OvftoolCheck>("ovftool_check");
 
 /** Copies the OVF Tool unpacked at `folder` into the app's own tools folder, once it is checked
  *  as VMware's (on macOS, its signature), or says why it wasn't. */

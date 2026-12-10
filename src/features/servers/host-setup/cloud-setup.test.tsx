@@ -115,7 +115,9 @@ describe("AWS account setup", () => {
     await go(user, /^continue$/i);
     expect(screen.getByText("Not signed in on this profile.")).toBeTruthy();
     await go(user, /sign in with the browser \(aws login\)/i);
+    // The form's region goes with it: a CLI with none configured asks for one, and fails here.
     expect(argsOf(calls, "aws_login")[0]).toMatchObject({ profile: "lab" });
+    expect(typeof (argsOf(calls, "aws_login")[0] as { region?: unknown }).region).toBe("string");
     expect(document.body.textContent).toContain("✗ Not signed in");
     identity = "arn:aws:iam::3:user/me";
     await go(user, /sign in with the browser \(aws login\)/i);

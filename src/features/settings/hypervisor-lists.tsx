@@ -6,32 +6,42 @@ import { Spinner } from "@/components/ui/spinner";
 import { HypervisorLogo } from "@/features/machine/hypervisor-logo";
 import { providerLabel } from "@/features/machine/hypervisors";
 import { unavailableText } from "@/features/machine/unavailable";
-import { HYPERV_RIGHTS, needsHypervRights } from "@/features/settings/hypervisor-addons";
+import { HYPERV_RIGHTS, needsHypervRights } from "@/features/machine/hypervisor-addons";
 import type { Provider, ProviderStatus } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 
 // The hypervisor setting's lists: the ready hypervisors to pick from, and the installed ones that
 // can't run VM labs yet, with what each needs.
 
-/** The ready hypervisors to pick from, with Automatic first when there are several. */
+/** The ready hypervisors to pick from, with Ask and Automatic first when there are several. */
 export function ReadyList({
   ready,
   effective,
+  asking,
   os,
   onChoose,
+  onAsk,
 }: {
   ready: ProviderStatus[];
   effective: Provider | null;
+  /** Each VM lab's start asks which one (`onAsk` chooses that). */
+  asking: boolean;
   os: string | undefined;
   onChoose: (p: Provider | null) => void;
+  onAsk: () => void;
 }) {
   const t = useT();
+  // One hypervisor is no choice: it is said, not offered as a list of one radio.
+  if (ready.length === 1) return <OnlyReady hypervisor={ready[0]} os={os} />;
   return (
     <RadioList label={t("settings.hypervisor.title")} className="mt-3">
       {ready.length > 1 && (
+        <RadioRow compact selected={asking} onSelect={onAsk} title={t("settings.hypervisor.ask")} subtitle={t("settings.hypervisor.askNote")} />
+      )}
+      {ready.length > 1 && (
         <RadioRow
           compact
-          selected={effective === null}
+          selected={!asking && effective === null}
           onSelect={() => {
             onChoose(null);
           }}
@@ -43,7 +53,7 @@ export function ReadyList({
         <RadioRow
           key={h.provider}
           compact
-          selected={effective === h.provider || (ready.length === 1 && effective === null)}
+          selected={(!asking && effective === h.provider) || (ready.length === 1 && effective === null)}
           onSelect={() => {
             onChoose(h.provider);
           }}
@@ -53,10 +63,24 @@ export function ReadyList({
               {providerLabel(h, os)}
             </span>
           }
-          subtitle={h.plugin ? t("settings.hypervisor.readyPlugin", { plugin: h.plugin }) : t("settings.hypervisor.readyBuiltIn")}
+          subtitle={t("settings.hypervisor.readyBuiltIn")}
         />
       ))}
     </RadioList>
+  );
+}
+
+/** The one ready hypervisor, as a plain row: what VM labs run on. */
+function OnlyReady({ hypervisor: h, os }: { hypervisor: ProviderStatus; os: string | undefined }) {
+  const t = useT();
+  return (
+    <div className="mt-3 flex min-h-[3.25rem] items-center gap-3 rounded-control bg-glass px-3.5 py-2 shadow-[inset_0_0_0_1px_var(--border)]">
+      <HypervisorLogo provider={h.provider} size="sm" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[0.8125rem] font-medium text-foreground">{providerLabel(h, os)}</p>
+        <p className="truncate text-[0.75rem] text-muted-foreground">{t("settings.hypervisor.readyBuiltIn")}</p>
+      </div>
+    </div>
   );
 }
 

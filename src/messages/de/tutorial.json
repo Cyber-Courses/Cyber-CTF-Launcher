@@ -1,0 +1,59 @@
+{
+  "label": "Tutorial",
+  "skip": "Tutorial überspringen",
+  "next": "Weiter",
+  "openLab": "Lab öffnen",
+  "failed": "Das erste Lab konnte nicht gestartet werden",
+  "prepareFailed": "Das Tutorial konnte nicht vorbereitet werden",
+  "offer": {
+    "title": "Mach dein erstes Lab",
+    "description": "Ein kurzes geführtes Lab: in Labs finden, starten, die Attack Box öffnen und ein Flag von einem Webserver lesen.",
+    "needsDocker": "Richte zuerst Docker ein: das erste Lab läuft in Containern.",
+    "start": "Tutorial starten",
+    "later": "Nicht jetzt"
+  },
+  "labs": {
+    "title": "Hier sind deine Labs",
+    "body": "<b>Labs</b> zeigt jedes Lab, das du starten kannst. Dein erstes ist hervorgehoben: <b>Klicke darauf</b>, um seine Seite zu öffnen.",
+    "open": "Zu den Labs"
+  },
+  "start": {
+    "title": "Starte das Lab",
+    "body": "Das ist die Seite des Labs: was es ist und was es verlangt. <b>Starte es</b>: Der Launcher führt seine Maschine in Docker auf diesem Computer aus.",
+    "button": "Lab starten"
+  },
+  "starting": {
+    "title": "Dein erstes Lab startet",
+    "body": "Jeder Schritt des Starts erscheint hier: die Maschine des Labs, dann seine Attack Box. Der erste Start lädt beide herunter und <b>dauert ein paar Minuten</b>.",
+    "wait": "Wird vorbereitet…"
+  },
+  "diagram": {
+    "title": "Das Netzwerk des Labs",
+    "body": "Das Lab, wie es läuft: <b>web</b> ist seine einzige Maschine, mit dem Dienst, den sie auf <b>Port 80</b> anbietet. Dieses Netzwerk hat <b>kein Internet</b>: Nichts darin erreicht etwas außerhalb des Labs. Die Attack Box kommt dazu, sobald sie läuft."
+  },
+  "box": {
+    "title": "Die Attack Box",
+    "body": "<b>Die Maschine, von der aus du angreifst</b>, mit ihren Werkzeugen. Sobald sie läuft, stehen ihre <b>Adresse</b> im Lab und das <b>Konto</b> zum Anmelden hier, und sie lässt sich einzeln stoppen."
+  },
+  "attackStart": {
+    "title": "Starte die Attack Box",
+    "body": "Die Attack Box ist die Maschine, von der aus du angreifst. <b>Starte sie hier</b>."
+  },
+  "shell": {
+    "title": "Öffne die Attack Box",
+    "body": "Die Attack Box ist bereit. <b>Öffne ihre Shell</b>: von dort aus arbeitest du an jedem Lab."
+  },
+  "flag": {
+    "title": "Lies das Flag",
+    "body": "Frage in der Shell den Webserver mit <b>diesem Befehl</b> nach seiner Seite. Füge dann <b>das angezeigte Flag</b> in das hier hervorgehobene Ziel ein und sende es ab."
+  },
+  "deployment": {
+    "title": "Wie es bereitgestellt wurde",
+    "body": "Richtig. Die Schritte des Starts bleiben hier, jeder mit seinem <b>Protokoll</b>: der Ort zum Nachsehen, wenn ein Lab nicht hochkommt."
+  },
+  "end": {
+    "title": "Gut gemacht",
+    "body": "Das ist ein Lab: starten, von der Attack Box aus arbeiten, das Flag finden. Wenn du mit einem fertig bist, behält <b>Pausieren</b> es für später und <b>Löschen</b> entfernt es.",
+    "finish": "Fertig"
+  }
+}

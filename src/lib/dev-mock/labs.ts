@@ -246,6 +246,31 @@ export const importedSample: ImportedLab = {
   problems: [],
 };
 
+/** The first lab, as the tutorial installs it (`tutorial_start`). */
+export const firstLab: ImportedLab = {
+  id: "local-first-lab",
+  name: "first-lab",
+  metadata: {
+    title: "Your first lab",
+    description: "A two-minute lab to learn the launcher: start it, open the attack box and read a flag from a web server.",
+    category: "Tutorial",
+    difficulty: 1,
+    capabilities: [],
+  },
+  objectives: [
+    {
+      key: "flag",
+      title: "Read the flag",
+      prompt: "The lab has one machine, a web server named `web`. From the attack box, ask it for its page: the flag is on it.",
+      optional: false,
+      points: null,
+      hintCount: 0,
+      steps: [],
+    },
+  ],
+  problems: [],
+};
+
 /** The lab commands: their status, a cloud lab's preview, what runs and deploys. */
 export const labCommands = {
   lab_status: (args) => (args?.id === "lab-invoice" ? invoiceStatus : stopped),
@@ -280,6 +305,7 @@ export const labCommands = {
   lab_tools: () => [{ name: "Burp Suite", image: null, addresses: [{ network: "default", ip: "10.42.0.9" }], publish: null }],
   // No lab imported from a folder in the sample (the preview's `imported` switch adds one).
   imported_labs: () => [],
+  tutorial_check: (args) => argText(args?.answer).trim() === "CTF{my-first-lab}",
   // The running sample lab is the one installed here.
   lab_installed: (args) => args?.id === "lab-invoice",
   lab_remove: () => ({ left: [] }),

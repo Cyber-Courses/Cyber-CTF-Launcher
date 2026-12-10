@@ -3,18 +3,19 @@
 import { memo } from "react";
 import { ChevronRight } from "lucide-react";
 import type { Lab } from "@/features/labs/use-labs";
-import { IDLE_ROW, rowFacts, rowPhase, type RowPhase, type RowSituation } from "@/features/labs/lab-row-state";
+import { rowFacts, rowPhase, type RowPhase, type RowSituation } from "@/features/labs/lab-row-state";
 import { structurallyEqual } from "@/lib/equal";
 import { RowColumns, RowDot, RowTitle } from "@/features/labs/lab-row-parts";
 import { RowAction } from "@/features/labs/lab-row-actions";
-import { confirmRemoveOnRow } from "@/features/labs/confirm-remove";
-import type { LabStatus } from "@/lib/tauri";
+import { confirmRemoveOnRow, keepOf } from "@/features/labs/confirm-remove";
+import type { LabStatus, Park } from "@/lib/tauri";
 import { operationStatus } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
 
 const PHASE_WORDS = {
   running: "labs.state.running",
   failed: "labs.state.failed",
+  unknown: "labs.state.unknown",
   paused: "labs.state.paused",
   shutDown: "labs.state.shutDown",
   solved: "labs.state.solved",
@@ -24,8 +25,8 @@ const PHASE_WORDS = {
 type LabRowProps = {
   lab: Lab;
   status?: LabStatus;
-  /** What the list knows of it beside its status (none: nothing is happening to it). */
-  situation?: RowSituation;
+  /** What the list knows of it beside its status: whether it runs, what happens to it. */
+  situation: RowSituation;
   loggedIn: boolean;
   /** Logged out: the start button logs in instead of being greyed out. */
   onLogin?: () => Promise<boolean>;
@@ -34,6 +35,8 @@ type LabRowProps = {
   emulates?: boolean;
   onOpen: (lab: Lab) => void;
   onStop: (lab: Lab) => void;
+  /** Sets a running lab aside, keeping its machines (shut down or paused). */
+  onPark?: (lab: Lab, mode: Park) => void;
   /** Brings a paused or shut-down lab back as it was. */
   onResume?: (lab: Lab) => void;
 };
@@ -58,14 +61,15 @@ export const LabRow = memo(function LabRow(props: LabRowProps) {
   const { lab, status, onStop } = props;
   const t = useT();
   return (
-    <div className="@container border-t border-border first:border-t-0">
+    // An imported lab's row has a name for the tutorial's tour, which points at its own.
+    <div data-tour={lab.imported ? `row-${lab.id}` : undefined} className="@container border-t border-border first:border-t-0">
       <RowLine
         {...props}
         onAskStop={() => {
           // Stop deletes the lab's machines: asked first, as the lab's own page does, offering the
           // page's Shut down where the backend's lifecycle offers it (its status's `controls`).
-          const canShutdown = !!status?.controls.includes("shutdown");
-          void confirmRemoveOnRow(t, { title: lab.title, canShutdown, cloud: lab.runtime?.runtime === "CLOUD" }).then((yes) => {
+          const keep = keepOf({ pause: !!status?.controls.includes("pause"), shutdown: !!status?.controls.includes("shutdown") });
+          void confirmRemoveOnRow(t, { title: lab.title, keep, cloud: lab.runtime?.runtime === "CLOUD" }).then((yes) => {
             if (yes) onStop(lab);
           });
         }}
@@ -76,9 +80,9 @@ export const LabRow = memo(function LabRow(props: LabRowProps) {
 
 /** Where a row's lab stands: its facts here, its phase, what it is doing while busy and the word
  *  its dot says. */
-function useRowState({ lab, status, situation = IDLE_ROW, hostArch, emulates = false }: LabRowProps) {
+function useRowState({ lab, status, situation, hostArch, emulates = false }: LabRowProps) {
   const t = useT();
-  const facts = rowFacts({ runtime: lab.runtime, status, hostArch, emulates });
+  const facts = rowFacts({ runtime: lab.runtime, status, runs: situation.runs, hostArch, emulates });
   const { busy, operation } = situation;
   // While busy, what is actually happening: a lab being started reports running long before
   // the launch is done, so "Stopping…" there would be wrong.
@@ -89,10 +93,15 @@ function useRowState({ lab, status, situation = IDLE_ROW, hostArch, emulates = f
   return { ...facts, doing, phase, stateLabel };
 }
 
+/** How a running lab can be set aside keeping its machines: paused first, as its page and the
+ *  Delete question offer it, else shut down. */
+const parksAs = (status: LabStatus | undefined): Park | null =>
+  status?.controls.includes("pause") ? "pause" : status?.controls.includes("shutdown") ? "shutdown" : null;
+
 /** The row itself: the dot, the title, the columns, the action and the chevron. */
 function RowLine(props: LabRowProps & { onAskStop: () => void }) {
   const t = useT();
-  const { lab, status, situation = IDLE_ROW, hostArch, emulates = false, onResume } = props;
+  const { lab, status, situation, hostArch, emulates = false, onResume, onPark } = props;
   const { emulated, running, parked, doing, phase, stateLabel } = useRowState(props);
   const { busy, setup, connectCloud, solved } = situation;
   return (
@@ -117,8 +126,7 @@ function RowLine(props: LabRowProps & { onAskStop: () => void }) {
       {/* Starting happens on the lab's own page, where you pick where to run; the row opens it. */}
       <span className="relative z-[1] flex items-center justify-end gap-1.5">
         <RowAction
-          url={status?.url ?? null}
-          state={{ running, parked, busy, doing, setup, connectCloud }}
+          state={{ running, parked, busy, doing, setup, connectCloud, parks: running ? parksAs(status) : null }}
           loggedIn={props.loggedIn}
           onLogin={props.onLogin}
           // The player wanted this lab: once signed in, its page (where it starts) opens.
@@ -126,6 +134,12 @@ function RowLine(props: LabRowProps & { onAskStop: () => void }) {
             props.onOpen(lab);
           }}
           onStop={props.onAskStop}
+          onPark={
+            onPark &&
+            ((mode) => {
+              onPark(lab, mode);
+            })
+          }
           onResume={
             onResume &&
             (() => {

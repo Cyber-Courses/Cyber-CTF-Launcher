@@ -7,7 +7,7 @@ import { ManagedSection } from "@/features/settings/managed-section";
 import { AboutSection } from "@/features/settings/about-section";
 import { AccountSection } from "@/features/settings/account-section";
 import { AppearanceSection } from "@/features/settings/appearance-section";
-import { AttackBoxRows } from "@/features/settings/attack-box-rows";
+import { AttackBoxRows, AttackImageRow } from "@/features/settings/attack-box-rows";
 import { HypervisorRow } from "@/features/settings/hypervisor-row";
 import { InstalledToolsPanel } from "@/features/settings/installed-tools-panel";
 import { LabPortsRow } from "@/features/settings/lab-ports-row";
@@ -15,8 +15,9 @@ import { SharedFolderControl } from "@/features/machine/shared-folder";
 import { readOnboarded, markOnboarded } from "@/lib/onboarded-flag";
 import { must } from "@/components/test-support";
 import { openCustomImage, toggleFailingSharedFolder } from "@/features/settings/settings-test-kit";
+import { allowMyAccount } from "@/features/machine/machine-test-kit";
 import { getLocalePreference, setLocalePreference } from "@/lib/i18n";
-import { getAttackImage, getAutoAttackBox, getPortMode, getVmProvider, setAttackImage, setVmProvider } from "@/lib/settings";
+import { getAttackImage, getAutoAttackBox, getPortMode, getVmProvider, getVmProviderAsk, setAttackImage, setVmProvider } from "@/lib/settings";
 import type { ProviderStatus, SystemReport } from "@/lib/tauri";
 import { INSTALLS_OFF, INSTALLS_OFF_NOTE, hypervisorStatus, readyReport } from "@/test/fixtures";
 import { answersDialog, deployingOps, dialogsAsked, installTauri, stream, rejectWith, type Call } from "@/test/tauri";
@@ -276,16 +277,32 @@ describe("AboutSection", () => {
     expect(text()).not.toContain("Copied");
   });
 
+  it("offers the tutorial again once it was done or skipped", async () => {
+    installTauri();
+    localStorage.setItem("cyberctf.tutorial", "done");
+    const user = userEvent.setup();
+    render(<AboutSection version="1" report={null} agent={null} updates="inApp" />);
+    expect(screen.getByText("Offer the guided first lab again, on Overview.")).toBeTruthy();
+    await user.click(button(/^\s*Reset$/));
+    expect(localStorage.getItem("cyberctf.tutorial")).toBeNull();
+    // Nothing left to reset: it says where the offer is.
+    expect(screen.getByText("It is offered on Overview.")).toBeTruthy();
+    expect(button(/^\s*Reset$/).hasAttribute("disabled")).toBe(true);
+  });
+
   it("replays the onboarding in the main window", async () => {
     installTauri();
     const heard = vi.fn();
     await listen("cyberctf:replay-onboarding", heard);
     markOnboarded();
+    localStorage.setItem("cyberctf.tutorial", "dismissed");
     const user = userEvent.setup();
     render(<AboutSection version="1" report={null} agent={null} updates="inApp" />);
     await user.click(button(/replay/i));
     await flush();
     expect(readOnboarded()).toBe(false);
+    // The tutorial, part of the first run, is offered again with it.
+    expect(localStorage.getItem("cyberctf.tutorial")).toBeNull();
     expect(heard).toHaveBeenCalledOnce();
   });
 });
@@ -318,13 +335,14 @@ describe("HypervisorRow", () => {
     expect(props.onNavigate).toHaveBeenCalledWith("machine");
   });
 
-  it("shows a single ready hypervisor as selected, without Automatic", () => {
+  // Regression: one ready hypervisor was a radio list of one.
+  it("says the single ready hypervisor, with no choice to make", () => {
     installTauri();
     render(<HypervisorRow report={withProviders([hv({})])} {...props} />);
     expect(text()).toContain("VM labs and the VM test run on VirtualBox.");
     expect(text()).not.toContain("Automatic");
-    expect(text()).toContain("Ready · built into Vagrant");
-    expect(screen.getByRole("radio").getAttribute("aria-checked")).toBe("true");
+    expect(text()).toContain("Ready to run VM labs");
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("picks a hypervisor among several, and goes back to automatic", async () => {
@@ -333,9 +351,12 @@ describe("HypervisorRow", () => {
     const report = withProviders([hv({}), hv({ provider: "vmware_desktop", plugin: "vagrant-vmware-desktop" })], { os: "windows" });
     render(<HypervisorRow report={report} {...props} />);
     expect(text()).toContain("Uses VirtualBox, the first ready hypervisor.");
-    expect(text()).toContain("Ready · Vagrant add-on vagrant-vmware-desktop");
+    // No Vagrant add-on names: a ready hypervisor is ready, however Vagrant reaches it.
+    expect(text()).not.toContain("vagrant-vmware-desktop");
     const radios = () => screen.getAllByRole("radio");
-    expect(radios()[0].getAttribute("aria-checked")).toBe("true");
+    // Ask each time, Automatic, then one row per hypervisor.
+    expect(radios()).toHaveLength(4);
+    expect(screen.getByRole("radio", { name: /automatic/i }).getAttribute("aria-checked")).toBe("true");
     await user.click(screen.getByRole("radio", { name: /VMware Workstation/ }));
     expect(getVmProvider()).toBe("vmware_desktop");
     expect(props.onSaved).toHaveBeenCalledOnce();
@@ -343,6 +364,19 @@ describe("HypervisorRow", () => {
     await user.click(screen.getByRole("radio", { name: /automatic/i }));
     expect(getVmProvider()).toBeNull();
     expect(text()).toContain("run on VirtualBox");
+  });
+
+  it("asks at each VM lab's start when told to, until a hypervisor is picked again", async () => {
+    installTauri();
+    const user = userEvent.setup();
+    setVmProvider("virtualbox");
+    render(<HypervisorRow report={withProviders([hv({}), hv({ provider: "qemu" })])} {...props} />);
+    await user.click(screen.getByRole("radio", { name: /ask each time/i }));
+    expect([getVmProviderAsk(), getVmProvider()]).toEqual([true, null]);
+    expect(text()).toContain("Each VM lab asks which hypervisor to run on.");
+    expect(screen.getByRole("radio", { name: /automatic/i }).getAttribute("aria-checked")).toBe("false");
+    await user.click(screen.getByRole("radio", { name: /QEMU/ }));
+    expect([getVmProviderAsk(), getVmProvider()]).toEqual([false, "qemu"]);
   });
 
   it("falls back to automatic when the saved hypervisor is no longer ready", () => {
@@ -382,11 +416,7 @@ describe("HypervisorRow", () => {
     const hyperv = hv({ provider: "hyperv", available: false, reason: { code: "hypervNeedsAdmin" }, accountLacks: "hypervAdmin" });
     render(<HypervisorRow report={withProviders([hyperv], { os: "windows" })} {...props} />);
     expect(text()).toContain("Vagrant drives Hyper-V only for an administrator or a member of Hyper-V Administrators");
-    await user.click(button(/allow my account/i));
-    await flush();
-    expect(calls.some((c) => c.cmd === "hyperv_join_admins")).toBe(true);
-    expect(text()).toContain("Sign out of Windows and back in");
-    expect(props.onRefresh).toHaveBeenCalledOnce();
+    await allowMyAccount(user, calls, props.onRefresh);
   });
 
   it("offers no Hyper-V rights where Hyper-V is off or Vagrant missing", () => {
@@ -463,7 +493,7 @@ describe("AttackBoxRows", () => {
     installTauri({ image_download_size: () => 2_500_000_000 });
     const onSaved = vi.fn();
     const user = userEvent.setup();
-    render(<AttackBoxRows onSaved={onSaved} />);
+    render(<AttackImageRow onSaved={onSaved} />);
     await flush();
     expect(text()).toContain("2.5 GB");
     await user.click(radioWith("kalilinux/kali-rolling"));
@@ -473,7 +503,7 @@ describe("AttackBoxRows", () => {
 
   it("shows the pinned default by its repository, not its digest", async () => {
     installTauri();
-    render(<AttackBoxRows onSaved={vi.fn()} />);
+    render(<AttackImageRow onSaved={vi.fn()} />);
     await flush();
     expect(text()).toContain("cyberctf/attack-box (pinned)");
     expect(text()).not.toContain("sha256:");
@@ -493,7 +523,7 @@ describe("AttackBoxRows", () => {
   it("opens with the custom field filled when the saved image is not a preset", () => {
     installTauri();
     setAttackImage("ghcr.io/me/box:1");
-    render(<AttackBoxRows onSaved={vi.fn()} />);
+    render(<AttackImageRow onSaved={vi.fn()} />);
     expect(screen.getByDisplayValue("ghcr.io/me/box:1")).toBeTruthy();
   });
 
@@ -702,7 +732,7 @@ describe("AccountSection", () => {
     expect(text()).toContain("ada@example.com");
     expect(text()).toContain("AL");
     expect(text()).toContain("ada-pc");
-    expect(text()).toContain("runs docker, vagrant");
+    expect(text()).toContain("runs containers, VMs");
   });
 
   it("names a player without a name, and says it is reading the machine's agent", () => {

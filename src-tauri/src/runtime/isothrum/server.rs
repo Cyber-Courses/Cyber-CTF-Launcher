@@ -36,7 +36,7 @@ const JUMP_KEY_VALUE: &str = "ssh_jump_key_file";
 const JUMP_KNOWN_HOSTS_VALUE: &str = "ssh_jump_known_hosts_file";
 
 /// The module's variables that are the server's secret: connection slots, never params.
-const SECRET_VARS: [&str; 2] = ["proxmox_password", "proxmox_api_token"];
+const SECRET_VARS: [&str; 3] = ["proxmox_password", "proxmox_api_token", "xcpng_password"];
 
 /// Where a run goes on its server, as the launcher knows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

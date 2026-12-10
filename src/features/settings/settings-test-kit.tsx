@@ -3,7 +3,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import { AttackBoxRows } from "@/features/settings/attack-box-rows";
+import { AttackImageRow } from "@/features/settings/attack-box-rows";
 import { InstalledToolsPanel } from "@/features/settings/installed-tools-panel";
 import { SharedFolderControl } from "@/features/machine/shared-folder";
 import { installTauri, rejectWith, type Handler } from "@/test/tauri";
@@ -15,7 +15,7 @@ export async function openCustomImage() {
   installTauri();
   const onSaved = vi.fn();
   const user = userEvent.setup();
-  render(<AttackBoxRows onSaved={onSaved} />);
+  render(<AttackImageRow onSaved={onSaved} />);
   await flush();
   await user.click(screen.getByRole("radio", { name: /custom image/i }));
   return {

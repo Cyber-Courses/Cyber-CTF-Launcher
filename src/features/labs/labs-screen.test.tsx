@@ -29,7 +29,7 @@ describe("Labs list", () => {
     render(<Labs {...props} />);
     await flush(80);
     expect(screen.getByText("6 in the catalogue · 1 running on this machine · 1 solved")).toBeTruthy();
-    expect(screen.getByText("Running now")).toBeTruthy();
+    expect(screen.getByText("Active now")).toBeTruthy();
     expect(screen.getByText("1 lab")).toBeTruthy();
     expect(titles()).toEqual(["Invoice portal API", "Blind orders", "EC2 SSRF", "Exposed dashboard", "GOAD Light", "Public backup"]);
   });
@@ -111,6 +111,16 @@ describe("Labs list", () => {
     expect(onLogin).toHaveBeenCalledTimes(1);
   });
 
+  it("offers the tutorial above the list, until it is taken or turned down", async () => {
+    installTauri(idle);
+    render(<Labs {...props} />);
+    await flush(80);
+    expect(screen.getByText("Do your first lab")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start the tutorial/ }).hasAttribute("disabled")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: /Not now/ }));
+    expect(screen.queryByText("Do your first lab")).toBeNull();
+  });
+
   it("says when no lab is published yet", async () => {
     installTauri({ ...idle, api_query: (a) => (String(a?.operation).includes("labs") ? { labs: [] } : {}), running_labs: () => [] });
     render(<Labs {...props} loggedIn={false} />);
@@ -162,7 +172,7 @@ describe("Labs list", () => {
     expect(onDetailChange).toHaveBeenLastCalledWith("Blind orders");
     await user.click(screen.getByRole("button", { name: /All labs/ }));
     expect(onDetailChange).toHaveBeenLastCalledWith(null);
-    expect(screen.getByText("Running now")).toBeTruthy();
+    expect(screen.getByText("Active now")).toBeTruthy();
   });
 
   it("follows navigation to another lab and back to the list", async () => {
@@ -174,7 +184,7 @@ describe("Labs list", () => {
     expect(screen.getByRole("heading", { name: "GOAD Light" })).toBeTruthy();
     rerender(<Labs {...props} openLab={{ slug: null, tick: 2 }} />);
     await flush();
-    expect(screen.getByText("Running now")).toBeTruthy();
+    expect(screen.getByText("Active now")).toBeTruthy();
   });
 
   it("asks before stopping a running lab from its row, then stops it", async () => {
@@ -182,7 +192,7 @@ describe("Labs list", () => {
     const user = userEvent.setup();
     render(<Labs {...props} />);
     await flush(80);
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush(50);
     expect(commands(calls).filter((c) => c === "plugin:dialog|message" || c === "lab_stop")).toEqual(["plugin:dialog|message", "lab_stop"]);
     expect(calls.find((c) => c.cmd === "lab_stop")?.args).toMatchObject({ id: "lab-invoice", runtime: "DOCKER" });
@@ -190,9 +200,17 @@ describe("Labs list", () => {
 
   it("points a fresh machine at setup for the labs it can't run", async () => {
     installTauri({ ...idle, server_list: () => ({ default: null, hosts: [] }) });
-    const report = { ...readyReport(), arch: "x86_64" as const, dockerRunning: false };
+    const report = { ...readyReport(), arch: "x86_64" as const, docker: { installed: false, version: null }, dockerRunning: false };
     render(<Labs {...props} report={report} />);
     await flush(80);
     expect(screen.getAllByRole("button", { name: /Set up/ }).length).toBeGreaterThan(0);
+  });
+
+  it("says nothing on each row of an engine that is only stopped: the header says it", async () => {
+    installTauri({ ...idle, server_list: () => ({ default: null, hosts: [] }) });
+    render(<Labs {...props} report={{ ...readyReport(), arch: "x86_64" as const, dockerRunning: false }} />);
+    await flush(80);
+    expect(screen.queryByRole("button", { name: /Set up/ })).toBeNull();
+    expect(screen.queryByText(/container engine/)).toBeNull();
   });
 });

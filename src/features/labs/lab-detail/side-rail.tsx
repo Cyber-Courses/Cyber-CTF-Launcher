@@ -1,14 +1,14 @@
 "use client";
 
-import { AttackBoxPanel } from "@/features/labs/attack-box-panel";
+import { AttackBoxPanel, type NativeWay } from "@/features/labs/attack-box-panel";
+import { BrowserWarnsDialog } from "@/features/labs/lab-detail/browser-warns-dialog";
 import { ScreensPanel } from "@/features/labs/screens-panel";
 import { DetailsPanel } from "@/features/labs/lab-detail/details-panel";
 import { removing } from "@/features/labs/lab-detail/lab-state";
 import { Dimmed, ObjectivePanel } from "@/features/labs/lab-detail/page-parts";
 import type { LabDetailProps, LabPage } from "@/features/labs/lab-detail/use-lab-detail";
+import { startingPlaceKey } from "@/features/labs/place";
 import { WhereItRunsPanel } from "@/features/labs/lab-detail/where-it-runs-panel";
-import { RemoveLabPanel } from "@/features/labs/lab-detail/remove-lab-panel";
-import { useRemoveLab } from "@/features/labs/lab-detail/use-remove-lab";
 import { useT } from "@/lib/i18n";
 
 /** The DetailsPanel's "run provisioning again" control, when this lab can be provisioned again. */
@@ -29,7 +29,7 @@ function provisionControl(page: LabPage, busy: boolean) {
 /** The attack box's ways into its screen, once it runs and its start is done: the built-in
  *  viewer where its run offers a screen that answers now, and its hypervisor's own app where this
  *  computer has it. */
-function boxWays({ box, screen }: LabPage): { onScreen?: () => void; nativeApp: string | null; onNative?: () => void } {
+function boxWays({ box, screen }: LabPage): { onScreen?: () => void; native: NativeWay | null } {
   const up = !!box.status?.running && !box.busy;
   const machine = box.status?.machine ?? "";
   const c = box.status?.console ?? null;
@@ -41,26 +41,25 @@ function boxWays({ box, screen }: LabPage): { onScreen?: () => void; nativeApp: 
           screen.open(machine);
         }
       : undefined,
-    nativeApp,
-    onNative: nativeApp
-      ? () => {
-          screen.openNative(machine);
+    native: nativeApp
+      ? {
+          app: nativeApp,
+          open: () => {
+            screen.openNative(machine);
+          },
+          opening: screen.opening === machine,
         }
-      : undefined,
+      : null,
   };
 }
 
 /** The side rail: the plain question, the attack box, where it runs (stopped) or its details
- *  (running), the lab's files here (Remove lab, once it is installed), and the sign-in note. */
+ *  (running), and the sign-in note. */
 export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; props: LabDetailProps; meta: string; cost: string | null }) {
   const t = useT();
   const { s, box, shell, screen, busy } = page;
   const ways = boxWays(page);
   const { lab, status } = p;
-  // Read again as the lab's state changes: a start installs a catalogue lab.
-  const removal = useRemoveLab(lab, s.phase, p.onBack);
-  // Nothing of it may be up, nor an operation run on it: stop it first.
-  const blocked = s.running || s.deploying || !!s.parked || s.interrupted || busy;
   return (
     <aside className="h-fit min-w-0 space-y-5 lg:sticky lg:top-2">
       {/* The objectives couldn't be read: why, and the lab's question in their place. */}
@@ -68,7 +67,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
 
       {/* VM labs on a server host have no attacker yet (their networks live on that host). */}
       {!s.isCloud && (s.isDocker || !s.remote) && (
-        <Dimmed on={removing(s)}>
+        <Dimmed on={removing(s)} tour="attack-box">
           <AttackBoxPanel
             box={box}
             running={s.running && (!s.deploying || removing(s))}
@@ -78,8 +77,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
             // box made as a machine of the lab is set up during that start).
             shellReady={!!box.status?.running && !box.busy}
             onScreen={ways.onScreen}
-            nativeApp={ways.nativeApp}
-            onNative={ways.onNative}
+            native={ways.native}
           />
         </Dimmed>
       )}
@@ -97,6 +95,7 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
           isDocker={s.isDocker}
           meta={meta}
           cost={cost}
+          starting={s.deploying && (s.operation ?? "launch") === "launch" ? startingPlaceKey(page.run.runOn, page.run.hosts, page.place) : null}
         />
       )}
 
@@ -108,11 +107,11 @@ export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; pro
 
       {s.running && status && (
         <Dimmed on={removing(s)}>
-          <ScreensPanel machines={status.machines} onOpen={screen.open} onOpenNative={screen.openNative} error={screen.error} />
+          <ScreensPanel machines={status.machines} onOpen={screen.open} onOpenNative={screen.openNative} opening={screen.opening} error={screen.error} />
         </Dimmed>
       )}
-      {removal.installed && <RemoveLabPanel imported={!!lab.imported} blocked={blocked} removing={removal.removing} onRemove={removal.remove} />}
       {!p.loggedIn && !lab.imported && <p className="px-1 text-[0.75rem] text-muted-foreground">{t("labs.detail.signInToRun")}</p>}
+      {screen.pending && <BrowserWarnsDialog warns={screen.pending} onOpen={screen.confirmNative} onCancel={screen.cancelNative} />}
     </aside>
   );
 }

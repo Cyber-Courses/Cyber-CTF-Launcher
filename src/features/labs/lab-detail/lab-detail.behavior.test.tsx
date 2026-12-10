@@ -434,49 +434,39 @@ describe("LabDetail: a lab that is up", () => {
     const user = userEvent.setup();
     const h = renderDetail({ status: status() });
     await flush();
-    await user.click(screen.getByRole("button", { name: /Open in browser/ }));
+    await user.click(screen.getAllByRole("button", { name: /Open .* in your browser/ })[0]);
     await flush();
     expect(calls.find((c) => c.cmd.includes("opener"))?.args).toMatchObject({ url: "http://127.0.0.1:8080" });
-    // A container lab here pauses (its containers frozen) or shuts down, as a VM lab does.
+    // A container lab here pauses (its containers frozen), as a VM lab does: the one way the
+    // header offers to keep it, Shut down standing in only where a lab can't be paused.
     await user.click(screen.getByRole("button", { name: /^\s*Pause$/ }));
     expect(h.onPark).toHaveBeenCalledWith("pause");
-    await user.click(screen.getByRole("button", { name: /Shut down/ }));
-    expect(h.onPark).toHaveBeenCalledWith("shutdown");
+    expect(screen.queryByRole("button", { name: /Shut down/ })).toBeNull();
     // Asked in the system dialog: cancelled, nothing is removed; confirmed, it is, once.
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     const [asked] = dialogsAsked(calls);
     expect(asked.title).toBe("Remove Invoice portal API?");
-    expect(asked.message).toMatch(/To keep them, shut the lab down instead/);
+    expect(asked.message).toMatch(/To keep them, pause the lab instead/);
     expect(h.onStop).not.toHaveBeenCalled();
     yes = true;
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     expect(h.onStop).toHaveBeenCalledTimes(1);
   });
 
-  it("pauses or shuts down a VM lab here, and re-runs its setup on one machine", async () => {
+  it("pauses a VM lab here, and re-runs its setup on all machines by default or on the one picked", async () => {
     installTauri(quiet);
     const user = userEvent.setup();
     const h = renderDetail({ lab: vmLab, status: vmRunning });
     await flush();
-    // A VM lab here can be shut down too.
-    expect(screen.getByRole("button", { name: /Shut down/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /^\s*Pause$/ }));
     expect(h.onPark).toHaveBeenCalledWith("pause");
-    const select = screen.getByRole("combobox");
-    await user.selectOptions(select, "DC01");
     await user.click(screen.getByRole("button", { name: /Re-run setup/ }));
-    expect(h.onProvision).toHaveBeenCalledWith("DC01");
-  });
-
-  it("re-runs the setup on all machines by default", async () => {
-    installTauri(quiet);
-    const user = userEvent.setup();
-    const h = renderDetail({ lab: vmLab, status: vmRunning });
-    await flush();
+    expect(h.onProvision).toHaveBeenLastCalledWith(null);
+    await user.selectOptions(screen.getByRole("combobox"), "DC01");
     await user.click(screen.getByRole("button", { name: /Re-run setup/ }));
-    expect(h.onProvision).toHaveBeenCalledWith(null);
+    expect(h.onProvision).toHaveBeenLastCalledWith("DC01");
   });
 
   it("shows the pending action's busy word on its own button only", async () => {
@@ -491,6 +481,23 @@ describe("LabDetail: a lab that is up", () => {
     release();
     await flush();
     expect(screen.getByRole("button", { name: /^\s*Pause$/ })).toBeTruthy();
+  });
+
+  // Regression: a start had no way out but waiting for it to end.
+  it("calls a start off from its header, asked first", async () => {
+    let yes = false;
+    const calls = installTauri({ ...quiet, "plugin:dialog|message": (a) => answersDialog(yes)(a) });
+    const user = userEvent.setup();
+    const h = renderDetail({ status: stopped, deploy: { busy: true, op: "launch", logs: [], times: [], startedAt: Date.now() } });
+    await flush();
+    await user.click(screen.getByRole("button", { name: /Cancel start/ }));
+    await flush();
+    expect(dialogsAsked(calls)[0].title).toBe("Cancel this start?");
+    expect(h.onStop).not.toHaveBeenCalled();
+    yes = true;
+    await user.click(screen.getByRole("button", { name: /Cancel start/ }));
+    await flush();
+    expect(h.onStop).toHaveBeenCalledOnce();
   });
 
   it("says Stopping… while a stop runs", async () => {
@@ -643,7 +650,7 @@ describe("LabDetail: parked and interrupted", () => {
     const h = renderDetail({ lab: vmLab, status: status({ running: false, parked: "shutdown", machines: [], place: "local_vm", url: null }) });
     await flush();
     expect(screen.getAllByText(/shut down; its machines keep their state/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: /Stop & remove/ }));
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
     await flush();
     expect(h.onStop).toHaveBeenCalled();
   });

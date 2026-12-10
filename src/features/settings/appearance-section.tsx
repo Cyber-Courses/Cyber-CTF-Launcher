@@ -2,11 +2,13 @@
 
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { APPEARANCES, useAppearance, type Appearance } from "@/lib/appearance";
 import { LOCALES, LOCALE_NAMES, getLocalePreference, setLocalePreference, useLocale, useT, type Locale } from "@/lib/i18n";
+import { useShowNetworkDiagram } from "@/lib/network-diagram-pref";
 import { Row, Section, useSavedFlash } from "@/features/settings/settings-layout";
 
-/** Theme (Dark / Black / Light) and language. Both apply at once here and in every other window. */
+/** Theme (Dark / Black / Light), language, and whether lab pages draw the network. All apply at once here and in every other window. */
 export function AppearanceSection() {
   const t = useT();
   const [mode, setMode] = useAppearance();
@@ -56,6 +58,29 @@ export function AppearanceSection() {
           </Select>
         }
       />
+      <NetworkDiagramRow onSaved={flash} />
     </Section>
+  );
+}
+
+/** Whether lab pages draw the lab's network (a lab can keep its own hidden either way). */
+function NetworkDiagramRow({ onSaved }: { onSaved: () => void }) {
+  const t = useT();
+  const [shown, setShown] = useShowNetworkDiagram();
+  return (
+    <Row
+      title={t("settings.appearance.networkDiagram")}
+      description={t("settings.appearance.networkDiagramDescription")}
+      control={
+        <Switch
+          aria-label={t("settings.appearance.networkDiagram")}
+          checked={shown}
+          onCheckedChange={(on) => {
+            setShown(on);
+            onSaved();
+          }}
+        />
+      }
+    />
   );
 }

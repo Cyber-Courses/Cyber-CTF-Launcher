@@ -17,6 +17,7 @@ mod settings;
 mod setup_window;
 mod shared_folder;
 mod terminal;
+mod tutorial;
 
 use tauri::ipc::Channel;
 
@@ -41,6 +42,8 @@ pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntim
         machine::machine_metrics,
         machine::machine_open_setup,
         machine::machine_restart,
+        machine::reopen_at_next_sign_in,
+        machine::machine_reboot,
         machine::machine_selftest,
         machine::machine_selftest_prefetch,
         machine::machine_workloads,
@@ -72,10 +75,14 @@ pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntim
         cloud::oci_config,
         machine::install_vagrant_plugin,
         machine::machine_share_virtualization,
+        machine::ovftool_check,
         machine::ovftool_place,
         labs::lab_launch,
         labs::imported_labs,
         labs::lab_launch_local,
+        tutorial::tutorial_start,
+        tutorial::tutorial_check,
+        tutorial::tutorial_prepare,
         labs::lab_installed,
         labs::lab_remove,
         labs::lab_stop,

@@ -12,10 +12,10 @@
     "find": "Rechercher…",
     "soon": "Bientôt",
     "running": "En cours",
-    "labRunning": "en cours"
+    "labRunning": "en cours",
+    "labStatusUnknown": "état inconnu"
   },
   "header": {
-    "thisMachine": "Cette machine",
     "dockerNotRunning": "Docker n'est pas lancé",
     "checkFailed": "échec de la vérification",
     "checking": "vérification…"
@@ -115,7 +115,7 @@
     "openRdp": "Ouvrir dans {client}",
     "copyPassword": "Copier le mot de passe",
     "closed": "L'écran a été fermé.",
-    "signIn": "Connexion",
+    "signIn": "Identifiants",
     "signInTitle": "Se connecter à l’attack box",
     "signInHint": "Là où son écran demande un mot de passe (un verrouillage, une connexion), connectez-vous en {user} avec ce mot de passe.",
     "user": "Utilisateur",

@@ -104,12 +104,17 @@ pub struct Identity {
 /// What the form's server offers to be confirmed ([`Identity`]): nothing is sent to it but a TLS
 /// handshake and an SSH key exchange.
 pub(crate) async fn identity(dirs: &AppDirs, input: &HostInput) -> Result<Identity> {
-    if input.provider != Provider::Proxmox {
-        return Err(Error::Invalid("only Proxmox servers are confirmed by their fingerprints".into()));
+    if !super::input::pins_tls(input.provider) {
+        return Err(Error::Invalid("only Proxmox, ESXi and XCP-ng servers are confirmed by their fingerprints".into()));
     }
     let host = input.address()?;
-    let port = input.port().unwrap_or(super::profile::default_port(Provider::Proxmox));
+    // ESXi's form gives its SSH port: its API (the certificate a VM's screen goes through) is on 443.
+    let port = if input.provider == Provider::VmwareEsxi { ESXI_API_PORT } else { input.port().unwrap_or(super::profile::default_port(Provider::Proxmox)) };
     let tls = if input.self_signed() { Some(tls_pin::fetch(&host, port, IDENTITY_LIMIT).await?.to_string()) } else { None };
+    // vagrant-vmware-esxi's SSH checks no host key: an ESXi host's aren't asked.
+    if input.provider == Provider::VmwareEsxi {
+        return Ok(Identity { tls, ssh: None, ssh_error: None });
+    }
     let (launcher, _) = crate::runtime::ssh::ensure_key(dirs).await?;
     let (ssh, ssh_error) = match known_hosts::offered(&host, input.ssh_port(), &crate::runtime::ssh::node_known_hosts(&launcher)).await {
         Ok(offered) => (Some(offered), None),
@@ -117,6 +122,9 @@ pub(crate) async fn identity(dirs: &AppDirs, input: &HostInput) -> Result<Identi
     };
     Ok(Identity { tls, ssh, ssh_error })
 }
+
+/// The port an ESXi host's API (and its Host Client) answers on.
+const ESXI_API_PORT: u16 = 443;
 
 /// How long reading a server's certificate may take.
 const IDENTITY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);

@@ -41,10 +41,11 @@ if (!LAB) r.skipAll("no lab folder: set CYBERCTF_TEST_LOCAL_LAB");
 if (!dockerUp()) r.skipAll("no Docker engine answers here (an imported lab runs as containers)");
 const ID = `local-${localLabName(LAB)}`;
 
-/** The attack box panel's text (the side rail's box section). */
+/** The attack box panel's text (the side rail's box section). Its title reads "Attack box
+ *  running" once the box runs: the title only starts with the box's name. */
 const panel = (b) =>
   b
-    .$('(//main//aside//h3[normalize-space()="Attack box" or normalize-space()="Attack VM"])[1]/ancestor::*[.//button][1]')
+    .$('(//main//aside//h3[starts-with(normalize-space(), "Attack box") or starts-with(normalize-space(), "Attack VM")])[1]/ancestor::*[.//button][1]')
     .getText()
     .catch(() => "");
 const sideButton = (b, label) => b.$(`//main//aside//button[contains(normalize-space(), ${JSON.stringify(label)})]`);
@@ -171,7 +172,7 @@ try {
     const left = labContainers(ID).filter((c) => /attackbox/.test(c.name));
     if (left.length) throw new Error(`the box's container is left: ${left.map((c) => `${c.name} ${c.state}`).join(", ")}`);
     // The page reads the lab's status again after the removal: running within a few polls, as
-    // every spec reads it (`labPageRunning`: Stop & remove offered and enabled, no Resume). Not
+    // every spec reads it (`labPageRunning`: Delete offered and enabled, no Resume). Not
     // the word in the page's text, whose elements run together with no space between them: the
     // header's "Supplier portal APIRunning" has no word boundary before "Running", so a lab whose
     // title ends in a letter never matched `\bRunning\b` (the rig's ubuntu2404 e2e:lab, its page
@@ -189,7 +190,7 @@ try {
       );
     }
   });
-  await stopAndRemoveOnPage(b).catch((e) => console.log("(cleanup: Stop & remove:", e.message + ")"));
+  await stopAndRemoveOnPage(b).catch((e) => console.log("(cleanup: Delete:", e.message + ")"));
 } catch (e) {
   r.fail("error", e.message);
   if (b) console.log("main text:", JSON.stringify((await mainText(b)).slice(0, 600)));

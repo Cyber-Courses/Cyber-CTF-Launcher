@@ -1,4 +1,4 @@
-//! A Proxmox host's hardware headroom, shown on its row so the player can see what it can run.
+//! A Proxmox or XCP-ng host's hardware headroom, shown on its row so the player can see what it can run.
 
 use serde::Serialize;
 
@@ -25,14 +25,14 @@ pub struct HostCapacity {
 }
 
 /// The capacity of the saved host `id`, read from its API (cheap calls): `None` for a host that
-/// isn't a Proxmox server, an error when it couldn't be read.
+/// isn't a Proxmox or XCP-ng server, an error when it couldn't be read.
 pub(crate) async fn capacity(dirs: &AppDirs, id: &str) -> Result<Option<HostCapacity>> {
     let host = load_host(dirs, id)?;
-    if host.provider != Provider::Proxmox {
-        return Ok(None);
+    match host.provider {
+        Provider::Proxmox => proxmox_capacity(&host, &get_secret(id)?).await.map(Some),
+        Provider::XcpNg => super::xcpng::capacity(&host, &get_secret(id)?).await.map(Some),
+        _ => Ok(None),
     }
-    let password = get_secret(id)?;
-    proxmox_capacity(&host, &password).await.map(Some)
 }
 
 /// Signs in to Proxmox server `h` with `password` and reads its node's cores and memory, through

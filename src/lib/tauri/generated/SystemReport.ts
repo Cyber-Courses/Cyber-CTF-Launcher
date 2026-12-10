@@ -5,7 +5,6 @@ import type { CommandError } from "./CommandError";
 import type { DockerEngine } from "./DockerEngine";
 import type { EngineStatus } from "./EngineStatus";
 import type { Os } from "./Os";
-import type { OvftoolLocation } from "./OvftoolLocation";
 import type { PackageManager } from "./PackageManager";
 import type { Provider } from "./Provider";
 import type { ProviderStatus } from "./ProviderStatus";
@@ -64,6 +63,12 @@ dockerEnginesRunning: Array<DockerEngine>,
  */
 dockerEngines: Array<EngineStatus>, 
 /**
+ * The engines installed here, running or not: those with a context, and Docker Desktop
+ * stopped without one, from its install's files (read when the machine is checked). Only
+ * they are offered a start.
+ */
+dockerEnginesInstalled: Array<DockerEngine>, 
+/**
  * Docker Compose (`docker compose`).
  */
 dockerCompose: Tool, 
@@ -75,16 +80,6 @@ vagrant: Tool,
  * A local terraform binary (preferred for provisioning state; container is the fallback).
  */
 terraform: Tool, 
-/**
- * VMware's OVF Tool, which the ESXi Vagrant plugin uses to upload VMs (ships with
- * VMware Fusion / Workstation, or standalone from Broadcom).
- */
-ovftool: Tool, 
-/**
- * Where the OVF Tool was found (Fusion's or Workstation's copy, the app's, or `PATH`), when
- * one was, even if it doesn't run.
- */
-ovftoolLocation: OvftoolLocation | null, 
 /**
  * The cloud providers' CLIs.
  */
@@ -109,6 +104,11 @@ wsl: WslReport | null,
  * groups the installs add it to), which apply from its next login.
  */
 groupsPending: Array<string>, 
+/**
+ * macOS: Homebrew refuses to install some tools (Terraform, a source build) because the
+ * Command Line Tools are older than this macOS's ([`command_line_tools_outdated`]).
+ */
+commandLineToolsOutdated: boolean, 
 /**
  * What each choice of the guided setup takes on this machine ([`crate::machine::setup`]):
  * the setup window renders these, never working them out itself.

@@ -33,11 +33,12 @@
   },
   "attackPresets": {
     "cyberctf": "Kali mit dem Standard-Toolset, sofort einsatzbereit",
+    "cyberctfDesktop": "Dieselbe Box mit XFCE-Desktop, den ihr Bildschirm zeigt",
     "kali": "Offizielle Kali-Basis, Tools nach Bedarf ergänzen",
     "parrot": "Parrot-Security-Toolset",
-    "exegolFree": "Exegol Community: komplettes Toolkit, nach Full aktualisiert; zum Lernen und für den privaten Gebrauch",
+    "exegolFree": "Volles Exegol-Toolkit, Community-Edition",
     "exegolFreeTerms": "Nicht kommerzielle Nutzung",
-    "exegolFull": "Das neueste Exegol-Toolkit; erfordert einen Exegol-Plan Pro, Team oder Enterprise",
+    "exegolFull": "Das neueste Exegol-Toolkit, mit einem bezahlten Plan",
     "exegolFullTerms": "Kostenpflichtiger Plan"
   },
   "progress": {

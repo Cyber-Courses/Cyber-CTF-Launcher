@@ -6,6 +6,320 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-10
+
+### Added
+
+- **XCP-ng hosts as servers.** Servers → Add a server → XCP-ng: the host's address and root's
+  password, its certificate and SSH host keys confirmed once, then the storage repository and the
+  uplink network labs use (Local storage and Pool-wide network 0 when left empty). Test connection
+  signs in and checks both, and the host's row shows its CPUs and memory. Labs run there through
+  Isoloom's XCP-ng target, Terraform checking the host against the confirmed certificate only.
+  XCP-ng has no VM test yet: its setup ends on the connection test.
+
+- **Container labs run on servers.** A container lab Isoloom builds for Proxmox or ESXi can be
+  started on that server, as one VM per machine, like a VM lab. The default server still takes a
+  container lab only when it is sent there.
+
+- **The attack box on Proxmox and ESXi.** A lab on a Proxmox or ESXi server gets its Kali attack
+  box there, as a VM beside the lab's machines; Stop stops only the box.
+
+- **An ESXi VM's screen opens in the launcher.** The Screen button shows it through the host's
+  web console, after the host's self-signed certificate is confirmed once in Servers. A VM's shell
+  signs in with the host's password.
+
+- **The attack box has its own Settings tab**: Settings → Attack box holds its shared folder,
+  starting it with each lab, its size, its shell, a container box's image and a VM box's
+  desktop. Settings → Labs keeps how labs start: launch choices, lab ports and the hypervisor.
+
+- **Size the attack box yourself**: Settings → Attack box → Attack box size sets its CPUs, its memory
+  and, for an attack VM, its disk. A field left empty keeps the box's own size (a VM's 40 GB disk,
+  the desktop's 4 GB of memory and 2 CPUs). It applies to boxes added from then on: take the box
+  out of a lab and add it again to resize it.
+
+- **A System theme**: Settings → Appearance → Theme → System follows your computer's light or
+  dark mode, and switches with it.
+
+- **A tutorial: your first lab.** The onboarding's last step, Overview and Labs offer a guided
+  first lab, which ships in the launcher and needs no account: one small web server, run in Docker. A
+  tour lights each step in turn: the lab's row in Labs, its Start, its network, the attack box
+  and its shell, the objective where the flag is pasted, how it was deployed, and how a lab ends
+  (Pause or Delete). The lab always gets the Cyber CTF attack box, whatever image Settings
+  names, so the tour's command works. What matters in each step's text is in bold. It can be
+  skipped at any step. Settings → About →
+  Tutorial offers it again.
+
+- **The attack box's shell can open in your own terminal**: Settings → Labs → Attack box shell →
+  In your terminal. Open attacker shell then opens the system's terminal app instead of the
+  launcher's shell window, which stays the default.
+- **Intel Macs set up through MacPorts.** Homebrew no longer supports Intel Macs, so the setup's
+  package manager step there points to MacPorts' installer (after Apple's Command Line Tools)
+  instead of Homebrew's install line, and installs go through MacPorts once it is found. Apple
+  silicon keeps Homebrew.
+
+- **A container attack box can have a desktop**: Settings → Labs → Attack box image → Cyber CTF
+  Desktop. The box then has a Screen button on the lab page, showing an XFCE desktop as `player`.
+  The desktop starts when its screen is first opened and listens inside the container only: no
+  port of it is published. For labs run on this computer. The entry appears once this launcher
+  pins the desktop build of the attack image.
+
+- **The network diagram can be turned off**: Settings → Appearance → Network diagram. Lab pages
+  then leave it out. A lab can also keep its own diagram hidden, when finding the machines is part
+  of the exercise; that needs the catalogue to say so.
+
+- **The hypervisor for VM labs can be asked at each start**: Settings → Labs → Hypervisor for VM
+  labs → Ask each time. A VM lab's start on this machine then asks which ready hypervisor to run
+  on; "Use this for every VM lab" in that question saves the pick and stops the asking.
+
+- **The setup checks macOS's Command Line Tools**: when Homebrew finds them too old to install
+  with, the Package manager step says so and where to update them (System Settings > General >
+  Software Update, with a button that opens it), and the Machine page's details list them as out
+  of date. Before, nothing said so until an install failed on it, steps later.
+
+- **Vagrant on Linux on Arm**: HashiCorp ships no Vagrant there, so the setup builds it from
+  HashiCorp's source (Isothrum 6), and its step says so before the minute or two it takes, instead
+  of an empty line.
+
+### Changed
+
+- **"Active now", not "Running now".** The lab list on Overview, Labs, Machine and Cloud holds
+  every lab with something underway, starting and stopping included, so its heading says "Active
+  now", and Overview counts the labs active on this machine. Each row still says its own state.
+
+- **Both server setups end on a Test VM step.** Proxmox and ESXi alike: once the connection test
+  passes, Continue runs a test VM (Finish without it skips it). Run again starts a new run; Done
+  shows once the test has ended, and Close leaves a running test going.
+
+- **ESXi's OVF Tool has its own setup step.** The tools step installs Vagrant and its ESXi plugin;
+  the next step finds VMware's OVF Tool or says how to get it (with Workstation or Fusion, or the
+  standalone download), and checks again by itself until it is there.
+
+- **A lab running on a server or in a cloud is listed among the sidebar's running labs**, and its
+  entry follows its status once read.
+
+- **Lab rows keep the lab first.** A running lab's row in Overview and Labs offers Pause or Shut
+  down; Delete is a quiet icon beside it, asked first. A lab being started is listed under
+  Running now, not under All labs.
+
+- **A start can be cancelled from the lab's header** (asked first).
+
+- **The network diagram goes above the side rail from 1024 px wide** (was 1536 px), so a wide lab
+  is drawn at a readable size instead of half size beside the rail.
+
+- **Where it runs marks where a start is heading** ("starting here"), and a lab started on a
+  server or in a cloud account no longer says it was built for another CPU.
+
+- **Servers and Cloud match the Machine page**: the default host is marked "Default" with "Use
+  by default" on the others, and a cloud account's Edit and Remove are in its ⋯ menu, as a
+  server's. The Cloud page has one way to connect a provider at a time: the providers not
+  connected yet, then Other provider…, under the accounts.
+
+- **Plainer words**: the Labs table says Container, VM or Cloud, not `docker` or `vm`; Account says
+  this machine runs containers and VMs; a ready hypervisor no longer names its Vagrant add-on,
+  and one alone is shown as such, not as a list to pick from. The Shared folder and Attack VM
+  desktop texts are shorter. "Ask again" shows only when there is something to forget.
+
+- **A key under the lab list** says what each status dot means.
+
+- **The diagram's sideways scrollbar is a slim rounded thumb**, and Where it runs lists what a lab
+  needs (vCPU, RAM, disk) in three columns instead of a line that wrapped.
+
+- **Details**: published ports show their full address (`127.0.0.1:8080`), and "Runs on" no
+  longer breaks inside the engine's name. Breadcrumbs no longer start with "This machine".
+
+- **A running lab's Deployment card is left out once the launcher has restarted.** How the lab
+  was deployed is kept while the launcher runs; after a restart the card was there with nothing
+  in it. A start, a stop or a failure brings it back.
+- **Container picked while the engine is stopped starts the engine first**, then the lab, once
+  it answers. Before, "Where should it run?" started the lab at once, which failed on
+  `docker info`. The engine's progress, or why it failed, shows under the header.
+- **An interrupted lab shows its network diagram**: what the interrupted start left behind,
+  under a note to re-run its setup or clean it up. Before, the page showed only that note until
+  the clean-up started.
+- **A stopped container engine has a Start button** on the Machine page, in place of Fix: it
+  starts the engine from its row, which then says how the start goes.
+- **Docker Desktop's sign-in is said to be skippable.** After its agreement, Docker Desktop asks
+  for a Docker account, which labs don't need: the install's notes, the engine step and a start
+  of Docker Desktop now say to click Skip at the top right of its window.
+- **The setup comes back to the front once Docker runs.** After an install the player is in the
+  engine's own windows (Docker Desktop's agreement and sign-in); when the engine starts running,
+  the onboarding or machine setup window comes forward again (on macOS the Dock icon also asks for
+  attention, where macOS keeps another app in front). The windows may now take focus and ask for
+  attention, which the main window's bring-to-front already relied on.
+- **The setup's Attack machine step is lighter.** Its intro is one sentence; "Start it with each
+  lab" and "Shared folder" sit side by side, the shared folder in one line with where it works in
+  its tooltip; the Exegol cards say their editions in a few words; macOS's Terminal note joins the
+  small print at the bottom.
+- **The VM test waits when Vagrant's box server turns it away.** A box download refused with too
+  many requests (HTTP 429) is tried again after 30 s, then 60 s. If the server still refuses, the
+  step says the server is busy, that nothing is wrong on this computer, and to retry in a few
+  minutes, instead of showing Vagrant's error.
+- **The onboarding reads lighter.** Each step has one name, the same in the progress line and over
+  the step (Attack box, Vagrant, Container test, VM test). The Engine setup, Virtual machines,
+  Hyper-V, Vagrant and VM test intros are one sentence or two, and macOS's heads-ups (local network,
+  installer windows) are small print under the step instead of more intro. Welcome no longer says
+  twice that a lab can be launched from the website; signing in says it.
+
+- **A step that fails with a tool's output says so plainly.** Vagrant's or Docker's error is
+  folded under Details, behind one sentence; Cyber CTF's own reasons still show as they are.
+
+- **After a failed test, the button says Skip the container test (or the VM test)**, not Continue.
+
+- **In Light, the attack box's shell reads on its light background.** Its colours were a dark
+  terminal's: cyan, yellow, white and dimmed text came out near white. It now has a palette for
+  Light, keeps any text readable whatever colour a program asks for, and follows a change of
+  appearance while it is open.
+- **In Light, the main button is a light-mode button**: a deep emerald with white text and a
+  short shadow, where it kept the dark modes' glossy fill and glow.
+- **Settings → Labs is three cards**: Labs (what holds for every lab), Containers (lab ports, the
+  attack box image) and Virtual machines (the hypervisor, the attack VM's desktop), each with its
+  own "Saved" mark. They were one long list, container and VM settings mixed.
+- **A dragged machine's link stays on its network's line**: its horizontal run keeps the level the
+  other machines' links run on, where it was redrawn halfway down to the machine.
+- **The network diagram's scrollbar is a softer grey**: in Light it read as a black bar.
+- **A machine's screen window opens a step off the last one**, not exactly over it: two screens
+  still loading looked like one that had started over.
+- **A lab with a single objective shows it as the card itself**: "Objective", the question, the
+  answer and its help, without a row to fold, a "0/1 required" count or a progress bar.
+- **One Screen button whatever shows the screen.** A VM whose screen only its hypervisor's app
+  shows (Hyper-V's VMConnect) gets the same Screen button as the others, which opens it there;
+  "Open in …" stays beside the Screen where both show it. In the Screens card and on the attack
+  box card.
+- **A network's frame follows its machines in the diagram**: drag a machine and its network's
+  frame grows to keep it inside. With several networks, a frame stops before it would cover
+  another network or a machine that isn't on it. A machine can go as far as the card shows, and
+  the drawing is fitted again once it is dropped; a click no longer changes what is drawn on top.
+- **A machine's card no longer shows a dot on its bottom edge**: few links leave from there, and
+  it read as a loose end.
+- **A published port's link starts from the middle of its dot** and is drawn over its card, its
+  label always over the line.
+- **The Overview lists labs that are starting in a "Starting now" card**, one row per lab as
+  Running now has them ("In progress" when an operation isn't a start).
+- **Adding a hypervisor has a step for Vagrant**, as the first setup does: the hypervisor's
+  install and its log on one step, Vagrant and its add-on with theirs on the next.
+- **Adding a provider that comes from its vendor's site shows one card**, not a card inside a
+  card.
+- **A lab's address in Details stays on one line:** its Open button goes under it when the card
+  is too narrow for both, instead of the address breaking in two.
+- **The attack VM desktop setting says when it applies:** to a box added from then on; one already
+  in a lab keeps how it was made until it is removed and added again.
+- **The labs list no longer repeats "Start your container engine" on each row** while the engine
+  is only stopped: the header says it, and a lab's page offers to start it. A row says what a lab
+  needs only for what's missing (no engine installed, no permission, no hypervisor).
+- **A VM that opens in its hypervisor's app shows just its button** in the Screens card ("Open in
+  Hyper-V"), without a note on why there is no screen in the app.
+- **The sign-in step of the first setup says what an account is for**: the catalogue, your
+  progress on any computer, and launches from the website. Signed in, it shows the account in use.
+- **What an install will ask is shown before it starts**, one line per thing with its icon. On
+  macOS it says the password window is titled "osascript": Apple's own tool, which the launcher
+  uses to run the install as administrator.
+- **The machine's self-tests draw what they start**: the test machines and their network, as a
+  lab's page does, each machine's state following the test.
+- **A lab's web services open in the browser from its page**, with a button beside each address.
+- **A running lab's deployment steps are folded away**, behind "Show how it was deployed".
+- **Guided mode is one path**: the steps in order, one open at a time, each with its own hints,
+  ending at the flag with the challenge's hints.
+- **A lab's only challenge is simply shown**, with no arrow to fold it.
+- **A running lab's page leads with what to do.** The brief and the objectives come right after
+  the diagram, the deployment after them. The attack box's card opens with its shell button, and
+  says what the box is only until it runs. A lab's web services open from the Details card, each
+  with its own Open button, not from the header or the list's row, and the diagram's published
+  ports read `localhost:3200`.
+- **A lab ends two ways: Pause or Delete.** The header offers Pause (Shut down only where a lab
+  can't be paused) and Delete, which was "Stop & remove". Delete takes the lab's machines, then
+  its files on this computer, after one question: the "On this computer" card and its Remove lab
+  button are gone. A lab that isn't up has no Delete: the app's copy of it is the app's business.
+  An imported lab keeps one, the way to take it out of the app, and its page closes once deleted.
+- **The attack box's shell window and a machine's screen window have the system's title bar
+  height**, their titles in the app's own font.
+- **Leftover files are collected.** A copy of a lab that couldn't be deleted when it was removed
+  or updated (a file in it open in another program), an install that never finished and the
+  offline source of a lab no longer here are deleted when the app starts and every five minutes
+  after, not only at the next removal of the same lab. An installed lab is never touched.
+- **A brief that opens with a heading no longer starts with a gap.**
+
+### Fixed
+
+- **A lab no longer reads "Running" in the sidebar and "Not started" on its page.** When a lab's
+  status couldn't be read (Docker down, the runner service unreachable), the sidebar guessed it
+  ran and the page guessed it didn't. Every screen now goes by one rule: with Docker down, the
+  lab's containers aren't running; when nothing else says, the lab reads "Status unknown", with no
+  Start that could collide with it, until a read succeeds. The sidebar's entry follows when it
+  does: it no longer stays on "status unknown" beside a page that says "Running".
+
+- **Starting Docker Desktop on Linux gives up after its 3 minutes.** The wait for its engine
+  asked it 90 times, 2 s apart, without counting how long each ask took: with an engine that
+  never came up, each Docker CLI call ran out of its own time and the wait said to be 3 minutes
+  could last over an hour. It now ends at its time, an ask still running then cut short.
+
+- **No more macOS warning that Cyber CTF needs an update once VMware Fusion is installed.** On a
+  Mac with Apple silicon, every machine check ran the OVF Tool inside VMware Fusion, which is built
+  for Intel Macs, and macOS warned that Cyber CTF holds a component its next major release won't
+  open. Only the ESXi setup's tools step checks the OVF Tool now.
+
+- **Light theme contrast**: the diagram's port tabs, the Servers default mark and the
+  "Starting…" button were under the 4.5:1 minimum.
+
+- **Cancelling a start no longer said "Couldn't start"**, nor cut the stop short.
+
+- **Signing in to AWS works on a computer where the AWS CLI was just installed.** `aws login`
+  asks for a region when none is configured, and failed in the cloud setup, which gives it no
+  terminal to answer on. The setup now passes it the region chosen in the form.
+
+- **A container lab's network shows the range its machines are in.** The diagram labelled a
+  network with the range its spec declares (`10.77.0.0/24`) while the lab's containers sat in
+  the Docker range the launcher gave it (`10.79.0.x`).
+
+- **"Install Terraform failed" on a Mac with old Command Line Tools says what to do**: update
+  them in Software Update, then install again. It ended on "`brew` exited with exit status: 1"
+  under Homebrew's own advice to delete them with `sudo`.
+- **Open in Hyper-V (or another hypervisor's app) says it is opening.** The VM is read first and
+  the app given a moment to fail, seconds on Hyper-V, with nothing on screen: the button now
+  shows "Opening in Hyper-V…" until the window is handed over, and can't be clicked twice.
+- **The attack box card follows the lab's own add of the box.** Back on the page of a lab whose
+  launch was adding its box, the card said "starts with the lab", and called a Hyper-V lab's Kali
+  VM a container: it now shows the box being added, as what the lab runs as.
+- **No attacker shell before the lab's start is done.** A container lab's box runs before the
+  lab's start ends, and its card offered the shell while the page still said "Starting".
+- **A headless Kali VM attack box no longer offers Open screen.** Its screen was only a text
+  login prompt; its card now offers the attacker shell alone. A Kali VM with the desktop keeps
+  its screen. A headless box added before this version keeps the button until it is added again.
+- **The labs' states keep being told after an internal error.** The loops that follow the
+  labs' statuses, the runner service and the website agent each ended for good on one such
+  error, leaving the pages stale until a restart; they now go on, as the auto-stop already did.
+- **A removed imported lab can't come back in the list**, nor a newly imported one be missing:
+  the list is read afresh after a removal or an import, never from a read started before it.
+- **A lab whose attack box starts with it shows the box's step at once.** Once its machines were
+  up, a launch read the run twice more (where it is reachable, for the website alone, and whether
+  the box was in), a minute and more each on Hyper-V, before the box's step showed: the page said
+  "Starting" under green steps. The box's step now follows the lab's own steps right away.
+- **A declined Hyper-V port relay prompt** reads as Hyper-V's elevation refused, with what to do,
+  instead of Vagrant's output.
+- **A lab's page no longer jumps back to its top.** Opening guided mode, answering or revealing a
+  hint moved the keyboard focus back to the page's title, which scrolled the page up and took the
+  focus from the field being typed in.
+- **Screens no longer shift sideways** between one that scrolls and one that doesn't: the
+  scrollbar's place is kept on both sides.
+- **Linux: Start Docker Desktop starts it.** The button answered "can't start docker-desktop
+  here": Docker Desktop is now started as its user's service, Docker pointed at it and its engine
+  waited for. An account that can't use `/dev/kvm` is told the command that joins the `kvm` group
+  instead, and the engine step shows that command under Docker Desktop, as it does Docker
+  Engine's. An engine that can't be started is named ("Podman"), not given by its id.
+- **A lab with a privileged machine starts before it is installed.** CI/CD Goat stopped at
+  Preparing with "refused unless whoever runs it allows `privileged`": a lab not yet installed was
+  read without the permissions an installed one gets.
+- **The quit prompt belongs to the main window.** Closing any other window asked whether to quit,
+  and closing twice turned the prompt off for the rest of the session. An app finishing in the
+  background stays open once its window is shown again, the Dock icon brings the window back on
+  macOS, and a second launch shows a hidden or minimised window.
+- **Auto-stop removes the lab's attack box with it.** The attack box stayed set up after the lab
+  was destroyed, so the next start added a machine nobody asked for. Auto-stop also looked for the
+  lab's folder in the wrong place.
+- **An install that fails part-way is still recorded**, so Cleanup offers to remove what it added.
+- **A lab's network diagram no longer blinks** each time a machine changes state.
+- **A typed answer is no longer wiped** when the lab's progress finishes loading.
+- **Removing a lab no longer closes another lab's page** opened meanwhile.
+
 ## [2.0.1] — 2026-12-02
 
 ### Fixed

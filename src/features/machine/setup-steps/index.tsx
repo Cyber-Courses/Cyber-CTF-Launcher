@@ -12,16 +12,21 @@ import { SelfTest, type SelfTestResult } from "@/features/machine/self-test";
 import { getLastTest } from "@/lib/settings";
 import { type SystemReport } from "@/lib/tauri";
 import { AttackStep } from "@/features/machine/setup-steps/attack-step";
-import { EngineStep } from "@/features/machine/setup-steps/engine-step";
+import { EngineSetupStep, EngineStep } from "@/features/machine/setup-steps/engine-step";
 import { Outcome, Skipped } from "@/features/machine/setup-steps/parts";
 import { PackageManagerStep } from "@/features/machine/setup-steps/pkgmgr-step";
 import { MachineStep, PATHS, type SetupPath, chosenHypervisor, hasHypervisor, isDockerReady } from "@/features/machine/setup-steps/steps";
 import { useVmProvider } from "@/lib/use-vm-provider";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import { VmStep } from "@/features/machine/setup-steps/vm-steps";
+import { HypervStep } from "@/features/machine/setup-steps/hyperv-step";
 import { VagrantStep } from "@/features/machine/setup-steps/vagrant-step";
 import { WslStep } from "@/features/machine/setup-steps/wsl-step";
 import { useT } from "@/lib/i18n";
+import { ChoiceAction } from "@/components/ui/choice-card";
+import { getActions } from "@/features/machine/setup-steps/plan";
+import { RestartForGroup } from "@/features/machine/setup-steps/restart-for-group";
+import { unavailableText } from "@/features/machine/unavailable";
 
 /** The body of one setup step (no header, no nav: the flow draws those). */
 export function MachineStepBody({ step, report, setup }: { step: MachineStep; report: SystemReport; setup: MachineSetupState }) {
@@ -41,7 +46,7 @@ export function MachineStepBody({ step, report, setup }: { step: MachineStep; re
 }
 
 /** The steps that install a tool: under `DisableToolInstalls` they say why their buttons are off. */
-const INSTALLING_STEPS: ReadonlySet<MachineStep> = new Set<MachineStep>(["virtualization", "docker", "vm", "vagrant"]);
+const INSTALLING_STEPS: ReadonlySet<MachineStep> = new Set<MachineStep>(["virtualization", "engine", "vm", "hyperv", "vagrant"]);
 
 /** One step's own content. */
 function StepContent({ step, report, setup }: { step: MachineStep; report: SystemReport; setup: MachineSetupState }) {
@@ -52,10 +57,14 @@ function StepContent({ step, report, setup }: { step: MachineStep; report: Syste
       return <WslStep report={report} setup={setup} />;
     case "docker":
       return <EngineStep report={report} setup={setup} />;
+    case "engine":
+      return <EngineSetupStep report={report} setup={setup} />;
     case "attack":
       return <AttackStep report={report} />;
     case "vm":
       return <VmStep report={report} setup={setup} />;
+    case "hyperv":
+      return <HypervStep report={report} setup={setup} />;
     case "vagrant":
       return <VagrantStep report={report} setup={setup} />;
     case "docker-test":
@@ -71,6 +80,7 @@ function DockerTestStep({ report, setup }: { report: SystemReport; setup: Machin
   if (!isDockerReady(report)) return <Skipped title={t("machine.body.nothingToTest")} reason={t("machine.body.noEngine")} />;
   return (
     <SelfTest
+      flat
       kind="docker"
       title={t("machine.selfTest.containerTitle")}
       description={t("machine.body.dockerTestDescription")}
@@ -86,9 +96,19 @@ function VmTestStep({ report, setup }: { report: SystemReport; setup: MachineSet
   const t = useT();
   const preferred = useVmProvider();
   if (!hasHypervisor(report)) return <Skipped title={t("machine.body.nothingToTest")} reason={t("machine.body.noHypervisor")} />;
-  const provider = chosenHypervisor(report, setup)?.provider ?? null;
+  const choice = chosenHypervisor(report, setup);
+  const provider = choice?.provider ?? null;
+  // Its group joined since the session started (libvirt): the test waits for the restart that
+  // applies it, rather than booting a VM that can't start yet.
+  if (choice?.reason && report.os === "linux" && provider && getActions(report, provider).at(0)?.kind === "relogin")
+    return (
+      <ChoiceAction>
+        <RestartForGroup setup={setup} message={unavailableText(choice.reason, t)} />
+      </ChoiceAction>
+    );
   return (
     <SelfTest
+      flat
       kind="vm"
       title={t("machine.selfTest.vmTitle")}
       description={t("machine.body.vmTestDescription")}

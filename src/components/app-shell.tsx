@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CommandPalette } from "@/components/command-palette";
 import { UpdateBanner } from "@/components/update-banner";
 import { Toaster } from "@/components/ui/toaster";
@@ -20,11 +20,14 @@ import { QuitGuard } from "@/features/app/quit-guard";
 import { LaunchConfirm } from "@/features/app/launch-confirm";
 import { Onboarding } from "@/features/onboarding/onboarding";
 import { PortModePrompt } from "@/features/labs/port-mode-prompt";
+import { HypervisorPrompt } from "@/features/labs/hypervisor-prompt";
 import { OfflineStartPrompt } from "@/features/labs/offline-start-prompt";
 import { NodeKeysPrompt } from "@/features/servers/node-keys-prompt";
 import { DialogPrompts } from "@/components/destructive-prompt";
 import { useActiveOperations } from "@/features/labs/runs/operations";
 import { useT } from "@/lib/i18n";
+import { TutorialTour } from "@/features/tutorial/tutorial-tour";
+import { TUTORIAL_LAB, beginTutorial } from "@/features/labs/first-lab/tutorial-store";
 import { WindowTitleBar } from "@/components/window-title-bar";
 
 /**
@@ -85,7 +88,7 @@ export function AppShell() {
     return (
       <>
         <LaunchConfirm />
-        <Onboarding onComplete={completeOnboarding} />
+        <Onboarding onComplete={completeOnboarding} onFirstLab={startTutorial(completeOnboarding, navigate)} />
         <DialogPrompts />
         <Toaster />
       </>
@@ -106,6 +109,22 @@ export function AppShell() {
     </>
   );
 }
+
+/** Opens the tutorial's lab page. */
+const firstLabOpener = (navigate: (tab: Tab, slug?: string) => void) => () => {
+  navigate("labs", TUTORIAL_LAB);
+};
+
+/** Opens the Labs list. */
+const labsOpener = (navigate: (tab: Tab, slug?: string) => void) => () => {
+  navigate("labs");
+};
+
+/** Ends the onboarding (`complete`) into the tutorial, which begins on the Labs list. */
+const startTutorial = (complete: () => void, navigate: (tab: Tab, slug?: string) => void) => () => {
+  complete();
+  void beginTutorial(labsOpener(navigate));
+};
 
 type MainWindowProps = {
   nav: ReturnType<typeof useNavigation>;
@@ -142,7 +161,9 @@ function MainWindow({ nav, system, session, chrome, palette, labTitle, onLabChan
         commands={commands}
       />
       <QuitGuard />
+      <TutorialTour onOpenLab={firstLabOpener(navigate)} onOpenLabs={labsOpener(navigate)} />
       <PortModePrompt />
+      <HypervisorPrompt />
       <OfflineStartPrompt />
       <NodeKeysPrompt />
       <DialogPrompts />
@@ -184,10 +205,17 @@ function MainColumn({
   const t = useT();
   const { report, checkError, check } = system;
   const title = (id: Tab) => t(`shell.tabs.${id}`);
+  // Another screen, or a lab's page opened or left, starts at its top: the column is one scroller
+  // for every screen, and kept the last one's offset (a lab opened from far down the list showed
+  // mid-page, its header and Start out of view).
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [tab, labTitle]);
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-clip">
-      <ShellHeader crumbs={breadcrumbs(tab, labTitle, title, t("shell.header.thisMachine"))} report={report} checkError={checkError} />
-      <div className="flex-1 overflow-y-auto">
+      <ShellHeader crumbs={breadcrumbs(tab, labTitle, title)} report={report} checkError={checkError} />
+      <div ref={scroller} className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
         <UpdateBanner />
         <div className="mx-auto w-full max-w-[160rem] px-7 pt-7 pb-10 2xl:px-10">
           <Screen

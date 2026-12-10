@@ -103,8 +103,8 @@ const fence: BlockReader = (lines, i, key) => {
 
 const HEADING_CLASS = [
   "serif-title mt-6 text-[1.5rem] text-foreground first:mt-0",
-  "serif-title mt-5 text-[1.25rem] text-foreground",
-  "mt-4 text-sm font-semibold",
+  "serif-title mt-5 text-[1.25rem] text-foreground first:mt-0",
+  "mt-4 text-sm font-semibold first:mt-0",
 ];
 
 const heading: BlockReader = (lines, i, key) => {

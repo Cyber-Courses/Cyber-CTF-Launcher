@@ -13,7 +13,7 @@ import { settingsCommands } from "@/lib/dev-mock/settings";
 export const report: SystemReport = withSetup({
   os: "macos",
   arch: "aarch64",
-  pkgManager: { name: "brew", installed: true, version: "4.4.0" },
+  pkgManager: { name: "Homebrew", installed: true, version: "4.4.0" },
   docker: { installed: true, version: "27.3.1" },
   dockerRunning: true,
   dockerDenied: false,
@@ -21,11 +21,10 @@ export const report: SystemReport = withSetup({
   dockerEngine: "docker-desktop",
   dockerEnginesRunning: ["docker-desktop"],
   dockerEngines: [{ engine: "docker-desktop", context: "desktop-linux", running: true, current: true }],
+  dockerEnginesInstalled: ["docker-desktop"],
   dockerCompose: { installed: true, version: "2.29.7" },
   vagrant: { installed: true, version: "2.4.3" },
   terraform: { installed: true, version: "1.9.8" },
-  ovftool: { installed: false, version: null },
-  ovftoolLocation: null,
   cloudClis: { aws: { installed: true, version: "2.18.0" }, azure: { installed: false, version: null }, gcloud: { installed: false, version: null } },
   readyHypervisors: ["virtualbox"],
   vmProviders: [
@@ -66,6 +65,7 @@ export const report: SystemReport = withSetup({
   ],
   wsl: null,
   groupsPending: [],
+  commandLineToolsOutdated: false,
 });
 
 /** A saved server or cloud account: the fields only some providers use left empty. */
@@ -168,6 +168,7 @@ const attackBox = () => ({
 /** This machine: its report, live usage, what runs and is stored on it, the attack box. */
 const machineCommands = {
   system_check: () => report,
+  ovftool_check: () => ({ tool: { installed: false, version: null }, location: null }),
   machine_metrics: () => {
     cpu = Math.max(8, Math.min(92, cpu + (Math.random() - 0.5) * 14));
     return { cpu, memUsed: 19.5 * GB, memTotal: 32 * GB, diskUsed: 370 * GB, diskTotal: 500 * GB, uptimeSecs: 86400 * 3, cores: 8, containers: 6 };

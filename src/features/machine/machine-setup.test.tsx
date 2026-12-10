@@ -13,6 +13,14 @@ import { installTauri } from "@/test/tauri";
 import { button, clickEverything, flush } from "@/test/ui";
 import { installDockerDesktop } from "@/features/machine/machine-test-kit";
 import { agreeToInstall } from "@/test/install-consent";
+import { radioWith } from "@/features/machine/machine-test-kit";
+
+/** Picks `name` on "Add a provider"'s first step and goes on to its own. */
+async function addPick(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(radioWith(name));
+  await user.click(button(/^continue$/i));
+  await flush();
+}
 
 const enabled = () => screen.queryAllByRole("button").filter((b) => !b.hasAttribute("disabled"));
 const text = (b: HTMLElement = document.body) => b.textContent.trim();
@@ -59,8 +67,8 @@ describe("MachineSetup window", () => {
     await user.click(pathButton("Container labs"));
     await flush();
     // Package manager and engine are in: the path opens at the test, which runs on its own.
-    expect(text()).toContain("Step 3 of 5");
-    expect(text()).toContain("Test container labs");
+    expect(text()).toContain("Step 4 of 6");
+    expect(text()).toContain("Container test");
     const pressed = await walk(user);
     expect(pressed).toEqual(["Continue", "Continue"]);
     expect(text()).toContain("You’re set up");
@@ -89,8 +97,8 @@ describe("MachineSetup window", () => {
     // Back still reaches the steps, done as they are.
     await user.click(screen.getByRole("button", { name: /back/i }));
     await flush();
-    expect(text()).toContain("Step 4 of 5");
-    expect(text()).toContain("Attack machine");
+    expect(text()).toContain("Step 5 of 6");
+    expect(text()).toContain("Attack box");
   });
 
   it("each path lists only its own steps", async () => {
@@ -99,10 +107,11 @@ describe("MachineSetup window", () => {
     const report = freshReport("linux");
     const { rerender } = render(<MachineSetup report={report} onRefresh={vi.fn()} onClose={vi.fn()} />);
     await flush();
-    // The container path on a fresh box: the package manager, the engine, its test, the attack box.
+    // The container path on a fresh box: the package manager, the engine's choice and its setup,
+    // its test, the attack box.
     await user.click(pathButton("Container labs"));
     await flush();
-    expect(text()).toContain("Step 1 of 5");
+    expect(text()).toContain("Step 1 of 6");
     expect(text()).not.toContain("Virtual machines");
     expect(text()).not.toContain("Cloud labs");
     // Its own steps, opened directly.
@@ -137,10 +146,19 @@ describe("MachineSetup window", () => {
     // This Mac's engines, none found; its hypervisors, none installed.
     expect(text()).toMatch(/Container engines.*Docker Desktop.*OrbStack.*Colima.*Hypervisors.*VirtualBox.*VMware Fusion/);
     expect(text()).not.toContain("UTM");
-    // The recommended engine installs from here; the others link out.
+    // The first step only picks: nothing installs or links out before a provider is chosen.
+    expect(screen.queryByRole("button", { name: /install|get /i })).toBeNull();
+    expect(button(/^continue$/i).hasAttribute("disabled")).toBe(true);
+    // The recommended engine installs from its own step; the others link out.
+    await addPick(user, "Docker Desktop");
+    expect(text()).not.toContain("OrbStack");
     await installDockerDesktop(user, calls);
     expect(text()).toContain("Installed");
+    await user.click(button(/^\s*back$/i));
+    await addPick(user, "OrbStack");
     expect(button(/get orbstack/i)).toBeTruthy();
+    await user.click(button(/^\s*back$/i));
+    await addPick(user, "VirtualBox");
     await user.click(button(/install virtualbox/i));
     await agreeToInstall(user);
     await flush();
@@ -164,7 +182,7 @@ describe("MachineSetup window", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("an engine installed from the picker stays listed: its own test, then Use by default", async () => {
+  it("an engine installed from the picker goes on to its own test step, then Use by default", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     const onRefresh = vi.fn();
@@ -173,6 +191,7 @@ describe("MachineSetup window", () => {
     await flush();
     expect(text()).toMatch(/OrbStack.*Colima/);
     expect(text()).not.toContain("Docker Desktop");
+    await addPick(user, "OrbStack");
     // The machine check finds OrbStack (the player installed it from its site and re-checked).
     const after = {
       ...before,
@@ -180,8 +199,10 @@ describe("MachineSetup window", () => {
     };
     rerender(<MachineSetup report={after} onRefresh={onRefresh} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
-    expect(text()).toContain("Installed. Test it, then make it the default.");
-    await user.click(button(/^test$/i));
+    expect(text()).toContain("Installed. Continue to test it.");
+    expect(screen.queryByRole("button", { name: /^test$/i })).toBeNull();
+    // The test is a step of its own, run as it opens.
+    await user.click(button(/^continue$/i));
     await flush();
     expect(calls.find((c) => c.cmd === "machine_selftest")?.args).toMatchObject({ kind: "docker", context: "orbstack" });
     expect(getLastTest("docker", "orbstack")?.result).toBe("ok");
@@ -193,23 +214,28 @@ describe("MachineSetup window", () => {
     expect(onRefresh).toHaveBeenCalled();
   });
 
-  it("a hypervisor installed from the picker asks for Vagrant and its plugin, then tests and becomes the default", async () => {
+  it("a hypervisor installed from the picker asks for Vagrant and its plugin on their own step, then its test step, and becomes the default", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
     const libvirt = hv({ provider: "libvirt", hypervisor: false, available: false, plugin: "vagrant-libvirt", pluginInstalled: false });
     const before = withNeeds({ ...freshDebian(), vmProviders: [libvirt] });
     const { rerender } = render(<MachineSetup report={before} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
+    await addPick(user, "libvirt");
     await user.click(button(/install libvirt/i));
     await agreeToInstall(user);
     await flush();
     expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "libvirt" });
-    // Installed: Vagrant and the plugin are next, nothing to test yet.
+    // Installed: on to the next step, Vagrant and the plugin, with nothing to test yet. The
+    // hypervisor's install log stays on its own step.
     const installed = withNeeds({ ...before, vmProviders: [{ ...libvirt, hypervisor: true }] });
     rerender(<MachineSetup report={installed} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
+    expect(screen.queryByRole("button", { name: /install vagrant/i })).toBeNull();
+    await user.click(button(/^continue$/i));
+    await flush();
     expect(button(/install vagrant/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^test$/i })).toBeNull();
+    expect(button(/^continue$/i)).toHaveProperty("disabled", true);
     // Vagrant and the plugin in: the test, on that hypervisor, then the Settings choice.
     const ready = withNeeds({
       ...installed,
@@ -218,11 +244,29 @@ describe("MachineSetup window", () => {
     });
     rerender(<MachineSetup report={ready} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
-    await user.click(button(/^test$/i));
+    await user.click(button(/^continue$/i));
     await flush();
     expect(calls.find((c) => c.cmd === "machine_selftest")?.args).toMatchObject({ kind: "vm", provider: "libvirt" });
     await user.click(button(/use by default/i));
     expect(getVmProvider()).toBe("libvirt");
+  });
+
+  it("a hypervisor whose install is still running can't go on to its test, even once the check sees it", async () => {
+    // The install never ends here: its package is in, its setup still asks for the password.
+    installTauri({ install_dependency: () => new Promise(() => {}) });
+    const user = userEvent.setup();
+    const vbox = hv({ provider: "virtualbox", hypervisor: false, available: false });
+    const before = withNeeds({ ...freshDebian(), vagrant: { installed: true, version: "2.4.9" }, vmProviders: [vbox] });
+    const { rerender } = render(<MachineSetup report={before} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+    await flush();
+    await addPick(user, "VirtualBox");
+    await user.click(button(/install virtualbox/i));
+    await agreeToInstall(user);
+    await flush();
+    const seen = withNeeds({ ...before, vmProviders: [{ ...vbox, hypervisor: true, available: true }] });
+    rerender(<MachineSetup report={seen} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+    await flush();
+    expect(button(/^continue$/i)).toHaveProperty("disabled", true);
   });
 
   for (const [name, report] of MACHINES) {
@@ -245,7 +289,7 @@ describe("MachineSetup window", () => {
     render(<MachineSetup report={readyReport()} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "vagrant", nonce: 1 }} />);
     await flush();
     expect(text()).toContain("Step 3 of 5");
-    expect(text()).toContain("Provisioning");
+    expect(text()).toContain("Vagrant");
   });
 
   it("a row's Fix sets up that hypervisor, and its test runs on it, whatever else is ready", async () => {

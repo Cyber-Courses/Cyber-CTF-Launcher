@@ -126,7 +126,6 @@ fn app_builder(proxy_note: Option<String>) -> tauri::Builder<AppRuntime> {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // The windows may be hidden (finishing in the background) or minimized: bring the main
             // one back, and keep the app open instead of exiting once its deploys end.
-            quit::stop_lingering();
             window::reveal_main(app);
         }));
     }
@@ -145,9 +144,11 @@ fn app_builder(proxy_note: Option<String>) -> tauri::Builder<AppRuntime> {
     builder
         // Quitting mid-deploy can leave resources running (a cloud apply keeps billing). Hold the
         // window open and let the frontend confirm; the red-button close is handled here, Cmd+Q /
-        // app exit in `on_run_event`.
+        // app exit in `on_run_event`. Only the main window's close is a quit: Settings, a shell,
+        // a screen or a setup window closes as usual.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == window::MAIN
                 && quit::intercept(window.app_handle())
             {
                 api.prevent_close();
@@ -268,12 +269,22 @@ fn wdio_seed(handle: &crate::AppHandle) {
 
 fn setup(app: &mut App) {
     logging::log_startup(app.handle(), "app");
+    // The main window, built here rather than by Tauri from its configuration, so its page
+    // responses go through the screen windows' policy step too (`window::from_config`).
+    if let Err(e) = window::open_main(app.handle()) {
+        log::error!("couldn't open the main window: {e}");
+    }
     // Before any tool starts: this app's tools are recorded, and those an app killed outright
     // left running are ended (Vagrant's lock and Terraform's state free again).
     if let Some(dir) = record_tools(app.handle()) {
         tauri::async_runtime::spawn(async move {
             platform::processes::end_left_behind(&dir).await;
         });
+    }
+    // Open again: the reopen at sign-in the setup asked for (macOS, Linux; Windows' RunOnce ends
+    // itself) is done, and the setup asks again while it still waits. Never an end-to-end run's.
+    if platform::test_root::root().is_none() {
+        crate::machine::system::reopen::forget();
     }
     // Once the log is up, so what is wrong with the policy is in it.
     let policy = platform::policy::current();
@@ -326,6 +337,7 @@ fn setup(app: &mut App) {
     let agent = account::agent::Deps::new(dirs.clone(), contexts, agent_prompt(app.handle()), agent_notify(app.handle()), agent_end_operations(dirs));
     tauri::async_runtime::spawn(account::agent::run(agent));
     spawn_reaper(app.handle().clone());
+    spawn_leftovers(platform::AppDirs::from(app.handle()));
 }
 
 /// The in-app updater, only when this copy updates itself: a package manager's copy updates
@@ -368,12 +380,25 @@ fn agent_end_operations(dirs: platform::AppDirs) -> std::sync::Arc<account::agen
 /// Timed teardown of expired cloud labs: once on startup, then every 5 minutes, so a forgotten
 /// (or app-was-closed) lab stops billing instead of lingering.
 fn spawn_reaper(app: AppHandle) {
-    tauri::async_runtime::spawn(every_pass(REAP_EVERY, move || {
+    tauri::async_runtime::spawn(platform::sync::every_pass(REAP_EVERY, move || {
         let app = app.clone();
         async move {
             let dirs = platform::AppDirs::from(&app);
             let report = move |title: &str, body: &str| notify(&app, title, body);
             Box::pin(runtime::reap_expired_labs(&dirs, &report)).await;
+        }
+    }));
+}
+
+/// Collects what removals, updates and imports left under the data folder: once on startup, then
+/// every 5 minutes, so a copy a program held open goes once that program lets go of it.
+fn spawn_leftovers(dirs: platform::AppDirs) {
+    tauri::async_runtime::spawn(platform::sync::every_pass(REAP_EVERY, move || {
+        let dirs = dirs.clone();
+        async move {
+            if let Err(e) = crate::labs::leftovers::collect(&dirs).await {
+                log::warn!("leftovers: the pass couldn't run: {e}");
+            }
         }
     }));
 }
@@ -395,22 +420,6 @@ fn shown<E: std::fmt::Display>(title: &str, result: std::result::Result<(), E>) 
     }
 }
 
-/// Runs `pass` now, then again `every` after each one ends, each pass on a task of its own: a
-/// panic in one pass (the panic hook logs it) ends that pass, not the loop. A bare loop ended
-/// for good on the first panic, and expired cloud labs then kept billing until a restart.
-async fn every_pass<F, Fut>(every: Duration, mut pass: F)
-where
-    F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = ()> + Send + 'static,
-{
-    loop {
-        if let Err(e) = tauri::async_runtime::spawn(pass()).await {
-            log::error!("a background pass ended early: {e}");
-        }
-        tokio::time::sleep(every).await;
-    }
-}
-
 fn on_run_event(app: &AppHandle, event: &RunEvent) {
     // Cmd+Q, the Quit menu item and a system shutdown come through here, not the window close
     // event. Intercept the same way, so a deploy in progress isn't cut off.
@@ -419,6 +428,12 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
         && quit::intercept(app)
     {
         api.prevent_exit();
+    }
+    // macOS: the Dock icon clicked while the app finishes in the background (its windows hidden).
+    // No second instance starts then, so this is the only way back to the window.
+    #[cfg(target_os = "macos")]
+    if let RunEvent::Reopen { .. } = event {
+        window::reveal_main(app);
     }
     if let RunEvent::Exit = event {
         platform::processes::end_all_now();
@@ -497,28 +512,6 @@ mod tests {
         assert_eq!(crate::testing::logs::take_warnings(), ["the notification \"Lab stopped\" couldn't be shown: no notification center"]);
         // Without the plugin (unit tests): nothing to show, nothing to fail.
         super::notify(crate::testing::test_app::TestApp::new().handle(), "Lab stopped", "body");
-    }
-
-    #[tokio::test]
-    async fn a_panicking_pass_never_ends_the_loop() {
-        // Regression: the reaper was a bare loop, so one panic in a pass stopped cloud auto-stop
-        // for the rest of the session.
-        use std::sync::Arc;
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let passes = Arc::new(AtomicUsize::new(0));
-        let counted = passes.clone();
-        let looping = tokio::spawn(super::every_pass(std::time::Duration::from_millis(1), move || {
-            let n = counted.fetch_add(1, Ordering::SeqCst);
-            async move { assert!(n > 0, "the first pass panics") }
-        }));
-        let waited = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            while passes.load(Ordering::SeqCst) < 3 {
-                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            }
-        })
-        .await;
-        looping.abort();
-        assert!(waited.is_ok(), "passes ran after the one that panicked");
     }
 
     #[test]

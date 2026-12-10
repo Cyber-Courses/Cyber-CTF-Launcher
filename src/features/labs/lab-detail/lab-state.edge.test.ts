@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bindHost, cloudView, deployPlacement, headerMode, networkView, restartTarget } from "@/features/labs/lab-detail/lab-state";
+import { bindHost, cloudView, deployPlacement, headerMode, interruptedNote, networkView, restartTarget } from "@/features/labs/lab-detail/lab-state";
 import type { LabRuntimeInfo } from "@/features/labs/use-labs";
 import type { LabControl, Provider } from "@/lib/tauri";
 import { deriveState as derive, labMachine as machine, labStatus as status } from "@/features/labs/labs-test-kit";
@@ -102,12 +102,18 @@ describe("headerMode and networkView: edges", () => {
     expect(networkView(remote, { busy: false, acting: null, hasMachines: false })).toBe("readingRemote");
   });
 
-  it("an interrupted VM lab offers provisioning, an interrupted container lab a clean-up", () => {
+  // Regression: an interrupted lab showed only a note until its clean-up started, then its diagram.
+  it("an interrupted lab draws what it left, its note (provision for a VM lab, clean-up for a container one) above it", () => {
     const controls: LabControl[] = ["pause", "shutdown", "provision", "repair"];
     const vmLab = derive({ runtime: vm, status: status({ machines: [machine("dc01", "poweroff")], controls }) });
-    expect(networkView(vmLab, { busy: false, acting: null, hasMachines: true })).toBe("interruptedProvision");
+    expect(networkView(vmLab, { busy: false, acting: null, hasMachines: true })).toBe("diagram");
+    expect(interruptedNote(vmLab, { busy: false, hasMachines: true })).toBe("interruptedProvision");
     const dockerLab = derive({ status: status({ machines: [machine("web", "exited")] }) });
-    expect(networkView(dockerLab, { busy: false, acting: null, hasMachines: true })).toBe("interruptedClean");
+    expect(networkView(dockerLab, { busy: false, acting: null, hasMachines: true })).toBe("diagram");
+    expect(interruptedNote(dockerLab, { busy: false, hasMachines: true })).toBe("interruptedClean");
+    // Said in the network panel's place when no machine is reported, and not while a run is on it.
+    expect(interruptedNote(dockerLab, { busy: false, hasMachines: false })).toBeNull();
+    expect(interruptedNote(dockerLab, { busy: true, hasMachines: true })).toBeNull();
   });
 });
 

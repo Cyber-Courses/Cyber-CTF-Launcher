@@ -180,6 +180,9 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+        // The default hook back: the app's takes a backtrace on every panic, slow on Windows, and
+        // the other tests' panics (on purpose, most) don't need one.
+        drop(std::panic::take_hook());
         assert!(logged.iter().any(|l| l.contains("panic on thread 'panicking': ") && l.contains("on purpose")), "{logged:?}");
         assert_ne!(os_version(), "");
     }

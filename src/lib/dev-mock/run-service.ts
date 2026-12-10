@@ -16,6 +16,7 @@ import { argText } from "@/lib/dev-mock/command";
 const OPERATIONS: Record<string, (args: Args) => Operation> = {
   lab_launch: () => "launch",
   lab_launch_local: () => "launch",
+  tutorial_start: () => "launch",
   lab_stop: () => "stop",
   lab_park: (args) => (args?.mode === "shutdown" ? "shutdown" : "pause"),
   lab_resume: () => "resume",
@@ -56,6 +57,7 @@ function emit(event: Cursored["event"]) {
 const labOf = (cmd: string, args: Args): string => {
   if (cmd === "lab_launch") return argText(args?.labId);
   if (cmd === "lab_launch_local") return `local-${argText(args?.path).split(/[\\/]/).pop() ?? "lab"}`;
+  if (cmd === "tutorial_start") return "local-first-lab";
   return argText(args?.id);
 };
 

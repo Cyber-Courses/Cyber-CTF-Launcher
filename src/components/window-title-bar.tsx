@@ -16,6 +16,9 @@ type Props = {
    *  draws the window (the preview outside the app), without the window buttons. */
   toolbar?: boolean;
   children?: ReactNode;
+  /** The system's own title bar height (a terminal, a machine's screen: windows that are all
+   *  content), where the other windows' taller row is part of their page. */
+  compact?: boolean;
   /** Borders and the like. */
   className?: string;
 };
@@ -28,13 +31,19 @@ type Props = {
  * (no system frame) `WindowControls` sit at its end. Nothing in a browser, unless it is a
  * `toolbar`. The main window's header is `ShellHeader`, which ends with the same controls.
  */
-export function WindowTitleBar({ title, toolbar = false, children, className }: Props) {
+export function WindowTitleBar({ title, toolbar = false, compact = false, children, className }: Props) {
   const frame = useWindowFrame();
   if (frame === "system" && !toolbar) return null;
   return (
     <div
       data-tauri-drag-region
-      className={cn("relative flex h-11 shrink-0 select-none items-center gap-1 pr-3", frame === "overlay" ? "pl-20" : "pl-4", className)}
+      // Compact: macOS's 28px bar, whose traffic lights then sit centred in it; Windows' 32px.
+      className={cn(
+        "relative flex shrink-0 select-none items-center gap-1 pr-3",
+        compact ? (frame === "overlay" ? "h-7" : "h-8") : "h-11",
+        frame === "overlay" ? "pl-20" : "pl-4",
+        className,
+      )}
     >
       {title && <span className="pointer-events-none absolute inset-x-40 truncate text-center text-[0.8125rem] font-medium">{title}</span>}
       {toolbar && (
@@ -44,6 +53,19 @@ export function WindowTitleBar({ title, toolbar = false, children, className }: 
       )}
       <WindowControls />
     </div>
+  );
+}
+
+/**
+ * What a compact window says of itself at the start of its bar (a shell's or a screen's state):
+ * the app's font, and it drags the window. Two pixels under the row's middle, where its capitals
+ * are centred on macOS's traffic lights as a system title's are: capitals sit high in their line.
+ */
+export function WindowBarTitle({ children }: { children: ReactNode }) {
+  return (
+    <span data-tauri-drag-region className="mr-auto translate-y-0.5 truncate text-[0.8125rem] font-semibold text-muted-foreground first-letter:uppercase">
+      {children}
+    </span>
   );
 }
 

@@ -22,14 +22,17 @@ to your account and stop on their own after the account's auto-stop time.
 **Pause** and **Shut down** keep a lab for later, and **Resume** brings it back as it was. Pause
 holds the lab where it is, for a resume in seconds: a VM lab's machines save their state, a
 container lab's containers are frozen. Shut down powers the machines off (stops the containers),
-keeping them: Resume boots them again. **Stop & remove** removes the lab's machines, and the next
-start begins from scratch. Closing the launcher doesn't stop a lab.
+keeping them: Resume boots them again. **Delete** removes the lab's machines, then the launcher's
+copy of the lab ([removing a lab](#removing-a-lab-from-this-computer)), and the next start begins
+from scratch. Closing the launcher doesn't stop a lab.
 
 ## The attack box
 
 The attack box is the machine you attack the lab from: Kali Linux with its tools, one more
 machine on the lab's network. The lab page adds it, shows it among the lab's machines, and opens a
-terminal on it with **Open attacker shell**.
+terminal on it with **Open attacker shell**. The shell opens in the launcher's own window; to have it
+in your system's terminal app instead, pick **In your terminal** under **Settings > Labs > Attack
+box shell**.
 
 | Lab          | The attack box                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -44,7 +47,7 @@ name and addresses. Taking the box out puts the lab's own machine back.
 password. It also has a password, made for that box when it is added: use it wherever the box
 asks you to sign in (its screen, `su`, SSH). The lab page's **Credentials** row shows it (masked
 until **Show**, copied with a click), and a VM's Screen window has it in its toolbar under
-**Sign-in**. A new box gets a new password; a box added by an earlier version has none.
+**Credentials**. A new box gets a new password; a box added by an earlier version has none.
 
 **The shared folder**: `~/CyberCTF/shared` on your computer is shared with the box. Put tools in,
 take results out.
@@ -53,7 +56,13 @@ take results out.
 XFCE desktop, signed in as `player`, on the box's Screen. It needs about 1 GB more to download and
 3 GB more on disk, and the VM gets 4 GB of memory and 2 CPUs. The desktop never locks you out: the
 screen never blanks or locks; should a sign-in prompt still show (after a logout), the box's
-password takes it. A container box has no desktop.
+password takes it.
+
+A container box gets its desktop from its image: pick **Cyber CTF Desktop** under **Settings >
+Labs > Attack box image**. The box then has a **Screen** button on the lab page, which shows an
+XFCE desktop as `player`. The desktop starts the first time you open it and listens inside the
+container only: nothing of it is published on your computer's network. It is there for labs run on
+this computer; any other image has no desktop.
 
 ## A machine's screen
 
@@ -83,15 +92,18 @@ the folder again.
 
 ## Removing a lab from this computer
 
-A stopped lab's page has **On this computer > Remove lab**: an imported lab always, a catalogue
-lab once it has been started here. It asks first, then deletes the launcher's copy of the lab and
-everything the launcher keeps for it, including its attack box's password. The folder an imported
-lab came from is never touched, and a catalogue lab's progress stays in your Cyber CTF account.
+**Delete** on the lab's page, offered while the lab is up, paused or shut down, asks first. It
+deletes the lab's machines (a cloud lab's services), then the launcher's copy of the lab and
+everything the launcher keeps for it, including its attack box's password. When the machines
+can't be deleted, the lab's files stay. The folder an imported lab came from is never touched, and
+a catalogue lab's progress stays in your Cyber CTF account.
 
-Remove lab is disabled, saying "Stop the lab first", while anything of the lab is up or an
-operation runs on it. If something can't be deleted (a file held open), the launcher lists it with
-why. The images and boxes the lab downloaded stay for the next lab:
-**Settings > Maintenance > Cleanup** removes them once no lab uses them.
+Deleting an imported lab takes it out of the launcher: its page closes, and importing the folder
+again brings it back. That is why an imported lab that isn't up still has **Delete**; a catalogue
+lab that isn't up has none, since its copy here is the launcher's own. If something can't be
+deleted (a file held open), the launcher lists it with why. The images and boxes the lab
+downloaded stay for the next lab: **Settings > Maintenance > Cleanup** removes them once no lab
+uses them.
 
 ## Servers and cloud accounts
 
@@ -126,7 +138,9 @@ ways to get it:
   `ovftool`). The launcher copies it and leaves your download where it is. On macOS it checks the
   copy is signed by VMware before letting it run (the standalone tool isn't notarized).
 
-The standalone macOS tool is built for Intel Macs: on Apple silicon it runs under Rosetta, and the
-tools step says so when Rosetta isn't installed (`softwareupdate --install-rosetta`). The machine
-check shows the version it found and where. When tool installs are turned off by your
-administrator, these choices are too.
+The macOS tool, standalone or inside VMware Fusion, is built for Intel Macs: on Apple silicon it
+runs under Rosetta, and the tools step says so when Rosetta isn't installed
+(`softwareupdate --install-rosetta`). The tools step shows the version it found and where; it is
+the only place the launcher runs the tool, so macOS's warning about an app that needs Rosetta
+comes up only for ESXi. When tool installs are turned off by your administrator, these choices
+are too.

@@ -6,6 +6,7 @@ import type { Provider } from "./Provider";
 export const HOST_KINDS = {
   vmware_esxi: { defaultPort: 22, signIn: "login", cli: null },
   proxmox: { defaultPort: 8006, signIn: "login", cli: null },
+  xcp_ng: { defaultPort: 443, signIn: "login", cli: null },
   aws: { defaultPort: 443, signIn: "accessKeys", cli: "aws" },
   azure: { defaultPort: 443, signIn: "cliSignIn", cli: "az" },
   gcp: { defaultPort: 443, signIn: "cliSignIn", cli: "gcloud" },

@@ -12,10 +12,10 @@
     "find": "検索…",
     "soon": "近日公開",
     "running": "実行中",
-    "labRunning": "実行中"
+    "labRunning": "実行中",
+    "labStatusUnknown": "状態不明"
   },
   "header": {
-    "thisMachine": "このマシン",
     "dockerNotRunning": "Docker が起動していません",
     "checkFailed": "マシンの確認に失敗しました",
     "checking": "確認中…"
@@ -115,7 +115,7 @@
     "openRdp": "{client} で開く",
     "copyPassword": "パスワードをコピー",
     "closed": "画面を閉じました。",
-    "signIn": "サインイン",
+    "signIn": "認証情報",
     "signInTitle": "アタックボックスにサインイン",
     "signInHint": "画面がパスワードを求めたとき（ロック、ログイン）は、{user} としてこのパスワードでサインインしてください。",
     "user": "ユーザー",

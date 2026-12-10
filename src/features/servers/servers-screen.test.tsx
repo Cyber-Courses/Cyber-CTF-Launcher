@@ -182,13 +182,13 @@ describe("ServerScreen", () => {
     const calls = installTauri();
     const user = userEvent.setup();
     await renderScreen();
-    const defaults = screen.getAllByRole("button", { name: /default/ });
+    const defaults = screen.getAllByRole("button", { name: /default/i });
     expect(defaults[0].getAttribute("title")).toMatch(/Click to unset/);
     expect(defaults[1].getAttribute("title")).toMatch(/Make this the default/);
     // The default host's chip is pressed and says Default; the other offers to become it.
     expect(defaults.map((d) => [d.textContent.trim(), d.getAttribute("aria-pressed")])).toEqual([
-      ["default", "true"],
-      ["Set as default", "false"],
+      ["Default", "true"],
+      ["Use by default", "false"],
     ]);
     const lists = commands(calls).filter((c) => c === "server_list").length;
     await user.click(defaults[0]);
@@ -205,7 +205,7 @@ describe("ServerScreen", () => {
     });
     const user = userEvent.setup();
     await renderScreen();
-    await user.click(screen.getAllByRole("button", { name: /default/ })[1]);
+    await user.click(screen.getAllByRole("button", { name: /default/i })[1]);
     await flush();
     expect(screen.getByText("servers.json is read-only")).toBeTruthy();
   });
@@ -415,12 +415,12 @@ describe("ServerScreen", () => {
     // The empty state carries the one Add server: the header has none of its own then.
     const empty = screen.getByRole("region", { name: "No server connected" });
     expect(within(empty).getByRole("heading", { level: 3 }).textContent).toBe("No server connected");
-    // The servers it takes, as avatars before Add server: Proxmox's logo, ESXi's initials "ES" (there is
-    // no VMware mark), named for screen readers and in tooltips, never as text.
+    // The servers it takes, as avatars before Add server: Proxmox's logo, ESXi's initials "ES" and
+    // XCP-ng's "XN" (no VMware or Vates mark), named for screen readers and in tooltips, never as text.
     const avatars = within(empty).getAllByRole("img");
     expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(SERVER_PROVIDERS.map((id) => PROVIDER_NAMES[id]));
-    expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(["Proxmox", "VMware ESXi"]);
-    expect(avatars.map((a) => a.textContent)).toEqual(["", "ES"]);
+    expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(["Proxmox", "VMware ESXi", "XCP-ng"]);
+    expect(avatars.map((a) => a.textContent)).toEqual(["", "ES", "XN"]);
     expect(must(avatars[0].querySelector("img"), "Proxmox's logo").getAttribute("src")).toBe("/brands/proxmox-icon.svg");
     expect(screen.getAllByRole("button", { name: /add server/i })).toHaveLength(1);
     await user.click(within(empty).getByRole("button", { name: /add server/i }));

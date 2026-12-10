@@ -32,6 +32,8 @@
     "test": "Testen",
     "hideTest": "Test ausblenden",
     "fix": "Beheben",
+    "start": "Starten",
+    "starting": "Wird gestartet…",
     "useServer": "Server nutzen",
     "useDefault": "Als Standard verwenden",
     "defaultMark": "Standard",
@@ -50,7 +52,8 @@
       "noPermission": "Keine Berechtigung",
       "stopped": "Gestoppt",
       "needsSetup": "Einrichtung nötig",
-      "cantRunHere": "Kann hier nicht laufen"
+      "cantRunHere": "Kann hier nicht laufen",
+      "needsRestart": "Neustart nötig"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +64,8 @@
       "noPermission": "Die Engine läuft, aber dein Konto darf sie noch nicht nutzen.",
       "stopped": "Installiert, aber die Engine läuft nicht: Starte sie, um Labs darauf auszuführen.",
       "needsSetup": "Etwas, das es braucht, fehlt noch: Beheben richtet es ein.",
-      "cantRunHere": "Installiert, aber dieser Rechner kann es nicht ausführen: Die Zeile unter dem Namen sagt, warum."
+      "cantRunHere": "Installiert, aber dieser Rechner kann es nicht ausführen: Die Zeile unter dem Namen sagt, warum.",
+      "needsRestart": "Eingerichtet, wirkt aber erst nach einem Neustart des Computers."
     },
     "docker": {
       "denied": "Docker läuft, aber dieser Benutzer darf es nicht nutzen: Füge dich der Gruppe docker hinzu, dann melde dich ab und wieder an.",
@@ -69,7 +73,9 @@
     },
     "vm": {
       "automatic": " (automatisch, in den Einstellungen änderbar)",
-      "vagrantMissing": "Vagrant oder das Vagrant-Plugin des Hypervisors fehlt."
+      "vagrantMissing": "Vagrant oder das Vagrant-Plugin des Hypervisors fehlt.",
+      "kvmHeld": "KVM belegt die Virtualisierung der CPU: Beheben teilt sie mit VirtualBox.",
+      "kvmSharesAfterRestart": "Starten Sie den Computer neu, damit VirtualBox die Virtualisierung mit KVM teilt."
     },
     "details": "Details",
     "detail": {
@@ -89,7 +95,7 @@
     "description": "Installiere eine Container-Engine oder einen Hypervisor, um Labs auf diesem Rechner auszuführen."
   },
   "running": {
-    "title": "Läuft gerade",
+    "title": "Gerade aktiv",
     "inUse": "{size} belegt",
     "empty": "Nichts läuft.",
     "readFailed": "Es ließ sich nicht lesen, was auf diesem Rechner läuft ({why}).",
@@ -156,6 +162,18 @@
       "exec": "Befehl in der VM ausführen",
       "network": "VM im Lab-Netzwerk erreichbar",
       "cleanup": "Test-VM löschen"
+    },
+    "picture": {
+      "vm": "test-vm",
+      "containerA": "test-a",
+      "containerB": "test-b",
+      "network": "test"
+    },
+    "steps": "Schritte",
+    "diagram": {
+      "waiting": "Das Test-Lab erscheint hier, sobald es startet.",
+      "removed": "Test-Lab entfernt: Auf diesem Rechner bleibt nichts zurück.",
+      "notStarted": "Das Test-Lab ist nicht gestartet."
     }
   },
   "setup": {
@@ -183,13 +201,17 @@
   },
   "add": {
     "title": "<em>Anbieter</em> hinzufügen",
-    "lead": "Was {os} ausführen kann, aber noch nicht hat. Installiere einen, teste ihn und mach ihn dann zu dem, den Labs nutzen.",
+    "lead": "Was {os} ausführen kann, aber noch nicht hat. Wähle den aus, den du hinzufügen möchtest.",
+    "howLead": "Installieren Sie es. Sobald es bereit ist, weiter zum Test.",
+    "vagrantLead": "Was Vagrant braucht, um seine VMs zu starten. Danach weiter zum Test.",
+    "testLead": "Testen Sie es auf diesem Rechner und machen Sie es dann zu dem, das Labs nutzen.",
     "engines": "Container-Engines",
     "enginesMeta": "für Container-Labs",
     "hypervisors": "Hypervisoren",
     "hypervisorsMeta": "für VM-Labs",
     "nothing": "Alles, was {os} ausführen kann, ist installiert.",
-    "installed": "Installiert. Teste ihn und mach ihn dann zum Standard."
+    "installed": "Installiert. Weiter zum Test.",
+    "passed": "Es funktioniert hier. Soll es das sein, das Labs nutzen?"
   },
   "steps": {
     "aPackageManager": "einen Paketmanager",
@@ -202,7 +224,7 @@
       "description": "Cyber CTF installiert alles Weitere für dich über {pm}, den Paketmanager deines Systems. Er muss nur einmal eingerichtet werden."
     },
     "virtualization": {
-      "title": "Virtualisierung aktivieren (WSL 2)",
+      "title": "Virtualisierung (WSL 2)",
       "description": "Docker Desktop führt Linux-Container über WSL 2 aus. Schalte es einmal ein; diesen Schritt übersehen unter Windows die meisten."
     },
     "docker": {
@@ -210,31 +232,41 @@
       "descriptionWindows": "Container-Labs brauchen eine Docker-kompatible Engine (unter Windows läuft sie auf WSL 2). Wähle deine bevorzugte.",
       "description": "Container-Labs brauchen eine Docker-kompatible Engine. Wähle deine bevorzugte, sie funktionieren alle."
     },
+    "engine": {
+      "title": "Engine einrichten",
+      "description": "Cyber CTF installiert die gewählte Engine, startet sie und lässt Docker sie verwenden."
+    },
     "attack": {
-      "title": "Angriffsmaschine",
-      "description": "Die Maschine, von der aus du Labs angreifst: ein Container, der neben jedem Lab in dessen Netzwerk startet. Wähle ein Toolset; du kannst es später in den Einstellungen ändern."
+      "title": "Attack box",
+      "description": "Die Maschine, von der aus du Labs angreifst, gestartet neben jedem Lab. Wähle ein Toolset; du kannst es später in den Einstellungen ändern."
     },
     "vm": {
       "title": "Virtuelle Maschinen",
-      "description": "Labs aus vollständigen VMs (Active-Directory-Domänen, Windows-Hosts, Router, Multi-Host-Netzwerke) brauchen einen Hypervisor, egal welchen. Du kannst ihn auch später über die Seite Rechner hinzufügen."
+      "description": "Labs aus vollständigen VMs (Active Directory, Windows-Hosts, Router) brauchen einen Hypervisor. Du kannst ihn auch später über die Seite Rechner hinzufügen."
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "Hyper-V gehört zu Windows: Cyber CTF schaltet es ein (ein Neustart) und erlaubt dann deinem Konto, es zu verwalten (eine neue Anmeldung)."
     },
     "vagrant": {
-      "title": "Provisionierung",
-      "description": "Cyber CTF erstellt und startet die virtuellen Maschinen jedes Labs mit Vagrant, einem kostenlosen Tool, auf deinem Hypervisor. Die meisten Hypervisoren brauchen dafür zusätzlich eine kleine Erweiterung (Plugin)."
+      "title": "Vagrant",
+      "description": "Vagrant, ein kostenloses Tool, erstellt die virtuellen Maschinen jedes Labs auf deinem Hypervisor; die meisten Hypervisoren brauchen dazu sein Plugin."
     },
     "dockerTest": {
-      "title": "Container-Labs testen",
+      "title": "Container-Test",
       "description": "Startet ein winziges Lab mit zwei Containern, prüft, ob es funktioniert, und löscht es dann. Etwa 2 MB Download."
     },
     "vmTest": {
-      "title": "VM-Labs testen",
-      "description": "Startet eine echte Test-VM, prüft, ob sie funktioniert, und löscht sie dann. Dauert ein paar Minuten; beim ersten Mal wird ein kleines VM-Image heruntergeladen (danach zwischengespeichert)."
+      "title": "VM-Test",
+      "description": "Startet eine Test-VM, prüft, ob sie funktioniert, und löscht sie dann. Ein paar Minuten; beim ersten Mal wird auch ihr Image heruntergeladen."
     },
     "next": {
       "done": "Erledigt",
       "skip": "Vorerst überspringen",
       "continue": "Weiter",
-      "restartLater": "Ich starte später neu"
+      "restartLater": "Ich starte später neu",
+      "skipDockerTest": "Container-Test überspringen",
+      "skipVmTest": "VM-Test überspringen"
     }
   },
   "body": {
@@ -249,7 +281,14 @@
       "get": "Holen",
       "linux": "Installiere den Paketmanager deiner Distribution, um die Ein-Klick-Installationen zu nutzen.",
       "linuxNamed": "Installiere den Paketmanager deiner Distribution ({name}), um die Ein-Klick-Installationen zu nutzen.",
-      "intelMac": "Dies ist ein Intel-Mac. Homebrew liefert dafür keine vorkompilierten Pakete mehr, daher können Installationen aus dem Quellcode bauen und mehrere Minuten länger dauern."
+      "intelMac": "Dies ist ein Intel-Mac. Homebrew liefert dafür keine vorkompilierten Pakete mehr, daher können Installationen aus dem Quellcode bauen und mehrere Minuten länger dauern.",
+      "clt": "Command Line Tools",
+      "cltOutdated": "Homebrew installiert manche Tools (Terraform, alles, was es selbst baut) erst, wenn sie aktualisiert sind. Installieren Sie unter Softwareupdate „Command Line Tools for Xcode“ und prüfen Sie dann erneut.",
+      "cltOpen": "Softwareupdate",
+      "cltOutdatedShort": "Veraltet",
+      "intelMacPorts": "Dies ist ein Intel-Mac. Homebrew unterstützt Intel-Macs nicht mehr, daher installiert Cyber CTF hier über MacPorts.",
+      "macportsTools": "Installiere zuerst Apples Command Line Tools (überspringe das, wenn sie schon installiert sind):",
+      "macportsRun": "Lade dann den MacPorts-Installer für deine macOS-Version herunter und führe ihn aus. Komm danach zurück, er wird automatisch erkannt."
     },
     "wsl": {
       "intro": "Cyber CTF schaltet WSL 2 für dich ein. Windows fragt einmal nach der Berechtigung (die übliche Administrator-Abfrage) und braucht danach einen Neustart.",
@@ -307,7 +346,6 @@
     "starting": "{engine} wird gestartet… der erste Start kann eine Minute dauern.",
     "notRunning": "{engine} ist installiert, läuft aber nicht.",
     "get": "{name} holen",
-    "startingButton": "Startet…",
     "startingDockerDesktop": "Wenn Docker Desktop sein Subscription Service Agreement zeigt, akzeptiere es in seinem Fenster: Cyber CTF akzeptiert es nie für dich.",
     "start": "{engine} starten",
     "canInstall": "Cyber CTF kann {name} für dich installieren.",
@@ -321,12 +359,24 @@
     "finishOther": "Schließe die Installation von {engine} ab, starte es und klicke dann auf Erneut prüfen.",
     "windowsReboot": "Nach dem Aktivieren von WSL ist eventuell ein Neustart nötig. Meldet Docker, dass die Virtualisierung aus ist, geh einen Schritt zurück.",
     "linuxPostInstall": "Erlaube nach der Installation von Docker Engine deinem Benutzer, es zu nutzen, und starte den Dienst:",
+    "linuxDesktopKvm": "Docker Desktop läuft in einer virtuellen Maschine: Unter Linux braucht dein Benutzer zuerst Zugriff auf KVM:",
     "linuxRelog": "Melde dich dann ab und wieder an.",
-    "trademarks": "Docker und das Docker-Logo sind Marken von Docker, Inc. Andere Engine-Namen gehören ihren jeweiligen Inhabern. Cyber CTF ist mit keinem davon verbunden."
+    "trademarks": "Docker und das Docker-Logo sind Marken von Docker, Inc. Andere Engine-Namen gehören ihren jeweiligen Inhabern. Cyber CTF ist mit keinem davon verbunden.",
+    "ready": "{engine} läuft, und Container-Labs verwenden sie.",
+    "reboot": {
+      "kvm": "Dein Konto ist der Gruppe kvm beigetreten, nachdem diese Sitzung begonnen hat. Starte den Computer neu, damit {engine} KVM nutzen kann.",
+      "now": "Computer neu starten",
+      "restarting": "Dein Computer wird neu gestartet…",
+      "confirmTitle": "Computer jetzt neu starten?",
+      "confirmBody": "Offene Apps werden ohne Speichern geschlossen: Speichere zuerst deine Arbeit. Nach der Anmeldung öffnet sich Cyber CTF wieder bei diesem Schritt.",
+      "failed": "Der Computer konnte nicht neu gestartet werden"
+    }
   },
   "vm": {
     "noHypervisor": "Für diesen Rechner gibt es keinen passenden lokalen Hypervisor. Du kannst VM-Labs stattdessen auf einem Server (ESXi / Proxmox) ausführen.",
     "cantRunHere": "Installiert, kann hier aber nicht laufen.",
+    "hypervNotChosen": "Hier ist nichts zu tun: Dieser Schritt gilt für Hyper-V, und du hast {name} gewählt.",
+    "hypervReady": "Hyper-V ist eingeschaltet, und dein Konto darf es verwalten.",
     "installedHere": "Auf diesem Rechner installiert.",
     "canInstall": "Cyber CTF kann ihn für dich installieren.",
     "vendorSite": "Installiere ihn von der Website des Herstellers.",
@@ -400,9 +450,9 @@
   },
   "asks": {
     "title": "Bevor {name} installiert wird",
-    "lead": "Das passiert gleich, damit dich nichts überrascht:",
+    "lead": "Das erwartet dich während der Installation:",
     "before": {
-      "passwordMac": "macOS fragt nach deinem Passwort, in einem eigenen Fenster.",
+      "passwordMac": "macOS fragt in einem eigenen Fenster nach deinem Passwort. Das Fenster heißt „osascript“: Apples eigenes Werkzeug, mit dem Cyber CTF die Installation als Administrator ausführt.",
       "passwordUac": "Windows fragt, ob du die Änderungen zulässt (Benutzerkontensteuerung).",
       "passwordPkexec": "Dein System fragt nach deinem Passwort, in einem eigenen Fenster.",
       "vendorAgreement": "{app} zeigt beim ersten Start das {agreement}. Akzeptiere es dort, um es zu nutzen: Cyber CTF akzeptiert es nie für dich.",
@@ -418,7 +468,7 @@
     "cancel": "Abbrechen",
     "nowTitle": "Gerade jetzt",
     "now": {
-      "passwordMac": "macOS fragt in einem gerade geöffneten Fenster nach deinem Passwort.",
+      "passwordMac": "macOS fragt in einem gerade geöffneten Fenster nach deinem Passwort. Es heißt „osascript“: Apples eigenes Werkzeug, hier für die Installation als Administrator.",
       "passwordUac": "Windows fragt in einem gerade geöffneten Fenster, ob du die Änderungen zulässt.",
       "passwordPkexec": "Dein System fragt in einem gerade geöffneten Fenster nach deinem Passwort.",
       "vendorAgreement": "Beim ersten Start zeigt {app} das {agreement}: Akzeptiere es in seinem Fenster.",
@@ -436,6 +486,11 @@
       "check": "Erneut prüfen",
       "checking": "Dieser Computer wird geprüft…",
       "notYet": "{name} ist noch nicht installiert. Schließ die Installation ab und prüfe dann erneut."
-    }
+    },
+    "dockerSignIn": "Danach bittet Docker Desktop dich, dich anzumelden: Ein Docker-Konto ist nicht nötig, klicke oben rechts in seinem Fenster auf Skip."
+  },
+  "stepFailed": {
+    "summary": "Dieser Schritt ist fehlgeschlagen: Das ausgeführte Tool nennt den Fehler unter Details. Behebe ihn, dann versuche es erneut.",
+    "details": "Details"
   }
 }

@@ -7,6 +7,7 @@ import {
   ATTACK_PRESETS,
   CYBERCTF_ATTACK_REPO,
   DEFAULT_ATTACK_IMAGE,
+  DESKTOP_ATTACK_IMAGE,
   getAttackImage,
   getAttackDesktop,
   getAutoAttackBox,
@@ -23,10 +24,13 @@ import { useImageSizes } from "@/lib/use-image-sizes";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { translated, usePresetChoice } from "@/features/settings/preset-choice";
 import { CustomValueForm } from "@/features/settings/custom-value-form";
+import { ShellTerminalRow } from "@/features/settings/shell-terminal-row";
+import { AttackSizeRow } from "@/features/settings/attack-size-row";
 
 /** The presets' notes and terms, by image / box (a preset not listed keeps its English note). */
 const IMAGE_NOTES: Partial<Record<string, MessageKey>> = {
   [DEFAULT_ATTACK_IMAGE]: "settings.attackBox.presets.cyberctf",
+  [DESKTOP_ATTACK_IMAGE]: "settings.attackBox.presets.cyberctfDesktop",
   "kalilinux/kali-rolling": "settings.attackBox.presets.kali",
   "parrotsec/security": "settings.attackBox.presets.parrot",
   "nwodtuhs/exegol:free": "settings.attackBox.presets.exegolFree",
@@ -39,24 +43,26 @@ const TERMS: Partial<Record<string, MessageKey>> = {
 
 /* ------------------------------------------------------------------ labs */
 
+/** What holds for every attack box, container or VM: its shared folder, starting with each lab,
+ *  its size, and where its shell opens. */
 export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
   return (
     <>
-      <AttackImageRow onSaved={onSaved} />
-
       <div className="border-t border-border px-4 py-3.5">
         <SharedFolderControl onSaved={onSaved} />
       </div>
 
-      <DesktopRow onSaved={onSaved} />
-
       <AutoStartRow onSaved={onSaved} />
+
+      <AttackSizeRow onSaved={onSaved} />
+
+      <ShellTerminalRow onSaved={onSaved} />
     </>
   );
 }
 
 /** The attack box image beside container labs: a preset, or any image the core accepts. */
-function AttackImageRow({ onSaved }: { onSaved: () => void }) {
+export function AttackImageRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
   const sizes = useImageSizes(ATTACK_PRESETS.map((p) => p.image));
   const {
@@ -158,8 +164,9 @@ function ImagePresetSubtitle({ preset: p }: { preset: ImagePreset }) {
 }
 
 /** A VM attack box: headless (the default), or Kali's desktop, which its Screen shows (sizes said:
- *  the larger set-up's download and disk, and the memory it takes). Not for a container box. */
-function DesktopRow({ onSaved }: { onSaved: () => void }) {
+ *  the larger set-up's download and disk, and the memory it takes). A container box gets its
+ *  desktop from its image instead (the Cyber CTF Desktop preset). */
+export function AttackDesktopRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
   const [desktop, setDesktop] = useState(() => getAttackDesktop());
   const choose = (on: boolean) => {

@@ -1,10 +1,9 @@
 "use client";
 
-import { FlaskConical, Pencil, Star, Trash2, Zap } from "lucide-react";
+import { FlaskConical, Pencil, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { PROVIDER_NAMES, type HostCapacity, type ServerHost } from "@/lib/tauri";
-import { cn } from "@/lib/class-names";
+import { PROVIDER_NAMES, hasVmTest, type HostCapacity, type ServerHost } from "@/lib/tauri";
 import { ServerSelfTest } from "@/features/servers/server-self-test";
 import { StatusPill } from "@/components/ui/status-pill";
 import { ProviderGlyph } from "@/features/servers/provider-glyph";
@@ -47,7 +46,7 @@ export function HostRow({ host, view, now, actions }: { host: ServerHost; view: 
       <div className="grid min-h-[3.25rem] grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3.5 px-4 py-2.5 transition-colors hover:bg-glass">
         <ProviderGlyph provider={host.provider} />
         <HostSummary host={host} view={view} now={now} status={status} onDefault={actions.onDefault} />
-        <HostControls view={view} status={status} actions={actions} />
+        <HostControls view={view} status={status} actions={actions} vmTest={hasVmTest(host.provider)} />
       </div>
       {view.vmTesting && (
         <div className="px-4 pb-3.5">
@@ -100,8 +99,8 @@ function HostSummary({ host, view, now, status, onDefault }: { host: ServerHost;
   );
 }
 
-/** The status pill, Test, and the overflow menu (VM test, edit, remove). */
-function HostControls({ view, status, actions }: { view: HostView; status: Status; actions: HostActions }) {
+/** The status pill, Test, and the overflow menu (VM test where the core has one, edit, remove). */
+function HostControls({ view, status, actions, vmTest }: { view: HostView; status: Status; actions: HostActions; vmTest: boolean }) {
   const t = useT();
   const testing = view.test === "testing";
   const latency = status.result?.latencyMs ?? null;
@@ -116,7 +115,9 @@ function HostControls({ view, status, actions }: { view: HostView; status: Statu
       </Button>
       <HostMenu
         items={[
-          { label: view.vmTesting ? t("servers.host.hideVmTest") : t("servers.host.vmTest"), icon: FlaskConical, onClick: actions.onVmTest },
+          ...(vmTest
+            ? [{ label: view.vmTesting ? t("servers.host.hideVmTest") : t("servers.host.vmTest"), icon: FlaskConical, onClick: actions.onVmTest }]
+            : []),
           { label: t("servers.host.edit"), icon: Pencil, onClick: actions.onEdit },
           { label: t("servers.host.remove"), icon: Trash2, danger: true, onClick: actions.onRemove },
         ]}
@@ -125,24 +126,25 @@ function HostControls({ view, status, actions }: { view: HostView; status: Statu
   );
 }
 
-/** Beside the host's name: a filled "Default" chip on the default host (pressed: a click
- *  unsets it), a quiet "Set as default" button on the others. */
+/** Beside the host's name, as the Machine page marks its default: an outlined "Default" on the
+ *  default host (pressed: a click unsets it), a quiet "Use by default" on the others. */
 function DefaultToggle({ isDefault, onClick }: { isDefault: boolean; onClick: () => void }) {
   const t = useT();
+  if (!isDefault)
+    return (
+      <Button variant="ghost" size="xs" className="whitespace-nowrap" onClick={onClick} aria-pressed={false} title={t("servers.host.makeDefaultTitle")}>
+        {t("servers.host.setDefault")}
+      </Button>
+    );
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={isDefault}
-      title={isDefault ? t("servers.host.isDefaultTitle") : t("servers.host.makeDefaultTitle")}
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-px font-mono text-[0.625rem] font-medium whitespace-nowrap transition-colors",
-        isDefault
-          ? "bg-jewel/[0.12] text-jewel-text shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--jewel)_40%,transparent)]"
-          : "text-faint hover:text-foreground hover:shadow-[inset_0_0_0_1px_var(--input)]",
-      )}
+      aria-pressed
+      title={t("servers.host.isDefaultTitle")}
+      className="rounded-full px-2 py-px font-mono text-[0.625rem] whitespace-nowrap text-jewel-text shadow-[inset_0_0_0_1px_rgb(var(--jewel-rgb)/0.4)]"
     >
-      <Star className={cn("size-2.5", isDefault && "fill-current")} /> {isDefault ? t("servers.host.default") : t("servers.host.setDefault")}
+      {t("servers.host.default")}
     </button>
   );
 }

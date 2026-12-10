@@ -5,7 +5,7 @@ import { DEFAULT_AUTO_STOP_HOURS, type CloudProvider, type ServerHostInput, type
 
 /** The user each server signs in with by default, the connection form's placeholder (its port is
  *  the backend's `HOST_KINDS`). */
-export const SERVER_USER: Record<ServerProvider, string> = { proxmox: "root", vmware_esxi: "root" };
+export const SERVER_USER: Record<ServerProvider, string> = { proxmox: "root", vmware_esxi: "root", xcp_ng: "root" };
 
 export const EMPTY_HOST: ServerHostInput = {
   id: null,
@@ -18,7 +18,7 @@ export const EMPTY_HOST: ServerHostInput = {
   datastore: null,
   network: null,
   node: null,
-  // Proxmox ships with a self-signed certificate.
+  // Proxmox, ESXi and XCP-ng ship with a self-signed certificate.
   insecureTls: true,
   autoStopHours: null,
 };
@@ -119,6 +119,7 @@ export const OCI_REGIONS: [string, string][] = [
   ["ca-toronto-1", "Toronto"],
 ];
 
-export type StepKey = "provider" | "hypervisor" | "tools" | "server" | "connection" | "placement" | "account" | "credentials" | "options" | "test";
+export type StepKey =
+  "provider" | "hypervisor" | "tools" | "ovftool" | "server" | "connection" | "placement" | "account" | "credentials" | "options" | "test" | "vmtest";
 /** A cloud's logo, in public/brands. */
 export const cloudLogo = (id: string) => `/brands/${id}.svg`;

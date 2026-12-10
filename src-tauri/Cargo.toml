@@ -1,6 +1,6 @@
 [package]
 name = "cyberctf-desktop"
-version = "2.0.1"
+version = "2.1.0"
 description = "CyberCTF desktop launcher: runs Docker and VM labs locally"
 authors = ["Cyber-Courses"]
 license = "Apache-2.0"
@@ -127,20 +127,21 @@ serde_yaml_ng = "0.10.0"
 isoloom-spec = "3.0.0"
 isoloom-targets = "3.0.0"
 # The Isothrum runner: runs the native project Isoloom writes (a Compose file, a Vagrantfile, a
-# Terraform module), opened by its folder; every lab runs through it (`runtime/isothrum`). The 3.0
+# Terraform module), opened by its folder; every lab runs through it (`runtime/isothrum`). The 5.0
 # line.
-isothrum-runner = "3.0.3"
+isothrum-runner = "6.1.0"
 # Which hypervisors this machine can run a lab's VMs on, and why not (`runtime/providers`): the
 # machine check's detection, its reasons the webview translates (`ts-rs`: their TypeScript types).
-isothrum-machine = { version = "3.0.3", features = ["ts-rs"] }
+isothrum-machine = { version = "6.1.0", features = ["ts-rs"] }
 # The launcher's own store (`store`): servers, tools, the storage record and the settings, one
 # SQLite file in WAL mode, every change a transaction. Bundled, so every platform runs the same
-# SQLite; the same version as the runner's store, which links the same library.
-rusqlite = { version = "0.41", features = ["bundled"] }
+# SQLite; the same version as the runner's store, which links the same library. A range, so it
+# takes whichever the runner uses: 0.41 for isothrum-runner 5.0.0, 0.43 for Isothrum's dev.
+rusqlite = { version = ">=0.41, <0.44", features = ["bundled"] }
 # The Isothrum runner service (`run_service::host`): this executable, run as `serve --home <home>`,
 # is the service of a home; the app and the command line reach it through its client.
-isothrum-service = "3.0.3"
-isothrum-client = "3.0.3"
+isothrum-service = "6.1.0"
+isothrum-client = "6.1.0"
 # The in-app terminal's pseudo-terminal (`terminal`).
 portable-pty = "0.9"
 tauri-plugin-dialog = "2"
@@ -184,7 +185,7 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 # Tauri's mock runtime, so code taking an app handle runs in unit tests (see `AppRuntime`).
 tauri = { version = "2.12.0", features = ["test"] }
 # The runner's test doubles (scripted processes and host ports), for `runtime/isothrum`'s.
-isothrum-runner = { version = "3.0.3", features = ["fake"] }
+isothrum-runner = { version = "6.1.0", features = ["fake"] }
 # A loopback TLS server for the certificate pinning tests (`runtime/server/tls_pin`). Already in
 # the tree through reqwest.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }

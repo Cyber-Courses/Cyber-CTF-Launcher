@@ -11,7 +11,7 @@ describe("providerInitials", () => {
     expect(providerInitials("vmware_esxi")).toBe("ES");
     expect(providerInitials("hyperv")).toBe("HV");
     expect(providerInitials("parallels")).toBe("PD");
-    expect(providerInitials("libvirt")).toBe("LV");
+    expect(providerInitials("libvirt")).toBeUndefined(); // its logo instead
     expect(providerInitials("vmware_desktop", "macos")).toBe("VF");
     expect(providerInitials("vmware_desktop", "windows")).toBe("VW");
     expect(providerInitials("vmware_desktop", "linux")).toBe("VW");

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toaster";
 import { DevMockGate } from "@/components/dev-mock-gate";
 import { WindowEndedBar } from "@/components/window-ended-bar";
-import { WindowTitleBar } from "@/components/window-title-bar";
+import { WindowBarTitle, WindowTitleBar } from "@/components/window-title-bar";
 import { tell } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 import { labAttackShell, type Runtime } from "@/lib/tauri";
@@ -32,10 +32,8 @@ function NoLab() {
   const t = useT();
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <WindowTitleBar toolbar className="border-b border-border">
-        <span data-tauri-drag-region className="mr-auto truncate font-mono text-[0.75rem] text-muted-foreground">
-          {t("shell.terminal.failed")}
-        </span>
+      <WindowTitleBar toolbar compact className="border-b border-border">
+        <WindowBarTitle>{t("shell.terminal.failed")}</WindowBarTitle>
       </WindowTitleBar>
       <p role="alert" className="m-auto px-6 text-center text-[0.8125rem] text-destructive">
         {t("shell.terminal.noLab")}
@@ -77,8 +75,8 @@ function Session({ id, runtime }: { id: string; runtime: Runtime }) {
 function TitleBar({ state, onOpenOutside }: { state: ShellState; onOpenOutside: () => void }) {
   const t = useT();
   return (
-    <WindowTitleBar toolbar className="border-b border-border">
-      <span data-tauri-drag-region className="mr-auto truncate font-mono text-[0.75rem] text-muted-foreground">
+    <WindowTitleBar toolbar compact className="border-b border-border">
+      <WindowBarTitle>
         {state.kind === "connecting"
           ? t("shell.terminal.connecting")
           : state.kind === "open"
@@ -86,8 +84,8 @@ function TitleBar({ state, onOpenOutside }: { state: ShellState; onOpenOutside: 
             : state.kind === "ended"
               ? t("shell.terminal.ended")
               : t("shell.terminal.failed")}
-      </span>
-      <Button variant="ghost" size="sm" onClick={onOpenOutside} title={t("shell.terminal.systemTerminalHint")}>
+      </WindowBarTitle>
+      <Button variant="ghost" size="xs" className="h-6" onClick={onOpenOutside} title={t("shell.terminal.systemTerminalHint")}>
         <SquareTerminal className="size-3.5" /> {t("shell.terminal.systemTerminal")}
       </Button>
     </WindowTitleBar>

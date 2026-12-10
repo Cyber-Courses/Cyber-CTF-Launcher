@@ -57,6 +57,19 @@ describe("Sidebar", () => {
     expect(document.querySelectorAll("[data-tauri-drag-region]")).toHaveLength(2);
   });
 
+  // Regression: a lab listed before its status was read (one on a server the scan sees up) kept
+  // "status unknown" after the read said it runs: the entry's comparison left out `runs`.
+  it("says a listed lab runs once its status says so", () => {
+    installTauri();
+    const lab = { id: "l1", slug: "l1", title: "Supplier portal API", category: "", op: null };
+    const onNavigate = vi.fn();
+    const { rerender } = render(<Sidebar {...props} onNavigate={onNavigate} activeLabs={[{ ...lab, runs: "unknown" }]} />);
+    expect(screen.getByText("status unknown")).toBeTruthy();
+    rerender(<Sidebar {...props} onNavigate={onNavigate} activeLabs={[{ ...lab, runs: "yes" }]} />);
+    expect(screen.queryByText("status unknown")).toBeNull();
+    expect(screen.getByText("running")).toBeTruthy();
+  });
+
   it("marks the open screen and navigates", async () => {
     installTauri();
     const onNavigate = vi.fn();
@@ -103,15 +116,23 @@ describe("Sidebar", () => {
         {...props}
         onNavigate={onNavigate}
         activeLabs={[
-          { id: "a", slug: "invoice-portal-api", title: "Invoice portal API", category: "Web", op: null },
+          { id: "a", slug: "invoice-portal-api", title: "Invoice portal API", category: "Web", op: null, runs: "yes" },
           {
             id: "b",
             slug: "goad-light",
             title: "GOAD Light",
             category: "AD",
             op: { labId: "b", op: "provision", machine: "isoloom-DC01", deploying: true, step: "TASK [users]" },
+            runs: "yes",
           },
-          { id: "c", slug: "blind", title: "Blind orders", category: "Web", op: { labId: "c", op: "stop", machine: null, deploying: false, step: null } },
+          {
+            id: "c",
+            slug: "blind",
+            title: "Blind orders",
+            category: "Web",
+            op: { labId: "c", op: "stop", machine: null, deploying: false, step: null },
+            runs: "yes",
+          },
         ]}
       />,
     );
@@ -121,6 +142,16 @@ describe("Sidebar", () => {
     expect(screen.getByText(/stopping/i)).toBeTruthy();
     await user.click(screen.getByText("GOAD Light"));
     expect(onNavigate).toHaveBeenCalledWith("labs", "goad-light");
+  });
+
+  it("says a lab runs once its status is read, after the scan alone left it unknown", () => {
+    installTauri();
+    const lab = { id: "a", slug: "invoice-portal-api", title: "Invoice portal API", category: "Web", op: null };
+    const { rerender } = render(<Sidebar {...props} activeLabs={[{ ...lab, runs: "unknown" }]} />);
+    expect(screen.getByText(/status unknown/i)).toBeTruthy();
+    rerender(<Sidebar {...props} activeLabs={[{ ...lab, runs: "yes" }]} />);
+    expect(screen.queryByText(/status unknown/i)).toBeNull();
+    expect(screen.getByText("Running")).toBeTruthy();
   });
 });
 

@@ -103,9 +103,9 @@ impl HostInput {
         self.ssh_key.as_ref().map_or(22, |k| k.port)
     }
 
-    /// Whether this is a Proxmox server with a self-signed certificate.
+    /// Whether this is a server (Proxmox, ESXi, XCP-ng) with a self-signed certificate.
     pub(crate) fn self_signed(&self) -> bool {
-        self.provider == Provider::Proxmox && self.insecure_tls.unwrap_or(false)
+        pins_tls(self.provider) && self.insecure_tls.unwrap_or(false)
     }
 
     /// Drops any SSH key sign-in: a password or token save keeps none.
@@ -120,9 +120,9 @@ impl HostInput {
     }
 
     /// The certificate fingerprint the learner confirmed, checked; None when the host isn't a
-    /// Proxmox server with a self-signed certificate.
+    /// server with a self-signed certificate.
     pub(crate) fn tls_fingerprint(&self) -> Result<Option<crate::runtime::server::tls_pin::Fingerprint>> {
-        if self.provider != Provider::Proxmox || !self.insecure_tls.unwrap_or(false) {
+        if !self.self_signed() {
             return Ok(None);
         }
         match self.tls_fingerprint.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
@@ -185,7 +185,7 @@ impl HostInput {
             network: clean_opt(self.network.as_deref(), "network")?,
             // Proxmox uses `node`; GCP reuses it for the optional organization id.
             node: if matches!(provider, Provider::Proxmox | Provider::Gcp) { clean_opt(self.node.as_deref(), "node")? } else { None },
-            insecure_tls: provider == Provider::Proxmox && self.insecure_tls.unwrap_or(false),
+            insecure_tls: self.self_signed(),
             tls_fingerprint: self.tls_fingerprint()?,
             auto_stop_hours: if provider.is_cloud() {
                 match self.auto_stop_hours.unwrap_or(DEFAULT_AUTO_STOP_HOURS) {
@@ -329,6 +329,12 @@ pub(super) fn valid_ocid(s: &str) -> bool {
 /// `check`: they need a session token and expire, so the launcher steers them to CLI mode.
 pub(super) fn valid_access_key_id(id: &str) -> bool {
     (16..=128).contains(&id.len()) && id.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+}
+
+/// Whether a server of `provider` may have a self-signed certificate the learner confirms by its
+/// fingerprint: Proxmox's API, ESXi's (a VM's screen goes through it), XCP-ng's (XAPI).
+pub(crate) fn pins_tls(provider: Provider) -> bool {
+    matches!(provider, Provider::Proxmox | Provider::VmwareEsxi | Provider::XcpNg)
 }
 
 #[cfg(test)]

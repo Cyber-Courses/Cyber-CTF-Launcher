@@ -10,9 +10,11 @@
     "pkgmgr": "Package manager",
     "virtualization": "Virtualization",
     "docker": "Container engine",
+    "engine": "Engine setup",
     "dockerTest": "Container test",
     "attack": "Attack box",
     "vm": "Virtual machines (optional)",
+    "hyperv": "Hyper-V (optional)",
     "vagrant": "Vagrant (optional)",
     "vmTest": "VM test (optional)",
     "done": "Done"
@@ -26,24 +28,32 @@
     "whereDescription": "On this machine, your own server (Proxmox, ESXi) or your cloud account (AWS, Azure, Google Cloud and more), which stops itself when you're done.",
     "targetsTitle": "Real targets",
     "targetsDescription": "Exploit genuinely vulnerable systems from an attack box plugged into the lab network.",
-    "launchTitle": "Launch from anywhere",
-    "launchDescription": "Start a lab from the website, even on your phone; it runs on the machine you pick.",
     "start": "Get started"
   },
   "signin": {
     "title": "Sign in",
-    "description": "Connect your Cyber CTF account to register this machine and launch labs from any device.",
+    "description": "One account for the catalogue, this machine and every device you launch from.",
     "signedIn": "Signed in",
     "signedInAs": "Signed in as {name}",
     "button": "Sign in with your browser",
-    "hint": "Opens <mono>cyberauth.co</mono> in your browser. A lab imported from a folder runs without an account; the catalogue's labs need one. You can sign in later from Settings.",
-    "skip": "Skip for now"
+    "skip": "Skip for now",
+    "signedInTitle": "You’re <em>signed in</em>",
+    "signedInDescription": "This machine is on your account. Here is what that gives you.",
+    "catalogueTitle": "The whole catalogue",
+    "catalogueDescription": "The catalogue's labs need an account; a lab imported from a folder runs without one.",
+    "anywhereTitle": "Launch from any device",
+    "anywhereDescription": "Start a lab from the website, even on your phone.",
+    "machineTitle": "This machine, registered",
+    "machineDescription": "It shows up in your account as a place to run labs.",
+    "opens": "Opens <mono>cyberauth.co</mono> in your browser.",
+    "later": "You can sign in later from Settings."
   },
   "done": {
     "title": "You’re all <em>set</em>",
     "description": "You can change any of this later in Settings or This machine.",
     "account": "Account",
     "notSignedIn": "Not signed in (sign in later from Settings)",
-    "browse": "Browse labs"
+    "browse": "Browse labs",
+    "firstLab": "Do your first lab"
   }
 }

@@ -126,7 +126,7 @@ function localProviders({ os, fresh }: Pick<Scenario, "os" | "fresh">) {
   return [p("virtualbox"), p("vmware_desktop", "vagrant-vmware-desktop"), p("utm", "vagrant_utm"), p("parallels", "vagrant-parallels")];
 }
 
-const PKG_MANAGER: Record<Scenario["os"], string> = { windows: "winget", linux: "apt", macos: "brew" };
+const PKG_MANAGER: Record<Scenario["os"], string> = { windows: "winget", linux: "apt", macos: "Homebrew" };
 
 /** On an Apple Silicon Mac VirtualBox can't run, so a ready machine there has UTM instead. */
 function onAppleSilicon(p: ProviderStatus): ProviderStatus {
@@ -146,6 +146,7 @@ function fresh(ready: SystemReport): SystemReport {
     dockerEngine: null,
     dockerEnginesRunning: [],
     dockerEngines: [],
+    dockerEnginesInstalled: [],
     dockerCompose: notInstalled,
     vagrant: notInstalled,
     terraform: notInstalled,
@@ -193,6 +194,7 @@ function many(ready: SystemReport): SystemReport {
       { engine: extraRunning, context: extraRunning, running: true, current: false },
       { engine: extraStopped, context: extraStopped, running: false, current: false },
     ],
+    dockerEnginesInstalled: [...ready.dockerEnginesInstalled, extraRunning, extraStopped],
     vmProviders,
   };
 }
@@ -224,6 +226,7 @@ export function scenarioReport(sc: Scenario): SystemReport {
     dockerEngine: engine,
     dockerEnginesRunning: [engine],
     dockerEngines: [{ engine, context: engine === "docker-engine" ? "default" : "desktop-linux", running: true, current: true }],
+    dockerEnginesInstalled: [engine],
     vmProviders: [...local, ...report.vmProviders.filter((p) => p.remote)],
   };
   if (sc.fresh) return fresh(ready);

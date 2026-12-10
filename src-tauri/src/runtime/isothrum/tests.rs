@@ -455,9 +455,9 @@ fn a_start_gives_the_launch_values_as_secrets_and_the_ports_choice_as_a_value() 
     assert_eq!(opts.provider, None);
     let hypervisor = runner_provider("virtualbox").unwrap();
     assert_eq!(start_options(Inputs::default(), Some(hypervisor)).provider, Some(isothrum_runner::Provider::Virtualbox), "a VM lab's hypervisor");
-    // Every Vagrant provider the launcher starts a lab on has the runner's name (Proxmox is a
-    // target of its own, never one); anything else is refused.
-    for p in crate::runtime::providers::Provider::ALL.into_iter().filter(|p| *p != crate::runtime::providers::Provider::Proxmox) {
+    // Every Vagrant provider the launcher starts a lab on has the runner's name (Proxmox and
+    // XCP-ng are targets of their own, never one); anything else is refused.
+    for p in crate::runtime::providers::Provider::ALL.into_iter().filter(|p| p.vagrant().is_some()) {
         assert!(runner_provider(p.id()).is_ok(), "{}", p.id());
     }
     assert!(runner_provider("nonsense").is_err());
@@ -474,7 +474,12 @@ fn placed_box(f: &Fixture) -> crate::runtime::attack_box::Placed {
 /// The box added to `placed`'s lab as the learner's Start attack box does, from the bare Kali
 /// image, set up with a unit test's stand-in scripts.
 async fn add_kali(placed: &crate::runtime::attack_box::Placed, dirs: &crate::platform::AppDirs) -> crate::error::Result<()> {
-    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    let pick = crate::runtime::attack_box::Pick {
+        image: "kalilinux/kali-rolling",
+        desktop: false,
+        network: None,
+        size: crate::runtime::attack_box::BoxSize::default(),
+    };
     placed.add(&crate::testing::context(), dirs, pick, &mut |_| {}).await
 }
 
@@ -741,7 +746,12 @@ async fn an_attack_box_here_mounts_the_shared_folder_or_says_why_not() {
     let f = Fixture::new();
     let _tools = no_tools();
     let (dirs, placed) = up_with_its_box(&f).await;
-    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    let pick = crate::runtime::attack_box::Pick {
+        image: "kalilinux/kali-rolling",
+        desktop: false,
+        network: None,
+        size: crate::runtime::attack_box::BoxSize::default(),
+    };
     let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
     let shared = f.home.root.join("shared");
     // Bound by its path (the box's spec mounts it at `MOUNT_POINT`).

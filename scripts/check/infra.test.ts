@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { BASH } from "../lib/bash.ts";
 
 // scripts/check/infra.sh, the pins check the release check runs, run for real.
 
@@ -21,7 +22,7 @@ function pins(uses: string) {
   copyFileSync(join(import.meta.dirname, "infra.sh"), join(root, "scripts/check/infra.sh"));
   writeFileSync(join(root, ".github/workflows/ci.yml"), `jobs:\n  a:\n    steps:\n      - uses: ${uses}\n      - uses: ./.github/actions/setup\n`);
   writeFileSync(join(root, ".github/actions/setup/action.yml"), "runs:\n  steps: []\n");
-  const r = spawnSync("bash", [join(root, "scripts/check/infra.sh"), "pins"], { encoding: "utf8" });
+  const r = spawnSync(BASH, [join(root, "scripts/check/infra.sh"), "pins"], { encoding: "utf8" });
   return { status: r.status, out: r.stdout + r.stderr };
 }
 
@@ -36,7 +37,7 @@ describe("check/infra.sh pins", () => {
   });
 
   it("checks this repository's workflows", () => {
-    const r = spawnSync("bash", [join(import.meta.dirname, "infra.sh"), "pins"], { encoding: "utf8" });
+    const r = spawnSync(BASH, [join(import.meta.dirname, "infra.sh"), "pins"], { encoding: "utf8" });
     expect(r.status).toBe(0);
   });
 });

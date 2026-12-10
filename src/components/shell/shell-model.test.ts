@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { ActiveOperation, LabStatus, SystemReport } from "@/lib/tauri";
 import { activeLabs, breadcrumbs, engineSummary, isNavTab, isTyping, shortcutFor, type SidebarLab, type Tab } from "@/components/shell/shell-model";
 import { hypervisors } from "@/test/fixtures";
+import { runningFrom } from "@/features/labs/labs-test-kit";
+
+/** `activeLabs` with the shared rule over `statuses`, the scan seeing `scan`. */
+const active = (
+  labs: SidebarLab[],
+  ops: Map<string, ActiveOperation>,
+  scan: Set<string>,
+  statuses: Partial<Record<string, LabStatus>>,
+  errors: Record<string, unknown> = {},
+) => activeLabs(labs, ops, scan, runningFrom(statuses, { scanned: scan, errors }));
 
 const title = (tab: Tab) => tab.toUpperCase();
 const key = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey", boolean>> = {}) => ({
@@ -22,10 +32,12 @@ describe("shell navigation", () => {
   });
 
   it("builds the breadcrumb", () => {
-    expect(breadcrumbs("labs", "Juice Shop", title, "This machine")).toEqual(["LABS", "Juice Shop"]);
-    expect(breadcrumbs("labs", null, title, "This machine")).toEqual(["This machine", "LABS"]);
-    expect(breadcrumbs("settings", "ignored", title, "This machine")).toEqual(["SETTINGS", "SETTINGS"]);
-    expect(breadcrumbs("cloud", null, title, "This machine")).toEqual(["This machine", "CLOUD"]);
+    expect(breadcrumbs("labs", "Juice Shop", title)).toEqual(["LABS", "Juice Shop"]);
+    expect(breadcrumbs("labs", null, title)).toEqual(["LABS"]);
+    expect(breadcrumbs("settings", "ignored", title)).toEqual(["SETTINGS"]);
+    // Regression: Servers and Cloud read "This machine / …", which they aren't.
+    expect(breadcrumbs("cloud", null, title)).toEqual(["CLOUD"]);
+    expect(breadcrumbs("server", null, title)).toEqual(["SERVER"]);
   });
 });
 
@@ -71,7 +83,7 @@ describe("activeLabs", () => {
   it("lists deploying, busy and scanned-running labs, in catalogue order", () => {
     const launch: ActiveOperation = { labId: "b", op: "launch", machine: null, deploying: true, step: null };
     const op: ActiveOperation = { labId: "c", op: "pause", machine: null, deploying: false, step: "Saving state" };
-    const out = activeLabs(
+    const out = active(
       labs,
       new Map([
         ["b", launch],
@@ -88,7 +100,7 @@ describe("activeLabs", () => {
 
   it("keeps the labs the list doesn't have (the catalogue unreachable), by id", () => {
     const op: ActiveOperation = { labId: "lab-goad", op: "launch", machine: "SRV02", deploying: true, step: "Configure SRV02" };
-    const out = activeLabs([], new Map([["lab-goad", op]]), new Set(["lab-invoice", "lab-gone"]), { "lab-gone": status(false) });
+    const out = active([], new Map([["lab-goad", op]]), new Set(["lab-invoice", "lab-gone"]), { "lab-gone": status(false) });
     expect(out.map((l) => [l.id, l.title, l.slug])).toEqual([
       ["lab-goad", "Goad", ""],
       ["lab-invoice", "Invoice", ""],
@@ -98,7 +110,7 @@ describe("activeLabs", () => {
 
   it("opens an imported lab the list doesn't have yet by its id", () => {
     const imported: ActiveOperation = { labId: "local-invoice-portal-api", op: "launch", machine: null, deploying: true, step: null };
-    const out = activeLabs([], new Map([[imported.labId, imported]]), new Set(["lab-invoice"]), {});
+    const out = active([], new Map([[imported.labId, imported]]), new Set(["lab-invoice"]), {});
     expect(out.map((l) => [l.id, l.slug])).toEqual([
       ["lab-invoice", ""],
       ["local-invoice-portal-api", "local-invoice-portal-api"],
@@ -106,7 +118,7 @@ describe("activeLabs", () => {
   });
 
   it("lets a lab's own status overrule the workload scan", () => {
-    const out = activeLabs(labs, new Map(), new Set(["a", "d"]), { a: status(false), d: status(true) });
+    const out = active(labs, new Map(), new Set(["a", "d"]), { a: status(false), d: status(true) });
     expect(out.map((l) => l.id)).toEqual(["d"]);
   });
 });
@@ -154,7 +166,7 @@ describe("shell model: edges", () => {
 
   describe("activeLabs: edges", () => {
     it("lists labs in catalogue order whatever the order of the operations", () => {
-      const out = activeLabs(
+      const out = active(
         labs,
         new Map([
           ["c", op("c", "launch")],
@@ -169,12 +181,29 @@ describe("shell model: edges", () => {
     });
 
     it("an operation lists a lab even when its status says stopped; a running status alone never does", () => {
-      const out = activeLabs(labs, new Map([["a", op("a", "shutdown")]]), new Set(), { a: status(false), b: status(true) });
+      const out = active(labs, new Map([["a", op("a", "shutdown")]]), new Set(), { a: status(false), b: status(true) });
       expect(out.map((l) => l.id)).toEqual(["a"]);
     });
 
-    it("a scanned lab without a status yet counts as running", () => {
-      expect(activeLabs(labs, new Map(), new Set(["b"]), {}).map((l) => l.id)).toEqual(["b"]);
+    it("a scanned lab without a status yet is listed, whether it runs not known", () => {
+      const out = active(labs, new Map(), new Set(["b"]), {});
+      expect(out.map((l) => [l.id, l.runs])).toEqual([["b", "unknown"]]);
+    });
+
+    it("a scanned lab whose read failed is listed as unknown; with Docker down, not at all", () => {
+      const scan = new Set(["a", "b"]);
+      const out = active(
+        labs,
+        new Map(),
+        scan,
+        {},
+        { a: { code: "runnerUnreachable", message: "unreachable" }, b: { code: "dockerNotRunning", message: "Docker is down" } },
+      );
+      expect(out.map((l) => [l.id, l.runs])).toEqual([["a", "unknown"]]);
+    });
+
+    it("Docker down drops a lab an older status said runs", () => {
+      expect(active(labs, new Map(), new Set(["a"]), { a: status(true) }, { a: { code: "dockerNotRunning", message: "Docker is down" } })).toEqual([]);
     });
   });
 
@@ -201,8 +230,8 @@ describe("shell model: edges", () => {
 
   describe("navigation and shortcuts: edges", () => {
     it("the Labs breadcrumb falls back to the screen when the lab title is empty", () => {
-      expect(breadcrumbs("labs", "", title, "This machine")).toEqual(["This machine", "LABS"]);
-      expect(breadcrumbs("labs", null, title, "This machine")).toEqual(["This machine", "LABS"]);
+      expect(breadcrumbs("labs", "", title)).toEqual(["LABS"]);
+      expect(breadcrumbs("labs", null, title)).toEqual(["LABS"]);
     });
 
     it("Settings is a screen but not a sidebar tab; a coming-soon tab still is one", () => {

@@ -7,7 +7,7 @@ fn shared(folder: &Path) -> Shared {
 
 /// [`add`] with no shared folder.
 fn add_at(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>) -> Result<()> {
-    add(dir, kind, cpu, network, Inside { scripts: &test_scripts(), shared: None })
+    add(dir, kind, cpu, network, Inside { scripts: &test_scripts(), shared: None, size: crate::runtime::attack_box::BoxSize::default() })
 }
 
 #[test]
@@ -197,6 +197,55 @@ fn a_desktop_box_gets_xfce_and_the_player_signed_in_after_its_account() {
 }
 
 #[test]
+fn the_size_the_learner_gave_the_box_is_its_own_each_part_left_out_the_boxs() {
+    let sized = |kind: Kind<'_>, size: BoxSize| {
+        let dir = web_lab();
+        add(&dir, kind, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: None, size }).unwrap();
+        let resources = layer_machine(&dir)["resources"].clone();
+        remove(&dir).unwrap();
+        let part = |k: &str| resources.get(k).and_then(Value::as_u64);
+        (part("cpus"), part("memory_mb"), part("disk_gb"))
+    };
+    let all = BoxSize { cpus: Some(6), memory_mb: Some(8192), disk_gb: Some(80) };
+    assert_eq!(sized(Kind::Vm { desktop: false }, all), (Some(6), Some(8192), Some(80)));
+    assert_eq!(sized(Kind::Vm { desktop: true }, all), (Some(6), Some(8192), Some(80)), "over the desktop's own");
+    let cpus = BoxSize { cpus: Some(4), ..BoxSize::default() };
+    assert_eq!(sized(Kind::Vm { desktop: true }, cpus), (Some(4), Some(4096), Some(40)), "the rest the desktop's");
+    assert_eq!(sized(Kind::Vm { desktop: false }, BoxSize::default()), (None, None, Some(40)), "nothing given: as before");
+    let container = Kind::Container { image: "kalilinux/kali-rolling" };
+    assert_eq!(sized(container, all), (Some(6), Some(8192), None), "a container's disk is its engine's");
+    assert_eq!(sized(container, BoxSize::default()), (None, None, None));
+}
+
+#[test]
+fn a_size_outside_what_a_box_may_be_given_is_refused() {
+    for bad in [
+        BoxSize { cpus: Some(0), ..BoxSize::default() },
+        BoxSize { memory_mb: Some(512), ..BoxSize::default() },
+        BoxSize { disk_gb: Some(10), ..BoxSize::default() },
+    ] {
+        assert!(bad.checked().is_err(), "{bad:?}");
+    }
+    assert!(BoxSize { cpus: Some(32), memory_mb: Some(1024), disk_gb: Some(30) }.checked().is_ok());
+}
+
+#[test]
+fn a_desktop_box_restarts_once_set_up_and_a_headless_one_doesnt() {
+    // Regression: on Proxmox VE, Kali's cloud kernel gave the desktop no display and no mouse; its
+    // set-up installs Kali's full kernel, which only a restart boots.
+    for (desktop, want) in [
+        (true, serde_yaml_ng::from_str::<Value>(&format!("[{{ run: {SETUP_FILE} }}, reboot]")).unwrap()),
+        (false, serde_yaml_ng::from_str(&format!("[{{ run: {SETUP_FILE} }}]")).unwrap()),
+    ] {
+        let dir = web_lab();
+        add_at(&dir, Kind::Vm { desktop }, Cpu::Lab, None).unwrap();
+        assert_eq!(layer_machine(&dir)["app"]["steps"], want, "desktop: {desktop}");
+        assert_eq!(headless_vm(&dir).unwrap(), !desktop, "a headless one offers no screen");
+        remove(&dir).unwrap();
+    }
+}
+
+#[test]
 fn a_container_box_makes_the_player_account_where_it_starts_then_idles() {
     // Its image may predate the account (a pinned older Cyber CTF image, another picked one),
     // and the shared folder's owner may differ from the image's account.
@@ -251,7 +300,7 @@ fn each_box_gets_its_own_password_its_hash_in_a_root_only_file_never_on_a_comman
         let hash = file["content"].as_str().unwrap().trim_end().to_owned();
         assert!(hash.starts_with("$6$") && !hash.contains(&password), "{kind:?}: a SHA-512 crypt hash, not the password");
         let setup = match kind {
-            Kind::Container { .. } => layer_machine(&dir)["command"].as_str().unwrap().to_owned(),
+            Kind::Container { .. } | Kind::ContainerDesktop { .. } => layer_machine(&dir)["command"].as_str().unwrap().to_owned(),
             Kind::Vm { .. } => std::fs::read_to_string(dir.join(SETUP_FILE)).unwrap(),
         };
         assert!(setup.contains(&player_account(&test_scripts(), false)), "{kind:?}: the set-up gives the account its password");
@@ -283,7 +332,7 @@ fn the_shared_folder_is_mounted_in_the_box_on_every_kind() {
     let dir = web_lab();
     let folder = Path::new("/Users/someone/CyberCTF/shared");
     for kind in [Kind::Container { image: "kalilinux/kali-rolling" }, Kind::Vm { desktop: false }] {
-        add(&dir, kind, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&shared(folder)) }).unwrap();
+        add_for_test(&dir, kind, Some(&shared(folder)));
         let spec = lab::load(&dir).unwrap();
         let mounted: Vec<(&str, &str)> = spec.machines[NAME].host_folders.iter().map(|h| (h.from.as_str(), h.path.as_str())).collect();
         assert_eq!(mounted, [("/Users/someone/CyberCTF/shared", crate::shared_folder::MOUNT_POINT)], "{kind:?}");
@@ -299,8 +348,7 @@ fn the_shared_folder_is_mounted_in_the_box_on_every_kind() {
 fn the_shared_folder_is_mounted_read_write_both_ways() {
     let dir = web_lab();
     let folder = crate::testing::temp_dir("attack-box-shared");
-    add(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&shared(&folder)) })
-        .unwrap();
+    add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Some(&shared(&folder)));
     let spec = lab::load(&dir).unwrap();
     assert!(spec.machines[NAME].host_folders.iter().all(|h| !h.read_only), "the spec asks it read-write");
     lab::prepare(&dir, lab::Target::Docker).unwrap();
@@ -332,8 +380,7 @@ fn a_shared_folder_with_a_combining_mark_in_its_name_is_mounted() {
     let dir = web_lab();
     for name in ["Cafe\u{301}", "quote\"and\\backslash", "tab\there"] {
         let folder = Path::new("/Users/someone").join(name);
-        add(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&shared(&folder)) })
-            .unwrap();
+        add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Some(&shared(&folder)));
         let spec = lab::load(&dir).unwrap();
         assert_eq!(spec.machines[NAME].host_folders[0].from, folder.display().to_string(), "{name:?}");
         remove(&dir).unwrap();
@@ -365,15 +412,62 @@ fn a_vm_box_says_its_shared_folder_is_squashed_where_it_is_and_a_container_never
     let dir = web_lab();
     for squashed in [false, true] {
         let folder = Shared { folder: Path::new("/home/someone/CyberCTF/shared").to_path_buf(), squashed };
-        add(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&folder) }).unwrap();
+        add_for_test(&dir, Kind::Vm { desktop: false }, Some(&folder));
         let script = std::fs::read_to_string(dir.join(SETUP_FILE)).unwrap();
         assert!(script.contains(&account(if squashed { " shared_squashed=1" } else { "" })), "{squashed}: {script}");
         assert!(crate::platform::sh_parses(&script), "not valid sh: {script}");
         remove(&dir).unwrap();
     }
     let folder = Shared { folder: Path::new("/home/someone/CyberCTF/shared").to_path_buf(), squashed: false };
-    add(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&folder) }).unwrap();
+    add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Some(&folder));
     let command = layer_machine(&dir)["command"].as_str().unwrap().to_owned();
     assert!(command.contains(&account("")) && !command.contains(" shared_squashed=1"), "Docker binds it as it is: {command}");
     remove(&dir).unwrap();
+}
+
+#[test]
+fn the_desktop_build_is_the_one_the_pin_names_and_only_the_cyber_ctf_desktop_box_runs_it() {
+    assert_eq!(desktop_in(r#"{ "image": "a", "desktop": "cyberctf/attack-box@sha256:d" }"#).as_deref(), Some("cyberctf/attack-box@sha256:d"));
+    assert_eq!(desktop_in(r#"{ "image": "a" }"#), None, "a pin that predates the desktop build");
+    assert_eq!(desktop_in(r#"{ "image": "a", "desktop": " " }"#), None);
+    assert_eq!(desktop_in("not json"), None);
+    assert!(crate::platform::exec::valid_image(DESKTOP_IMAGE));
+    if let Some(pinned) = desktop_image() {
+        assert!(pinned.starts_with("cyberctf/attack-box@sha256:") && pinned != default_image(), "{pinned}");
+    }
+    let pinned = Some("cyberctf/attack-box@sha256:d");
+    assert_eq!(desktop_pick_in(DESKTOP_IMAGE, pinned), pinned, "Settings' name runs the pinned build");
+    assert_eq!(desktop_pick_in("cyberctf/attack-box@sha256:d", pinned), pinned);
+    assert_eq!(desktop_pick_in(DESKTOP_IMAGE, None), Some(DESKTOP_IMAGE), "no pin: the tag itself");
+    assert_eq!(desktop_pick_in("kalilinux/kali-rolling", pinned), None, "any other image has no desktop the launcher knows");
+    assert_eq!(desktop_pick(default_image()), None, "the headless build");
+}
+
+#[test]
+fn a_container_box_with_a_desktop_is_remembered_as_one_until_it_is_taken_out() {
+    let dir = crate::runtime::test_support::write_lab(
+        "version: 1\nname: t\nnetworks: { lan: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { app: { image: nginx }, networks: { lan: 10 } }\n",
+    );
+    add_at(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None).unwrap();
+    assert_eq!(container_desktop(&dir).unwrap(), None, "a headless box");
+    remove(&dir).unwrap();
+    add_at(&dir, Kind::ContainerDesktop { image: DESKTOP_IMAGE }, Cpu::Lab, None).unwrap();
+    assert_eq!(container_desktop(&dir).unwrap().as_deref(), Some(NAME));
+    let machine = layer_machine(&dir);
+    assert_eq!(machine["app"]["image"].as_str(), Some(DESKTOP_IMAGE));
+    assert!(machine["command"].as_str().unwrap().ends_with("exec sleep infinity"), "kept up like any container box");
+    assert!(lab::load(&dir).unwrap().machines.contains_key(NAME), "the lab reads with its mark");
+    remove(&dir).unwrap();
+    assert_eq!(container_desktop(&dir).unwrap(), None);
+}
+
+#[test]
+fn the_desktops_command_is_the_shells_exec_without_a_terminal() {
+    let shell = |args: &[&str]| isothrum_runner::ShellCommand::new("docker", args.iter().copied(), std::path::PathBuf::from("/runs/t"));
+    let command = desktop_command(&shell(&["compose", "-p", "t", "exec", "--user", "player", "attackbox", "sh", "-c", "exec bash -l"])).unwrap();
+    assert_eq!(command.args, ["compose", "-p", "t", "exec", "-T", "--user", "player", "attackbox", "cyberctf-desktop", "connect"]);
+    assert_eq!((command.program.as_str(), command.cwd.as_path()), ("docker", Path::new("/runs/t")));
+    assert_eq!(desktop_command(&shell(&["ssh", "attackbox", "-c", "exec sudo -iu player"])), None, "a VM's shell");
+    assert_eq!(desktop_command(&shell(&["compose", "exec", "attackbox", "bash"])), None, "no `sh -c` to replace");
+    assert_eq!(desktop_command(&shell(&["exec", "-c"])), None);
 }

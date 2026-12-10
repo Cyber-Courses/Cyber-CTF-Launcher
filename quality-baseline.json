@@ -2,8 +2,7 @@
   "rules": {
     "dup/clone": {
       "rs:integration_tests": 1,
-      "rs:screen": 1,
-      "ts:components": 1
+      "rs:screen": 1
     }
   },
   "clippy": {
@@ -63,6 +62,9 @@
     },
     "src-tauri/src/screen/native.rs": {
       "#[allow(clippy::disallowed_methods, reason = \"the hypervisor's own console client, waited for a moment then left to the player\")]": 1
+    },
+    "src-tauri/src/screen/process.rs": {
+      "#[expect(clippy::disallowed_methods, reason = \"the desktop's stream: a process whose input and output are relayed for as long as the screen is open\")]": 1
     },
     "src/app/layout.tsx": {
       "eslint-disable-next-line @next/next/no-sync-scripts -- must run before first paint to avoid a flash of the wrong mode": 1

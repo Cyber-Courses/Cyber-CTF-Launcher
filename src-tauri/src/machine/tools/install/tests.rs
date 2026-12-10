@@ -123,7 +123,11 @@ fn a_hypervisor_is_installed_exactly_where_it_runs_and_its_provider_names_the_to
 
 #[test]
 fn windows_on_arm_is_refused_the_hypervisors_not_built_for_it_by_the_hypervisor_table() {
-    let arm = Host { arch: Arch::Arm64, ..WINDOWS.clone() };
+    let arm = {
+        let mut host = WINDOWS.clone();
+        host.arch = Arch::Arm64;
+        host
+    };
     let said = |dep| plan_on(dep, &arm, None).err().map(|e| e.to_string()).unwrap_or_default();
     assert_eq!(said(Dependency::Virtualbox), "VirtualBox doesn't run on Windows on Arm. Run VM labs with Hyper-V, on a server or in the cloud.");
     assert_eq!(said(Dependency::VmwareUtility), "VMware Workstation doesn't run on Windows on Arm. Run VM labs with Hyper-V, on a server or in the cloud.");
@@ -132,14 +136,24 @@ fn windows_on_arm_is_refused_the_hypervisors_not_built_for_it_by_the_hypervisor_
 
 #[test]
 fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
-    let windows_arm = Host { arch: Arch::Arm64, ..WINDOWS.clone() };
+    let windows_arm = {
+        let mut host = WINDOWS.clone();
+        host.arch = Arch::Arm64;
+        host
+    };
     let said = plan_on(Dependency::Gcloud, &windows_arm, None).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(said.starts_with("The guided setup doesn't offer Google Cloud CLI on this computer: Google ships no Windows on Arm build"), "{said}");
-    let linux_arm = Host { arch: Arch::Arm64, ..APT.clone() };
-    let said = plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(said.contains("Vagrant") && said.contains("2.4.0"), "{said}");
-    let linux = APT.clone();
-    assert!(plan_on(Dependency::Vagrant, &linux, Some("ada")).is_ok());
+    let linux_arm = {
+        let mut host = APT.clone();
+        host.arch = Arch::Arm64;
+        host
+    };
+    // HashiCorp ships no Vagrant for Linux arm64: the setup builds it from source there, so it is
+    // planned as anywhere on Linux.
+    assert!(plan_on(Dependency::Vagrant, &linux_arm, Some("ada")).is_ok());
+    // AWS ships the Session Manager plugin for Linux as its own .deb or .rpm, outside any repository.
+    let said = plan_on(Dependency::SessionManagerPlugin, &APT, None).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(said.starts_with("The guided setup doesn't offer the AWS CLI's Session Manager plugin on this computer"), "{said}");
 }
 
 #[tokio::test]
@@ -165,10 +179,14 @@ fn plans(host: &Host) -> Vec<(Dependency, Result<Plan>)> {
 #[test]
 fn macos_installs_through_isothrum_machine_and_says_why_not_in_the_players_words() {
     // isothrum-machine's Homebrew formulae and vendors' installers; every plan is tested there.
-    let without = Host { packages: None, ..MAC.clone() };
+    let without = {
+        let mut host = MAC.clone();
+        host.packages = None;
+        host
+    };
     assert_eq!(
         plan_on(Dependency::Docker, &without, None).err().unwrap().to_string(),
-        "Homebrew is required. Install it from https://brew.sh, then try again."
+        "A package manager is required: MacPorts on an Intel Mac (https://www.macports.org/install.php), Homebrew on Apple silicon (https://brew.sh). Install it, then try again."
     );
     assert!(plan_on(Dependency::VmwareUtility, &without, None).is_ok(), "HashiCorp's own package");
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &MAC, None))) {
@@ -282,6 +300,35 @@ async fn a_dependency_this_os_does_not_install_is_refused_in_the_log_before_runn
     assert!(uninstall::installed_tools(t.dirs()).await.is_empty());
 }
 
+/// Regression: an install whose plan failed after it had installed the tool returned before
+/// recording it, so Cleanup never listed the tool and its removal was refused as "not ours".
+#[tokio::test]
+async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
+    let t = TestApp::new();
+    let installed = Arc::new(AtomicBool::new(false));
+    let there = Arc::clone(&installed);
+    let _tools = fake(FakeProcesses::model(move |call| {
+        if matches!(call.program.as_str(), "apt-get" | "dnf") && call.args == ["--version"] {
+            return Reply::ok("apt 2.9.8 (amd64)");
+        }
+        if let Some(reply) = listed(call, there.load(Ordering::Relaxed)) {
+            return reply;
+        }
+        if call.program == "terraform" {
+            return if there.load(Ordering::Relaxed) { Reply::ok("Terraform v1.9.8") } else { Reply::fail(1, "terraform: not found") };
+        }
+        // The step installs it, then fails.
+        there.store(true, Ordering::Relaxed);
+        Reply::fail(1, "E: Sub-process /usr/bin/dpkg returned an error code (1)")
+    }));
+    if plan(Dependency::Terraform).await.is_err() {
+        return; // nothing to install through on this host
+    }
+    install_dependency(t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap_err();
+    let ours: Vec<_> = uninstall::installed_tools(t.dirs()).await.into_iter().map(|t| t.dependency).collect();
+    assert_eq!(ours, [Dependency::Terraform], "what it added is Cyber CTF's to remove");
+}
+
 #[tokio::test]
 async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
     let t = TestApp::new();
@@ -303,7 +350,7 @@ async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
     // What the step asks of the player first (Linux's pkexec: the system's password window),
     // then its command.
     let mut first: Vec<String> = steps[0].interactions.iter().map(crate::machine::tools::steps::asks_said).collect();
-    first.push(crate::platform::redact::redact(&isothrum_machine::install::command_line(&steps[0])).into_owned());
+    first.push(crate::machine::tools::steps::step_said(&steps[0]));
     assert!(lines.starts_with(&first), "{first:?} first: {lines:?}");
     assert!(lines.contains(&"Setting up terraform (1.9.8-1) ...".to_string()), "{lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("Done. Re-checking this machine…"));
@@ -397,7 +444,7 @@ fn linux_installs_and_removals_are_isothrum_machines_said_in_the_players_words()
     // isothrum-machine's root scripts, through pkexec; every plan's steps and refusals are tested there.
     for (dep, plan) in Dependency::ALL.into_iter().map(|d| (d, plan_on(d, &APT, Some("ada")))) {
         match dep {
-            Dependency::Utm | Dependency::Wsl | Dependency::Hyperv => assert!(plan.is_err(), "{dep:?}"),
+            Dependency::Utm | Dependency::Wsl | Dependency::Hyperv | Dependency::SessionManagerPlugin => assert!(plan.is_err(), "{dep:?}"),
             _ => assert_eq!(plan.unwrap()[0].program, "pkexec", "{dep:?}"),
         }
     }

@@ -5,10 +5,7 @@ import { ignore } from "@/lib/failure";
 import { terminalClose, terminalOpen, terminalResize, terminalWrite, type Runtime } from "@/lib/tauri";
 import { describeError } from "@/lib/errors";
 import { exposeTerminalText } from "@/lib/wdio";
-
-/** Reads a CSS custom property from the page, so the terminal follows the app's theme. */
-const cssVar = (name: string, fallback: string) =>
-  (typeof window === "undefined" ? "" : getComputedStyle(document.documentElement).getPropertyValue(name).trim()) || fallback;
+import { cssVar, onAppearanceChange, terminalTheme } from "@/app/shell/terminal-theme";
 
 export type ShellState = { kind: "connecting" } | { kind: "open" } | { kind: "ended"; code: number | null } | { kind: "failed"; message: string };
 
@@ -24,12 +21,9 @@ function mountTerminal(element: HTMLDivElement): { term: Terminal; unmount: () =
     fontSize: 13,
     lineHeight: 1.2,
     scrollback: 5000,
-    theme: {
-      background: cssVar("--background", "#09090b"),
-      foreground: cssVar("--foreground", "#f4f4f6"),
-      cursor: cssVar("--foreground", "#f4f4f6"),
-      selectionBackground: "rgba(148, 163, 184, 0.35)",
-    },
+    theme: terminalTheme(),
+    // Dimmed text, and a program's own colour choices, stay readable on either background.
+    minimumContrastRatio: 4.5,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -41,9 +35,13 @@ function mountTerminal(element: HTMLDivElement): { term: Terminal; unmount: () =
   });
   observer.observe(element);
   const unexpose = exposeTerminalText(element, term);
+  const unfollow = onAppearanceChange(() => {
+    term.options.theme = terminalTheme();
+  });
   return {
     term,
     unmount: () => {
+      unfollow();
       unexpose();
       observer.disconnect();
       term.dispose();

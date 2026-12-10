@@ -1,0 +1,59 @@
+{
+  "label": "Tutoriel",
+  "skip": "Passer le tutoriel",
+  "next": "Suivant",
+  "openLab": "Ouvrir le lab",
+  "failed": "Le premier lab n’a pas pu démarrer",
+  "prepareFailed": "Le tutoriel n’a pas pu être préparé",
+  "offer": {
+    "title": "Faites votre premier lab",
+    "description": "Un court lab guidé : le trouver dans Labs, le démarrer, ouvrir l’attack box et lire un flag sur un serveur web.",
+    "needsDocker": "Configurez d’abord Docker : le premier lab tourne dans des conteneurs.",
+    "start": "Démarrer le tutoriel",
+    "later": "Plus tard"
+  },
+  "labs": {
+    "title": "Vos labs sont ici",
+    "body": "<b>Labs</b> liste tous les labs que vous pouvez lancer. Le premier est mis en évidence : <b>cliquez dessus</b> pour ouvrir sa page.",
+    "open": "Aller aux Labs"
+  },
+  "start": {
+    "title": "Démarrez le lab",
+    "body": "Voici la page du lab : ce qu’il est et ce qu’il demande. <b>Démarrez-le</b> : le launcher lance sa machine dans Docker sur cet ordinateur.",
+    "button": "Démarrer le lab"
+  },
+  "starting": {
+    "title": "Démarrage de votre premier lab",
+    "body": "Chaque étape du démarrage s’affiche ici : la machine du lab, puis son attack box. Le premier démarrage télécharge les deux et <b>prend quelques minutes</b>.",
+    "wait": "Préparation…"
+  },
+  "diagram": {
+    "title": "Le réseau du lab",
+    "body": "Le lab tel qu’il tourne : <b>web</b> est sa seule machine, avec le service qu’elle offre sur le <b>port 80</b>. Ce réseau n’a <b>pas d’accès à Internet</b> : rien n’y atteint l’extérieur du lab. L’attack box le rejoint dès qu’elle tourne."
+  },
+  "box": {
+    "title": "L’attack box",
+    "body": "<b>La machine depuis laquelle vous attaquez</b>, avec ses outils. Dès qu’elle tourne, son <b>adresse</b> dans le lab et le <b>compte</b> pour s’y connecter sont ici, et elle peut être arrêtée seule."
+  },
+  "attackStart": {
+    "title": "Démarrez l’attack box",
+    "body": "L’attack box est la machine depuis laquelle vous attaquez. <b>Démarrez-la ici</b>."
+  },
+  "shell": {
+    "title": "Ouvrez l’attack box",
+    "body": "L’attack box est prête. <b>Ouvrez son shell</b> : vous travaillez sur chaque lab depuis là."
+  },
+  "flag": {
+    "title": "Lisez le flag",
+    "body": "Dans le shell, demandez sa page au serveur web avec <b>cette commande</b>. <b>Collez ensuite le flag</b> affiché dans l’objectif mis en évidence ici, et validez."
+  },
+  "deployment": {
+    "title": "Comment il a été déployé",
+    "body": "C’est ça. Les étapes du démarrage sont gardées ici, chacune avec son <b>journal</b> : l’endroit où regarder quand un lab ne démarre pas."
+  },
+  "end": {
+    "title": "Bravo",
+    "body": "Voilà un lab : le démarrer, travailler depuis l’attack box, trouver le flag. Quand vous en avez fini avec un lab, <b>Pause</b> le garde pour plus tard et <b>Supprimer</b> l’enlève.",
+    "finish": "Terminer"
+  }
+}

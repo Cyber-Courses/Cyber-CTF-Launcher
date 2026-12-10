@@ -96,6 +96,11 @@ export const serverMonthToDateCost = (id: string) => invoke<MonthSpend>("server_
 export const serverCapacity = (id: string) => invoke<HostCapacity | null>("server_capacity", { id });
 /** The steps each server's VM test reports, in order, by provider (generated from the core's). */
 export { SELFTEST_STEPS } from "@/lib/tauri/generated/SelfTestSteps";
+import { SELFTEST_STEPS as STEPS } from "@/lib/tauri/generated/SelfTestSteps";
+
+/** Whether the core has a VM test for hosts of `provider` (Proxmox and ESXi; an XCP-ng host's
+ *  is to come). */
+export const hasVmTest = (provider: string): provider is keyof typeof STEPS => Object.hasOwn(STEPS, provider);
 /** Real-VM self-test: provisions a throwaway VM on the host, checks it, then destroys it. */
 export const serverSelftest = (id: string, onEvent: (e: SelfTestEvent) => void) => invokeStreaming("server_selftest", { id }, onEvent, "events");
 /** Opens (or focuses) the setup window, for a new host or to edit `id`. A new cloud account's

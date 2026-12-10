@@ -1,7 +1,7 @@
 {
   "screen": {
     "title": "Servers",
-    "lead": "Run bigger, multi-machine labs on hardware you own. Proxmox or ESXi, over your network.",
+    "lead": "Run bigger, multi-machine labs on hardware you own. Proxmox, ESXi or XCP-ng, over your network.",
     "testAll": "Test all",
     "addServer": "Add server",
     "checking": "Checking…",
@@ -24,7 +24,7 @@
   },
   "empty": {
     "title": "No server connected",
-    "description": "Add your Proxmox or ESXi server to run heavier, multi-VM labs on it instead of this machine."
+    "description": "Add your Proxmox, ESXi or XCP-ng server to run heavier, multi-VM labs on it instead of this machine."
   },
   "host": {
     "status": {
@@ -37,8 +37,8 @@
     },
     "isDefaultTitle": "The default host for website launches. Click to unset.",
     "makeDefaultTitle": "Make this the default host for website launches.",
-    "default": "default",
-    "setDefault": "Set as default",
+    "default": "Default",
+    "setDefault": "Use by default",
     "node": "node {node}",
     "memFree": "{free} free of {total}",
     "labsRunning": {
@@ -94,7 +94,8 @@
     "trademarks": {
       "cloud": "Amazon Web Services and AWS are trademarks of Amazon.com, Inc. Microsoft Azure and Google Cloud are trademarks of their respective owners. Cyber CTF isn't affiliated with any of them.",
       "proxmox": "Proxmox® is a registered trademark of Proxmox Server Solutions GmbH.",
-      "vmware": "VMware and ESXi are trademarks of Broadcom. Cyber CTF isn't affiliated with any of them."
+      "vmware": "VMware and ESXi are trademarks of Broadcom. Cyber CTF isn't affiliated with any of them.",
+      "xcpNg": "XCP-ng® is a registered trademark of Vates SAS."
     },
     "nav": {
       "back": "Back",
@@ -103,7 +104,8 @@
       "done": "Done",
       "saveAndTest": "Save and test",
       "recheck": "Re-check",
-      "testAgain": "Test again"
+      "testAgain": "Test again",
+      "skipVmTest": "Finish without it"
     },
     "kinds": {
       "proxmox": "Signs in to the Proxmox API",
@@ -113,7 +115,8 @@
       "gcp": "VMs in your own project",
       "digitalocean": "Droplets in your own account",
       "linode": "Linodes in your own account",
-      "oci": "Instances in your own tenancy"
+      "oci": "Instances in your own tenancy",
+      "xcp_ng": "Signs in to the XCP-ng API"
     },
     "hypervisor": {
       "title": "Choose your hypervisor",
@@ -163,7 +166,19 @@
         "notVmware": "It's signed by team {team}, not by VMware (EG7KH642X6), so it wasn't used.",
         "notVmwareUnknown": "It isn't signed by VMware (EG7KH642X6), so it wasn't used."
       },
-      "terraformProxmox": "Drives the Proxmox API. Install it to run Proxmox labs."
+      "terraformServer": "Drives the {kind} API. Install it to run {kind} labs.",
+      "descriptionEsxi": "Vagrant and its ESXi plugin, which build and run the lab VMs on the host. VMware's OVF Tool comes next."
+    },
+    "ovftool": {
+      "title": "VMware OVF Tool",
+      "description": "ESXi labs upload their VMs with VMware's OVF Tool. VMware doesn't let the launcher install it for you, so get it one of the ways below: this step finds it on its own.",
+      "watching": "Checking every few seconds…",
+      "waysTitle": "Get it one of these ways",
+      "hypervisorTitle": "Install {name}",
+      "hypervisorDetail": "Free from Broadcom (sign in with a free account). The OVF Tool comes with {name}.",
+      "linuxBundle": "On Linux the download is a .bundle installer: run it in a terminal with",
+      "standaloneTitle": "Download the OVF Tool on its own",
+      "standaloneDetail": "Free from Broadcom (free account). Unzip it, then choose the unpacked folder: the launcher copies it into its own tools folder."
     },
     "server": {
       "title": "Your {kind} server",
@@ -175,6 +190,7 @@
       "name": "Name",
       "namePlaceholderProxmox": "Garage Proxmox",
       "namePlaceholderEsxi": "ESXi box",
+      "namePlaceholderXcpNg": "Home XCP-ng",
       "host": "Host",
       "hostPlaceholder": "192.168.1.20 or pve.lan",
       "apiPort": "API port",
@@ -213,8 +229,11 @@
       "datastore": "Datastore",
       "bridge": "Bridge",
       "portGroup": "Port group",
+      "storageRepository": "Storage repository",
+      "uplinkNetwork": "Uplink network",
       "selfSigned": "Self-signed certificate",
       "selfSignedHint": "Proxmox uses one by default. Turn off if your host has a trusted certificate.",
+      "selfSignedHintEsxi": "ESXi uses one by default. Cyber CTF shows your VMs' screens through it. Turn off if your host has a trusted certificate.",
       "reading": "Reading the server's nodes, storages and bridges…",
       "bridgeHint": "Preselected: the bridge on the network this machine reaches the server on",
       "noAddress": "no address",
@@ -339,10 +358,15 @@
       "description": "Saved. Here's what the launcher could check from this machine.",
       "testing": "Testing the connection…",
       "checks": "What was checked",
-      "vmLead": "Now a real test lab on the server, run the way a lab is: one small VM on its own network, then removed. It takes a few minutes.",
       "passed": "Passed",
       "warning": "Passed, with a warning",
       "failed": "Failed"
+    },
+    "vmTest": {
+      "title": "Test VM",
+      "description": "Now a real test lab on the server, run the way a lab is: one small VM on its own network, then removed. It takes a few minutes.",
+      "again": "Run again",
+      "closeRunning": "Close, the test keeps running"
     },
     "trust": {
       "title": "Confirm this server's identity",
@@ -351,6 +375,8 @@
       "changedBody": "It shows a different fingerprint than the one confirmed before, so nothing was sent to it. If you reinstalled the server or replaced its certificate, compare the new fingerprint with the one the server shows and confirm it. Otherwise, cancel: someone may be intercepting the connection.",
       "certificate": "TLS certificate (self-signed)",
       "certificateWhere": "In the Proxmox web interface: the node > System > Certificates, the certificate's fingerprint. On the node: pvenode cert info.",
+      "certificateWhereEsxi": "On the ESXi host, over SSH or its console: openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
+      "certificateWhereXcpNg": "On the XCP-ng host, over SSH or its console: openssl x509 -in /etc/xensource/xapi-ssl.pem -noout -fingerprint -sha256",
       "sha256": "SHA-256 fingerprint",
       "previous": "Confirmed before",
       "sshKeys": "Node SSH host keys",

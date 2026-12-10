@@ -23,6 +23,24 @@ const REPLACE: &str = "replace";
 /// The layer's own key: which of its machines is the attack box.
 const ATTACK_BOX: &str = "attack_box";
 
+/// The layer's own key: its attack box is a container with a desktop.
+const ATTACK_BOX_DESKTOP: &str = "attack_box_desktop";
+
+/// The layer's own key: its attack box is a VM without a desktop.
+const ATTACK_BOX_HEADLESS: &str = "attack_box_headless";
+
+/// The layer's own keys about its attack box: never merged into the spec, gone with the box.
+const BOX_MARKS: [&str; 3] = [ATTACK_BOX, ATTACK_BOX_DESKTOP, ATTACK_BOX_HEADLESS];
+
+/// Takes the attack box's marks ([`BOX_MARKS`]) out of `layer`.
+fn unmark(layer: &mut Value) {
+    if let Some(m) = layer.as_mapping_mut() {
+        for key in BOX_MARKS {
+            m.remove(key);
+        }
+    }
+}
+
 /// The lab's spec text in `dir`, with the layer merged in when there is one. The outer error is
 /// the layer's (it exists but can't be read: never taken for no layer, which would quietly drop
 /// the launcher's machines from the lab); the inner one the spec's.
@@ -36,7 +54,7 @@ fn merged(dir: &Path, layer: Option<Value>) -> isoloom_spec::Result<String> {
     let path = isoloom_spec::find(dir)?;
     let text = std::fs::read_to_string(&path).map_err(|source| isoloom_spec::Error::Read { path, source })?;
     let Some(mut layer) = layer else { return Ok(text) };
-    layer.as_mapping_mut().map(|m| m.remove(ATTACK_BOX));
+    unmark(&mut layer);
     let replaced = layer.as_mapping_mut().and_then(|m| m.remove(REPLACE));
     let Some(replaced) = replaced.as_ref().and_then(Value::as_sequence).filter(|r| !r.is_empty()) else {
         return isoloom_spec::defaults::override_spec_with(&text, Some(&layer), &[]);
@@ -55,8 +73,19 @@ fn merged(dir: &Path, layer: Option<Value>) -> isoloom_spec::Result<String> {
 pub(crate) struct Adding {
     /// In place of the spec's machine of that name (none of its fields kept).
     pub(crate) replaces: bool,
-    /// It is the attack box ([`attack_box`]).
-    pub(crate) attack_box: bool,
+    /// It is the attack box ([`attack_box`]), with its screen as the layer marks it.
+    pub(crate) attack_box: Option<Screen>,
+}
+
+/// The attack box's screen, as the layer marks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Screen {
+    /// No mark: the run's own, if the run shows one.
+    Run,
+    /// A container with a desktop, whose screen the launcher carries ([`attack_box_desktop`]).
+    ContainerDesktop,
+    /// A VM without a desktop: none offered, its screen being a login prompt ([`attack_box_headless`]).
+    Headless,
 }
 
 /// Adds machine `name`, as `machine` (its spec, as `isoloom.yml` writes a machine), to the layer,
@@ -67,8 +96,16 @@ pub(crate) fn add_machine(dir: &Path, name: &str, machine: Value, adding: Adding
     let machines = root.entry(Value::from("machines")).or_insert_with(|| Value::Mapping(Mapping::new()));
     let machines = machines.as_mapping_mut().ok_or_else(|| Error::Invalid(format!("{FILE}: `machines` isn't a mapping")))?;
     machines.insert(Value::from(name), machine);
-    if adding.attack_box {
+    if let Some(screen) = adding.attack_box {
         root.insert(Value::from(ATTACK_BOX), Value::from(name));
+        let mark = match screen {
+            Screen::Run => None,
+            Screen::ContainerDesktop => Some(ATTACK_BOX_DESKTOP),
+            Screen::Headless => Some(ATTACK_BOX_HEADLESS),
+        };
+        if let Some(mark) = mark {
+            root.insert(Value::from(mark), Value::from(true));
+        }
     }
     if adding.replaces {
         let list = root.entry(Value::from(REPLACE)).or_insert_with(|| Value::Sequence(Vec::new()));
@@ -85,6 +122,18 @@ pub(crate) fn attack_box(dir: &Path) -> Result<Option<String>> {
     Ok(read(dir)?.and_then(|l| l.get(ATTACK_BOX).and_then(Value::as_str).map(str::to_owned)))
 }
 
+/// Whether the layer's attack box is a container with a desktop: its image has one, which its
+/// Screen shows.
+pub(crate) fn attack_box_desktop(dir: &Path) -> Result<bool> {
+    Ok(read(dir)?.is_some_and(|l| l.get(ATTACK_BOX).is_some() && l.get(ATTACK_BOX_DESKTOP).and_then(Value::as_bool) == Some(true)))
+}
+
+/// Whether the layer's attack box is a VM without a desktop: its screen only shows a login prompt,
+/// so the lab page offers none. A box added before this mark existed has none: false.
+pub(crate) fn attack_box_headless(dir: &Path) -> Result<bool> {
+    Ok(read(dir)?.is_some_and(|l| l.get(ATTACK_BOX).is_some() && l.get(ATTACK_BOX_HEADLESS).and_then(Value::as_bool) == Some(true)))
+}
+
 /// Takes machine `name` out of the layer (the spec's own machine of that name comes back); the
 /// layer goes once it holds nothing.
 pub(crate) fn remove_machine(dir: &Path, name: &str) -> Result<()> {
@@ -96,7 +145,7 @@ pub(crate) fn remove_machine(dir: &Path, name: &str) -> Result<()> {
         }
     }
     if layer.get(ATTACK_BOX).and_then(Value::as_str) == Some(name) {
-        layer.as_mapping_mut().map(|m| m.remove(ATTACK_BOX));
+        unmark(&mut layer);
     }
     if let Some(list) = layer.get_mut(REPLACE).and_then(Value::as_sequence_mut) {
         list.retain(|n| n.as_str() != Some(name));
@@ -158,10 +207,28 @@ mod tests {
     }
 
     #[test]
+    fn the_attack_boxs_screen_is_marked_in_the_layer_alone() {
+        let marks = |dir: &Path| (attack_box_desktop(dir).unwrap(), attack_box_headless(dir).unwrap());
+        for (screen, want) in [(Screen::ContainerDesktop, (true, false)), (Screen::Headless, (false, true)), (Screen::Run, (false, false))] {
+            let dir = lab();
+            let machine: Value = serde_yaml_ng::from_str("{ app: { image: kali }, networks: { lan: 249 } }").unwrap();
+            add_machine(&dir, "extra", machine.clone(), Adding::default()).unwrap();
+            assert_eq!(marks(&dir), (false, false), "only the attack box is marked");
+            add_machine(&dir, "box", machine, Adding { attack_box: Some(screen), ..Adding::default() }).unwrap();
+            assert_eq!(marks(&dir), want, "{screen:?}");
+            isoloom_spec::parse(&spec_text(&dir).unwrap().unwrap()).expect("the mark never reaches the spec");
+            remove_machine(&dir, "box").unwrap();
+            let layer = std::fs::read_to_string(dir.join(FILE)).unwrap();
+            assert!(marks(&dir) == (false, false) && !layer.contains("attack_box"), "gone with the box: {layer}");
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
     fn a_machine_that_replaces_one_of_the_spec_keeps_none_of_its_fields() {
         let dir = lab();
         let machine: Value = serde_yaml_ng::from_str("{ os: kali@rolling, networks: { lan: 10 } }").unwrap();
-        add_machine(&dir, "web", machine, Adding { replaces: true, attack_box: true }).unwrap();
+        add_machine(&dir, "web", machine, Adding { replaces: true, attack_box: Some(Screen::Run) }).unwrap();
         let text = spec_text(&dir).unwrap().unwrap();
         isoloom_spec::parse(&text).unwrap();
         assert!(text.contains("kali@rolling") && !text.contains("debian@12"), "the layer's machine, not a merge: {text}");

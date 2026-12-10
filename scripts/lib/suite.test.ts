@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { BASH } from "./bash.ts";
 
 // scripts/lib/suite.sh, the suite runners' shared verdicts, run for real in bash.
 
@@ -27,7 +28,7 @@ function runner(name: string, body: string): string {
 /** Runs `path` (with `args`) under `env`: its exit status and output. */
 function run(path: string, env: Record<string, string> = {}, args: string[] = []) {
   const clean = { ...process.env, ONLY: "", SKIP: "", STRICT: "", SUITE_NESTED: "", ...env };
-  const r = spawnSync("bash", [path, ...args], { env: clean, encoding: "utf8" });
+  const r = spawnSync(BASH, [path, ...args], { env: clean, encoding: "utf8" });
   return { status: r.status, out: r.stdout + r.stderr };
 }
 
@@ -104,7 +105,7 @@ describe("a runner's results", () => {
     const path = runner("records.sh", `suite_results_to demo results.jsonl\n${body}\nsuite_end "records"`);
     const dir = mkdtempSync(join(tmpdir(), "suite-results-"));
     dirs.push(dir);
-    const r = spawnSync("bash", [path], { cwd: dir, env: { ...process.env, ONLY: "", SKIP: "", STRICT: "", SUITE_NESTED: "", ...env }, encoding: "utf8" });
+    const r = spawnSync(BASH, [path], { cwd: dir, env: { ...process.env, ONLY: "", SKIP: "", STRICT: "", SUITE_NESTED: "", ...env }, encoding: "utf8" });
     const text = readFileSync(join(dir, "results.jsonl"), "utf8");
     return {
       status: r.status,
@@ -147,7 +148,7 @@ describe("a runner's results", () => {
     const path = runner("quiet.sh", `step a true\nsuite_end "quiet"`);
     const dir = mkdtempSync(join(tmpdir(), "suite-quiet-"));
     dirs.push(dir);
-    spawnSync("bash", [path], { cwd: dir, encoding: "utf8" });
+    spawnSync(BASH, [path], { cwd: dir, encoding: "utf8" });
     expect(readdirSync(dir)).toEqual([]);
   });
 });
@@ -161,7 +162,7 @@ describe("the dev server a runner starts for the frontend", () => {
     try {
       const path = runner("probe.sh", `serves ${String(port)} && echo answered || echo "no answer"`);
       const start = Date.now();
-      const r = spawnSync("bash", [path], { env: { ...process.env, SERVES_TIMEOUT: "1" }, encoding: "utf8", timeout: 15000 });
+      const r = spawnSync(BASH, [path], { env: { ...process.env, SERVES_TIMEOUT: "1" }, encoding: "utf8", timeout: 15000 });
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).toContain("no answer");
       expect(Date.now() - start).toBeLessThan(10000);

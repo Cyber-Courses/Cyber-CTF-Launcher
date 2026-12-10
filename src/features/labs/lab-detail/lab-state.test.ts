@@ -109,6 +109,16 @@ describe("deriveLabState", () => {
     expect(derive({ status: status({ running: true, place: "container", controls: ["shutdown"], machines: stopped }) }).canResumeDown).toBe(false);
   });
 
+  it("says whether it runs can't be told: not started, parked nor interrupted, whatever an older status kept", () => {
+    const kept = status({ parked: "pause", machines: [machine("web", "exited")] });
+    const s = derive({ status: kept, runs: "unknown" });
+    expect(s).toMatchObject({ running: false, unknown: true, parked: null, interrupted: false, phase: "unknown" });
+    expect(headerMode(s, { loggedIn: true, canLogin: true, canResume: true })).toBe("unknown");
+    expect(networkView(s, { busy: false, acting: null, hasMachines: true })).toBe("unknownNote");
+    // An operation in flight says more.
+    expect(derive({ runs: "unknown", busy: true }).phase).toBe("operation");
+  });
+
   it("is native unless the lab is built for another CPU, and emulates with QEMU ready", () => {
     expect(derive({ runtime: vm, hostArch: "arm64" }).native).toBe(false);
     expect(derive({ runtime: vm, hostArch: "" }).native).toBe(true);
@@ -194,6 +204,14 @@ describe("deployPlacement", () => {
     expect(deployPlacement(derive({ status: status({}) }), { busy: false, failed: false })).toBeNull();
     expect(deployPlacement(derive({ status: status({}) }), { busy: false, failed: true })).toBe("top");
   });
+
+  it("has no deployment panel for a running lab whose log the launcher no longer has (it restarted)", () => {
+    const running = derive({ status: status({ running: true }) });
+    expect(deployPlacement(running, { busy: false, failed: false, logged: false })).toBeNull();
+    // A failure still has what to say (the way to run the setup again), and a run in flight its steps.
+    expect(deployPlacement(running, { busy: false, failed: true, logged: false })).toBe("bottom");
+    expect(deployPlacement(derive({ busy: true, status: status({}) }), { busy: true, failed: false, logged: false })).toBe("top");
+  });
 });
 
 describe("diagramAbove", () => {
@@ -264,13 +282,32 @@ describe("publishedBinds", () => {
         ],
       }),
     ];
-    expect(publishedBinds(machines)).toEqual([{ machine: "web", target: 80, published: 5000, login: null }]);
+    expect(publishedBinds(machines)).toEqual([{ machine: "web", target: 80, published: 5000, login: null, web: true }]);
   });
 
   it("carries the login a port's service ships with", () => {
     const login = { user: "alice", password: "alice" };
     const machines = [machine("gitea", "running", { ports: [{ published: 5001, target: 3000, login }] })];
-    expect(publishedBinds(machines)).toEqual([{ machine: "gitea", target: 3000, published: 5001, login }]);
+    expect(publishedBinds(machines)).toEqual([{ machine: "gitea", target: 3000, published: 5001, login, web: true }]);
+  });
+
+  it("offers a browser for a web service only: what the lab declares for the port, else a usual web port", () => {
+    const db = machine("db", "running", { ports: [{ published: 5002, target: 5432 }] });
+    const declared = machine("app", "running", {
+      ports: [
+        { published: 5003, target: 7000 },
+        { published: 5004, target: 8080 },
+      ],
+      services: [
+        { name: "portal", kind: "web", ports: [7000] },
+        { name: "queue", kind: "worker", ports: [8080] },
+      ],
+    });
+    expect(publishedBinds([db, declared]).map((b) => [b.target, b.web])).toEqual([
+      [5432, false],
+      [7000, true],
+      [8080, false],
+    ]);
   });
 });
 

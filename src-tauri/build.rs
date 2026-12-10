@@ -59,7 +59,9 @@ const COMMANDS: &[&str] = &[
     "linger_quit",
     "machine_metrics",
     "machine_open_setup",
+    "machine_reboot",
     "machine_restart",
+    "reopen_at_next_sign_in",
     "machine_selftest",
     "machine_selftest_prefetch",
     "machine_share_virtualization",
@@ -71,6 +73,7 @@ const COMMANDS: &[&str] = &[
     "oci_config",
     "open_log_folder",
     "open_settings",
+    "ovftool_check",
     "ovftool_place",
     "restart_app",
     "save_diagnostics",
@@ -109,6 +112,9 @@ const COMMANDS: &[&str] = &[
     "terminal_resize",
     "terminal_window",
     "terminal_write",
+    "tutorial_check",
+    "tutorial_prepare",
+    "tutorial_start",
     "uninstall_dependency",
 ];
 

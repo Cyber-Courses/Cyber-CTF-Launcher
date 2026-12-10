@@ -29,18 +29,25 @@ export function useEngineActions(onRefresh: () => void) {
   const [startFailure, setStartFailure] = useState<{ engine: DockerEngine; message: string; waiting: boolean } | null>(null);
   const startError = (engine: DockerEngine) => (startFailure?.engine === engine && !startFailure.waiting ? startFailure.message : null);
   const waitingForAgreement = (engine: DockerEngine) => startFailure?.engine === engine && startFailure.waiting;
-  const start = (engine: DockerEngine) => {
+  // The engine whose start has ended (worked or not): its Linux group notes wait for it.
+  const [tried, setTried] = useState<DockerEngine | null>(null);
+  const startTried = (engine: DockerEngine) => tried === engine;
+  // Whether it started: what comes after it (a lab's start) waits for it.
+  const start = (engine: DockerEngine): Promise<boolean> => {
     setStarting(true);
     setStartFailure(null);
-    dockerStartEngine(engine)
+    return dockerStartEngine(engine)
+      .then(() => true)
       .catch((e: unknown) => {
         setStartFailure({ engine, message: describeError(e), waiting: errorCode(e) === "dockerDesktopAgreement" });
+        return false;
       })
       .finally(() => {
         setStarting(false);
+        setTried(engine);
         onRefresh();
       });
   };
-  return { switching, switchTo, starting, startError, waitingForAgreement, start };
+  return { switching, switchTo, starting, startError, waitingForAgreement, startTried, start };
 }
 export type EngineActions = ReturnType<typeof useEngineActions>;

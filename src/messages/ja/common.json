@@ -33,11 +33,12 @@
   },
   "attackPresets": {
     "cyberctf": "標準ツール一式入りの Kali、すぐに使えます",
+    "cyberctfDesktop": "同じボックスに XFCE デスクトップ付き。画面に表示されます",
     "kali": "公式 Kali ベース、必要に応じてツールを追加",
     "parrot": "Parrot Security のツール一式",
-    "exegolFree": "Exegol Community：フルツールキット、Full より後に更新。学習・個人利用向け",
+    "exegolFree": "Exegol のフルツールキット（コミュニティ版）",
     "exegolFreeTerms": "非商用利用",
-    "exegolFull": "最新の Exegol ツールキット。Exegol Pro、Team、Enterprise プランが必要です",
+    "exegolFull": "最新の Exegol ツールキット（有料プラン）",
     "exegolFullTerms": "有料プラン"
   },
   "progress": {

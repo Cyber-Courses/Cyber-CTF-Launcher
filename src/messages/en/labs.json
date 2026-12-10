@@ -16,7 +16,8 @@
     "notStarted": "Not started",
     "solved": "Solved",
     "working": "Working",
-    "failed": "Failed to start"
+    "failed": "Failed to start",
+    "unknown": "Status unknown"
   },
   "places": {
     "container": "Container on this machine",
@@ -50,7 +51,6 @@
   "readiness": {
     "needsEngine": "Needs a container engine",
     "dockerPermission": "Docker needs permission (see Machine)",
-    "startEngine": "Start your container engine",
     "needsServer": "Needs a server to run on",
     "needsHypervisor": "Needs {names}, or a server",
     "or": "{rest} or {last}",
@@ -72,7 +72,7 @@
     "thisMachine": "This machine",
     "running": "Running",
     "engineStopped": "Engine stopped",
-    "engineStoppedHint": "Start your container engine (Machine page)",
+    "engineStoppedHint": "Start starts it first, then the lab",
     "ready": "Ready",
     "pickHypervisor": "Which hypervisor?",
     "perMachineVmHint": "The lab's VM recipes: its machines as virtual machines, not containers",
@@ -101,6 +101,12 @@
     "default": "The lab's default ports",
     "defaultHint": "Each service on its own port, like CTFd on :8000.",
     "defaultWarning": "A port may already be taken by another app; the start then stops and names what's using it."
+  },
+  "hypervisorAsk": {
+    "question": "Which hypervisor should {title} run on?",
+    "where": "Its VMs start on this machine.",
+    "remember": "Use this for every VM lab",
+    "list": "Ready hypervisors"
   },
   "deploy": {
     "ops": {
@@ -150,7 +156,9 @@
     "ready": "Ready",
     "preparingEllipsis": "Preparing…",
     "showLog": "Show full log",
-    "hideLog": "Hide full log"
+    "hideLog": "Hide full log",
+    "showSteps": "Show how it was deployed",
+    "hideSteps": "Hide how it was deployed"
   },
   "row": {
     "open": "Open {title}",
@@ -161,7 +169,7 @@
     "canRunOn": "Can run on: {where}",
     "notAvailable": "Not available: {where}",
     "openButton": "Open",
-    "stop": "Stop",
+    "stop": "Delete",
     "paused": "paused",
     "shutDown": "shut down",
     "resumeHint": "Bring it back as it was",
@@ -176,6 +184,7 @@
     "remove": "Remove",
     "removeBody": "Its machines and your attack box are deleted, with everything changed or saved on them. The next start rebuilds the lab from scratch.",
     "removeKeep": " To keep them, open the lab and shut it down instead.",
+    "removeKeepPause": " To keep them, open the lab and pause it instead.",
     "connect": "Connect",
     "connectHint": "{setup}: connect one",
     "connectFailed": "Couldn't open the cloud account setup",
@@ -208,7 +217,7 @@
     "emptyDescription": "Published labs will show up here, ready to run on this machine.",
     "noMatchTitle": "No labs match",
     "noMatchDescription": "Nothing matches these filters. Try another search or clear a filter.",
-    "runningNow": "Running now",
+    "runningNow": "Active now",
     "labCount": {
       "one": "{count} lab",
       "other": "{count} labs"
@@ -281,7 +290,10 @@
     "shutDown": "Shut down",
     "removeHint": "Remove the machines; the next start rebuilds the lab from scratch",
     "stopping": "Stopping…",
-    "stopRemove": "Stop & remove",
+    "stopRemove": "Delete",
+    "cancelStart": "Cancel start",
+    "cancelStartTitle": "Cancel this start?",
+    "cancelStartBody": "What it set up so far is removed. Starting the lab again begins from scratch.",
     "resumeHint": "Bring the lab back as it was",
     "resuming": "Resuming…",
     "resume": "Resume",
@@ -293,6 +305,8 @@
     "noRuntime": "No runtime for this lab yet",
     "signInHint": "Sign in to start labs",
     "startLab": "Start lab",
+    "engineStarting": "Starting {engine}…",
+    "setUpEngine": "Set up a container engine",
     "cancel": "Cancel",
     "start": "Start",
     "localNoteContainers": "On your system, as containers",
@@ -304,6 +318,7 @@
     "pausedNote": "The lab is paused with its state saved. Resume it to pick up where you left off.",
     "shutDownNote": "The lab is shut down; its machines keep their state. Resume it to boot them again.",
     "readingRemote": "Reading the lab's machines from its host…",
+    "unknownNote": "Whether the lab runs can't be read right now: its machines show once it can.",
     "startToSee": "Start the lab to see its machines and network.",
     "observers": "Observers",
     "objective": "Objective",
@@ -312,9 +327,13 @@
     "placesReading": "Reading where this lab can run…",
     "placesUnread": "Couldn't read where this lab can run ({why}).",
     "systemRequirements": "Needs",
-    "requirementsSummary": "{cpu} vCPU · {ram} GB RAM · {disk} GB disk",
+    "reqCpu": "vCPU",
+    "reqRam": "RAM",
+    "reqDisk": "Disk",
+    "reqGb": "{n} GB",
     "notAvailable": "Not available for this lab",
     "na": "n/a",
+    "startingHere": "starting here",
     "installHypervisor": "Install a hypervisor",
     "connectServer": "Connect a server",
     "connectAccount": "Connect an account",
@@ -327,7 +346,6 @@
     "address": "Address",
     "signIn": "Sign in",
     "insideLab": "Inside the lab",
-    "onHost": "On {where}",
     "setup": "Setup",
     "setupDescription": "Runs the lab’s setup again on its machines, keeping them as they are. Use it when a machine didn’t finish its setup.",
     "provisionTarget": "Machine to set up again",
@@ -340,6 +358,7 @@
     "remove": "Remove",
     "removeBody": "Its machines and your attack box are deleted, with everything changed or saved on them. The next start rebuilds the lab from scratch.",
     "removeKeep": " To keep them, shut the lab down instead.",
+    "removeKeepPause": " To keep them, pause the lab instead.",
     "cloudServices": "cloud services",
     "cloudServicesTitle": "Cloud services",
     "cloudServicesUnsupported": "This lab runs its own cloud services, which this version of Cyber CTF doesn't run.",
@@ -349,7 +368,8 @@
     "estimatedCost": "Estimated cost",
     "removeBodyCloud": "Its cloud services are destroyed in your account, which ends what they cost. The next start creates them again from scratch.",
     "retry": "Retry",
-    "retryRandomPorts": "Retry with random ports"
+    "retryRandomPorts": "Retry with random ports",
+    "openService": "Open {what} in your browser"
   },
   "cloud": {
     "hourly": "about {usd} an hour",
@@ -379,6 +399,7 @@
   },
   "objectives": {
     "title": "Objectives",
+    "titleOne": "Objective",
     "count": {
       "one": "{count} objective",
       "other": "{count} objectives"
@@ -409,7 +430,8 @@
     "step": "Step {n}",
     "hint": "Hint {n}",
     "revealHint": "Reveal hint {n} of {total}",
-    "unread": "The objectives couldn't be read ({why})."
+    "unread": "The objectives couldn't be read ({why}).",
+    "finalAnswer": "The flag"
   },
   "reapFailed": {
     "title": "Auto-stop couldn’t destroy {title}",
@@ -463,25 +485,26 @@
     "open": "Screen",
     "openOf": "Open {machine}'s screen",
     "openNative": "Open in {app}",
+    "opening": "Opening…",
+    "openingNative": "Opening in {app}…",
     "openNativeOf": "Open {machine} in {app}",
     "none": "No screen: {why}",
     "notRunning": "Its screen opens once it runs.",
     "busy": "Being set up: its screen opens once that's done.",
     "unavailable": "No screen right now: {why}",
     "vnc": "Its screen, in a window",
-    "rdp": "Its Remote Desktop, in your Remote Desktop app"
+    "rdp": "Its Remote Desktop, in your Remote Desktop app",
+    "browserWarnsTitle": "Your browser will warn about {server}",
+    "browserWarnsBody": "{server} uses a self-signed certificate, which Cyber CTF trusts by the fingerprint you confirmed. Your browser doesn't know it, so it warns before the page opens. Continue only if the browser shows this same SHA-256 fingerprint (in Firefox: Advanced, then View Certificate). Then sign in to Proxmox VE.",
+    "fingerprint": "SHA-256 fingerprint",
+    "browserWarnsOpen": "Open in browser"
   },
   "uninstall": {
-    "title": "On this computer",
-    "noteImported": "Cyber CTF runs this lab from its own copy, made when you imported it. Removing the lab deletes that copy; the folder you imported it from is kept.",
-    "noteCatalogue": "Cyber CTF keeps this lab's files here since its first start. Removing the lab frees that space; the next start downloads it again.",
-    "button": "Remove lab",
+    "button": "Delete",
     "removing": "Removing…",
-    "stopFirst": "Stop the lab first",
     "confirmTitle": "Remove {title} from this computer?",
     "confirmBodyImported": "Cyber CTF deletes its copy of the lab and everything it keeps for it here: its run records, generated files and deploy logs. The folder you imported it from is kept as it is.",
-    "confirmBodyCatalogue": "Cyber CTF deletes the lab's downloaded files and everything it keeps for it here: its run records, generated files and deploy logs. Your progress stays in your Cyber CTF account, and the next start downloads the lab again.",
-    "confirm": "Remove lab",
+    "confirm": "Delete",
     "removed": "{title} removed",
     "removedImported": "The folder you imported it from is untouched.",
     "partialTitle": "{title} removed, but some files stayed",

@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { BASH } from "../lib/bash.ts";
 
 export type Facts = {
   /** The commands the webview may invoke (`generate_handler!` in src-tauri/src/commands.rs). */
@@ -103,7 +104,7 @@ function pageFiles(dir: string, rel = ""): string[] {
 
 /** What `bash <runner> --list` printed; throws with its output when it failed. */
 function list(root: string, runner: string): string {
-  const r = spawnSync("bash", [path.join(root, runner), "--list"], { cwd: root, encoding: "utf8" });
+  const r = spawnSync(BASH, [path.join(root, runner), "--list"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`${runner} --list failed (${String(r.status)}): ${r.stderr || r.stdout}`);
   return r.stdout;
 }

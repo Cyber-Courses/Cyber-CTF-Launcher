@@ -3,7 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { providerLabel } from "@/features/machine/hypervisors";
-import { PlanStep, radioWith, setupShape, turnOnWsl } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, PlanStep, PlanSteps, installHyperv, radioWith, setupShape, turnOnWsl } from "@/features/machine/machine-test-kit";
+import { offersHyperv, type MachineStep } from "@/features/machine/setup-steps/steps";
 import type { SetupAction } from "@/lib/tauri";
 import { SETUP_SHAPES } from "@/lib/tauri/generated/SetupShapes";
 import { answersDialog, commands, dialogsAsked, installTauri } from "@/test/tauri";
@@ -32,18 +33,18 @@ describe("the setup window follows the core's plan", () => {
   it("installs the engine the plan installs, starts the one it starts, switches to the one it switches to", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<PlanStep step="docker" report={setupShape("bareDebian")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("bareDebian")} />);
     await user.click(button(/install docker engine/i));
     await agreeToInstall(user);
     await flush();
     expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "docker" });
     cleanup();
-    render(<PlanStep step="docker" report={setupShape("windowsDockerStopped")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("windowsDockerStopped")} />);
     await user.click(button(/start docker desktop/i));
     await flush();
     expect(calls.find((c) => c.cmd === "docker_start_engine")?.args).toMatchObject({ engine: "docker-desktop" });
     cleanup();
-    render(<PlanStep step="docker" report={setupShape("macTwoEngines")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("macTwoEngines")} />);
     await user.click(radioWith("Docker Desktop"));
     await user.click(button(/use docker desktop/i));
     await flush();
@@ -55,7 +56,7 @@ describe("the setup window follows the core's plan", () => {
     const user = userEvent.setup();
     // Arch: neither apt nor dnf (Fedora installs through dnf since 1.9.0).
     const arch = setupShape("bareArch");
-    render(<PlanStep step="docker" report={arch} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={arch} />);
     expect(text()).toContain("This distribution isn't supported by the guided setup yet: install Docker Engine yourself, then re-check.");
     expect(screen.queryByRole("button", { name: /install docker engine/i })).toBeNull();
     cleanup();
@@ -70,14 +71,12 @@ describe("the setup window follows the core's plan", () => {
   it("turns Hyper-V on, which the plan offers instead of a link, then asks for the restart that starts it", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<PlanStep step="vm" report={setupShape("bareWindows")} />);
+    // Picked on the hypervisor's step, turned on in Hyper-V's own step.
+    render(<PlanSteps steps={["vm", "hyperv"]} report={setupShape("bareWindows")} />);
     await user.click(radioWith("Hyper-V"));
-    await user.click(button(/install hyper-v/i));
-    await agreeToInstall(user);
-    await flush();
-    expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "hyperv" });
+    await installHyperv(user, calls);
     cleanup();
-    render(<PlanStep step="vm" report={setupShape("windowsHypervWaitsForRestart")} />);
+    render(<PlanSteps steps={["vm", "hyperv"]} report={setupShape("windowsHypervWaitsForRestart")} />);
     await user.click(radioWith("Hyper-V"));
     expect(text()).toContain("Hyper-V is turned on. Restart your computer to finish the install.");
     await user.click(button(/restart computer/i));
@@ -90,7 +89,7 @@ describe("the setup window follows the core's plan", () => {
   it("restarts for Hyper-V only on the system dialog's yes", async () => {
     const calls = installTauri({ "plugin:dialog|message": answersDialog(false) });
     const user = userEvent.setup();
-    render(<PlanStep step="vm" report={setupShape("windowsHypervWaitsForRestart")} />);
+    render(<PlanSteps steps={["vm", "hyperv"]} report={setupShape("windowsHypervWaitsForRestart")} />);
     await user.click(radioWith("Hyper-V"));
     await user.click(button(/restart computer/i));
     await flush();
@@ -102,6 +101,48 @@ describe("the setup window follows the core's plan", () => {
     installTauri();
     render(<PlanStep step="vm" report={setupShape("debianLibvirtAwaitsRelogin")} />);
     expect(text()).toContain("You were added to the libvirt group since you logged in: log out and back in (or restart) for it to apply.");
+  });
+
+  it("offers the restart libvirt's new group waits for, and the VM test waits for it instead of failing", async () => {
+    const calls = installTauri();
+    const user = userEvent.setup();
+    render(<PlanStep step="vm" report={setupShape("debianLibvirtAwaitsRelogin")} />);
+    await user.click(button(/restart computer/i));
+    await flush();
+    expect(dialogsAsked(calls)[0]?.message).toContain("Open apps close without saving");
+    expect(commands(calls)).toContain("machine_reboot");
+    cleanup();
+    const test = installTauri();
+    render(<PlanStep step="vm-test" report={setupShape("debianLibvirtAwaitsRelogin")} />);
+    await flush();
+    expect(text()).toContain("log out and back in (or restart) for it to apply");
+    expect(button(/restart computer/i)).toBeTruthy();
+    expect(commands(test)).not.toContain("machine_selftest");
+  });
+
+  it("offers the restart Docker Desktop's kvm group waits for on Linux, asked first, instead of a start", async () => {
+    const calls = installTauri();
+    const user = userEvent.setup();
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("debianDesktopWaitsForKvm")} />);
+    await user.click(radioWith("Docker Desktop"));
+    expect(text()).toContain("Your account joined the kvm group after this session started. Restart your computer so Docker Desktop can use KVM.");
+    expect(screen.queryByRole("button", { name: /start docker desktop/i })).toBeNull();
+    await user.click(button(/restart computer/i));
+    await flush();
+    expect(dialogsAsked(calls)[0]?.message).toContain("Open apps close without saving");
+    expect(commands(calls)).toContain("machine_reboot");
+    expect(commands(calls)).not.toContain("machine_restart");
+  });
+
+  it("restarts for the kvm group only on the system dialog's yes", async () => {
+    const calls = installTauri({ "plugin:dialog|message": answersDialog(false) });
+    const user = userEvent.setup();
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("debianDesktopWaitsForKvm")} />);
+    await user.click(radioWith("Docker Desktop"));
+    await user.click(button(/restart computer/i));
+    await flush();
+    expect(dialogsAsked(calls)).toHaveLength(1);
+    expect(commands(calls)).not.toContain("machine_reboot");
   });
 
   it("says why an installed hypervisor can't run, as the plan does", () => {
@@ -129,12 +170,14 @@ describe("the setup window follows the core's plan", () => {
     expect(calls.filter((c) => c.cmd === "install_dependency").at(-1)?.args).toMatchObject({ dependency: "vmware-utility" });
   });
 
-  // Every hypervisor of every machine the core built: the VM step offers what the plan says gets it.
+  // Every hypervisor of every machine the core built: the VM step (and, for Hyper-V, its own step
+  // drawn after it) offers what the plan says gets it.
   for (const [name, report] of Object.entries(SETUP_SHAPES)) {
     it(`offers each hypervisor as the plan gets it on ${name}`, async () => {
       installTauri();
       const user = userEvent.setup();
-      render(<PlanStep step="vm" report={structuredClone(report)} />);
+      const steps: MachineStep[] = offersHyperv(report) ? ["vm", "hyperv"] : ["vm"];
+      render(<PlanSteps steps={steps} report={structuredClone(report)} />);
       for (const option of report.setup.hypervisors) {
         const status = report.vmProviders.find((p) => p.provider === option.provider);
         if (!status) throw new Error(`${option.provider} has no status`);

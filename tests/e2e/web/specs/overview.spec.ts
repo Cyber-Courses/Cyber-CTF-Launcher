@@ -5,12 +5,12 @@ import { test, expect, openApp } from "../fixtures";
 // last start, kept with the settings, src/features/labs/runs/last-run.ts) is offered again.
 
 test.describe("overview", () => {
-  test("the deploy panel names the lab deploying, its step and machine, and View opens its page", async ({ page, app }) => {
+  test("the Starting now card names the lab starting and its step, and View opens its page", async ({ page, app }) => {
     await openApp(page);
     const deploy = app.main.getByText("GOAD Light", { exact: true }).first();
     await expect(deploy).toBeVisible();
     await expect(app.main.getByText("Configure SRV02 (ansible 41/88)")).toBeVisible();
-    await expect(app.main.getByText("SRV02", { exact: true })).toBeVisible();
+    await expect(app.main.getByText("Starting now", { exact: true })).toBeVisible();
     await app.button("View").click();
     await expect(app.title).toHaveText("GOAD Light");
     await expect(app.main).toContainText("Configure SRV02 (ansible 41/88)");
@@ -32,7 +32,7 @@ test.describe("overview", () => {
 
   test("Jump back in is not shown before any lab was launched here", async ({ page, app }) => {
     await openApp(page);
-    await expect(app.main).toContainText("Running now");
+    await expect(app.main).toContainText("Active now");
     await expect(app.main.getByText("Jump back in")).toHaveCount(0);
   });
 });

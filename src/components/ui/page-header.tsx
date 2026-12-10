@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/class-names";
 
 /**
@@ -19,10 +19,16 @@ export function PageHeader({
   /** Moves the keyboard focus to the title on open (a page reached from a list that is gone). */
   focusTitle?: boolean;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Once, when the page opens: a focus on every render would take it back from the field being
+  // typed in and scroll the page up to the title each time the page's state changes.
+  useEffect(() => {
+    if (focusTitle) heading.current?.focus({ preventScroll: true });
+  }, [focusTitle]);
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
       <div className="min-w-0">
-        <h1 className="page-title outline-none" tabIndex={focusTitle ? -1 : undefined} ref={focusTitle ? (el) => el?.focus() : undefined}>
+        <h1 className="page-title outline-none" tabIndex={focusTitle ? -1 : undefined} ref={heading}>
           {title}
         </h1>
         {lead && <div className="mt-2 text-[0.875rem] text-muted-foreground">{lead}</div>}

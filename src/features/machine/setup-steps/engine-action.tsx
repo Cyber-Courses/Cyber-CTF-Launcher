@@ -1,21 +1,21 @@
 "use client";
 
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type SystemReport } from "@/lib/tauri";
 import { type Engine } from "@/features/machine/setup-steps/engines";
-import { BusyLabel, CmdRow } from "@/features/machine/setup-steps/parts";
+import { RestartForGroup } from "@/features/machine/setup-steps/restart-for-group";
+import { BusyLabel } from "@/features/machine/setup-steps/parts";
+import { GetButton, StartEngine } from "@/features/machine/setup-steps/start-engine";
 import { engineActions } from "@/features/machine/setup-steps/plan";
 import { type EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
-import { LiveHint } from "@/features/machine/install-asks";
-import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
-// What the engine step offers for the picked engine when it isn't the one in use, and the notes
-// under it while Docker isn't ready.
+// What the engine step offers for the picked engine when it isn't the one in use (its notes while
+// Docker isn't ready: engine-hints).
 
-type ActionProps = {
+export type ActionProps = {
   report: SystemReport;
   setup: MachineSetupState;
   choice: Engine;
@@ -32,8 +32,9 @@ export function EngineAction(props: ActionProps) {
   switch (action?.kind) {
     case "useEngine":
       return <SwitchEngine {...props} />;
-    case "startEngine":
     case "relogin":
+      return props.choice.id === "docker-desktop" && props.report.os === "linux" ? <RestartForKvm {...props} /> : <StartEngine {...props} />;
+    case "startEngine":
       return <StartEngine {...props} />;
     case "install":
       return <InstallEngine {...props} />;
@@ -42,6 +43,13 @@ export function EngineAction(props: ActionProps) {
     default:
       return null;
   }
+}
+
+/** Docker Desktop on Linux waits for the kvm group the account joined since its session started:
+ *  the step offers the restart instead of a start that can't work yet. */
+function RestartForKvm({ setup, choice }: ActionProps) {
+  const t = useT();
+  return <RestartForGroup setup={setup} message={t("machine.engine.reboot.kvm", { engine: choice.name })} />;
 }
 
 function SwitchEngine({ report, choice, engines, actions }: ActionProps) {
@@ -66,49 +74,6 @@ function SwitchEngine({ report, choice, engines, actions }: ActionProps) {
           {t("machine.engine.use", { engine: choice.name })}
         </BusyLabel>
       </Button>
-    </>
-  );
-}
-
-/** Starts the installed engine. Docker Desktop shows Docker's agreement at its first start, which
- *  the player accepts in its own window (nothing accepts it for them): a live hint says so while
- *  it starts, and while it waits for them. */
-function StartEngine({ choice, actions }: ActionProps) {
-  const t = useT();
-  const { starting } = actions;
-  const startError = actions.startError(choice.id);
-  const desktop = choice.id === "docker-desktop";
-  const hint = actions.waitingForAgreement(choice.id)
-    ? [t("machine.asks.now.agreementWaiting", { app: choice.name })]
-    : desktop && starting
-      ? [t("machine.engine.starting", { engine: choice.name }), t("machine.engine.startingDockerDesktop")]
-      : null;
-  return (
-    <>
-      {hint ? (
-        <div className="min-w-0 flex-1">
-          <LiveHint said={hint} />
-        </div>
-      ) : (
-        <span className="text-[0.8125rem] text-muted-foreground">
-          {startError ?? (starting ? t("machine.engine.starting", { engine: choice.name }) : t("machine.engine.notRunning", { engine: choice.name }))}
-        </span>
-      )}
-      <span className="flex shrink-0 gap-2">
-        {startError && <GetButton engine={choice} />}
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={starting}
-          onClick={() => {
-            actions.start(choice.id);
-          }}
-        >
-          <BusyLabel busy={starting} label={t("machine.engine.startingButton")}>
-            {t("machine.engine.start", { engine: choice.name })}
-          </BusyLabel>
-        </Button>
-      </span>
     </>
   );
 }
@@ -154,21 +119,6 @@ function GetEngine({ setup, choice, distribution }: ActionProps & { distribution
   );
 }
 
-function GetButton({ engine }: { engine: Engine }) {
-  const t = useT();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => {
-        openExternal(engine.url);
-      }}
-    >
-      <ExternalLink className="size-3.5" /> {t("machine.engine.get", { name: engine.name })}
-    </Button>
-  );
-}
-
 function RecheckButton({ setup }: { setup: MachineSetupState }) {
   const t = useT();
   return (
@@ -181,34 +131,5 @@ function RecheckButton({ setup }: { setup: MachineSetupState }) {
     >
       <RefreshCw className="size-3.5" /> {t("machine.engine.recheck")}
     </Button>
-  );
-}
-
-/** While Docker isn't ready: Docker Desktop's licence before it is installed, finish the
- *  installer, reboot on Windows, the Linux post-install steps. */
-export function EngineHints({ report, choice, installerOpened }: { report: SystemReport; choice: Engine; installerOpened: boolean }) {
-  const t = useT();
-  const isWin = report.os === "windows";
-  const isMac = report.os === "macos";
-  return (
-    <>
-      {choice.id === "docker-desktop" && !report.docker.installed && (
-        <p className="text-[0.75rem] text-muted-foreground">{t("machine.engine.dockerDesktopLicence")}</p>
-      )}
-      {installerOpened && (
-        <p className="text-[0.75rem] text-muted-foreground">
-          {choice.id === "docker-desktop" ? t("machine.engine.finishDockerDesktop") : t("machine.engine.finishOther", { engine: choice.name })}
-        </p>
-      )}
-      {isWin && <p className="text-[0.75rem] text-muted-foreground">{t("machine.engine.windowsReboot")}</p>}
-      {!isMac && !isWin && choice.id === "docker-engine" && (
-        <div className="space-y-2 rounded-control bg-glass shadow-[inset_0_0_0_1px_var(--border)] p-3 text-left text-[0.75rem] text-muted-foreground">
-          <p>{t("machine.engine.linuxPostInstall")}</p>
-          <CmdRow cmd="sudo usermod -aG docker $USER" />
-          <CmdRow cmd="sudo systemctl enable --now docker" />
-          <p>{t("machine.engine.linuxRelog")}</p>
-        </div>
-      )}
-    </>
   );
 }

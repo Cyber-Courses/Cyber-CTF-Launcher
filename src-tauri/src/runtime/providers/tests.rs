@@ -39,7 +39,7 @@ fn every_vagrant_provider_is_the_launchers_of_the_same_id_and_the_rest_run_throu
             assert_eq!(Provider::from(vagrant), p);
             assert_eq!(p.plugin(), vagrant.plugin(), "{p:?}");
         } else {
-            assert!(p == Provider::Proxmox || p.is_cloud(), "{p:?}");
+            assert!(matches!(p, Provider::Proxmox | Provider::XcpNg) || p.is_cloud(), "{p:?}");
             assert_eq!(p.plugin(), None, "{p:?}: not a Vagrant provider");
         }
     }
@@ -52,7 +52,7 @@ fn all_detectable_providers_exclude_clouds() {
     for p in Provider::ALL {
         assert!(!p.is_cloud(), "{p:?}");
     }
-    assert_eq!(Provider::ALL.len(), 9);
+    assert_eq!(Provider::ALL.len(), 10);
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn remote_and_cloud_classification() {
 #[test]
 fn ids_are_unique_and_round_trip_through_serde() {
     let all: Vec<Provider> = Provider::ALL.into_iter().chain(Provider::CLOUDS).collect();
-    assert_eq!(all.len(), 15, "every provider");
+    assert_eq!(all.len(), 16, "every provider");
     let mut ids: Vec<&str> = all.iter().map(|p| p.id()).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -213,4 +213,10 @@ async fn the_hypervisors_ready_are_the_vagrant_providers_detected_available_and_
     let esxi = status(Provider::VmwareEsxi).await.expect("offered everywhere");
     assert!(esxi.remote && !esxi.available, "{esxi:?}");
     assert_eq!(status(Provider::Proxmox).await, None, "not a Vagrant provider");
+}
+
+#[test]
+fn libvirt_vmware_and_parallels_networks_are_the_computers() {
+    let sharing: Vec<Provider> = Provider::ALL.into_iter().filter(|p| p.networks_are_the_computers()).collect();
+    assert_eq!(sharing, [Provider::VmwareDesktop, Provider::Parallels, Provider::Libvirt]);
 }

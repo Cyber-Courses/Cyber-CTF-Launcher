@@ -1,17 +1,22 @@
 "use client";
 
-import { AppWindow, Crosshair, Monitor, Play, Square, Terminal } from "lucide-react";
+import { AppWindow, Crosshair, Monitor, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LogConsole } from "@/components/ui/log-console";
 import { CopyValue } from "@/components/ui/copy-value";
 import { KeyValue, Panel, PanelHeader } from "@/components/ui/panel";
 import { StatusDot } from "@/components/ui/status-pill";
 import { Spinner } from "@/components/ui/spinner";
+import { BoxControls } from "@/features/labs/attack-box-controls";
 import { PasswordValue } from "@/features/labs/password-value";
 import type { AttackBox } from "@/features/labs/use-attack-box";
 import { useT } from "@/lib/i18n";
 import type { SignIn } from "@/lib/tauri";
 import { isFailedLine } from "@/lib/log-marks";
+
+/** The box's hypervisor's own app this computer has ("VirtualBox"), once the box runs: what
+ *  opens the box in it, and whether it is opening. */
+export type NativeWay = { app: string; open: () => void; opening: boolean };
 
 /** The attack box card in the lab page's side rail. The box is one more machine of the lab,
  *  wherever it runs (`host`: the server or cloud account of a remote lab): a Kali VM among a VM
@@ -23,8 +28,7 @@ export function AttackBoxPanel({
   onShell,
   shellReady,
   onScreen,
-  nativeApp,
-  onNative,
+  native = null,
 }: {
   box: AttackBox;
   running: boolean;
@@ -33,14 +37,13 @@ export function AttackBoxPanel({
   shellReady?: boolean;
   /** Opens the box's screen (its graphical console), when it has one that opens now. */
   onScreen?: () => void;
-  /** The box's hypervisor's own app this computer has ("VirtualBox"), once the box runs. */
-  nativeApp?: string | null;
-  /** Opens the box in that app. */
-  onNative?: () => void;
+  native?: NativeWay | null;
 }) {
   const t = useT();
   const { status, busy, log, name, vm, signIn } = box;
-  const tone = status?.running ? "ok" : busy ? "warn" : "muted";
+  const up = !!status?.running;
+  const tone = up ? "ok" : busy ? "warn" : "muted";
+  const hasWays = (!!shellReady && !!onShell) || !!onScreen || !!native;
   return (
     <Panel>
       <PanelHeader
@@ -48,6 +51,7 @@ export function AttackBoxPanel({
           <>
             <StatusDot tone={tone} pulse={busy} />
             {vm ? t("labs.attackBox.attackVm") : t("labs.attackBox.attackBox")}
+            {up && <span className="text-[0.75rem] font-normal text-muted-foreground">{t("labs.attackBox.running")}</span>}
           </>
         }
         action={
@@ -56,27 +60,47 @@ export function AttackBoxPanel({
           </span>
         }
       />
-      <KeyValue k={t("labs.attackBox.status")}>
-        <BoxState running={running} host={host} up={!!status?.running} busy={busy} />
-      </KeyValue>
-      {status?.running && status.ip && (
-        <KeyValue k={t("labs.attackBox.address")}>
-          <CopyValue text={status.ip} />
-        </KeyValue>
+      {/* Once it runs (and the lab's start is done), the ways in come first: the card's point. */}
+      {up && running && hasWays && (
+        <div className="space-y-2 p-4">
+          <WaysIn onShell={shellReady ? onShell : undefined} onScreen={onScreen} native={native} />
+        </div>
       )}
-      {status?.running && signIn && <Credentials signIn={signIn} />}
+      <BoxFacts box={box} running={running} host={host} />
       <div className="space-y-3 border-t border-border p-4">
-        <p className="text-[0.75rem] leading-relaxed text-muted-foreground">{t(vm ? "labs.attackBox.vmHint" : "labs.attackBox.containerHint")}</p>
-        {status?.running && signIn && (
-          <p className="text-[0.75rem] leading-relaxed text-muted-foreground">{t("labs.attackBox.credentialsHint", { user: signIn.user })}</p>
-        )}
-        <WaysIn onShell={shellReady ? onShell : undefined} onScreen={onScreen} nativeApp={nativeApp ?? null} onNative={onNative} />
+        {/* What the box is, until it runs; then only what its password is for. */}
+        <p className="text-[0.75rem] leading-relaxed text-muted-foreground">
+          {up && signIn ? t("labs.attackBox.credentialsHint", { user: signIn.user }) : t(vm ? "labs.attackBox.vmHint" : "labs.attackBox.containerHint")}
+        </p>
         {running && <BoxControls box={box} />}
         {(busy || log.some(isFailedLine)) && log.length > 0 && (
           <LogConsole lines={log} running={busy} title={vm ? t("labs.attackBox.attackVm") : t("labs.attackBox.attackBox")} />
         )}
       </div>
     </Panel>
+  );
+}
+
+/** The box's rows: its state in words until it runs (the header says it then), and for a box on
+ *  a server or cloud account (which one); then its address and how to sign in. */
+function BoxFacts({ box, running, host }: { box: AttackBox; running: boolean; host: string | null }) {
+  const t = useT();
+  const { status, busy, signIn } = box;
+  const up = !!status?.running;
+  return (
+    <>
+      {(!up || host) && (
+        <KeyValue k={t("labs.attackBox.status")}>
+          <BoxState running={running} host={host} up={up} busy={busy} />
+        </KeyValue>
+      )}
+      {up && status.ip && (
+        <KeyValue k={t("labs.attackBox.address")}>
+          <CopyValue text={status.ip} />
+        </KeyValue>
+      )}
+      {up && signIn && <Credentials signIn={signIn} />}
+    </>
   );
 }
 
@@ -95,12 +119,12 @@ function Credentials({ signIn }: { signIn: SignIn }) {
 }
 
 /** The box's ways in: its shell, its screen when it has one, and its hypervisor's own app. */
-function WaysIn({ onShell, onScreen, nativeApp, onNative }: { onShell?: () => void; onScreen?: () => void; nativeApp: string | null; onNative?: () => void }) {
+function WaysIn({ onShell, onScreen, native }: { onShell?: () => void; onScreen?: () => void; native: NativeWay | null }) {
   const t = useT();
   return (
     <>
       {onShell && (
-        <Button variant="primary" size="sm" className="w-full" onClick={onShell}>
+        <Button variant="primary" size="sm" className="w-full" data-tour="attack-shell" onClick={onShell}>
           <Terminal className="size-3.5" /> {t("labs.attackBox.openShell")}
         </Button>
       )}
@@ -109,9 +133,18 @@ function WaysIn({ onShell, onScreen, nativeApp, onNative }: { onShell?: () => vo
           <Monitor className="size-3.5" /> {t("labs.attackBox.openScreen")}
         </Button>
       )}
-      {nativeApp && onNative && (
-        <Button variant="ghost" size="sm" className="w-full" onClick={onNative}>
-          <AppWindow className="size-3.5" /> {t("labs.attackBox.openNative", { app: nativeApp })}
+      {/* The app's own button beside the built-in screen; where only the app shows it, the Screen
+          button opens it. */}
+      {native && !onScreen && (
+        <Button variant="outline" size="sm" className="w-full" disabled={native.opening} onClick={native.open}>
+          {native.opening ? <Spinner className="size-3.5" /> : <Monitor className="size-3.5" />}{" "}
+          {native.opening ? t("labs.screens.opening") : t("labs.attackBox.openScreen")}
+        </Button>
+      )}
+      {native && onScreen && (
+        <Button variant="ghost" size="sm" className="w-full" disabled={native.opening} onClick={native.open}>
+          {native.opening ? <Spinner className="size-3.5" /> : <AppWindow className="size-3.5" />}{" "}
+          {native.opening ? t("labs.screens.openingNative", { app: native.app }) : t("labs.attackBox.openNative", { app: native.app })}
         </Button>
       )}
     </>
@@ -135,64 +168,4 @@ function BoxState({ running, host, up, busy }: { running: boolean; host: string 
       </span>
     );
   return <span className="text-muted-foreground">{running ? t("labs.attackBox.notStarted") : t("labs.attackBox.startsWithLab")}</span>;
-}
-
-/** Start or stop the box by hand, picking which lab network it joins when the backend offers
- *  more than one (none where the lab declares the player's seat), its default until picked. A box
- *  in the lab but stopped (`added`, not running) is started where it is, or taken out: never
- *  added a second time. */
-function BoxControls({ box }: { box: AttackBox }) {
-  const t = useT();
-  const { status, busy, networks, network, defaultNetwork, setNetwork } = box;
-  const added = !!status?.added || !!status?.running;
-  const choosing = !added && networks.length > 1;
-  return (
-    <div className="space-y-2">
-      {choosing && (
-        <label className="block space-y-1">
-          <span className="text-[0.6875rem] text-faint">{t("labs.attackBox.network")}</span>
-          <select
-            className="w-full rounded-md border border-border bg-background px-2 py-1 text-[0.75rem]"
-            value={network ?? defaultNetwork}
-            onChange={(e) => {
-              setNetwork(e.target.value);
-            }}
-            disabled={busy}
-          >
-            {networks.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {!status?.running && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={() => {
-            void box.start();
-          }}
-          disabled={busy}
-        >
-          {busy ? <Spinner className="size-3.5" /> : <Play className="size-3.5" />} {t("labs.attackBox.start")}
-        </Button>
-      )}
-      {added && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={() => {
-            void box.stop();
-          }}
-          disabled={busy}
-        >
-          <Square className="size-3.5" /> {busy ? t("labs.attackBox.working") : t("labs.attackBox.stop")}
-        </Button>
-      )}
-    </div>
-  );
 }

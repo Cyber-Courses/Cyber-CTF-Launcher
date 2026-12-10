@@ -18,17 +18,16 @@ test.describe("remove lab", () => {
   test("an imported lab is removed once asked, and the list no longer has it", async ({ page, app, labs }) => {
     await openApp(page, "&imported");
     await openImported(app, labs);
-    await expect(app.main.getByText("On this computer")).toBeVisible();
-    await expect(app.button("Remove lab")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
 
     // Cancel keeps it.
     let asked = answerConfirm(page, false);
-    await app.button("Remove lab").click();
+    await app.button("Delete").click();
     expect(await asked).toContain("Remove Supplier portal from this computer?");
     await expect(app.title).toHaveText("Supplier portal");
 
     asked = answerConfirm(page, true);
-    await app.button("Remove lab").click();
+    await app.button("Delete").click();
     const question = await asked;
     expect(question).toContain("Cyber CTF deletes its copy of the lab");
     expect(question).toContain("The folder you imported it from is kept as it is.");
@@ -41,29 +40,19 @@ test.describe("remove lab", () => {
     await expect(app.main.getByRole("button", { name: "Open Supplier portal, imported from a folder" })).toHaveCount(0);
   });
 
-  test("a running lab can't be removed until it is stopped", async ({ page, app, labs }) => {
+  test("deleting a running lab takes its machines, then its files", async ({ page, app, labs }) => {
     await openApp(page, "&deploying=none");
     await app.nav("Labs").click();
     await labs.open("Invoice portal API").click();
     await expect(app.title).toHaveText("Invoice portal API");
     await expect(app.main).toContainText("Running");
-    await expect(app.button("Remove lab")).toBeDisabled();
-    await app.button("Remove lab").hover({ force: true });
-    await expect(app.main.getByRole("tooltip").filter({ hasText: "Stop the lab first" })).toBeVisible();
 
-    // Stopped, it can go.
+    // One Delete, one question: the machines go, then the lab's files, with nothing more asked.
     const stop = answerConfirm(page, true);
-    await app.main.getByRole("button", { name: "Stop & remove" }).click();
-    await stop;
+    await app.main.getByRole("button", { name: "Delete" }).click();
+    expect(await stop).toContain("Remove Invoice portal API?");
     await expect(app.main).toContainText("Not started");
-    await expect(app.button("Remove lab")).toBeEnabled();
-    const asked = answerConfirm(page, true);
-    await app.button("Remove lab").click();
-    const question = await asked;
-    expect(question).toContain("Remove Invoice portal API from this computer?");
-    expect(question).toContain("Your progress stays in your Cyber CTF account");
-    await expect(app.toasts).toContainText("Invoice portal API removed");
-    await expect(labs.search).toBeVisible();
+    await expect(app.main.getByRole("button", { name: "Delete" })).toHaveCount(0);
   });
 
   test("a removal that leaves files behind says which", async ({ page, app, labs }) => {
@@ -71,7 +60,7 @@ test.describe("remove lab", () => {
     await openImported(app, labs);
     // The question, then a second dialog, which stays until read: what stayed, and why.
     const question = answerConfirm(page, true);
-    await app.button("Remove lab").click();
+    await app.button("Delete").click();
     expect(await question).toContain("Remove Supplier portal from this computer?");
     const warning = await answerConfirm(page, true);
     expect(warning).toContain("Supplier portal removed, but some files stayed");

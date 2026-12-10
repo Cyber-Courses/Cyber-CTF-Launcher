@@ -53,7 +53,7 @@ describe("HomeScreen", () => {
     await flush(50);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Ada");
     expect(screen.getByRole("heading", { level: 1 }).textContent).not.toContain("Amette");
-    expect(document.body.textContent).toMatch(/1 lab running/);
+    expect(document.body.textContent).toMatch(/1 lab active/);
     // Its 7 containers (the dev mock's wide lab), from the lab's own status.
     expect(document.body.textContent).toContain("7 containers");
     // Nothing deploying: the machine summary instead.
@@ -192,7 +192,7 @@ describe("HomeScreen", () => {
 describe("DeployPanel", () => {
   const labs = [lab("lab-goad", "goad-light", "GOAD Light"), lab("lab-sqli", "blind", "Blind orders")];
 
-  it("names the one lab deploying, its step and machine, with a link to it", async () => {
+  it("lists the one lab with an operation, its step and what it is doing, with a link to it", async () => {
     const onOpen = vi.fn();
     const user = userEvent.setup();
     render(
@@ -208,7 +208,9 @@ describe("DeployPanel", () => {
     // The operation as the sidebar says it; the machine keeps its own case (it was "srv02").
     expect(screen.getByText("Provisioning SRV02…")).toBeTruthy();
     expect(screen.getByText("TASK [users]")).toBeTruthy();
-    expect(screen.getByText("SRV02")).toBeTruthy();
+    // A provision isn't a start: the card says so.
+    expect(screen.getByText("In progress")).toBeTruthy();
+    expect(screen.getByText("1 lab")).toBeTruthy();
     const views = screen.getAllByRole("button", { name: /view/i });
     expect(views).toHaveLength(1);
     await user.click(views[0]);
@@ -241,6 +243,7 @@ describe("DeployPanel", () => {
 
   it("names a lone deploy of an unknown lab by its id made readable, without a link", () => {
     render(<DeployPanel ops={[{ labId: "lab-goad-light", op: "launch", machine: null, deploying: true, step: null }]} labs={labs} onOpen={vi.fn()} />);
+    expect(screen.getByText("Starting now")).toBeTruthy();
     expect(screen.getByText("Goad Light")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /view/i })).toBeNull();
   });

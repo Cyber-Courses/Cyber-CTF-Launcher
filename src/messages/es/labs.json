@@ -16,7 +16,8 @@
     "notStarted": "Sin iniciar",
     "solved": "Resuelto",
     "working": "Trabajando",
-    "failed": "No se pudo iniciar"
+    "failed": "No se pudo iniciar",
+    "unknown": "Estado desconocido"
   },
   "places": {
     "container": "Contenedor en esta máquina",
@@ -50,7 +51,6 @@
   "readiness": {
     "needsEngine": "Necesita un motor de contenedores",
     "dockerPermission": "Docker necesita permisos (ver Máquina)",
-    "startEngine": "Inicia tu motor de contenedores",
     "needsServer": "Necesita un servidor donde ejecutarse",
     "needsHypervisor": "Necesita {names} o un servidor",
     "or": "{rest} o {last}",
@@ -72,7 +72,7 @@
     "thisMachine": "Esta máquina",
     "running": "En ejecución",
     "engineStopped": "Motor detenido",
-    "engineStoppedHint": "Inicia tu motor de contenedores (página Máquina)",
+    "engineStoppedHint": "Iniciar lo inicia primero y después el laboratorio",
     "ready": "Listo",
     "pickHypervisor": "¿Qué hipervisor?",
     "perMachineVmHint": "Las recetas de VM del laboratorio: sus máquinas como máquinas virtuales, no contenedores",
@@ -101,6 +101,12 @@
     "default": "Los puertos por defecto del lab",
     "defaultHint": "Cada servicio en su propio puerto, como CTFd en :8000.",
     "defaultWarning": "Puede que otra app ya ocupe un puerto; entonces el inicio se detiene e indica qué lo ocupa."
+  },
+  "hypervisorAsk": {
+    "question": "¿En qué hipervisor debe ejecutarse {title}?",
+    "where": "Sus VM se inician en esta máquina.",
+    "remember": "Usar este para todos los labs de VM",
+    "list": "Hipervisores listos"
   },
   "deploy": {
     "ops": {
@@ -150,7 +156,9 @@
     "ready": "Listo",
     "preparingEllipsis": "Preparando…",
     "showLog": "Mostrar log completo",
-    "hideLog": "Ocultar log completo"
+    "hideLog": "Ocultar log completo",
+    "showSteps": "Mostrar los pasos del despliegue",
+    "hideSteps": "Ocultar los pasos del despliegue"
   },
   "row": {
     "open": "Abrir {title}",
@@ -161,7 +169,7 @@
     "canRunOn": "Puede ejecutarse en: {where}",
     "notAvailable": "No disponible: {where}",
     "openButton": "Abrir",
-    "stop": "Detener",
+    "stop": "Eliminar",
     "paused": "en pausa",
     "shutDown": "apagado",
     "resumeHint": "Recupéralo tal como estaba",
@@ -176,6 +184,7 @@
     "remove": "Eliminar",
     "removeBody": "Se borran sus máquinas y tu máquina de ataque, con todo lo modificado o guardado en ellas. El próximo inicio reconstruye el lab desde cero.",
     "removeKeep": " Para conservarlas, abre el lab y apágalo.",
+    "removeKeepPause": " Para conservarlas, abre el lab y páusalo.",
     "connect": "Conectar",
     "connectHint": "{setup}: conecta una",
     "connectFailed": "No se pudo abrir la configuración de la cuenta en la nube",
@@ -208,7 +217,7 @@
     "emptyDescription": "Los labs publicados aparecerán aquí, listos para ejecutarse en esta máquina.",
     "noMatchTitle": "Ningún lab coincide",
     "noMatchDescription": "Nada coincide con estos filtros. Prueba otra búsqueda o quita un filtro.",
-    "runningNow": "En ejecución",
+    "runningNow": "Activos ahora",
     "labCount": {
       "one": "{count} lab",
       "other": "{count} labs"
@@ -259,7 +268,10 @@
   },
   "detail": {
     "systemRequirements": "Necesita",
-    "requirementsSummary": "{cpu} vCPU · {ram} GB de RAM · {disk} GB de disco",
+    "reqCpu": "vCPU",
+    "reqRam": "RAM",
+    "reqDisk": "Disco",
+    "reqGb": "{n} GB",
     "yourServer": "tu servidor",
     "serverWith": "{name} · {kind}",
     "cloudWith": "{cloud} · {region}",
@@ -283,7 +295,10 @@
     "shutDown": "Apagar",
     "removeHint": "Elimina las máquinas; el próximo inicio reconstruye el lab desde cero",
     "stopping": "Deteniendo…",
-    "stopRemove": "Detener y eliminar",
+    "stopRemove": "Eliminar",
+    "cancelStart": "Cancelar inicio",
+    "cancelStartTitle": "¿Cancelar este inicio?",
+    "cancelStartBody": "Se elimina lo que se ha preparado hasta ahora. Iniciar el laboratorio de nuevo empieza desde cero.",
     "resumeHint": "Recupera el lab tal como estaba",
     "resuming": "Reanudando…",
     "resume": "Reanudar",
@@ -295,6 +310,8 @@
     "noRuntime": "Aún no hay entorno para este lab",
     "signInHint": "Inicia sesión para iniciar labs",
     "startLab": "Iniciar lab",
+    "engineStarting": "Iniciando {engine}…",
+    "setUpEngine": "Configurar un motor de contenedores",
     "cancel": "Cancelar",
     "start": "Iniciar",
     "localNoteContainers": "En tu sistema, como contenedores",
@@ -306,6 +323,7 @@
     "pausedNote": "El lab está en pausa con su estado guardado. Reanúdalo para seguir donde lo dejaste.",
     "shutDownNote": "El lab está apagado; sus máquinas conservan su estado. Reanúdalo para volver a arrancarlas.",
     "readingRemote": "Leyendo las máquinas del lab desde su host…",
+    "unknownNote": "Ahora mismo no se puede saber si el lab está en marcha: sus máquinas aparecerán en cuanto se pueda.",
     "startToSee": "Inicia el lab para ver sus máquinas y su red.",
     "observers": "Observadores",
     "objective": "Objetivo",
@@ -315,6 +333,7 @@
     "placesUnread": "No se pudo leer dónde puede ejecutarse este lab ({why}).",
     "notAvailable": "No disponible para este lab",
     "na": "n/d",
+    "startingHere": "iniciando aquí",
     "installHypervisor": "Instala un hipervisor",
     "connectServer": "Conecta un servidor",
     "connectAccount": "Conecta una cuenta",
@@ -327,7 +346,6 @@
     "address": "Dirección",
     "signIn": "Inicio de sesión",
     "insideLab": "Dentro del lab",
-    "onHost": "En {where}",
     "setup": "Configuración",
     "setupDescription": "Vuelve a ejecutar la configuración del lab en sus máquinas, conservándolas tal como están. Úsalo cuando una máquina no terminó su configuración.",
     "provisionTarget": "Máquina a configurar de nuevo",
@@ -340,6 +358,7 @@
     "remove": "Eliminar",
     "removeBody": "Se borran sus máquinas y tu máquina de ataque, con todo lo modificado o guardado en ellas. El próximo inicio reconstruye el lab desde cero.",
     "removeKeep": " Para conservarlas, apaga el lab en su lugar.",
+    "removeKeepPause": " Para conservarlas, pausa el lab en su lugar.",
     "cloudServices": "servicios en la nube",
     "cloudServicesTitle": "Servicios en la nube",
     "cloudServicesUnsupported": "Este lab ejecuta sus propios servicios en la nube, que esta versión de Cyber CTF no ejecuta.",
@@ -349,7 +368,8 @@
     "estimatedCost": "Coste estimado",
     "removeBodyCloud": "Sus servicios en la nube se destruyen en tu cuenta, lo que pone fin a su coste. El próximo inicio los vuelve a crear desde cero.",
     "retry": "Reintentar",
-    "retryRandomPorts": "Reintentar con puertos aleatorios"
+    "retryRandomPorts": "Reintentar con puertos aleatorios",
+    "openService": "Abrir {what} en tu navegador"
   },
   "cloud": {
     "hourly": "unos {usd} por hora",
@@ -379,6 +399,7 @@
   },
   "objectives": {
     "title": "Objetivos",
+    "titleOne": "Objetivo",
     "count": {
       "one": "{count} objetivo",
       "other": "{count} objetivos"
@@ -409,7 +430,8 @@
     "step": "Paso {n}",
     "hint": "Pista {n}",
     "revealHint": "Mostrar pista {n} de {total}",
-    "unread": "No se pudieron leer los objetivos ({why})."
+    "unread": "No se pudieron leer los objetivos ({why}).",
+    "finalAnswer": "La flag"
   },
   "reapFailed": {
     "title": "La parada automática no pudo destruir {title}",
@@ -463,25 +485,26 @@
     "open": "Pantalla",
     "openOf": "Abrir la pantalla de {machine}",
     "openNative": "Abrir en {app}",
+    "opening": "Abriendo…",
+    "openingNative": "Abriendo en {app}…",
     "openNativeOf": "Abrir {machine} en {app}",
     "none": "Sin pantalla: {why}",
     "notRunning": "Su pantalla se abre cuando está en marcha.",
     "busy": "Se está preparando: su pantalla se abre cuando termine.",
     "unavailable": "Sin pantalla por ahora: {why}",
     "vnc": "Su pantalla, en una ventana",
-    "rdp": "Su Escritorio remoto, en tu aplicación de Escritorio remoto"
+    "rdp": "Su Escritorio remoto, en tu aplicación de Escritorio remoto",
+    "browserWarnsTitle": "Tu navegador mostrará una advertencia sobre {server}",
+    "browserWarnsBody": "{server} usa un certificado autofirmado, en el que Cyber CTF confía por la huella que confirmaste. Tu navegador no lo conoce y avisa antes de abrir la página. Continúa solo si el navegador muestra esta misma huella SHA-256 (en Firefox: Avanzado y luego Ver certificado). Después, inicia sesión en Proxmox VE.",
+    "fingerprint": "Huella SHA-256",
+    "browserWarnsOpen": "Abrir en el navegador"
   },
   "uninstall": {
-    "title": "En este equipo",
-    "noteImported": "Cyber CTF ejecuta este lab desde su propia copia, hecha al importarlo. Quitar el lab borra esa copia; la carpeta desde la que lo importaste se conserva.",
-    "noteCatalogue": "Cyber CTF guarda aquí los archivos de este lab desde su primer inicio. Quitar el lab libera ese espacio; el próximo inicio lo vuelve a descargar.",
-    "button": "Quitar lab",
+    "button": "Eliminar",
     "removing": "Quitando…",
-    "stopFirst": "Detén el lab primero",
     "confirmTitle": "¿Quitar {title} de este equipo?",
     "confirmBodyImported": "Cyber CTF borra su copia del lab y todo lo que guarda de él aquí: sus registros de ejecución, archivos generados y registros de despliegue. La carpeta desde la que lo importaste queda tal cual.",
-    "confirmBodyCatalogue": "Cyber CTF borra los archivos descargados del lab y todo lo que guarda de él aquí: sus registros de ejecución, archivos generados y registros de despliegue. Tu progreso sigue en tu cuenta de Cyber CTF, y el próximo inicio vuelve a descargar el lab.",
-    "confirm": "Quitar lab",
+    "confirm": "Eliminar",
     "removed": "{title} quitado",
     "removedImported": "La carpeta desde la que lo importaste no se ha tocado.",
     "partialTitle": "{title} quitado, pero quedaron algunos archivos",

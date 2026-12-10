@@ -154,15 +154,21 @@ const NavItem = memo(function NavItem({
   );
 });
 
-/** The same entry: its lab and what it is doing (a new object on each list rebuild). */
-const sameActiveLab = (a: { lab: ActiveLab; onNavigate: unknown }, b: { lab: ActiveLab; onNavigate: unknown }) =>
-  a.onNavigate === b.onNavigate &&
-  a.lab.id === b.lab.id &&
-  a.lab.slug === b.lab.slug &&
-  a.lab.title === b.lab.title &&
-  a.lab.op?.op === b.lab.op?.op &&
-  a.lab.op?.machine === b.lab.op?.machine &&
-  a.lab.op?.step === b.lab.op?.step;
+type ActiveLabProps = { lab: ActiveLab; onNavigate: unknown };
+
+/** The same entry (its lab is a new object on each list rebuild): every field of its lab the same,
+ *  a field added later included, its operation by what the entry shows of it. */
+function sameActiveLab({ lab: { op: opA, ...a }, onNavigate: navA }: ActiveLabProps, { lab: { op: opB, ...b }, onNavigate: navB }: ActiveLabProps) {
+  const keys = Object.keys(a) as (keyof typeof a)[];
+  return (
+    navA === navB &&
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.is(a[k], b[k])) &&
+    opA?.op === opB?.op &&
+    opA?.machine === opB?.machine &&
+    opA?.step === opB?.step
+  );
+}
 
 /** How often the step line may change: a pull's progress changes many times a second. */
 const STEP_EVERY_MS = 1000;
@@ -195,7 +201,7 @@ const ActiveLabItem = memo(function ActiveLabItem({ lab, onNavigate }: { lab: Ac
       }}
       className="flex w-full items-start gap-2.5 rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-glass"
     >
-      <StatusDot tone={op ? "warn" : "ok"} pulse={!!op} className="mt-[0.4rem]" />
+      <StatusDot tone={op || lab.runs === "unknown" ? "warn" : "ok"} pulse={!!op} className="mt-[0.4rem]" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.8125rem] text-foreground">{lab.title}</span>
         {op ? (
@@ -204,7 +210,9 @@ const ActiveLabItem = memo(function ActiveLabItem({ lab, onNavigate }: { lab: Ac
             {op.step && <StepLine step={op.step} />}
           </>
         ) : (
-          <span className="block truncate font-mono text-[0.625rem] text-faint">{t("shell.sidebar.labRunning")}</span>
+          <span className="block truncate font-mono text-[0.625rem] text-faint">
+            {t(lab.runs === "unknown" ? "shell.sidebar.labStatusUnknown" : "shell.sidebar.labRunning")}
+          </span>
         )}
       </span>
     </button>

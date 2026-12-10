@@ -12,8 +12,8 @@ use crate::AppHandle;
 use crate::app::operations;
 use crate::error::{Error, Result};
 use crate::labs::{self, LaunchRequest};
-use crate::platform::AppDirs;
 use crate::platform::config::GitHub;
+use crate::platform::{AppDirs, off_runtime};
 use crate::run_service::{self, AttachPick, OperationId, Request};
 use crate::runtime::attack_box::AttackStatus;
 use crate::runtime::paths::{installed_lab_dir, lab_dir};
@@ -324,12 +324,29 @@ pub async fn attack_box_status(app: AppHandle, id: String, runtime: Runtime) -> 
 pub(crate) async fn box_status_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<AttackStatus> {
     Box::pin(async move {
         let dir = lab_dir(dirs, id)?;
-        match attack_box::locate(dirs, &dir, id, runtime).await? {
-            Some(placed) => placed.status().await,
-            None => Ok(AttackStatus::default()),
+        if let Some(placed) = attack_box::locate(dirs, &dir, id, runtime).await? {
+            return placed.status().await;
         }
+        // No run to read it from (none yet, or a start that failed): the box the lab would get
+        // where it was last started.
+        let at = dirs.clone();
+        let last = off_runtime(move || crate::settings::settings_get(&at)).await.ok().and_then(|s| s.last_places.get(id).cloned());
+        Ok(AttackStatus { vm: box_is_vm(runtime, last.as_ref()), ..AttackStatus::default() })
     })
     .await
+}
+
+/// Whether a lab (declared `runtime`) started at `last` gets a Kali VM as its box rather than a
+/// container: wherever its machines are VMs. A VM lab's always are; a container lab's are on a
+/// local hypervisor, on a server (Proxmox runs every lab's machines as VMs) and in a cloud
+/// account's one-VM-per-machine form.
+fn box_is_vm(runtime: Runtime, last: Option<&Placement>) -> bool {
+    runtime == Runtime::Vm
+        || match last {
+            None | Some(Placement::Docker { .. }) => false,
+            Some(Placement::Vms { .. } | Placement::Server { .. }) => true,
+            Some(Placement::Cloud { per_machine, .. }) => *per_machine,
+        }
 }
 
 /// Adds the attack box to the running lab as a machine of it, on the network the learner picked
@@ -371,7 +388,7 @@ pub async fn lab_attack_shell(app: AppHandle, id: String, runtime: Runtime) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{AttachPick, LabSource, check_image, valid_machine_name};
+    use super::{AttachPick, LabSource, box_is_vm, check_image, valid_machine_name};
     use super::{
         attack_box_attach, attack_box_detach, attack_box_sign_in, attack_box_status, imported_labs, lab_attack_shell, lab_check, lab_installed, lab_launch,
         lab_launch_local, lab_park, lab_placement, lab_provision, lab_remove, lab_resume, lab_run_options, lab_status, lab_stop, lab_tools,
@@ -499,9 +516,10 @@ mod tests {
         // Picked: as picked.
         let random = placement::Choice { default_ports: Some(false), ..placement::Choice::default() };
         assert_eq!(place(random).await.unwrap(), Placement::Docker { engine: None, default_ports: false });
-        // A server picked for containers: refused, never moved elsewhere.
+        // A server picked that Isoloom can't run this lab on (an app machine has no VM form on
+        // Proxmox): refused in its words, never moved elsewhere.
         let on_pve = placement::Choice { host: Some("pve".into()), ..placement::Choice::default() };
-        assert_eq!(place(on_pve).await.unwrap_err().to_string(), crate::runtime::launch::CONTAINERS_NOT_ON_SERVERS);
+        assert_eq!(place(on_pve).await.unwrap_err().to_string(), "This lab doesn't run as Proxmox.");
     }
 
     #[tokio::test]
@@ -530,7 +548,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_cloud_lab_has_its_attack_box_in_both_forms_with_its_accounts_place() {
+    async fn a_lab_on_a_cloud_account_or_esxi_host_has_its_attack_box_with_its_place() {
         use crate::runtime::test_support::record_run;
         let t = TestApp::new();
         let _tools = no_tools();
@@ -550,6 +568,15 @@ mod tests {
         // One VM per machine (cloud-vm): a Kali VM among the lab's.
         record_run(t.data(), "srv", Some(&aws1), "cloud-vm/aws", "ready");
         assert_eq!(placed(Runtime::Docker).await, ("aws1".into(), crate::runtime::lab::Target::CloudVm, true));
+        // On an ESXi host, a Kali VM among the lab's, through Vagrant there. Regression: the
+        // launcher refused it ("no attack box the launcher can reach"), though the runner updates
+        // an ESXi run like any other.
+        crate::runtime::server::secrets::use_test_file(t.data().join("secrets.json"));
+        crate::runtime::server::secrets::set_secret("esx", "pw").unwrap();
+        record_run(t.data(), "srv", Some(&t.host("esx", "vmware_esxi", serde_json::json!({}))), "vagrant", "ready");
+        let esxi = crate::runtime::attack_box::locate(&t.dirs(), &dir, "srv", Runtime::Vm).await.unwrap().expect("a box");
+        assert!(esxi.host.on_esxi());
+        assert_eq!((esxi.target, esxi.vm), (crate::runtime::lab::Target::Vagrant, true));
     }
 
     #[tokio::test]
@@ -656,19 +683,12 @@ mod tests {
 
     #[tokio::test]
     async fn the_attack_box_sign_in_is_the_kept_password_of_the_box_and_none_without_one() {
-        use crate::runtime::attack_box::{self, Cpu, Inside, Kind, PLAYER};
+        use crate::runtime::attack_box::{self, Kind, PLAYER};
         let t = TestApp::new();
         let dir = t.lab("web", &[("isoloom.yml", SPEC)]);
         let sign_in = || attack_box_sign_in(t.handle().clone(), "web".into());
         assert_eq!(sign_in().await.unwrap(), None, "no box");
-        attack_box::add(
-            &dir,
-            Kind::Container { image: "kalilinux/kali-rolling" },
-            Cpu::Lab,
-            None,
-            Inside { scripts: &attack_box::test_scripts(), shared: None },
-        )
-        .unwrap();
+        attack_box::add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, None);
         let got = sign_in().await.unwrap().expect("the box's sign-in");
         assert_eq!(got.user, PLAYER);
         assert_eq!(got.password.len(), 23);
@@ -777,5 +797,17 @@ mod tests {
         }
         assert_eq!(ipc.invoke("imported_labs", json!({})).unwrap(), json!([]));
         assert!(ipc.invoke("run_events", json!({})).unwrap().is_array());
+    }
+
+    #[test]
+    fn a_box_not_yet_in_a_run_is_a_vm_wherever_the_labs_machines_are_vms() {
+        let server = Placement::Server { host: "pve".into() };
+        let local = Placement::Docker { engine: None, default_ports: false };
+        let cloud = |per_machine| Placement::Cloud { account: "aws".into(), per_machine };
+        // A container lab last started on Proxmox: its machines, and so its box, are VMs.
+        assert!(box_is_vm(Runtime::Docker, Some(&server)));
+        assert!(box_is_vm(Runtime::Docker, Some(&cloud(true))) && !box_is_vm(Runtime::Docker, Some(&cloud(false))));
+        assert!(!box_is_vm(Runtime::Docker, Some(&local)) && !box_is_vm(Runtime::Docker, None));
+        assert!(box_is_vm(Runtime::Vm, None) && box_is_vm(Runtime::Vm, Some(&local)));
     }
 }

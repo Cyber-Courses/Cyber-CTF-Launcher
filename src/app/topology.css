@@ -62,14 +62,36 @@
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
   background-color: var(--surface);
 }
-/* A lab wider than the card scrolls sideways; the canvas is its full drawn width. Its scrollbar
-   is drawn stronger than the app's quiet ones, so the overflow reads at a glance. */
+/* A lab wider than the card scrolls sideways; the canvas is its full drawn width. Its scrollbar is
+   a slim rounded thumb on no track, in the surface's own greys, a step stronger on hover: the
+   system's thick grey bar crossed the diagram under the port tabs. (Chromium ignores the
+   ::-webkit-scrollbar rules once `scrollbar-color` is set, so only these draw it.) */
 .topology-scroll {
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
-  scrollbar-color: var(--muted-foreground) transparent;
+  /* Undo the app's standard scrollbar properties (globals.css), which would void the rules below. */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.topology-scroll::-webkit-scrollbar {
+  height: 0.375rem;
+  background: transparent;
+}
+.topology-scroll::-webkit-scrollbar-track {
+  margin: 0 1rem;
+  background: transparent;
+}
+.topology-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+}
+.topology-scroll:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+}
+.topology-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }
 /* The header's view controls for a wide lab (fit-width.tsx): "Scroll for more →", Fit to width. */
 .diagram-tools {
@@ -405,6 +427,66 @@
   background: var(--faint);
   box-shadow: none;
 }
+/* A state change redraws the card where it is: its dot and dimming change smoothly. Starting: an
+   amber dot that breathes until it runs. */
+.running i {
+  transition:
+    background-color 300ms ease,
+    box-shadow 300ms ease;
+}
+.running[data-state="starting"] i {
+  background: var(--warning);
+  animation: node-breathe 1.2s ease-in-out infinite;
+}
+.computer-node {
+  transition: opacity 300ms ease;
+}
+.computer-node[data-off] {
+  opacity: 0.55;
+}
+@keyframes node-breathe {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--warning) 25%, transparent);
+  }
+}
+
+/* ---- The drawing's entrance, once laid out ----
+   The machines and the attack box come in one after another (each node's --enter, its place
+   left to right and top to bottom), the networks' links drawn just after them. A card is never
+   scaled on its way in: React Flow measures where a card's handles are from what is on screen,
+   and one measured mid-scale leaves its links starting short of their dots. */
+.topology-ready .react-flow__node-computer,
+.topology-ready .react-flow__node-attacker,
+.topology-ready .react-flow__node-bridge {
+  animation: node-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--enter, 0) * 70ms);
+}
+.topology-ready .react-flow__edge path {
+  animation: link-in 420ms ease both;
+  animation-delay: 220ms;
+}
+@keyframes node-in {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+@keyframes link-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topology-ready .react-flow__node,
+  .topology-ready .react-flow__edge path,
+  .running[data-state="starting"] i {
+    animation: none;
+  }
+  .computer-node,
+  .running i {
+    transition: none;
+  }
+}
 .computer-ip {
   margin-top: 0.4375rem;
   color: var(--muted-foreground);
@@ -524,6 +606,10 @@
 .topology-handle:hover {
   background: var(--foreground);
 }
+/* Labels sit over every link, the ones drawn over the cards included (published ports). */
+.react-flow__edgelabel-renderer {
+  z-index: 2;
+}
 .edge-label {
   position: absolute;
   padding: 0.1875rem 0.4375rem;
@@ -544,8 +630,11 @@
   width: 100%;
   height: 100%;
 }
-.hostport-handle {
+/* Anchors for links, never drawn: a published port's row, a machine's bottom. */
+.hostport-handle,
+.anchor-handle {
   opacity: 0;
+  pointer-events: none;
 }
 .port-tab {
   position: absolute;
@@ -564,6 +653,10 @@
 .port-tab svg {
   color: var(--success);
 }
+/* Light: the green on its green tint fell under 4.5:1 at this size; a darker green reads. */
+:root.light .port-tab {
+  color: color-mix(in oklab, var(--success) 78%, black);
+}
 .port-tab .copy-chip {
   gap: 0.3125rem;
 }
@@ -572,7 +665,8 @@
   padding: 0.125rem 0.3125rem;
   font-size: 0.5625rem;
 }
-.topology-shell[data-fit] .port-tab svg {
+.topology-shell[data-fit] .port-tab svg,
+.topology-shell[data-fit] .port-tab-host {
   display: none;
 }
 

@@ -59,7 +59,7 @@ function Setup() {
            (Back / Continue) is pinned to the bottom of this scroller, so the buttons are always in
            view and don't move from step to step; a tall step scrolls between them. The
            trademark is pinned below. */
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
           <main className="mx-auto flex min-h-full w-full max-w-[38rem] flex-col px-6 pt-6">
             <div className="flex w-full flex-1 flex-col">
               <HostSetupPage

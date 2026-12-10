@@ -81,7 +81,7 @@ pub(super) async fn cloud(command: Cloud, out: &mut Output<'_>) -> Exit {
         Cloud::Signin { cloud, profile } => {
             let mut on_line = |line: String| out.event(&json!({ "event": "line", "line": line }), Some(&line));
             let done = match cloud {
-                CloudArg::Aws => cloud_cli::aws_login(profile, &mut on_line).await,
+                CloudArg::Aws => cloud_cli::aws_login(profile, None, &mut on_line).await,
                 CloudArg::Azure => cloud_cli::cloud_login(cloud_cli::Cloud::Azure, &mut on_line).await,
                 CloudArg::Gcp => cloud_cli::cloud_login(cloud_cli::Cloud::Gcp, &mut on_line).await,
             };

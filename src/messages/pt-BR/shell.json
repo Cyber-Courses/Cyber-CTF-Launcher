@@ -12,10 +12,10 @@
     "find": "Buscar…",
     "soon": "Em breve",
     "running": "Rodando",
-    "labRunning": "rodando"
+    "labRunning": "rodando",
+    "labStatusUnknown": "status desconhecido"
   },
   "header": {
-    "thisMachine": "Esta máquina",
     "dockerNotRunning": "Docker parado",
     "checkFailed": "falha na verificação da máquina",
     "checking": "verificando…"
@@ -115,7 +115,7 @@
     "openRdp": "Abrir no {client}",
     "copyPassword": "Copiar senha",
     "closed": "A tela foi fechada.",
-    "signIn": "Entrar",
+    "signIn": "Credenciais",
     "signInTitle": "Entrar na attack box",
     "signInHint": "Onde a tela dela pedir uma senha (um bloqueio, um login), entre como {user} com esta senha.",
     "user": "Usuário",

@@ -17,6 +17,15 @@ export function PlacementStep({ s }: { s: HostSetup }) {
     <Step icon={HardDrive} title={t("servers.setup.placement.title")} description={t("servers.setup.placement.description")}>
       {v.provider === "proxmox" ? (
         <ProxmoxPlacementFields s={s} />
+      ) : v.provider === "xcp_ng" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("servers.setup.placement.storageRepository")} hint={t("servers.setup.placement.optional")}>
+            <Input {...text("datastore")} placeholder="Local storage" />
+          </Field>
+          <Field label={t("servers.setup.placement.uplinkNetwork")} hint={t("servers.setup.placement.optional")}>
+            <Input {...text("network")} placeholder="Pool-wide network 0" />
+          </Field>
+        </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t("servers.setup.placement.datastore")} hint={t("servers.setup.placement.optional")}>
@@ -27,11 +36,13 @@ export function PlacementStep({ s }: { s: HostSetup }) {
           </Field>
         </div>
       )}
-      {v.provider === "proxmox" && (
+      {(v.provider === "proxmox" || v.provider === "vmware_esxi") && (
         <Note className="mt-4 flex items-center gap-3">
           <span className="min-w-0 flex-1">
             <span className="block text-[0.8125rem] text-foreground">{t("servers.setup.placement.selfSigned")}</span>
-            <span className="block text-[0.75rem] text-muted-foreground">{t("servers.setup.placement.selfSignedHint")}</span>
+            <span className="block text-[0.75rem] text-muted-foreground">
+              {t(v.provider === "vmware_esxi" ? "servers.setup.placement.selfSignedHintEsxi" : "servers.setup.placement.selfSignedHint")}
+            </span>
           </span>
           <Switch
             checked={v.insecureTls ?? false}

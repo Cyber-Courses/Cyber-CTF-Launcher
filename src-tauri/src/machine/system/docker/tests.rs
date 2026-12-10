@@ -2,6 +2,7 @@
 //! engine. How engines and contexts are read is isothrum-machine's, tested there.
 
 use isothrum_runner::fake::{FakeProcesses, Reply};
+use std::time::Duration;
 
 use super::*;
 use crate::runtime::providers::testing::{Faked, fake};
@@ -119,9 +120,10 @@ async fn a_daemon_this_account_cannot_use_is_reported_without_waiting() {
 #[tokio::test]
 async fn an_engine_that_cannot_be_started_here_is_refused() {
     let tools = fake(FakeProcesses::model(|_| Reply::fail(1, DOWN)));
-    for engine in ["some-engine", "podman"] {
+    // Named as the player reads it, not by its id.
+    for (engine, name) in [("some-engine", "some-engine"), ("podman", "Podman")] {
         let err = docker_start_engine(engine.into()).await.unwrap_err();
-        assert!(err.to_string().contains(&format!("can't start {engine} here")), "{err}");
+        assert!(err.to_string().contains(&format!("can't start {name} here")), "{err}");
     }
     assert_eq!(tools.calls().len(), 0, "nothing run");
 }
@@ -135,4 +137,77 @@ fn docker_desktop_waiting_for_its_agreement_asks_the_player_to_accept_it_in_its_
     assert!(said.contains("waiting for you to accept its Subscription Service Agreement in its window"), "{said}");
     let said = start_failed("docker-desktop", StartFailed::WaitingForUser(engine)).to_string();
     assert!(said.contains("waiting for you in its window"), "{said}");
+}
+
+/// Docker Desktop on Linux: `systemctl --user start docker-desktop` brings its daemon up, and
+/// its context shows.
+fn desktop_on_linux() -> (Faked, Switch) {
+    let up = Switch::default();
+    let running = up.clone();
+    let tools = fake(FakeProcesses::model(move |call| {
+        let up = running.is_on();
+        // `info` may follow `--context <name>`.
+        let asks = |word: &str| call.args.iter().any(|a| a == word);
+        match call.program.as_str() {
+            "systemctl" => {
+                running.turn_on();
+                Reply::ok("")
+            }
+            _ if asks("info") && !up => Reply::fail(1, DOWN),
+            _ if asks("info") => Reply::ok("Docker Desktop"),
+            _ if asks("ls") => Reply::ok(if up { "default *\ndesktop-linux\n" } else { "default *\n" }),
+            _ => Reply::ok(""),
+        }
+    }));
+    (tools, up)
+}
+
+#[tokio::test]
+async fn docker_desktop_on_linux_is_started_as_its_users_service() {
+    let (tools, up) = desktop_on_linux();
+    start_desktop_on_linux(&machine(), false).await.unwrap();
+    assert!(up.is_on());
+    let calls = tools.calls();
+    let start = calls.iter().find(|c| c.program == "systemctl").expect("its service started");
+    assert_eq!(start.args, ["--user", "start", "docker-desktop"]);
+    assert!(calls.iter().any(|c| c.args == ["context", "use", "desktop-linux"]), "Docker pointed at it");
+    // Running already: only pointed at, nothing started again.
+    let before = tools.calls().iter().filter(|c| c.program == "systemctl").count();
+    start_desktop_on_linux(&machine(), false).await.unwrap();
+    assert_eq!(tools.calls().iter().filter(|c| c.program == "systemctl").count(), before);
+}
+
+/// Regression (Windows on Arm, Docker Desktop whose engine never came up): each ask's Docker CLI
+/// calls ran out of their probe's time, about 50 s an ask, and a wait said to be 3 minutes lasted
+/// 76, its 90 asks made in full. It ends at its time however long each ask takes, the one still
+/// running then cut short.
+#[tokio::test(start_paused = true)]
+async fn a_started_engine_whose_cli_answers_late_is_given_up_on_at_the_end_of_the_wait() {
+    // Once its service is started, Docker Desktop's CLI answers late: within a probe's time, or
+    // never.
+    for late in [Duration::from_secs(20), Duration::from_secs(3600)] {
+        let up = Switch::default();
+        let running = up.clone();
+        let _tools = fake(FakeProcesses::model(move |call| {
+            if call.program == "systemctl" {
+                running.turn_on();
+                return Reply::ok("");
+            }
+            let down = Reply::fail(1, DOWN);
+            if running.is_on() { down.after(late) } else { down }
+        }));
+        let started = tokio::time::Instant::now();
+        let said = start_desktop_on_linux(&machine(), false).await.unwrap_err().to_string();
+        assert!(up.is_on(), "{late:?}: started");
+        assert_eq!(started.elapsed(), START_WAIT, "{late:?}");
+        assert!(said.contains("didn't answer within 3 minutes"), "{late:?}: {said}");
+    }
+}
+
+#[tokio::test]
+async fn an_account_kvm_refuses_is_told_how_to_join_its_group_and_nothing_is_started() {
+    let (tools, up) = desktop_on_linux();
+    let said = start_desktop_on_linux(&machine(), true).await.unwrap_err().to_string();
+    assert!(said.contains("sudo usermod -aG kvm $USER") && said.contains("log out and back in"), "{said}");
+    assert!(!up.is_on() && !tools.calls().iter().any(|c| c.program == "systemctl"));
 }

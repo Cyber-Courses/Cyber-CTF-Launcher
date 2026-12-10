@@ -6,22 +6,27 @@
     "themes": {
       "dark": "Sombre",
       "black": "Noir",
-      "light": "Clair"
+      "light": "Clair",
+      "system": "Système"
     },
     "themeDescriptions": {
       "dark": "Sombre utilise des gris neutres profonds, reposants pour les yeux.",
       "black": "Noir utilise un noir pur, pour les écrans OLED.",
-      "light": "Clair utilise des tons papier chaleureux, pour les pièces lumineuses."
+      "light": "Clair utilise des tons papier chaleureux, pour les pièces lumineuses.",
+      "system": "Système suit le mode clair ou sombre de votre ordinateur."
     },
     "language": "Langue",
     "languageDescription": "La langue du launcher. Système suit celle de votre ordinateur.",
-    "languageSystem": "Système"
+    "languageSystem": "Système",
+    "networkDiagram": "Schéma réseau",
+    "networkDiagramDescription": "Dessine les machines et les réseaux de chaque lab sur sa page. Certains labs gardent le leur masqué."
   },
   "tabs": {
     "label": "Sections des réglages",
     "account": "Compte",
     "appearance": "Apparence",
     "labs": "Labs",
+    "attackBox": "Machine d'attaque",
     "maintenance": "Maintenance",
     "about": "À propos"
   },
@@ -45,7 +50,15 @@
   },
   "labs": {
     "title": "Labs",
-    "description": "Comment les labs démarrent sur cette machine. Enregistré sur cet ordinateur uniquement."
+    "description": "Comment les labs démarrent sur cette machine. Enregistré sur cet ordinateur uniquement.",
+    "containers": {
+      "title": "Conteneurs",
+      "description": "Pour les labs qui tournent dans des conteneurs."
+    },
+    "vms": {
+      "title": "Machines virtuelles",
+      "description": "Pour les labs qui tournent dans des machines virtuelles."
+    }
   },
   "labPorts": {
     "title": "Ports des labs",
@@ -66,6 +79,7 @@
     "pinned": "épinglée",
     "presets": {
       "cyberctf": "Kali avec ses outils standards, prête à l'emploi",
+      "cyberctfDesktop": "La même machine avec un bureau XFCE, que son Écran affiche",
       "kali": "Base Kali officielle, ajoutez les outils au besoin",
       "parrot": "Outils Parrot Security",
       "exegolFree": "Exegol Community : boîte à outils complète, mise à jour après Full ; pour l'apprentissage et l'usage personnel",
@@ -81,13 +95,32 @@
     "autoStart": "Démarrer l'attack box avec le lab",
     "autoStartDescription": "La démarre dès qu'un lab tourne sur cette machine : le conteneur pour un lab conteneur, la VM à côté d'un lab VM. Vous pouvez toujours la démarrer ou l'arrêter depuis le lab.",
     "invalidImage": "Utilisez un nom d'image simple comme registry/name:tag : lettres, chiffres et . _ - / : @ uniquement, sans tiret au début.",
+    "shell": {
+      "title": "Shell de la machine d'attaque",
+      "description": "Où « Ouvrir le shell attaquant » ouvre le shell de la machine.",
+      "app": "Dans l'application",
+      "appNote": "La fenêtre de shell du lanceur. Rien à configurer.",
+      "system": "Dans votre terminal",
+      "systemNote": "Le terminal de votre système : Terminal sur Mac, Windows Terminal, ou celui de votre bureau Linux."
+    },
     "desktop": {
       "title": "Bureau de la VM d'attaque",
-      "description": "Une machine d'attaque VM tourne sans interface, ou avec le bureau XFCE de Kali, que son Écran affiche, session ouverte en tant que joueur. Une machine en conteneur est toujours sans interface.",
+      "description": "Sans interface, ou avec le bureau de Kali, que son Écran affiche. S'applique aux machines ajoutées à partir de maintenant.",
       "headless": "Sans interface",
       "headlessNote": "Les outils et un shell seulement : l'installation la plus légère.",
       "desktop": "Bureau",
       "desktopNote": "Le bureau XFCE de Kali : environ 1 Go de plus à télécharger, 3 Go de plus sur son disque, et 4 Go de mémoire et 2 processeurs pour la VM."
+    },
+    "size": {
+      "title": "Taille de la machine d'attaque",
+      "description": "Ses CPU, sa mémoire et, pour une VM d'attaque, son disque. Laissez un champ vide pour garder la valeur par défaut : 40 Go de disque pour une VM, 4 Go de mémoire et 2 CPU pour le bureau, sinon la valeur de l'hyperviseur ou de Docker. S'applique aux machines ajoutées à partir de maintenant.",
+      "cpus": "CPU",
+      "memory": "Mémoire",
+      "disk": "Disque (VM)",
+      "auto": "Par défaut",
+      "save": "Enregistrer",
+      "range": "{lo} à {hi}",
+      "invalid": "Nombres entiers uniquement : CPU {cpus}, mémoire {memory} Go, disque {disk} Go."
     }
   },
   "hypervisor": {
@@ -99,8 +132,10 @@
     "noneReady": "Aucun des hyperviseurs installés ne peut encore lancer de labs VM. Installez son extension Vagrant ci-dessous.",
     "automatic": "Automatique",
     "automaticNote": "Utilise {name}, le premier hyperviseur prêt.",
-    "readyPlugin": "Prêt · extension Vagrant {plugin}",
-    "readyBuiltIn": "Prêt · intégré à Vagrant",
+    "ask": "Demander à chaque fois",
+    "askNote": "Demande quel hyperviseur avant chaque démarrage d'un lab VM ici.",
+    "asking": "Chaque lab VM demande sur quel hyperviseur s'exécuter. Le test VM s'exécute sur {name}.",
+    "readyBuiltIn": "Prêt pour les labs en VM",
     "needsPlugin": "Installé · nécessite l'extension Vagrant {plugin}",
     "notReady": "Installé · pas prêt pour les labs VM",
     "installing": "Installation…",
@@ -174,6 +209,10 @@
     "logsDescription": "Ce que Cyber CTF a noté pendant son exécution. Joignez-les à un rapport de bug ou à une demande d'assistance.",
     "openLogs": "Ouvrir le dossier",
     "logsFailed": "Impossible d'ouvrir le dossier des journaux",
+    "tutorial": "Tutoriel",
+    "tutorialDescription": "Proposer à nouveau le premier lab guidé, dans Vue d'ensemble.",
+    "tutorialReset": "Réinitialiser",
+    "tutorialOffered": "Il est proposé dans Vue d'ensemble.",
     "firstRun": "Configuration initiale",
     "firstRunDescription": "Refaire l'accueil. Vos réglages et vos labs sont conservés.",
     "replay": "Relancer",
@@ -187,7 +226,8 @@
   },
   "sharedFolder": {
     "title": "Dossier partagé",
-    "description": "Un dossier de cet ordinateur que votre attack box voit dans {mount} : les outils y entrent, le butin en sort. Il reste quand un lab est supprimé. Pour les labs qui tournent sur cet ordinateur (avec QEMU, seulement sous Linux ; pas avec Hyper-V, ni avec un hyperviseur que l’exécution du lab ne nomme pas) ; pas sur un serveur ni dans un compte cloud.",
+    "description": "Votre attack box voit ce dossier dans {mount} : les outils y entrent, le butin en sort. Il reste quand un lab est supprimé. Pour les labs sur cet ordinateur seulement, pas avec Hyper-V.",
+    "short": "Visible dans {mount} de la machine d’attaque : les outils entrent, le butin sort.",
     "pick": "Dossier à partager avec l'attack box",
     "change": "Changer…",
     "open": "Ouvrir le dossier"
@@ -210,5 +250,11 @@
       "RefusePrivilegedLabs": "Labs avec des machines privilégiées"
     },
     "installsOff": "Votre organisation a désactivé l’installation et la suppression d’outils en un clic sur cet ordinateur (DisableToolInstalls). Faites-le vous-même ou demandez à votre équipe informatique."
+  },
+  "attackBoxTab": {
+    "title": "Machine d'attaque",
+    "description": "Votre boîte à outils sur le réseau de chaque lab : son dossier partagé, son démarrage, sa taille et l'endroit où s'ouvre son shell. Enregistré sur cet ordinateur uniquement.",
+    "containers": "La machine à côté d'un lab en conteneurs.",
+    "vms": "La machine à côté d'un lab en VM."
   }
 }

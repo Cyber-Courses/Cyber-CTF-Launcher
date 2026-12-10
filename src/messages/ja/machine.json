@@ -32,6 +32,8 @@
     "test": "テスト",
     "hideTest": "テストを隠す",
     "fix": "修正",
+    "start": "起動",
+    "starting": "起動中…",
     "useServer": "サーバーを使う",
     "useDefault": "既定にする",
     "defaultMark": "既定",
@@ -50,7 +52,8 @@
       "noPermission": "権限なし",
       "stopped": "停止中",
       "needsSetup": "セットアップが必要",
-      "cantRunHere": "このマシンでは実行不可"
+      "cantRunHere": "このマシンでは実行不可",
+      "needsRestart": "再起動が必要"
     },
     "statusHint": {
       "ready": {
@@ -61,7 +64,8 @@
       "noPermission": "エンジンは動作中ですが、このアカウントではまだ使えません。",
       "stopped": "インストール済みですが、エンジンが停止しています。ラボを実行するには起動してください。",
       "needsSetup": "必要なものがまだインストールされていません。修正でセットアップできます。",
-      "cantRunHere": "インストール済みですが、このマシンでは実行できません。名前の下の行に理由があります。"
+      "cantRunHere": "インストール済みですが、このマシンでは実行できません。名前の下の行に理由があります。",
+      "needsRestart": "設定済みですが、コンピューターの再起動後に有効になります。"
     },
     "docker": {
       "denied": "Docker は起動していますが、このユーザーには使用権限がない可能性があります。自分を docker グループに追加し、一度ログアウトしてから再ログインしてください。",
@@ -69,7 +73,9 @@
     },
     "vm": {
       "automatic": "（自動選択、「設定」で変更可能）",
-      "vagrantMissing": "Vagrant またはハイパーバイザー用の Vagrant プラグインがありません。"
+      "vagrantMissing": "Vagrant またはハイパーバイザー用の Vagrant プラグインがありません。",
+      "kvmHeld": "KVM が CPU の仮想化を使用中です。「修正」で VirtualBox と共有できます。",
+      "kvmSharesAfterRestart": "コンピューターを再起動すると、VirtualBox が KVM と仮想化を共有できるようになります。"
     },
     "details": "詳細",
     "detail": {
@@ -89,7 +95,7 @@
     "description": "このマシンでラボを実行するには、コンテナーエンジンまたはハイパーバイザーをインストールしてください。"
   },
   "running": {
-    "title": "実行中",
+    "title": "アクティブ",
     "inUse": "{size} 使用中",
     "empty": "実行中のものはありません。",
     "readFailed": "このマシンで実行中のものを読み取れませんでした（{why}）。",
@@ -156,6 +162,18 @@
       "exec": "VM 内でコマンドを実行",
       "network": "ラボネットワーク上で VM に到達できる",
       "cleanup": "テスト用 VM を削除"
+    },
+    "picture": {
+      "vm": "test-vm",
+      "containerA": "test-a",
+      "containerB": "test-b",
+      "network": "test"
+    },
+    "steps": "ステップ",
+    "diagram": {
+      "waiting": "テストラボは起動するとここに表示されます。",
+      "removed": "テストラボを削除しました。このマシンには何も残っていません。",
+      "notStarted": "テストラボは起動しませんでした。"
     }
   },
   "setup": {
@@ -183,13 +201,17 @@
   },
   "add": {
     "title": "<em>プロバイダー</em>を追加",
-    "lead": "{os} で実行できるのにまだ入っていないもの。1 つインストールしてテストし、ラボが使うものにしてください。",
+    "lead": "{os} で実行できるのにまだ入っていないもの。追加したいものを選んでください。",
+    "howLead": "インストールしてください。完了したら、テストに進みます。",
+    "vagrantLead": "Vagrant が VM を起動するために必要なものです。完了したらテストへ進みます。",
+    "testLead": "このマシンでテストしてから、ラボで使うものにします。",
     "engines": "コンテナエンジン",
     "enginesMeta": "コンテナラボ用",
     "hypervisors": "ハイパーバイザー",
     "hypervisorsMeta": "VM ラボ用",
     "nothing": "{os} で実行できるものはすべてインストール済みです。",
-    "installed": "インストール済み。テストしてから既定にしてください。"
+    "installed": "インストール済み。続けてテストします。",
+    "passed": "ここで動作します。ラボで使うものにしますか？"
   },
   "steps": {
     "aPackageManager": "パッケージマネージャー",
@@ -202,7 +224,7 @@
       "description": "Cyber CTF は、システムのパッケージマネージャーである {pm} を通じて、その他すべてをインストールします。セットアップは一度だけで済みます。"
     },
     "virtualization": {
-      "title": "仮想化を有効にする（WSL 2）",
+      "title": "仮想化（WSL 2）",
       "description": "Docker Desktop は WSL 2 を通じて Linux コンテナを実行します。一度有効にするだけです。Windows で最も見落とされがちなステップです。"
     },
     "docker": {
@@ -210,31 +232,41 @@
       "descriptionWindows": "コンテナラボには Docker 互換のエンジンが 1 つ必要です（Windows では WSL 2 上で動作します）。お好みのものを選んでください。",
       "description": "コンテナラボには Docker 互換のエンジンが 1 つ必要です。お好みのものを選んでください。どれでも動作します。"
     },
+    "engine": {
+      "title": "エンジンのセットアップ",
+      "description": "Cyber CTF は選んだエンジンをインストールして起動し、Docker がそれを使うようにします。"
+    },
     "attack": {
-      "title": "攻撃マシン",
-      "description": "ラボを攻撃するためのマシンです。各ラボの隣に、そのネットワーク上で起動するコンテナです。ツールセットを選んでください。後から「設定」で変更できます。"
+      "title": "アタックボックス",
+      "description": "ラボを攻撃するためのマシンで、各ラボの隣で起動します。ツールセットを選んでください。後から設定で変更できます。"
     },
     "vm": {
       "title": "仮想マシン",
-      "description": "完全な VM で構成されたラボ（Active Directory ドメイン、Windows ホスト、ルーター、複数ホストのネットワーク）には、ハイパーバイザーが 1 つ必要です。お好みのものを選んでください。後から「マシン」ページで追加することもできます。"
+      "description": "完全な VM で構成されたラボ（Active Directory、Windows ホスト、ルーター）にはハイパーバイザーが必要です。後から「マシン」ページで追加することもできます。"
+    },
+    "hyperv": {
+      "title": "Hyper-V",
+      "description": "Hyper-V は Windows に含まれています。Cyber CTF が有効にし（再起動）、あなたのアカウントに管理権限を付与します（再サインイン）。"
     },
     "vagrant": {
-      "title": "プロビジョニング",
-      "description": "Cyber CTF は、無料ツールの Vagrant を使って、ハイパーバイザー上に各ラボの仮想マシンを作成・起動します。ほとんどのハイパーバイザーでは、そのための小さなアドオン（プラグイン）も必要です。"
+      "title": "Vagrant",
+      "description": "無料ツールの Vagrant が、ハイパーバイザー上に各ラボの仮想マシンを作成します。ほとんどのハイパーバイザーではそのプラグインも必要です。"
     },
     "dockerTest": {
-      "title": "コンテナラボをテスト",
+      "title": "コンテナのテスト",
       "description": "2 つのコンテナからなる小さなラボを起動し、動作を確認してから削除します。ダウンロードは約 2 MB です。"
     },
     "vmTest": {
-      "title": "VM ラボをテスト",
-      "description": "実際のテスト用 VM を起動し、動作を確認してから削除します。数分かかります。初回は小さな VM イメージをダウンロードします（以降はキャッシュされます）。"
+      "title": "VM のテスト",
+      "description": "テスト用 VM を起動し、動作を確認してから削除します。数分かかります。初回はそのイメージもダウンロードします。"
     },
     "next": {
       "done": "完了しました",
       "skip": "今はスキップ",
       "continue": "続行",
-      "restartLater": "後で再起動する"
+      "restartLater": "後で再起動する",
+      "skipDockerTest": "コンテナのテストをスキップ",
+      "skipVmTest": "VM のテストをスキップ"
     }
   },
   "body": {
@@ -249,7 +281,14 @@
       "get": "入手",
       "linux": "ワンクリックインストールを使うには、ディストリビューションのパッケージマネージャーをインストールしてください。",
       "linuxNamed": "ワンクリックインストールを使うには、ディストリビューションのパッケージマネージャー（{name}）をインストールしてください。",
-      "intelMac": "これは Intel Mac です。Homebrew はもうこの環境向けのビルド済みパッケージを配布していないため、インストール時にソースからコンパイルされ、数分余計にかかることがあります。"
+      "intelMac": "これは Intel Mac です。Homebrew はもうこの環境向けのビルド済みパッケージを配布していないため、インストール時にソースからコンパイルされ、数分余計にかかることがあります。",
+      "clt": "Command Line Tools",
+      "cltOutdated": "更新するまで、Homebrew は一部のツール（Terraform や、ソースからビルドするもの）をインストールしません。「ソフトウェアアップデート」で「Command Line Tools for Xcode」をインストールしてから、もう一度確認してください。",
+      "cltOpen": "ソフトウェアアップデート",
+      "cltOutdatedShort": "最新ではありません",
+      "intelMacPorts": "これは Intel Mac です。Homebrew は Intel Mac をサポートしなくなったため、Cyber CTF はここでは MacPorts を使ってインストールします。",
+      "macportsTools": "まず Apple の Command Line Tools をインストールしてください（インストール済みの場合は不要です）：",
+      "macportsRun": "次に、お使いの macOS のバージョン用の MacPorts インストーラーをダウンロードして実行してください。完了したら戻ってきてください。自動的に検出されます。"
     },
     "wsl": {
       "intro": "Cyber CTF が WSL 2 を有効にします。Windows から一度だけ許可を求められ（通常の管理者確認）、その後再起動が必要です。",
@@ -307,7 +346,6 @@
     "starting": "{engine} を起動中… 初回の起動には 1 分ほどかかる場合があります。",
     "notRunning": "{engine} はインストールされていますが、起動していません。",
     "get": "{name} を入手",
-    "startingButton": "起動中…",
     "startingDockerDesktop": "Docker Desktop が Subscription Service Agreement を表示したら、そのウィンドウで同意してください。Cyber CTF が代わりに同意することはありません。",
     "start": "{engine} を起動",
     "canInstall": "Cyber CTF が {name} をインストールできます。",
@@ -321,12 +359,24 @@
     "finishOther": "{engine} のインストールを完了させて起動してから、「再確認」を押してください。",
     "windowsReboot": "WSL を有効にした後、再起動が必要な場合があります。Docker から仮想化がオフだと表示された場合は、前のステップに戻ってください。",
     "linuxPostInstall": "Docker Engine のインストール後、ユーザーが実行できるようにしてサービスを起動します：",
+    "linuxDesktopKvm": "Docker Desktop は仮想マシン上で動作します。Linux では、まずユーザーに KVM へのアクセス権が必要です：",
     "linuxRelog": "その後、一度ログアウトしてから再ログインしてください。",
-    "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。"
+    "trademarks": "Docker および Docker ロゴは Docker, Inc. の商標です。その他のエンジン名は各所有者に帰属します。Cyber CTF はこれらのいずれとも提携していません。",
+    "ready": "{engine} が動作中で、コンテナラボはこれを使います。",
+    "reboot": {
+      "kvm": "このセッションの開始後にアカウントが kvm グループに追加されました。{engine} が KVM を使えるよう、コンピューターを再起動してください。",
+      "now": "コンピューターを再起動",
+      "restarting": "コンピューターを再起動しています…",
+      "confirmTitle": "今すぐコンピューターを再起動しますか？",
+      "confirmBody": "開いているアプリは保存されずに閉じます。先に作業を保存してください。再度サインインすると、Cyber CTF がこの手順で再び開きます。",
+      "failed": "コンピューターを再起動できませんでした"
+    }
   },
   "vm": {
     "noHypervisor": "このマシンに適用できるローカルのハイパーバイザーはありません。VM ラボは代わりにサーバー（ESXi / Proxmox）で実行できます。",
     "cantRunHere": "インストール済みですが、ここでは実行できません。",
+    "hypervNotChosen": "ここで行うことはありません。このステップは Hyper-V 用で、{name} が選択されています。",
+    "hypervReady": "Hyper-V は有効で、あなたのアカウントで管理できます。",
     "installedHere": "このマシンにインストール済みです。",
     "canInstall": "Cyber CTF がインストールできます。",
     "vendorSite": "ベンダーのサイトからインストールしてください。",
@@ -400,9 +450,9 @@
   },
   "asks": {
     "title": "{name} をインストールする前に",
-    "lead": "これから起きることを先にお知らせします:",
+    "lead": "インストール中に起きること:",
     "before": {
-      "passwordMac": "macOS が専用のウインドウでパスワードを求めます。",
+      "passwordMac": "macOS が専用のウインドウでパスワードを求めます。ウインドウ名は「osascript」です。Apple 純正のツールで、Cyber CTF が管理者としてインストールを実行するために使います。",
       "passwordUac": "Windows が変更の許可を求めます(ユーザー アカウント制御)。",
       "passwordPkexec": "システムが専用のウインドウでパスワードを求めます。",
       "vendorAgreement": "{app} は初回起動時に {agreement} を表示します。使うにはそこで同意してください。Cyber CTF が代わりに同意することはありません。",
@@ -418,7 +468,7 @@
     "cancel": "キャンセル",
     "nowTitle": "いま起きていること",
     "now": {
-      "passwordMac": "いま開いたウインドウで macOS がパスワードを求めています。",
+      "passwordMac": "macOS が、いま開いたウインドウでパスワードを求めています。ウインドウ名は「osascript」です。Apple 純正のツールで、管理者としてインストールするために使われています。",
       "passwordUac": "いま開いたウインドウで Windows が変更の許可を求めています。",
       "passwordPkexec": "いま開いたウインドウでシステムがパスワードを求めています。",
       "vendorAgreement": "{app} は初回起動時に {agreement} を表示します。そのウィンドウで同意してください。",
@@ -436,6 +486,11 @@
       "check": "もう一度確認",
       "checking": "このコンピュータを確認しています…",
       "notYet": "{name} はまだインストールされていません。インストールを完了してから、もう一度確認してください。"
-    }
+    },
+    "dockerSignIn": "その後、Docker Desktop がサインインを求めます。Docker アカウントは不要です。ウィンドウ右上の Skip をクリックしてください。"
+  },
+  "stepFailed": {
+    "summary": "このステップは失敗しました。実行したツールのエラーは「詳細」にあります。その内容を直してから再試行してください。",
+    "details": "詳細"
   }
 }

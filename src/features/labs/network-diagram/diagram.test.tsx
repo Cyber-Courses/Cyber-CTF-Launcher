@@ -182,8 +182,8 @@ describe("NetworkDiagram", () => {
     // Only a running machine's dot is the live green: the others are idle (grey).
     const tones = Array.from(document.querySelectorAll(".running")).map((n) => n.getAttribute("data-state"));
     expect(tones).toEqual(["idle", "idle", "idle", "idle", "idle", "running"]);
-    // No address yet: says so instead of a blank.
-    expect(screen.getByText(/resolving/i)).toBeTruthy();
+    // No address: no address line (it might never resolve), as no service gets no row.
+    expect(screen.queryByText(/resolving/i)).toBeNull();
   });
 
   it("draws the attack box and a pivot with an address per network", async () => {

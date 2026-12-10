@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Cyber CTF",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "identifier": "org.cyberctf.desktop",
   "build": {
     "frontendDist": "../out",
@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Cyber CTF",
         "width": 1280,
         "height": 820,
@@ -41,12 +42,18 @@
       "deb": {
         "depends": [
           "pkexec | policykit-1"
-        ]
+        ],
+        "files": {
+          "/usr/share/metainfo/org.cyberctf.desktop.metainfo.xml": "../packaging/linux/org.cyberctf.desktop.metainfo.xml"
+        }
       },
       "rpm": {
         "depends": [
           "polkit"
-        ]
+        ],
+        "files": {
+          "/usr/share/metainfo/org.cyberctf.desktop.metainfo.xml": "../packaging/linux/org.cyberctf.desktop.metainfo.xml"
+        }
       }
     },
     "targets": [
@@ -75,7 +82,12 @@
         "fragmentPaths": ["../packaging/windows/cli-path.wxs"],
         "componentRefs": ["CliPathEntry"]
       }
-    }
+    },
+    "category": "Education",
+    "shortDescription": "Hands-on cybersecurity labs on your own machine",
+    "longDescription": "Cyber CTF is the desktop launcher for hands-on cybersecurity labs. Pick a lab, press Start, and a deliberately vulnerable environment builds itself, with your own attack box already on the lab network. Run labs on this computer (Docker, or virtual machines), on your own Proxmox VE or VMware ESXi server, or in your own AWS, Azure or Google Cloud account.",
+    "homepage": "https://www.cyberctf.org/en/launcher",
+    "publisher": "Cyber CTF"
   },
   "plugins": {
     "deep-link": {

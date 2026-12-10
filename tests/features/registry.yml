@@ -376,21 +376,21 @@ areas:
         rig:
           - desktop-e2e
         gaps:
-          web: "partial: headings and the Docker-down line; the Running now list is only checked under a catalogue outage (failures.spec)"
+          web: "partial: headings and the Docker-down line; the Active now list is only checked under a catalogue outage (failures.spec)"
           desktop: launch/launch-ui only wait for the seeded lab to read running on the Overview; need CYBERCTF_TEST_LOCAL_LAB
 
       - id: catalogue.overview-deploys-and-jump-back
-        what: The Overview's deploy panel names each lab deploying (step, machine, link), and Jump back in lists the labs launched last with how long ago and resumes a parked one.
+        what: The Overview's Starting now card lists each lab with an operation in flight (step, operation, link), and Jump back in lists the labs launched last with how long ago and resumes a parked one.
         host: false
         tests:
           unit:
-            - src/features/home/home-behavior.test.tsx > names the one lab deploying, its step and machine, with a link to it
+            - src/features/home/home-behavior.test.tsx > lists the one lab with an operation, its step and what it is doing, with a link to it
             - src/features/home/home-behavior.test.tsx > lists several deploys, each with its own link
             - src/features/home/home-behavior.test.tsx > resumes a parked lab from Jump back in
             - src/features/home/home-behavior.test.tsx > shows how long ago, and disables Resume while busy or not allowed
             - src/features/home/home-model.test.ts > lists the labs launched last, newest first, not running, at most three
           web:
-            - overview.spec.ts > the deploy panel names the lab deploying, its step and machine, and View opens its page
+            - overview.spec.ts > the Starting now card names the lab starting and its step, and View opens its page
             - overview.spec.ts > Jump back in lists a lab launched before, how long ago, and opens it
             - overview.spec.ts > Jump back in is not shown before any lab was launched here
 
@@ -480,7 +480,7 @@ areas:
             - src/lib/confirm.test.tsx > warnInDialog
           web:
             - remove-lab.spec.ts > an imported lab is removed once asked
-            - remove-lab.spec.ts > a running lab can't be removed until it is stopped
+            - remove-lab.spec.ts > deleting a running lab takes its machines, then its files
             - remove-lab.spec.ts > a removal that leaves files behind says which
         gaps:
           unit: a copy held open on Windows is a rename refused by a test double, not a real held file
@@ -490,7 +490,7 @@ areas:
     title: Running a lab
     features:
       - id: lab-run.container
-        what: Start a container lab on this machine's Docker engine, then Stop & remove it with nothing left.
+        what: Start a container lab on this machine's Docker engine, then Delete it with nothing left.
         providers:
           - docker
         host: true
@@ -506,8 +506,8 @@ areas:
             - src/features/labs/use-lab-actions.test.tsx > stops a lab with its runtime
           web:
             - lab-flow.spec.ts > search, open, start, watch the steps, open the shell, stop
-            - labs.spec.ts > Stop & remove asks first, and Cancel keeps the lab
-            - failures.spec.ts > a failed Stop & remove keeps the panels and says so under the header
+            - labs.spec.ts > Delete asks first, and Cancel keeps the lab
+            - failures.spec.ts > a failed Delete keeps the panels and says so under the header
           desktop:
             - launch
             - stop
@@ -738,7 +738,7 @@ areas:
             - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > opens a running lab's URL, pauses or shuts it down, and asks before removing it
             - src/features/labs/lab-detail/lab-detail.test.tsx > says a paused container lab is paused, and offers to resume it
           web:
-            - "vm-labs.spec.ts > on this machine: shut down powers the VMs off, Resume boots them again"
+            - "vm-labs.spec.ts > on this machine: the header offers Pause, not Shut down, and deleting offers it instead"
             - "vm-labs.spec.ts > on this machine: up, pause, resume, provision one machine again, stop"
           desktop:
             - park-resume
@@ -781,7 +781,7 @@ areas:
             - src-tauri/src/runtime/isothrum/vm_tests.rs > a_vm_lab_is_checked_parked_resumed_reprovisioned_and_stopped
             - src-tauri/src/commands/labs.rs > machine_names_outside_plain_ascii_are_refused_before_an_operation_starts
             - src/features/labs/use-lab-actions.test.tsx > re-runs the setup on one machine or on all of them
-            - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > re-runs the setup on all machines by default
+            - src/features/labs/lab-detail/lab-detail.behavior.test.tsx > pauses a VM lab here, and re-runs its setup on all machines by default or on the one picked
           web:
             - "vm-labs.spec.ts > on this machine: up, pause, resume, provision one machine again, stop"
             - "vm-labs.spec.ts > on a saved ESXi server: runs there, provisioning again works, nothing to pause, then stop"
@@ -844,7 +844,7 @@ areas:
             - src-tauri/src/run_service/tests.rs > an_operation_cut_off_with_its_process_leaves_nothing_holding_the_lab
             - src-tauri/src/runtime/isothrum/errors/tests.rs > a_refusal_or_the_runners_own_words_keep_the_sentence_the_player_reads
             - src/features/labs/lab-failures.test.tsx > says another operation is still running, as a refusal and not a failed start
-            - src/features/frontend-races.test.tsx > disables Stop & remove while the backend reports an operation in flight
+            - src/features/frontend-races.test.tsx > disables Delete while the backend reports an operation in flight
           web:
             - coded-errors.spec.ts > a command that failed, then a start refused while another operation runs
           desktop:
@@ -887,6 +887,7 @@ areas:
           unit:
             - src-tauri/src/runtime/placement/tests.rs > the_choice_then_the_saved_preference_then_what_isoloom_allows_and_is_ready_decide
             - src-tauri/src/runtime/placement/tests.rs > what_the_spec_cant_do_or_isnt_ready_is_refused_never_replaced
+            - src-tauri/src/runtime/placement/tests.rs > a_container_lab_runs_on_a_server_as_one_vm_per_machine
             - src-tauri/src/commands/labs.rs > a_lab_is_placed_by_its_spec_the_choice_and_the_saved_preference_never_on_the_default_server_for_containers
             - src-tauri/src/cli/labs.rs > the_flags_pick_what_they_say_and_leave_the_rest_to_the_saved_preference
             - src/features/labs/use-lab-actions.test.tsx > runs a VM lab picked here where the backend's rule places it, sending that placement as it is
@@ -1383,7 +1384,7 @@ areas:
     title: The lab page
     features:
       - id: lab-page.header-actions
-        what: The lab page's header shows the lab's state and offers what fits it (Start, Stop & remove, Pause, Shut down, Resume, Retry, Open in browser).
+        what: The lab page's header shows the lab's state and offers what fits it (Start, Retry, Cancel start, Pause or Shut down, Delete, Resume, Stop & clean up).
         host: false
         tests:
           unit:
@@ -1391,7 +1392,7 @@ areas:
             - src/features/labs/lab-detail/lab-state.test.ts > offers what the backend says the lifecycle accepts where the lab runs
             - src/features/labs/lab-detail/up-actions.test.tsx
             - src-tauri/src/runtime/lifecycle/tests.rs > the_page_is_offered_what_the_lifecycle_accepts_where_the_lab_runs
-            - src/features/labs/labs-interaction.test.tsx > cancels Stop & remove in the system dialog and stays on the lab page
+            - src/features/labs/labs-interaction.test.tsx > cancels Delete in the system dialog and stays on the lab page
           web:
             - labs.spec.ts > Escape on a lab page goes back to the list
             - lab-flow.spec.ts > search, open, start, watch the steps, open the shell, stop
@@ -1642,7 +1643,7 @@ areas:
           integration: green only on libvirt; ~16 min Kali install per run
 
       - id: attack-box.cloud-and-server
-        what: The attack box in a cloud lab (a container in its instance, or a Kali instance), offered once the lab is up; none on a server yet.
+        what: The attack box in a lab on a cloud account or a server (a container in its instance, or a Kali VM or instance), offered once the lab is up.
         providers:
           - aws
           - azure
@@ -1651,10 +1652,11 @@ areas:
           - linode
           - oci
           - proxmox
+          - vmware_esxi
         host: true
         tests:
           unit:
-            - src-tauri/src/commands/labs.rs > a_cloud_lab_has_its_attack_box_in_both_forms_with_its_accounts_place
+            - src-tauri/src/commands/labs.rs > a_lab_on_a_cloud_account_or_esxi_host_has_its_attack_box_with_its_place
             - src-tauri/src/runtime/attack_box/place.rs > an_attack_box_refused_for_an_expired_cloud_sign_in_leaves_the_lab_as_published
             - src-tauri/src/runtime/attack_box/place.rs > on_a_server_or_in_a_cloud_account_the_box_takes_the_labs_cpu_whatever_this_computer_is
             - src/features/labs/attack-box.test.tsx > shows a remote lab
@@ -1715,7 +1717,7 @@ areas:
           - attack-box:docker
           - attack-box:vm
         gaps:
-          desktop: no spec reads the Credentials row or the Sign-in popover in the app
+          desktop: no spec reads the Credentials row or the screen's Credentials popover in the app
           integration: su only; the screen locker, LightDM's login and SSH with the password are never driven
 
       - id: attack-box.shared-folder
@@ -1776,9 +1778,25 @@ areas:
           desktop: screens/box-desktop needs CYBERCTF_TEST_BOX_DESKTOP=1 (1 GB more, 4 GB RAM) and a signed-in account; skips without them; settings/attack-desktop only stores the choice
           integration: attack-box-vm is always headless
 
+      - id: attack-box.container-desktop
+        what: Pick the Cyber CTF Desktop image for a container attack box (Settings); its Screen shows an XFCE desktop, carried through the container itself with no published port.
+        host: true
+        tests:
+          unit:
+            - src-tauri/src/runtime/attack_box/tests.rs > the_desktop_build_is_the_one_the_pin_names_and_only_the_cyber_ctf_desktop_box_runs_it
+            - src-tauri/src/runtime/attack_box/tests.rs > the_desktops_command_is_the_shells_exec_without_a_terminal
+            - src-tauri/src/runtime/attack_box/place.rs > the_box_shell_opens_as_the_player_account_on_every_local_form
+            - src-tauri/src/screen/bridge/tests.rs > a_screen_carried_by_a_command_is_relayed_through_its_input_and_output
+            - src/lib/lib.test.ts > offers the Cyber CTF box with a desktop only where the launcher pins its build
+        gaps:
+          desktop: no end-to-end run; a_real_desktop_in_a_container_answers_through_the_bridge (ignored, needs a running desktop box) checks the handshake by hand
+          integration: the image's own smoke test (CyberCTF/attack-box) checks the desktop and its connect command
+
       - id: attack-box.image-setting
         what: Pick the container attack box's image in Settings (presets or a custom one), pinned default migrated.
         host: false
+        pages:
+          - settings:attackBox
         tests:
           unit:
             - src-tauri/src/runtime/attack_box/tests.rs > the_default_image_is_the_cyber_ctf_image_pinned_by_its_digest
@@ -1795,6 +1813,20 @@ areas:
           - container
         gaps:
           desktop: no spec starts a box on a non-default image
+
+      - id: attack-box.size-setting
+        what: Size the attack box in Settings > Attack box (CPUs, memory, a VM's disk), each part left empty keeping the box's own; a size out of bounds is refused.
+        host: false
+        pages:
+          - settings:attackBox
+        tests:
+          unit:
+            - src-tauri/src/runtime/attack_box/tests.rs > the_size_the_learner_gave_the_box_is_its_own_each_part_left_out_the_boxs
+            - src-tauri/src/runtime/attack_box/tests.rs > a_size_outside_what_a_box_may_be_given_is_refused
+            - src-tauri/src/settings/tests.rs > the_attack_box_size_is_kept_refused_outside_its_bounds_and_cleared_back_to_the_boxs
+            - src/features/settings/attack-size.test.tsx > keeps the box's own size by default, saves the parts given, and refuses one out of bounds
+        gaps:
+          desktop: no spec starts a box at a size given in Settings
 
       - id: attack-box.shell-window
         what: Open attacker shell opens a terminal window (xterm.js over a pseudo-terminal) into the box; type, resize, reconnect, close.
@@ -1829,7 +1861,7 @@ areas:
           integration: attack-box-* use the runner's console command, not the app's PTY window
 
       - id: attack-box.system-terminal
-        what: Open the attack box's shell in the system terminal instead (System terminal button).
+        what: Open the attack box's shell in the system terminal instead (System terminal button), or every time (Settings > Labs > Attack box shell).
         host: true
         commands:
           - lab_attack_shell
@@ -1838,6 +1870,8 @@ areas:
             - src-tauri/src/runtime/terminal_launch.rs > a_terminal_that_macos_wont_let_the_app_open_says_why
             - src-tauri/src/runtime/terminal_launch.rs > no_terminal_says_the_command_to_run_by_hand
             - src-tauri/src/runtime/terminal_launch.rs > the_window_is_titled_as_the_attack_box
+            - src/features/labs/lab-detail/use-lab-shell.test.tsx
+            - src/features/settings/shell-terminal.test.tsx
             - src/features/app/terminal-window.test.tsx > says when the system terminal can
         gaps:
           web: only checks the button is there (lab-flow)
@@ -1902,6 +1936,8 @@ areas:
             - src-tauri/src/screen/native.rs
             - src-tauri/src/commands/screen.rs > a_lab_that_is_not_installed_opens_in_no_app
             - src/features/labs/screens-panel.test.tsx > offers Open in the hypervisor's app beside the Screen, for a running VM only
+            - src-tauri/src/commands/screen.rs > a_web_console_on_a_self_signed_server_waits_for_the_player_once
+            - src/features/labs/lab-detail/browser-warns.test.tsx
         gaps:
           unit: what opens each provider's app is tested in Isothrum with its fake engines; no app is ever opened for real
 
@@ -1964,7 +2000,7 @@ areas:
           - machine-setup
           - desktop-e2e
         gaps:
-          desktop: machine/page only checks the panel words (Providers, CPU, Memory, Disk, Running now, Downloads) appear; no figure or readiness verdict is checked against the machine
+          desktop: machine/page only checks the panel words (Providers, CPU, Memory, Disk, Active now, Downloads) appear; no figure or readiness verdict is checked against the machine
           integration: no scenario checks the report; the setup run's ready:<tool> lines are the only real check of it, Debian 13 only so far
         note: Windows and macOS hosts never ran the check in any tier but unit; non-English OS output of the probes is untested.
 
@@ -1980,7 +2016,7 @@ areas:
             - src-tauri/src/platform/exec/docker.rs > the_denied_message_names_the_command_to_run
             - src/features/machine/machine-screen.test.tsx > explains a denied or stopped current engine
           web:
-            - "docker-engine.spec.ts > engine stopped: the Overview, the header, the Machine page and the labs say to start it"
+            - "docker-engine.spec.ts > engine stopped: the Overview, the header and the Machine page say to start it, the labs list leaves it to them"
             - docker-engine.spec.ts > engine denied (Linux)
             - "docker-engine.spec.ts > engine denied (Windows): the hint names the docker-users group"
           desktop:
@@ -2128,7 +2164,7 @@ areas:
         rig:
           - desktop-e2e
         gaps:
-          web: no spec opens the Running now panel or stops a workload
+          web: no spec opens the Active now panel or stops a workload
           desktop: only the panel's title is checked; nothing is listed or stopped
           integration: the list and the memory are read from the runner, whose real-tool tests cover them; a Stop is the lab's own, run for real by the lab integration tests, never from this page
 
@@ -2319,7 +2355,7 @@ areas:
           unit:
             - src/features/machine/machine-setup.test.tsx > Add a provider lists what this Mac can run but doesn
             - src/features/machine/machine-setup.test.tsx > Add a provider says so when everything this machine can run is installed
-            - src/features/machine/machine-setup.test.tsx > an engine installed from the picker stays listed
+            - src/features/machine/machine-setup.test.tsx > an engine installed from the picker goes on to its own test step
             - src/features/machine/machine-setup.test.tsx > a hypervisor installed from the picker asks for Vagrant and its plugin
           web:
             - servers-cloud.spec.ts > shows its heading, its providers' avatars and its one action
@@ -2439,15 +2475,19 @@ areas:
           - esxi
         host: true
         commands:
+          - ovftool_check
           - ovftool_place
         tests:
           unit:
             - src-tauri/src/machine/tools/ovftool/tests.rs > a_placed_copy_is_reported_by_the_next_check
+            - src-tauri/src/machine/tools/ovftool/tests.rs > the_check_says_where_the_ovf_tool_was_found
+            - src-tauri/src/machine/system/tests.rs > the_machine_check_leaves_the_ovf_tool_alone
             - src-tauri/src/machine/tools/ovftool/tests.rs > placing_is_refused_when_the_policy_turns_tool_installs_off
             - src-tauri/src/commands/machine.rs > placing_a_folder_without_the_ovf_tool_is_refused
-            - src/features/servers/host-setup/ovftool-requirement.test.tsx
+            - src-tauri/src/commands/machine.rs > the_ovf_tool_check_finds_none_before_a_copy_is_placed
+            - src/features/servers/host-setup/ovftool-step.test.tsx
           web:
-            - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"
+            - "setup-wizards.spec.ts > ESXi: Vagrant's step, then one that waits for VMware's OVF Tool"
         gaps:
           desktop: server-lab/tools fails when the OVF Tool is missing; it never places one
           integration: no test places a real download of the OVF Tool
@@ -2460,9 +2500,16 @@ areas:
           - linux
         host: true
         commands:
+          - machine_reboot
           - machine_restart
         tests:
           unit:
+            - src-tauri/src/machine/system/reboot.rs > linux_restarts_through_systemd
+            - src-tauri/src/machine/system/reboot.rs > a_refused_restart_says_so
+            - src-tauri/src/machine/system/reboot.rs > restarting_this_way_is_refused_off_linux
+            - src/features/machine/setup-steps/follows-the-plan.test.tsx > offers the restart Docker Desktop's kvm group waits for on Linux, asked first, instead of a start
+            - src/features/machine/setup-steps/follows-the-plan.test.tsx > restarts for the kvm group only on the system dialog's yes
+            - src/features/machine/setup-steps/follows-the-plan.test.tsx > offers the restart libvirt's new group waits for, and the VM test waits for it instead of failing
             - src-tauri/src/machine/system/wsl/tests.rs > a_restart_is_scheduled_once_whoever_asks
             - src-tauri/src/machine/system/wsl/tests.rs > a_failed_restart_takes_back_what_it_wrote_and_can_be_tried_again
             - src-tauri/src/machine/system/wsl/tests.rs > the_app_reopens_by_its_path_or_its_store_package
@@ -2474,6 +2521,24 @@ areas:
           - machine-setup
         gaps:
           integration: "the setup run ends its pass at a Restart/Relogin and the rig restarts or logs in itself: machine_restart (shutdown, RunOnce, app reopening) never runs for real; Windows rows not run yet"
+
+      - id: setup.resume-after-restart
+        what: A restart or a new login in the middle of the setup opens the app again at the next sign-in (Windows RunOnce, a macOS LaunchAgent, a Linux autostart entry), and the onboarding at the step it was on.
+        platforms:
+          - windows
+          - macos
+          - linux
+        host: true
+        commands:
+          - reopen_at_next_sign_in
+        tests:
+          unit:
+            - src-tauri/src/machine/system/reopen.rs > a_launch_agent_opens_the_bundle_once_at_login
+            - src-tauri/src/machine/system/reopen.rs > an_autostart_entry_holds_any_path_as_one_argument
+            - src-tauri/src/machine/system/reopen.rs > a_unit_test_never_registers_a_reopen
+            - src/features/onboarding/onboarding-resume.test.tsx
+        gaps:
+          integration: no run signs out and back in to see the app open again; the entries' text is unit-tested only
 
       - id: setup.wsl
         what: On Windows, the setup turns WSL 2 on (or says virtualization is off in the firmware), then asks for the restart it needs.
@@ -2863,7 +2928,7 @@ areas:
             - src/app/server-setup/server-setup-window.test.tsx
           web:
             - servers-cloud.spec.ts > Add server opens the setup
-            - servers-cloud.spec.ts > Set up cloud provider opens the cloud setup
+            - servers-cloud.spec.ts > Other provider opens the cloud setup
           desktop:
             - server-lab/tools
         rig:
@@ -2983,9 +3048,9 @@ areas:
             - src-tauri/src/runtime/server/setup/tests.rs > passwords_are_kept_when_blank_and_bounded_when_given
             - src-tauri/src/runtime/server/input/tests.rs > hosts_are_bare_names_or_ips
             - src/features/servers/host-setup/host-setup.test.tsx > explores the ESXi variant
-            - src/features/servers/host-setup/setup-model.test.ts > needs Vagrant, its ESXi plugin and OVF Tool for ESXi
+            - src/features/servers/host-setup/setup-model.test.ts > needs Vagrant and its ESXi plugin for ESXi, and says apart whether OVF Tool is there
           web:
-            - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"
+            - "setup-wizards.spec.ts > ESXi: Vagrant's step, then one that waits for VMware's OVF Tool"
           desktop:
             - server-lab/test
         rig:
@@ -2995,8 +3060,26 @@ areas:
           desktop: needs CYBERCTF_TEST_SERVER_ENV with an ESXi host; skips without it
           integration: server-lab-esxi runs a lab with the settings given directly, never through a saved host
 
+      - id: servers.xcp-ng-connect
+        what: Add or edit an XCP-ng host (address, root's password, storage repository, uplink network), its certificate and SSH host keys confirmed first; its Test signs in on that certificate and checks the placement, and a run on it lets the runner's key in to root and hands the module the confirmed certificate.
+        providers:
+          - xcp-ng
+        host: true
+        tests:
+          unit:
+            - src-tauri/src/runtime/server/xcpng/tests.rs > a_hosts_certificate_is_written_only_once_confirmed_and_while_it_is_the_one_offered
+            - src-tauri/src/runtime/server/xcpng/tests.rs > another_kind_of_host_needs_nothing_before_a_run
+            - src-tauri/src/runtime/lab/vars.rs > xcpng_vars_are_its_modules_with_the_certificate_always_checked
+            - src/features/servers/host-setup/setup-model.test.ts > walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in
+          integration:
+            - server-xcpng-connection
+        gaps:
+          unit: the wizard's XCP-ng screens are covered by the shared server tests only
+          web: no spec walks the XCP-ng variant
+          integration: no lab runs on XCP-ng through the launcher yet, the core has no VM test for it, and the workspace rig's results have no XCP-ng column yet
+
       - id: servers.host-tools
-        what: The server setup's tools step installs what this machine needs for the host (Terraform for Proxmox; Vagrant and its ESXi plugin for ESXi) and points to the OVF Tool.
+        what: The server setup's tools step installs what this machine needs for the host (Terraform for Proxmox; Vagrant and its ESXi plugin for ESXi); ESXi's OVF Tool follows in a step of its own.
         providers:
           - proxmox
           - esxi
@@ -3004,11 +3087,11 @@ areas:
         tests:
           unit:
             - src/features/servers/host-setup/server-setup.test.tsx > installs Terraform for Proxmox
-            - src/features/servers/host-setup/server-setup.test.tsx > needs Vagrant before the ESXi plugin, and links to the OVF Tool
+            - src/features/servers/host-setup/server-setup.test.tsx > needs Vagrant before the ESXi plugin, and leaves the OVF Tool to its own step
             - src/features/servers/host-setup/server-setup.test.tsx > installs the ESXi plugin once Vagrant is there
             - src-tauri/src/runtime/server_selftest/tests.rs > a_missing_plugin_or_ovftool_fails_up_front_before_the_host_is_reached
           web:
-            - "setup-wizards.spec.ts > ESXi: the tools step waits for VMware"
+            - "setup-wizards.spec.ts > ESXi: Vagrant's step, then one that waits for VMware's OVF Tool"
           desktop:
             - server-lab/tools
         rig:
@@ -3049,7 +3132,7 @@ areas:
         note: Reading whether a node sources its SDN config is isothrum-machine's place::proxmox::node, tested there.
 
       - id: servers.vm-test
-        what: Run a real VM test on a Proxmox or ESXi host (a small VM on its own network, upload progress, then torn down), from the setup window or the host's menu.
+        what: Run a real VM test on a Proxmox or ESXi host (a small VM on its own network, upload progress, then torn down), as the setup window's last step or from the host's menu.
         providers:
           - proxmox
           - esxi
@@ -3063,7 +3146,9 @@ areas:
             - src-tauri/src/runtime/server_selftest/tests.rs > the_failures_people_hit_are_said_with_what_to_do
             - src-tauri/src/runtime/server_selftest/tests.rs > a_failed_teardown_says_what_is_left_and_where_its_state_is_kept
             - src-tauri/src/commands/server.rs > the_vm_test_runs_on_proxmox_and_esxi_hosts_only
-            - src/features/servers/host-setup/server-setup.test.tsx > runs a real test lab once the connection test passes
+            - src/features/servers/host-setup/server-setup.test.tsx > runs a real test lab on Proxmox, step by step, and again with Run again
+            - src/features/servers/host-setup/server-setup.test.tsx > runs ESXi's own test lab, its VM uploaded with the OVF Tool
+            - src/features/servers/host-setup/server-setup.test.tsx > goes on to no test VM while the connection test fails, and can finish without it
           desktop:
             - server-lab/vm-test
           integration:
@@ -3177,7 +3262,7 @@ areas:
             - src/features/servers/host-setup/host-wizard-interaction.test.tsx > leaves a cloud account with a running lab listed
           web:
             - servers-cloud.spec.ts > Cloud lists the accounts
-            - servers-cloud.spec.ts > Set up cloud provider opens the cloud setup
+            - servers-cloud.spec.ts > Other provider opens the cloud setup
           desktop:
             - setup-screens
         rig:
@@ -3632,6 +3717,30 @@ areas:
         gaps:
           desktop: only Get started, one step forward, then Skip setup; the machine steps and the sign-in step aren't driven on a real machine
         note: The machine-setup steps inside it (installs) are the machine setup's features.
+
+      - id: onboarding.first-lab-tutorial
+        what: The onboarding's summary, Home and the Labs list offer a guided first lab, shipped in the app; a tour lights its row in Labs, its Start, its network, the attack box (always the Cyber CTF image) and its shell, the objective that takes the flag, its deployment and Pause/Delete, and can be skipped.
+        host: true
+        commands:
+          - tutorial_prepare
+          - tutorial_start
+          - tutorial_check
+        tests:
+          unit:
+            - src/features/tutorial/tutorial.test.tsx
+            - src/features/onboarding/onboarding-first-lab.test.tsx
+            - src/features/labs/labs-screen.test.tsx > offers the tutorial above the list, until it is taken or turned down
+            - src-tauri/src/labs/tutorial.rs > the_lab_is_a_lab_folder_whose_id_the_tutorial_knows
+            - src-tauri/src/labs/tutorial.rs > its_page_holds_the_flag_the_check_accepts
+            - src-tauri/src/labs/tutorial.rs > its_page_describes_it_to_the_lab_page
+            - src-tauri/src/labs/tutorial.rs > placing_it_again_replaces_an_older_copy
+            - src-tauri/src/labs/tutorial.rs > installed_it_is_listed_with_the_imported_labs_before_it_ever_started
+            - src-tauri/src/labs/tutorial.rs > it_gets_the_launchers_own_box_whatever_was_picked
+            - src/features/labs/imported-labs.test.tsx > gives the tutorial's lab, which ships in the app, its own Start and an answer field
+        gaps:
+          web: no spec follows the tour in the browser
+          desktop: no spec starts the first lab on a real Docker
+          integration: the first lab's own start (its image, its page) is never run
 
       - id: onboarding.replay
         what: Settings > About can replay the onboarding, which shows again in the main window.

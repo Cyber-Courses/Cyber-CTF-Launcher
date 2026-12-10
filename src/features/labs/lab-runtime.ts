@@ -121,7 +121,8 @@ export function runPlaces(rt: LabRuntimeInfo, hostArch?: string, emulates = fals
   const localVmSupported = (w.vm || (w.docker && local)) && (!vmForeignCpu || emulates);
   const localVmReady = readyVms.some((p) => localProviders(rt, hostArch, options).includes(p));
   const containerSupported = options ? options.docker !== null : w.docker;
-  // A container lab has no form on a server: its VM edition alone runs there.
+  // On a server a lab runs as VMs: a container lab as its VM form, where the backend offers one
+  // (until its run options are read, the catalogue's VM edition).
   const serverSupported = options ? options.servers.length > 0 : w.vm && rt.providers.some((p) => SERVERS.has(p));
   const serverReady = hosts.some((h) => SERVERS.has(h.provider) && hostSupports(rt, h, options));
   const cloudSupported = options ? cloudPaths(options).length > 0 : rt.providers.some((p) => isCloudProvider(p));
@@ -156,8 +157,10 @@ export const labRuntime = (rt: LabRuntimeInfo | null | undefined): Runtime => rt
  *  what the launch picker offers and how the lab is named. */
 export const isContainerLab = (rt: LabRuntimeInfo | null | undefined) => labRuntime(rt) === "DOCKER";
 
-/** The runtime column's word: what the lab is made of. */
-export const runtimeLabel = (rt: LabRuntimeInfo) => (rt.runtime === "VM" ? "vm" : rt.runtime === "CLOUD" ? "cloud" : "docker");
+/** The runtime column's word: what the lab is made of, as the runtime filter names it (the
+ *  message key; the column said the raw ids "docker", "vm"). */
+export const runtimeLabel = (rt: LabRuntimeInfo) =>
+  rt.runtime === "VM" ? "labs.list.vm" : rt.runtime === "CLOUD" ? "labs.list.cloud" : ("labs.list.container" as const);
 
 /** The names of the clouds a cloud lab runs on ("AWS", "Google Cloud"), in its order. */
 export const cloudNames = (providers: readonly string[]): string[] => providers.filter((p): p is Provider => isCloudProvider(p)).map((p) => PROVIDER_NAMES[p]);

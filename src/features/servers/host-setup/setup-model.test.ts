@@ -29,7 +29,6 @@ const report = (patch: Partial<SystemReport> = {}) =>
   ({
     vagrant: tool(true),
     terraform: tool(true),
-    ovftool: tool(true),
     cloudClis: { aws: tool(true), azure: tool(false), gcloud: tool(true) },
     vmProviders: [{ provider: "vmware_esxi", pluginInstalled: true }],
     ...patch,
@@ -37,10 +36,13 @@ const report = (patch: Partial<SystemReport> = {}) =>
 
 describe("setupSteps", () => {
   it("walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in", () => {
-    expect(setupSteps("proxmox", false)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test"]);
-    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test"]);
-    expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "connection", "placement", "test"]);
-    expect(setupSteps("vmware_esxi", true)).toEqual(["connection", "placement", "test"]);
+    expect(setupSteps("proxmox", false)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test", "vmtest"]);
+    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test", "vmtest"]);
+    expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "ovftool", "connection", "placement", "test", "vmtest"]);
+    expect(setupSteps("vmware_esxi", true)).toEqual(["connection", "placement", "test", "vmtest"]);
+    // XCP-ng signs in with root's password, and ends on its connection test: the core has no VM test for it yet.
+    expect(setupSteps("xcp_ng", false)).toEqual(["hypervisor", "tools", "connection", "placement", "test"]);
+    expect(setupSteps("xcp_ng", true)).toEqual(["connection", "placement", "test"]);
   });
 
   it("asks only AWS how to connect, and skips choosing when editing", () => {
@@ -51,7 +53,7 @@ describe("setupSteps", () => {
     // Opened on a chosen provider (a Connect row): no choosing, straight to its tools.
     expect(setupSteps("azure", false, true)).toEqual(["tools", "credentials", "options", "test"]);
     expect(setupSteps("aws", false, true)).toEqual(["tools", "account", "credentials", "options", "test"]);
-    expect(setupSteps("proxmox", false, true)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test"]);
+    expect(setupSteps("proxmox", false, true)).toEqual(["hypervisor", "tools", "server", "connection", "placement", "test", "vmtest"]);
   });
 });
 
@@ -205,10 +207,12 @@ describe("connectionReady", () => {
 });
 
 describe("machineTools", () => {
-  it("needs Vagrant, its ESXi plugin and OVF Tool for ESXi", () => {
-    expect(machineTools("vmware_esxi", report()).toolsOk).toBe(true);
-    expect(machineTools("vmware_esxi", report({ ovftool: tool(false) })).toolsOk).toBe(false);
-    expect(machineTools("vmware_esxi", null).toolsOk).toBe(false);
+  it("needs Vagrant and its ESXi plugin for ESXi, and says apart whether OVF Tool is there", () => {
+    const ovftool = (installed: boolean) => ({ tool: tool(installed), location: null });
+    expect(machineTools("vmware_esxi", report(), ovftool(true))).toMatchObject({ toolsOk: true, ovftoolOk: true });
+    expect(machineTools("vmware_esxi", report(), ovftool(false)), "OVF Tool has a step of its own").toMatchObject({ toolsOk: true, ovftoolOk: false });
+    expect(machineTools("vmware_esxi", report()).ovftoolOk, "the OVF Tool not checked yet").toBe(false);
+    expect(machineTools("vmware_esxi", null, ovftool(true)).toolsOk).toBe(false);
   });
 
   it("needs Terraform, plus the cloud's CLI when it has one", () => {
@@ -283,7 +287,7 @@ describe("withProvider: edges", () => {
 
 describe("setupSteps: edges", () => {
   it("editing skips choosing and the tools for every provider, and only AWS keeps its account step", () => {
-    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test"]);
+    expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test", "vmtest"]);
     expect(setupSteps("oci", true)).toEqual(["credentials", "options", "test"]);
     expect(setupSteps("aws", true)).toEqual(["account", "credentials", "options", "test"]);
     expect(setupSteps("oci", false)).toEqual(["provider", "tools", "credentials", "options", "test"]);

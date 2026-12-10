@@ -1,58 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import { Shuffle } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { NoticePanel } from "@/components/ui/notice-panel";
 import { StatusDot } from "@/components/ui/status-pill";
 import { HealthBanner } from "@/features/labs/lab-health";
-import { ImportLab } from "@/features/labs/import-lab";
 import { CloudNotePanel, CloudPanel } from "@/features/labs/cloud-panel";
 import { DeploymentPanel } from "@/features/labs/lab-detail/deployment-panel";
 import { HeaderActions } from "@/features/labs/lab-detail/header-actions";
 import { deployDestination } from "@/features/labs/lab-detail/labels";
-import { cloudView, networkView, removing, type HeaderMode } from "@/features/labs/lab-detail/lab-state";
+import { cloudView, interruptedNote, networkView, removing, type HeaderMode } from "@/features/labs/lab-detail/lab-state";
 import { FailureNotice, ReapFailedNotice, StatusReadNotice, useOpenServer } from "@/features/labs/lab-detail/failure-notice";
 import { NetworkPanel } from "@/features/labs/lab-detail/network-panel";
-import { Dimmed } from "@/features/labs/lab-detail/page-parts";
+import { Dimmed, InterruptedNotice, RandomPortsButton } from "@/features/labs/lab-detail/page-parts";
 import { ObserversPanel } from "@/features/labs/lab-detail/observers-panel";
 import { useLabState } from "@/features/labs/lab-store";
 import { StartLabButton } from "@/features/labs/lab-detail/start-lab-button";
+import { EngineStartNote } from "@/features/labs/lab-detail/start-engine-button";
 import type { LabDetailProps, LabPage } from "@/features/labs/lab-detail/use-lab-detail";
 import { ObjectivesLoading, ObjectivesPanel } from "@/features/labs/objectives/objectives-panel";
-import { ReadOnlyObjectives } from "@/features/labs/objectives/read-only-objectives";
+import { ImportedObjectives, ImportedStart } from "@/features/labs/lab-detail/imported-parts";
 import { useStartAfterSignIn } from "@/features/labs/lab-detail/use-start-after-sign-in";
+import { useShowNetworkDiagram } from "@/lib/network-diagram-pref";
 import { useT } from "@/lib/i18n";
 
-// The sections of a lab's page: the header's actions, the notices under it, the deployment and
-// the main column's panels (the side rail is in side-rail).
+// A lab's page: the header's actions, its notices, the deployment and the main column's panels.
 
 /** The header's one thing to do next: Start (asking where first), or what the lab's state allows. */
 export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: HeaderMode; page: LabPage; props: LabDetailProps; onRemove: () => void }) {
-  const t = useT();
   const { s, acting, act } = page;
   const afterSignIn = useStartAfterSignIn(page, p);
-  // An imported lab starts from its folder, which only an import names: import it again (signed
-  // in or not: it runs without Cyber CTF).
-  if (p.lab.imported && (mode === "start" || mode === "failed" || mode === "signIn")) return <ImportLab hint={t("labs.detail.importAgainHint")} />;
+  if (p.lab.imported && (mode === "start" || mode === "failed" || mode === "signIn")) return <ImportedStart lab={p.lab} />;
   if (mode === "start" || mode === "failed")
     return (
       <>
-        {/* A port taken by a container started here: the same start on random free ports is the
-            fix, one click away. Not for a VM here (its Vagrantfile forwards the lab's fixed host
-            ports, with no random option) nor a server run (its ports aren't on this machine):
-            there, freeing the port is the only fix, and this button would wrongly switch the run
-            to a plain container. */}
+        {/* A port taken by a container started here: the same start on random free ports. Not a VM
+            here (fixed forwarded ports) nor a server run (its ports aren't here): free the port. */}
         {mode === "failed" && s.isDocker && s.failureKind === "ports" && !s.remote && s.place !== "local_vm" && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              page.startOn({ kind: "local", ports: "random" });
-            }}
-            disabled={page.busy || !p.loggedIn}
-          >
-            <Shuffle className="size-3.5" /> {t("labs.detail.retryRandomPorts")}
-          </Button>
+          <RandomPortsButton disabled={page.busy || !p.loggedIn} onStart={page.startOn} />
         )}
         <StartLabButton
           // Remounted when a sign-in from this header went through: the "where" question opens
@@ -67,6 +51,7 @@ export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: Hea
           loggedIn={p.loggedIn}
           busy={page.busy}
           dockerRunning={p.dockerRunning ?? null}
+          engineStart={{ engine: p.startableEngine, actions: page.engine }}
           onStart={page.startOn}
         />
       </>
@@ -75,7 +60,6 @@ export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: Hea
     <HeaderActions
       mode={mode}
       state={s}
-      url={p.status?.url}
       busy={page.busy}
       deploying={s.deploying}
       boxBusy={page.box.busy}
@@ -106,6 +90,7 @@ export function LabNotices({ page, props: p }: { page: LabPage; props: LabDetail
   const openServer = useOpenServer(p.status?.hostId);
   return (
     <>
+      <InterruptedNotice note={interruptedNote(s, { busy: page.busy, hasMachines: !!p.status?.machines.length })} />
       {failure && failure.key !== dismissed && (
         <FailureNotice
           title={p.lab.title}
@@ -122,7 +107,10 @@ export function LabNotices({ page, props: p }: { page: LabPage; props: LabDetail
           }}
         />
       )}
-      {statusError !== undefined && <StatusReadNotice title={p.lab.title} error={statusError} onOpenServer={openServer} />}
+      <EngineStartNote engine={p.startableEngine} actions={page.engine} />
+      {statusError !== undefined && (
+        <StatusReadNotice title={p.lab.title} error={statusError} engineDown={p.dockerRunning === false} onOpenServer={openServer} />
+      )}
       {p.status?.reapError && <ReapFailedNotice title={p.lab.title} error={p.status.reapError} />}
       {p.lab.imported?.problems.map((problem) => (
         <NoticePanel key={problem.file} tone="warn">
@@ -164,7 +152,7 @@ export function LabDeployment({ page }: { page: LabPage }) {
       {...s.deployLog}
       busy={s.deploying}
       ready={s.running && !s.tearingDown}
-      where={deployDestination(t, page.place, run.runOn, run.hosts)}
+      where={s.running && !s.deploying ? undefined : deployDestination(t, page.place, run.runOn, run.hosts)}
       operation={s.operation ?? s.lastOperation}
       startedAt={s.startedAt}
       liveStep={s.liveStep}
@@ -175,19 +163,22 @@ export function LabDeployment({ page }: { page: LabPage }) {
   );
 }
 
-/** What the network panel shows (see networkView); a cloud lab has none. */
-export function labNetworkView(page: LabPage, p: LabDetailProps) {
+/** What the network panel shows (see networkView); none for a cloud lab, a lab that asks for its
+ *  network not to be drawn, or a player who turned the diagram off (`shown`, from Settings). */
+export function labNetworkView(page: LabPage, p: LabDetailProps, shown: boolean) {
   const { status } = p;
   const { busy } = page;
+  if (!shown || p.lab.hideNetworkDiagram === true) return "none";
   return page.s.isCloud ? "none" : networkView(page.s, { busy, acting: page.acting, hasMachines: !!status && status.machines.length > 0 });
 }
 
 /** The network panel: the diagram, or the note in its place. */
 export function LabNetwork({ page, props: p, meta }: { page: LabPage; props: LabDetailProps; meta: string }) {
-  const view = labNetworkView(page, p);
+  const [shown] = useShowNetworkDiagram();
+  const view = labNetworkView(page, p, shown);
   if (view === "none") return null;
   return (
-    <Dimmed on={removing(page.s)}>
+    <Dimmed on={removing(page.s)} tour="lab-network">
       <NetworkPanel view={view} status={p.status} place={page.place} box={page.box.status} meta={p.lab.runtime ? meta : undefined} />
     </Dimmed>
   );
@@ -218,15 +209,17 @@ export function LabPanels({ page, props: p, meta, network = true }: { page: LabP
 export function LabObjectives({ page, props: p }: { page: LabPage; props: LabDetailProps }) {
   const { objectives } = page;
   const { lab } = p;
-  if (lab.imported) return lab.imported.objectives ? <ReadOnlyObjectives challenges={lab.imported.objectives} /> : null;
+  if (lab.imported) return <ImportedObjectives lab={lab} />;
   if (objectives.state.kind === "loading") return lab.question ? <ObjectivesLoading question={lab.question} /> : null;
   if (objectives.state.kind !== "ready") return null;
   return (
     <ObjectivesPanel
-      // Mounted again once the player's progress is in, so the rows it opens at first skip solved ones.
-      key={`${lab.id}:${String(objectives.state.progressRead)}`}
+      // One panel per lab: the player's progress landing later only picks its open rows again
+      // (skipping solved ones), without throwing away an answer being typed.
+      key={lab.id}
       challenges={objectives.state.challenges}
       progress={objectives.state.progress}
+      progressRead={objectives.state.progressRead}
       signedIn={objectives.state.signedIn}
       actions={objectives}
     />

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Network, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCopy } from "@/components/ui/copy-value";
-import { PROVIDER_NAMES } from "@/lib/tauri";
+import { PROVIDER_NAMES, type ServerProvider } from "@/lib/tauri";
 import { Field, Input, Note, Step } from "@/features/servers/host-setup/form";
 import { BackNav, ContinueButton } from "@/features/servers/host-setup/step-nav";
 import { SecretInput } from "@/features/servers/host-setup/credentials-parts";
@@ -53,25 +53,27 @@ export function ConnectionStep({ s }: { s: HostSetup }) {
   );
 }
 
+/** The name a new server of each kind is offered as an example. */
+const NAME_PLACEHOLDER = {
+  proxmox: "servers.setup.connection.namePlaceholderProxmox",
+  vmware_esxi: "servers.setup.connection.namePlaceholderEsxi",
+  xcp_ng: "servers.setup.connection.namePlaceholderXcpNg",
+} as const satisfies Record<ServerProvider, string>;
+
 /** The server's name, address and port. */
 function AddressFields({ s }: { s: HostSetup }) {
   const t = useT();
   const { v, set, text } = s.form;
   const { kind } = s.traits;
-  const proxmox = v.provider === "proxmox";
   return (
     <div className="grid gap-3 sm:grid-cols-[1fr_1fr_6.875rem]">
       <Field label={t("servers.setup.connection.name")}>
-        <Input
-          mono={false}
-          {...text("name")}
-          placeholder={proxmox ? t("servers.setup.connection.namePlaceholderProxmox") : t("servers.setup.connection.namePlaceholderEsxi")}
-        />
+        <Input mono={false} {...text("name")} placeholder={t(NAME_PLACEHOLDER[v.provider as ServerProvider])} />
       </Field>
       <Field label={t("servers.setup.connection.host")}>
         <Input {...text("host")} placeholder={t("servers.setup.connection.hostPlaceholder")} />
       </Field>
-      <Field label={proxmox ? t("servers.setup.connection.apiPort") : t("servers.setup.connection.sshPort")}>
+      <Field label={v.provider === "vmware_esxi" ? t("servers.setup.connection.sshPort") : t("servers.setup.connection.apiPort")}>
         <Input
           type="number"
           min={1}

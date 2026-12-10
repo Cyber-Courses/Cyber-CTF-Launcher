@@ -23,6 +23,8 @@ const BREW_OUTDATED: &str =
     "Homebrew is out of date for this version of macOS, so it can't install this. Open the Terminal app and run: brew update. Then try the install again here.";
 /// A source build Homebrew refuses because the installed Xcode is older than it needs.
 const BREW_XCODE_OUTDATED: &str = "Homebrew needs a newer Xcode than the one installed to build this. Update Xcode from the App Store (or delete /Applications/Xcode.app to use the lighter Command Line Tools). Then try the install again here.";
+/// An install Homebrew refuses because the Command Line Tools are older than this macOS's.
+const BREW_CLT_OUTDATED: &str = "Homebrew can't install this because macOS's Command Line Tools are out of date. Update them in System Settings > General > Software Update (\"Command Line Tools for Xcode\"), then try the install again here.";
 
 /// An install's or a removal's steps.
 pub type Plan = Vec<Step>;
@@ -84,14 +86,19 @@ pub async fn run_plan(plan: &[Step], on: &mut impl FnMut(Progress)) -> Result<()
         if !step.interactions.is_empty() {
             on(Progress::Asks { interactions: step.interactions.clone() });
         }
-        let line = match step.note {
-            Some(note) => said(note),
-            None => crate::platform::redact::redact(&isothrum_machine::install::command_line(step)).into_owned(),
-        };
-        on(Progress::Line { line });
+        on(Progress::Line { line: step_said(step) });
         run_step(step, &mut |line| on(Progress::Line { line })).await?;
     }
     Ok(())
+}
+
+/// The line said before `step` runs: what it is in the player's words when it has a note, else its
+/// command line (redacted).
+pub(crate) fn step_said(step: &Step) -> String {
+    match step.note {
+        Some(note) => said(note),
+        None => crate::platform::redact::redact(&isothrum_machine::install::command_line(step)).into_owned(),
+    }
 }
 
 /// Runs one step through the app's runner. Whatever it changed, the tools' kept answers (versions,
@@ -110,15 +117,19 @@ pub async fn run_step(step: &Step, on_line: &mut impl FnMut(String)) -> Result<(
         };
         isothrum_machine::install::run_step(&cx, step, &mut send).await
     };
+    // Homebrew says why it refuses on a line of its own, lines before it exits.
     let shown = async {
+        let mut clt_too_old = false;
         while let Some(line) = rx.recv().await {
+            clt_too_old |= line.contains(crate::machine::system::CLT_TOO_OLD);
             on_line(line);
         }
+        clt_too_old
     };
-    let (ran, ()) = tokio::join!(run, shown);
+    let (ran, clt_too_old) = tokio::join!(run, shown);
     crate::platform::remembered::forget_all();
     let removal = is_removal(step);
-    if let Some(done) = ran.map_err(|failed| step_failed(failed, removal))? {
+    if let Some(done) = ran.map_err(|failed| if clt_too_old { Error::Invalid(BREW_CLT_OUTDATED.into()) } else { step_failed(failed, removal) })? {
         on_line(done_said(done, removal).into());
     }
     Ok(())
@@ -141,9 +152,16 @@ fn said(note: isothrum_machine::install::Note) -> String {
         Note::BuildsFromSource(dependency) => {
             format!("Installing {} with Homebrew, which builds it from source on this Mac: this can take a quarter of an hour or more.", name(dependency))
         }
+        Note::InstallingWithMacPorts(dependency) => format!(
+            "Installing {} with MacPorts (macOS asks for your password). Where MacPorts has no prebuilt package for this Mac it builds it here, which can take a while.",
+            name(dependency)
+        ),
         Note::TrustingAzureTap => "Trusting the azure/azure-cli tap (Homebrew 7 asks for it; older versions don't).".into(),
         Note::AzureCliCask => "Installing the prebuilt Azure CLI cask (avoids a long source build on this macOS).".into(),
         Note::DownloadingVmwareUtility { version } => format!("Downloading HashiCorp's Vagrant VMware Utility {version}…"),
+        Note::VagrantFromSource { version } => {
+            format!("Building Vagrant {version} from HashiCorp's source, which ships no Vagrant for Linux on Arm: this takes a minute or two.")
+        }
         Note::Removing(Machine::Docker) => "Running Docker Desktop's own uninstaller…".into(),
         Note::Removing(Machine::Virtualbox) => "Running VirtualBox's own uninstaller (macOS asks for your password)…".into(),
         Note::Removing(Machine::VmwareUtility) if isothrum_runner::this_host() == isothrum_machine::HostOs::Windows => {

@@ -6,22 +6,27 @@
     "themes": {
       "dark": "Dark",
       "black": "Black",
-      "light": "Light"
+      "light": "Light",
+      "system": "System"
     },
     "themeDescriptions": {
       "dark": "Dark uses deep neutral greys, easy on the eyes.",
       "black": "Black uses true black, for OLED screens.",
-      "light": "Light uses warm paper tones, for bright rooms."
+      "light": "Light uses warm paper tones, for bright rooms.",
+      "system": "System follows your computer's light or dark mode."
     },
     "language": "Language",
     "languageDescription": "The launcher's language. System follows your computer's.",
-    "languageSystem": "System"
+    "languageSystem": "System",
+    "networkDiagram": "Network diagram",
+    "networkDiagramDescription": "Draws each lab's machines and networks on its page. Some labs keep theirs hidden."
   },
   "tabs": {
     "label": "Settings sections",
     "account": "Account",
     "appearance": "Appearance",
     "labs": "Labs",
+    "attackBox": "Attack box",
     "maintenance": "Maintenance",
     "about": "About"
   },
@@ -45,7 +50,15 @@
   },
   "labs": {
     "title": "Labs",
-    "description": "How labs start on this machine. Saved on this computer only."
+    "description": "How labs start on this machine. Saved on this computer only.",
+    "containers": {
+      "title": "Containers",
+      "description": "For labs that run in containers."
+    },
+    "vms": {
+      "title": "Virtual machines",
+      "description": "For labs that run in virtual machines."
+    }
   },
   "labPorts": {
     "title": "Lab ports",
@@ -66,6 +79,7 @@
     "pinned": "pinned",
     "presets": {
       "cyberctf": "Kali with its standard toolset, ready to use",
+      "cyberctfDesktop": "The same box with an XFCE desktop, which its Screen shows",
       "kali": "Official Kali base, add tools as needed",
       "parrot": "Parrot Security toolset",
       "exegolFree": "Exegol Community: full toolkit, updated after Full; for learning and personal use",
@@ -81,13 +95,32 @@
     "autoStart": "Start the attack box with the lab",
     "autoStartDescription": "Starts it as soon as a lab is up on this machine: the container on a container lab, the VM beside a VM lab. You can still start or stop it from the lab.",
     "invalidImage": "Use a plain image name such as registry/name:tag: letters, digits and . _ - / : @ only, not starting with a dash.",
+    "shell": {
+      "title": "Attack box shell",
+      "description": "Where Open attacker shell opens the box's shell.",
+      "app": "In the app",
+      "appNote": "The launcher's own shell window. Nothing to set up.",
+      "system": "In your terminal",
+      "systemNote": "Your system's terminal app: Terminal on a Mac, Windows Terminal, or your Linux desktop's."
+    },
     "desktop": {
       "title": "Attack VM desktop",
-      "description": "A VM attack box runs headless, or with Kali's XFCE desktop, which its Screen shows, signed in as the player. A container box is always headless.",
+      "description": "Headless, or with Kali's desktop shown in its Screen. Applies to boxes added from now on.",
       "headless": "Headless",
       "headlessNote": "Tools and a shell only: the smallest set-up.",
       "desktop": "Desktop",
       "desktopNote": "Kali's XFCE desktop: about 1 GB more to download, 3 GB more on its disk, and 4 GB of memory and 2 CPUs for the VM."
+    },
+    "size": {
+      "title": "Attack box size",
+      "description": "Its CPUs, memory and, for an attack VM, its disk. Leave a field empty to keep the box's own: a VM's 40 GB disk, the desktop's 4 GB of memory and 2 CPUs, else the default of the hypervisor or Docker. Applies to boxes added from now on.",
+      "cpus": "CPUs",
+      "memory": "Memory",
+      "disk": "Disk (VM)",
+      "auto": "Default",
+      "save": "Save",
+      "range": "{lo} to {hi}",
+      "invalid": "Whole numbers only: CPUs {cpus}, memory {memory} GB, disk {disk} GB."
     }
   },
   "hypervisor": {
@@ -99,8 +132,10 @@
     "noneReady": "None of the installed hypervisors can run VM labs yet. Install its Vagrant add-on below.",
     "automatic": "Automatic",
     "automaticNote": "Uses {name}, the first ready hypervisor.",
-    "readyPlugin": "Ready · Vagrant add-on {plugin}",
-    "readyBuiltIn": "Ready · built into Vagrant",
+    "ask": "Ask each time",
+    "askNote": "Asks which hypervisor before each VM lab starts here.",
+    "asking": "Each VM lab asks which hypervisor to run on. The VM test runs on {name}.",
+    "readyBuiltIn": "Ready to run VM labs",
     "needsPlugin": "Installed · needs the Vagrant add-on {plugin}",
     "notReady": "Installed · not ready for VM labs",
     "installing": "Installing…",
@@ -174,6 +209,10 @@
     "logsDescription": "What Cyber CTF wrote while it ran. Send them with a bug report or a support request.",
     "openLogs": "Open folder",
     "logsFailed": "Couldn't open the log folder",
+    "tutorial": "Tutorial",
+    "tutorialDescription": "Offer the guided first lab again, on Overview.",
+    "tutorialReset": "Reset",
+    "tutorialOffered": "It is offered on Overview.",
     "firstRun": "First-run setup",
     "firstRunDescription": "Walk through the onboarding again. Your settings and labs are kept.",
     "replay": "Replay",
@@ -187,7 +226,8 @@
   },
   "sharedFolder": {
     "title": "Shared folder",
-    "description": "A folder on this computer that your attack box sees at {mount}: tools in, loot out. It stays when a lab is removed. For labs that run on this computer (on QEMU, only on Linux; not on Hyper-V, nor on a hypervisor the lab's run doesn't name); not on a server or in a cloud account.",
+    "description": "Your attack box sees this folder at {mount}: tools in, loot out. It stays when a lab is removed. For labs on this computer only, not on Hyper-V.",
+    "short": "Seen at {mount} in the attack box: tools in, loot out.",
     "pick": "Folder to share with the attack box",
     "change": "Change…",
     "open": "Open the folder"
@@ -210,5 +250,11 @@
       "RefusePrivilegedLabs": "Labs with privileged machines"
     },
     "installsOff": "Your organization turned off one-click tool installs and removals on this computer (DisableToolInstalls). Do it yourself, or ask your IT team."
+  },
+  "attackBoxTab": {
+    "title": "Attack box",
+    "description": "Your toolbox on each lab's network: its shared folder, when it starts, its size and where its shell opens. Saved on this computer only.",
+    "containers": "The box beside a container lab.",
+    "vms": "The box beside a VM lab."
   }
 }

@@ -12,6 +12,7 @@ import { flush as flushUi } from "@/test/ui";
 import { VMS_HERE, containerMachine, upStatus } from "@/features/labs/labs-test-kit";
 import { renderLabPage } from "@/features/labs/lab-detail/lab-detail-test-kit";
 import { must } from "@/components/test-support";
+import { WIDE_LAB_PAGE } from "@/features/labs/lab-detail/lab-state";
 
 const dockerLab: Lab = {
   id: "lab-invoice",
@@ -109,7 +110,7 @@ describe("LabDetail", () => {
     const listeners = new Set<() => void>();
     vi.stubGlobal("matchMedia", (query: string) => ({
       get matches() {
-        return query === "(min-width: 96rem)" && wide;
+        return query === WIDE_LAB_PAGE && wide;
       },
       media: query,
       addEventListener: (_: string, l: () => void) => listeners.add(l),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ZONE_LABEL, frameLayout, zoneLabelWidth } from "@/features/labs/network-diagram/frame";
+import { MIN_ZOOM } from "@/features/labs/network-diagram/model";
 import { PORT_TAB_SLOT, layout } from "@/features/labs/network-diagram/layout";
 import { topology } from "@/features/labs/network-diagram/topology";
 import { BRIDGE, type Attacker, type Machine, type Pt } from "@/features/labs/network-diagram/model";
@@ -36,6 +37,11 @@ describe("published port tabs", () => {
     centres.slice(1).forEach((c, i) => {
       expect(c - centres[i]).toBeGreaterThanOrEqual(PORT_TAB_SLOT);
     });
+  });
+
+  it("keep a margin between them at the smallest zoom the diagram is drawn at", () => {
+    // A tab ("localhost:51198" and its icon) is up to 146px wide, whatever the zoom.
+    expect(PORT_TAB_SLOT * MIN_ZOOM).toBeGreaterThanOrEqual(146 + 12);
   });
 });
 

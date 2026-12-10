@@ -10,8 +10,9 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use isothrum_machine::Failure;
 use isothrum_machine::cloud::{self, aws, azure, gcp, oci};
+use isothrum_machine::{Failure, Refusal};
+use isothrum_runner::ProcessSpec;
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
@@ -58,7 +59,7 @@ pub async fn cloud_login(provider: Cloud, on_line: impl FnMut(String)) -> Result
         Cloud::Azure => cloud::SignIn::Azure,
         Cloud::Gcp => cloud::SignIn::Gcp,
     };
-    sign_in(&which, on_line).await
+    sign_in(which.command(), on_line).await
 }
 
 /// How long a CLI sign-in waits for the player to finish it in the browser.
@@ -76,14 +77,14 @@ pub fn cloud_login_cancel() {
 
 /// Runs a CLI sign-in, its lines to `on_line` as they come, until it ends, is cancelled, or
 /// [`LOGIN_TIMEOUT`] passes. A new sign-in cancels the one before it.
-async fn sign_in(which: &cloud::SignIn, mut on_line: impl FnMut(String)) -> Result<()> {
+async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<()> {
     let cx = machine();
     // The CLI's lines come on the runner's side; `on_line` (the command line's output, say) stays
     // on this one.
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     let run = async move {
         let mut each = |line: &str| tx.send(line.to_owned()).ok().unwrap_or_default();
-        cloud::sign_in(&cx, which, &mut each).await
+        run_cli(&cx, &spec, &mut each).await
     };
     let signing_in = async {
         let relay = async {
@@ -95,6 +96,27 @@ async fn sign_in(which: &cloud::SignIn, mut on_line: impl FnMut(String)) -> Resu
         done.map_err(|f| tool_error(&f))
     };
     sign_in_within(LOGIN_TIMEOUT, signing_in, cancellable()).await
+}
+
+/// Runs a sign-in's CLI (`spec`) as Isothrum's own `cloud::sign_in` does, which takes no
+/// argument of the launcher's (a region): the command first (`$ aws login`), then each line the
+/// CLI prints; a CLI that fails says what it said last.
+async fn run_cli(cx: &isothrum_machine::Context, spec: &ProcessSpec, on_line: &mut (dyn FnMut(&str) + Send)) -> std::result::Result<(), Failure> {
+    on_line(&format!("$ {}", spec.line()));
+    let mut last = String::new();
+    let mut each = |_: isothrum_runner::Stream, l: &str| {
+        if !l.trim().is_empty() {
+            l.trim().clone_into(&mut last);
+        }
+        on_line(l);
+    };
+    let program = spec.program.clone();
+    match cx.runner.run(spec, &mut each).await {
+        Ok(exit) if exit.success() => Ok(()),
+        Ok(exit) => Err(Failure::Refused { refusal: Refusal::Other, said: if last.is_empty() { exit.to_string() } else { last }, program }),
+        Err(isothrum_runner::ProcessError::Missing { .. }) => Err(Failure::Missing { program }),
+        Err(other) => Err(Failure::NotStarted { program, reason: other.to_string() }),
+    }
 }
 
 /// A cancel for a new sign-in, through `cloud_login_cancel`; the one before it is cancelled.
@@ -310,9 +332,15 @@ pub async fn gcp_organizations() -> Vec<GcpOrganization> {
 
 /// Signs in to AWS in the browser (`aws login`, AWS CLI >= 2.32.0): console credentials for
 /// root / IAM / federation, temporary credentials for up to 12 hours, no SSO setup needed.
-/// Streams the CLI output.
-pub async fn aws_login(profile: Option<String>, on_line: impl FnMut(String)) -> Result<()> {
-    sign_in(&cloud::SignIn::Aws { profile }, on_line).await
+/// Streams the CLI output. `region` is passed to it (`--region`): with none configured for the
+/// profile, as on a computer where the CLI was just installed, `aws login` asks for one on its
+/// terminal, which it doesn't have here, and fails.
+pub async fn aws_login(profile: Option<String>, region: Option<String>, on_line: impl FnMut(String)) -> Result<()> {
+    let mut spec = cloud::SignIn::Aws { profile }.command();
+    if let Some(region) = region.filter(|r| !r.trim().is_empty()) {
+        spec.args.extend(["--region".to_owned(), region]);
+    }
+    sign_in(spec, on_line).await
 }
 
 #[cfg(test)]

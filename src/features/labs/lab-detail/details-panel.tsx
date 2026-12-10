@@ -1,5 +1,7 @@
 "use client";
 
+import { Fragment } from "react";
+import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Select } from "@/components/ui/input";
@@ -10,6 +12,7 @@ import { bindHost, publishedBinds } from "@/features/labs/lab-detail/lab-state";
 import { PasswordValue } from "@/features/labs/password-value";
 import { placeText, type Place } from "@/features/labs/place";
 import type { LabLogin, LabStatus } from "@/lib/tauri";
+import { openExternal } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 /** A running lab's details: where it runs, its address or published ports with the sign-in each
@@ -38,7 +41,17 @@ export function DetailsPanel({
     <Panel>
       <PanelHeader title={t("labs.detail.details")} meta={meta} />
       <div>
-        <KeyValue k={t("labs.detail.runsOn")}>{here}</KeyValue>
+        <KeyValue k={t("labs.detail.runsOn")}>
+          {/* Wraps between its parts only: "this machine · Docker Desktop" broke inside the name. */}
+          <span>
+            {here.split(" · ").map((part, i) => (
+              <Fragment key={part}>
+                {i > 0 && " · "}
+                <span className="whitespace-nowrap">{part}</span>
+              </Fragment>
+            ))}
+          </span>
+        </KeyValue>
         {status?.expiresAt && (
           <KeyValue k={t("labs.detail.autoStop")}>
             <AutoStop at={status.expiresAt} />
@@ -47,27 +60,31 @@ export function DetailsPanel({
         {cost && <KeyValue k={t("labs.detail.estimatedCost")}>{cost}</KeyValue>}
         {!binds.length && url && (
           <KeyValue k={t("labs.detail.address")}>
-            {/* Shown without the scheme and the trailing slash, so it stays on one line; the full
-                URL is what is copied. */}
-            <CopyValue text={url} label={url.replace(/^https?:\/\//, "").replace(/\/$/, "")} />
+            {/* Shown without the scheme and the trailing slash, never broken: Open goes under it
+                when the card is too narrow for both. The full URL is what is copied. */}
+            <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <CopyValue text={url} label={url.replace(/^https?:\/\//, "").replace(/\/$/, "")} className="[&>span]:break-normal [&>span]:whitespace-nowrap" />
+              <OpenInBrowser url={url} what={url} />
+            </span>
           </KeyValue>
         )}
       </div>
-      {binds.length > 0 && <PortBinds binds={binds} url={url} here={here} />}
+      {binds.length > 0 && <PortBinds binds={binds} url={url} />}
       {provision && <SetupSection {...provision} machines={(status?.machines ?? []).filter((m) => !m.infra).map((m) => m.name)} />}
     </Panel>
   );
 }
 
-/** The binds spelled out: which service inside the lab answers on which address of this machine,
- *  with that local address one click away, and the sign-in its service ships with. */
-function PortBinds({ binds, url, here }: { binds: ReturnType<typeof publishedBinds>; url: string | null | undefined; here: string }) {
+/** The binds spelled out: which service inside the lab answers on which address (host and port,
+ *  where it said ":8080" alone under a header naming the place), that address one click away, and
+ *  the sign-in its service ships with. */
+function PortBinds({ binds, url }: { binds: ReturnType<typeof publishedBinds>; url: string | null | undefined }) {
   const t = useT();
   return (
     <div className="border-t border-border px-4 py-3">
       <div className="mb-2 flex justify-between gap-3">
         <span className="section-label">{t("labs.detail.insideLab")}</span>
-        <span className="section-label">{t("labs.detail.onHost", { where: here })}</span>
+        <span className="section-label">{t("labs.detail.address")}</span>
       </div>
       <div className="space-y-1.5">
         {binds.map((b) => (
@@ -76,13 +93,35 @@ function PortBinds({ binds, url, here }: { binds: ReturnType<typeof publishedBin
               <span className="min-w-0 truncate font-mono text-[0.75rem] text-muted-foreground">
                 {b.machine} :{b.target}
               </span>
-              <CopyValue text={`http://${bindHost(url)}:${String(b.published)}`} label={`:${String(b.published)}`} />
+              <span className="inline-flex shrink-0 items-center gap-1.5">
+                <CopyValue text={`http://${bindHost(url)}:${String(b.published)}`} label={`${bindHost(url)}:${String(b.published)}`} />
+                {b.web && <OpenInBrowser url={`http://${bindHost(url)}:${String(b.published)}`} what={`${b.machine} :${String(b.target)}`} />}
+              </span>
             </div>
             {b.login && <ServiceLogin login={b.login} />}
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+/** Opens a web service's local address in the player's browser. */
+function OpenInBrowser({ url, what }: { url: string; what: string }) {
+  const t = useT();
+  const label = t("labs.detail.openService", { what });
+  return (
+    <Button
+      variant="outline"
+      size="xs"
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        openExternal(url);
+      }}
+    >
+      <ExternalLink className="size-3" aria-hidden="true" /> {t("labs.row.openButton")}
+    </Button>
   );
 }
 

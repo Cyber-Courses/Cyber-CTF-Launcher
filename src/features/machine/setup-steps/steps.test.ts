@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SystemReport } from "@/lib/tauri";
 import type { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import type { MessageKey, Vars } from "@/lib/i18n";
-import { hypervisorStatus, readyReport, withNeeds } from "@/test/fixtures";
+import { hypervisorStatus, linuxDockerReport, withNeeds } from "@/test/fixtures";
 
 // steps.ts pulls icons and the setup hook's module only for types; no Tauri runtime needed.
 vi.mock("@/lib/tauri", () => ({}));
@@ -14,15 +14,7 @@ const { canContinue, chosenEngine, chosenHypervisor, machineSteps, nextLabel, ne
 // setup's options as the core works them out.
 const report = (over: Partial<SystemReport> = {}) =>
   withNeeds({
-    ...readyReport(),
-    dockerEngines: [],
-    dockerEnginesRunning: [],
-    os: "linux",
-    arch: "x86_64",
-    docker: { installed: true },
-    dockerRunning: true,
-    dockerEngine: "docker-engine",
-    pkgManager: { name: "apt", installed: true, version: "3.0" },
+    ...linuxDockerReport(),
     vagrant: { installed: false },
     // Linux with nothing installed: VirtualBox and libvirt offered, neither set up.
     vmProviders: [
@@ -51,6 +43,16 @@ describe("machine setup steps", () => {
     expect(nextLabel("vagrant", report())).toBe("Skip for now");
   });
 
+  it("a failed test is passed by with a skip that names it, not a Continue", () => {
+    const facts = (dockerTest: "fail" | "ok", vmTest: "fail" | "ok") => ({ installs: { wslTurnedOn: false }, dockerTest, vmTest });
+    const r = report({
+      vmProviders: [{ provider: "libvirt", remote: false, hypervisor: true, available: true, plugin: "vagrant-libvirt", pluginInstalled: true }],
+    } as Partial<SystemReport>);
+    expect(nextLabel("docker-test", r, undefined, facts("fail", "ok"))).toBe("Skip the container test");
+    expect(nextLabel("vm-test", r, undefined, facts("ok", "fail"))).toBe("Skip the VM test");
+    expect(nextLabel("vm-test", r, undefined, facts("ok", "ok"))).toBe("Continue");
+  });
+
   it("with a hypervisor set up, Vagrant is still required", () => {
     const r = report({
       vmProviders: [{ provider: "libvirt", remote: false, hypervisor: true, available: false, plugin: "vagrant-libvirt", pluginInstalled: false }],
@@ -61,9 +63,9 @@ describe("machine setup steps", () => {
 
   it("a working engine without a tile (Podman) passes the engine step unless another was picked", () => {
     const podman = report({ dockerEngine: "podman" });
-    expect(canContinue("docker", podman, setup())).toBe(true);
-    expect(canContinue("docker", podman, setup({ engine: "docker-engine" }))).toBe(false);
-    expect(canContinue("docker", report({ dockerRunning: false }), setup())).toBe(false);
+    expect(canContinue("engine", podman, setup())).toBe(true);
+    expect(canContinue("engine", podman, setup({ engine: "docker-engine" }))).toBe(false);
+    expect(canContinue("engine", report({ dockerRunning: false }), setup())).toBe(false);
   });
 
   it("the Windows engine step doesn't claim WSL 2 was enabled (the Machine page's Fix opens it directly)", () => {
@@ -103,9 +105,9 @@ describe("machine setup steps", () => {
       vmProviders: [{ provider: "libvirt", remote: false, hypervisor: true, available: false, plugin: "vagrant-libvirt", pluginInstalled: false }],
     } as Partial<SystemReport>);
     expect(nextVariant("vagrant", hypervisor, setup())).toBe("secondary");
-    expect(nextVariant("docker", report({ dockerRunning: false }), setup())).toBe("secondary");
+    expect(nextVariant("engine", report({ dockerRunning: false }), setup())).toBe("secondary");
     // Set up: Continue is the next action.
-    expect(nextVariant("docker", report(), setup())).toBe("primary");
+    expect(nextVariant("engine", report(), setup())).toBe("primary");
     expect(nextVariant("vm", hypervisor, setup())).toBe("primary");
     // A hypervisor installed but not the one chosen ready: Continue passes, Install Vagrant is the jewel.
     const notReady = report({
@@ -125,18 +127,27 @@ describe("machine steps: per OS", () => {
     for (const r of [null, bareReport({ os: "macos" }), bareReport({ os: "linux" })]) expect(machineSteps(r)).not.toContain("virtualization");
   });
 
+  it("adds Hyper-V's own step after the hypervisor's choice where Windows offers Hyper-V, and nowhere else", () => {
+    const hyperv = hypervisorStatus({ provider: "hyperv", hypervisor: false, available: false });
+    expect(pathSteps("vm", bareReport({ os: "windows", vmProviders: [hyperv] }))).toEqual(["pkgmgr", "vm", "hyperv", "vagrant", "vm-test"]);
+    // Windows Home (no Hyper-V offered), and every other OS: no Hyper-V step.
+    for (const r of [null, bareReport({ os: "windows" }), bareReport({ os: "linux" }), bareReport({ os: "macos" })])
+      expect(machineSteps(r)).not.toContain("hyperv");
+  });
+
   it("gives each lab type its own path, the package manager first in every one", () => {
-    expect(pathSteps("docker", bareReport({ os: "linux" }))).toEqual(["pkgmgr", "docker", "docker-test", "attack"]);
-    expect(pathSteps("docker", bareReport({ os: "windows" }))).toEqual(["pkgmgr", "virtualization", "docker", "docker-test", "attack"]);
+    expect(pathSteps("docker", bareReport({ os: "linux" }))).toEqual(["pkgmgr", "docker", "engine", "docker-test", "attack"]);
+    expect(pathSteps("docker", bareReport({ os: "windows" }))).toEqual(["pkgmgr", "virtualization", "docker", "engine", "docker-test", "attack"]);
     expect(pathSteps("vm", bareReport({ os: "windows" }))).toEqual(["pkgmgr", "vm", "vagrant", "vm-test"]);
     // No path shows another's steps: a learner after VM labs never meets Docker.
     for (const step of pathSteps("docker", null)) if (step !== "pkgmgr") expect(pathSteps("vm", null)).not.toContain(step);
     // Every path once, the shared step once: what the onboarding walks.
-    expect(machineSteps(bareReport({ os: "linux" }))).toEqual(["pkgmgr", "docker", "docker-test", "attack", "vm", "vagrant", "vm-test"]);
+    expect(machineSteps(bareReport({ os: "linux" }))).toEqual(["pkgmgr", "docker", "engine", "docker-test", "attack", "vm", "vagrant", "vm-test"]);
   });
 
   it("knows which path a step opens, shared steps with the first", () => {
     expect(pathOf("docker-test")).toBe("docker");
+    expect(pathOf("engine")).toBe("docker");
     expect(pathOf("virtualization")).toBe("docker");
     expect(pathOf("pkgmgr")).toBe("docker");
     expect(pathOf("vagrant")).toBe("vm");
@@ -153,10 +164,11 @@ describe("machine steps: per OS", () => {
     for (const step of ["attack", "docker-test", "vm-test", "virtualization", "vm"] as const) expect(canContinue(step, bare, setup()), step).toBe(true);
   });
 
-  it("the engine step needs the engine in use to be the one picked", () => {
-    expect(canContinue("docker", bareReport(), setup({ engine: "colima" }))).toBe(false);
-    expect(canContinue("docker", bareReport(), setup({ engine: "docker-engine" }))).toBe(true);
-    expect(canContinue("docker", bareReport({ dockerRunning: false }), setup())).toBe(false);
+  it("the engine step needs the engine in use to be the one picked; its choice never waits", () => {
+    expect(canContinue("engine", bareReport(), setup({ engine: "colima" }))).toBe(false);
+    expect(canContinue("engine", bareReport(), setup({ engine: "docker-engine" }))).toBe(true);
+    expect(canContinue("engine", bareReport({ dockerRunning: false }), setup())).toBe(false);
+    expect(canContinue("docker", bareReport({ dockerRunning: false }), setup())).toBe(true);
   });
 
   it("the Vagrant step needs the plugin of the chosen hypervisor, and nothing without a hypervisor", () => {
@@ -185,10 +197,11 @@ describe("step words and picks", () => {
   it("names the package manager, adds the macOS heads-up only there, and the Windows engine text only there", () => {
     expect(stepMeta("pkgmgr", bareReport({ pkgManager: { name: "brew", installed: false, version: null } }), t).description).toContain('"brew"');
     expect(stepMeta("pkgmgr", null, t).description).toContain("machine.steps.aPackageManager");
-    expect(stepMeta("attack", bareReport({ os: "macos" }), t).description).toBe("machine.steps.attack.description machine.steps.macTerminal");
-    expect(stepMeta("attack", bareReport({ os: "linux" }), t).description).toBe("machine.steps.attack.description");
+    // The attack step's Terminal note is its own small print, in its body, not stepMeta's.
+    expect(stepMeta("attack", bareReport({ os: "macos" }), t).description).toBe("machine.steps.attack.description");
+    expect(stepMeta("attack", bareReport({ os: "macos" }), t).note).toBeUndefined();
     expect(stepMeta("docker", bareReport({ os: "windows" }), t).description).toBe("machine.steps.docker.descriptionWindows");
-    expect(stepMeta("vm-test", bareReport({ os: "macos" }), t).description).toContain("machine.steps.macLocalNetwork");
+    expect(stepMeta("vm-test", bareReport({ os: "macos" }), t).note).toBe("machine.steps.macLocalNetwork");
   });
 
   it("the engine is the pick, else the one in use, else the OS's recommended one; a pick this OS lacks falls to its first engine", () => {

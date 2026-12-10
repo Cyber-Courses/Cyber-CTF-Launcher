@@ -43,7 +43,7 @@ test.describe("coded errors", () => {
     // The port freed (the core answers again): the same start on random ports goes through.
     await reforce(page, { lab_launch: null });
     await app.button("Retry with random ports").click();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     await expect(app.main).not.toContainText("Failed to start");
   });
 
@@ -83,7 +83,7 @@ test.describe("coded errors", () => {
     await reforce(page, { lab_launch: null });
     await prompt.getByRole("button", { name: "Start offline" }).click();
     await expect(prompt).toBeHidden();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
     await expect(app.main).not.toContainText("Failed to start");
     await app.button("Show full log").click();
     await expect(app.main).toContainText("Starting offline: Cyber CTF can't be reached, progress isn't saved");
@@ -95,7 +95,9 @@ test.describe("coded errors", () => {
     await expect(app.header).toContainText("Docker not running");
     await app.nav("Labs").click();
     const row = labs.open("Blind orders");
-    await expect(row.locator("xpath=..")).toContainText("Start your container engine");
+    // A stopped engine is the machine's state, which the header says: the row doesn't repeat it.
+    await expect(row.locator("xpath=..")).toContainText("Pull a customer's email through blind SQL injection.");
+    await expect(row.locator("xpath=..")).not.toContainText("container engine");
     await row.click();
     await expect(app.title).toHaveText("Blind orders");
 
@@ -144,7 +146,7 @@ test.describe("coded errors", () => {
     const where = lab.whereToRun;
     await expect(where.containersHere).toHaveAttribute("aria-checked", "true");
     await where.start();
-    await expect(app.button("Stop & remove")).toBeEnabled();
+    await expect(app.button("Delete")).toBeEnabled();
   });
 
   test("a command that failed, then a start refused while another operation runs: the toast, and the previous run kept", async ({ page, app, lab, labs }) => {

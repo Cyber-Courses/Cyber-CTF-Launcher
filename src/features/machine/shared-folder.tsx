@@ -48,18 +48,26 @@ function useSharedFolder(onSaved?: () => void) {
 }
 
 /** The folder shared with the attack box: on/off, which folder, and a way to open it. Used in
- *  Settings and in the setup's attack box step (the same setting). */
-export function SharedFolderControl({ onSaved, framed = false }: { onSaved?: () => void; framed?: boolean }) {
+ *  Settings and in the setup's attack box step (the same setting). `short`: one line under its
+ *  name, the full description (where it works) in its tooltip, for the setup's side-by-side
+ *  options. */
+export function SharedFolderControl({ onSaved, framed = false, short = false }: { onSaved?: () => void; framed?: boolean; short?: boolean }) {
   const t = useT();
   const { state, error, save, choose, openFolder } = useSharedFolder(onSaved);
 
   if (!state) return null;
   return (
-    <div className={framed ? "rounded-control bg-glass px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)]" : ""}>
+    <div className={framed ? "h-full rounded-control bg-glass px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)]" : ""}>
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor="shared-folder-on" className="min-w-0 cursor-pointer">
+        <label
+          htmlFor="shared-folder-on"
+          className="min-w-0 cursor-pointer"
+          title={short ? t("settings.sharedFolder.description", { mount: state.mountPoint }) : undefined}
+        >
           <span className="block text-[0.8125rem] font-medium text-foreground">{t("settings.sharedFolder.title")}</span>
-          <span className="block text-[0.75rem] text-muted-foreground">{t("settings.sharedFolder.description", { mount: state.mountPoint })}</span>
+          <span className="block text-[0.75rem] text-muted-foreground">
+            {short ? t("settings.sharedFolder.short", { mount: state.mountPoint }) : t("settings.sharedFolder.description", { mount: state.mountPoint })}
+          </span>
         </label>
         <Switch
           id="shared-folder-on"

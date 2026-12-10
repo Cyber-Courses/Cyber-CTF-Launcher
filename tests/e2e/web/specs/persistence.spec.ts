@@ -14,6 +14,7 @@ test.describe("settings persistence", () => {
     await page.goto("/?mock&window=settings");
     await sections(page).getByRole("button", { name: "Labs" }).click();
     await radio(page, "Lab ports", "Default").click();
+    await sections(page).getByRole("button", { name: "Attack box" }).click();
     await radio(page, "Attack box image", /^Kali/).click();
     await expect(radio(page, "Attack box image", /^Kali/)).toHaveAttribute("aria-checked", "true");
     await sections(page).getByRole("button", { name: "Appearance" }).click();
@@ -29,8 +30,12 @@ test.describe("settings persistence", () => {
     await expect(page.getByRole("combobox", { name: frSettings.appearance.language })).toHaveValue("fr");
     await sections(page).getByRole("button", { name: frSettings.tabs.labs }).click();
     await expect(radio(page, frSettings.labPorts.title, frSettings.labPorts.options.default)).toHaveAttribute("aria-checked", "true");
+    await sections(page).getByRole("button", { name: frSettings.tabs.attackBox }).click();
     await expect(radio(page, frSettings.attackBox.title, /^Kali/)).toHaveAttribute("aria-checked", "true");
-    await expect(radio(page, frSettings.attackBox.title, /^Cyber CTF/)).toHaveAttribute("aria-checked", "false");
+    // Neither Cyber CTF image (the default, nor its desktop build).
+    for (const image of [/^Cyber CTF Par défaut/, /^Cyber CTF Desktop/]) {
+      await expect(radio(page, frSettings.attackBox.title, image)).toHaveAttribute("aria-checked", "false");
+    }
 
     // The main window opens in them too.
     await page.goto("/?mock");
@@ -56,19 +61,18 @@ test.describe("settings persistence", () => {
     await expect(where.dialog.getByRole("radiogroup", { name: "Host ports" })).toHaveCount(0);
     await where.start();
     // Its service is published on this machine on its own port, not a random one.
-    await expect(page.getByRole("button", { name: "Stop & remove" })).toBeEnabled();
-    await expect(app.main.getByRole("button", { name: ":8443", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete" })).toBeEnabled();
+    // (Details shows its full address.)
+    await expect(app.main.getByRole("button", { name: "127.0.0.1:8443", exact: true })).toBeVisible();
   });
 
-  // BUG (accessibility): each Settings section keeps a "Saved" mark in the page at all times, only
-  // faded out (opacity 0), inside an aria-live region. A screen reader reads "Saved" next to every
-  // section title before anything was changed, and the live region never announces a save: its
-  // text doesn't change, only its opacity. Fix (settings-layout.tsx, SectionTitle): render the text
-  // only while `saved` (keep the empty live region), or hide it with aria-hidden when not saved.
+  // The "Saved" mark sits in an aria-live region: its text is there only once a change is saved, so
+  // a screen reader neither reads it before any change nor misses the save. The lab ports are in
+  // Settings > Labs' Containers card, which has its own mark.
   test("the Saved mark is only there after a change", async ({ page }) => {
     await page.goto("/?mock&window=settings");
     await sections(page).getByRole("button", { name: "Labs" }).click();
-    const title = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Labs" }) });
+    const title = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Containers" }) });
     // The section's description says "Saved on this computer" too: the mark is one more "Saved".
     const saves = async () => ((await title.ariaSnapshot()).match(/\bSaved\b/g) ?? []).length;
     const before = await saves();
@@ -88,11 +92,20 @@ test.describe("machine page", () => {
     // Add a provider: what Windows can run, each one to install.
     const [add] = await Promise.all([context.waitForEvent("page"), empty.getByRole("button", { name: "Add a provider" }).click()]);
     await expect(add.getByRole("heading", { level: 1, name: "Add a provider" })).toBeVisible();
-    await expect(add.getByRole("button", { name: "Install Docker Desktop" })).toBeVisible();
-    for (const hypervisor of ["Install VirtualBox", "Install Hyper-V"]) {
-      await expect(add.getByRole("button", { name: hypervisor })).toBeVisible();
+    // One is picked first, then its own way in on the next step.
+    const pick = async (name: string) => {
+      await add.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
+      await add.getByRole("button", { name: "Continue", exact: true }).click();
+    };
+    const back = () => add.getByRole("button", { name: "Back", exact: true }).click();
+    for (const provider of ["Docker Desktop", "VirtualBox", "Hyper-V"]) {
+      await pick(provider);
+      await expect(add.getByRole("button", { name: `Install ${provider}` })).toBeVisible();
+      await back();
     }
     // VMware Workstation only comes from Broadcom: its page, and Check again once it is installed.
+    await expect(add.getByRole("radio", { name: /^VMware Workstation/ })).toContainText("Install it from the vendor's site.");
+    await pick("VMware Workstation");
     await expect(add.getByRole("button", { name: "Open Broadcom's download page" })).toBeVisible();
     await expect(add.getByText("Broadcom offers VMware Workstation only on its own page.", { exact: false })).toBeVisible();
   });

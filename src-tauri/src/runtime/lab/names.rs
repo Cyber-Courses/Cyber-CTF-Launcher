@@ -80,6 +80,9 @@ pub mod esxi {
     pub const DATASTORE: &str = "ESXI_DATASTORE";
     /// The port group the lab's VMs are plugged into.
     pub const VIRTUAL_NETWORK: &str = "ESXI_VIRTUAL_NETWORK";
+    /// The SHA-256 fingerprint of the host's self-signed certificate the learner confirmed: the
+    /// runner's own requests to its API (a VM's screen) trust that certificate alone.
+    pub const TLS_FINGERPRINT: &str = "ESXI_TLS_FINGERPRINT";
     /// The host's settings the run takes as values (its password is a connection secret).
-    pub const PARAMS: [&str; 5] = [HOSTNAME, HOSTPORT, USERNAME, DATASTORE, VIRTUAL_NETWORK];
+    pub const PARAMS: [&str; 6] = [HOSTNAME, HOSTPORT, USERNAME, DATASTORE, VIRTUAL_NETWORK, TLS_FINGERPRINT];
 }

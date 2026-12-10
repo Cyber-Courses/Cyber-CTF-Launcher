@@ -1,5 +1,6 @@
 "use client";
 
+import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
 import { useState } from "react";
 import { LabRow } from "@/features/labs/lab-row";
 import { emulatorReady } from "@/features/labs/lab-runtime";
@@ -19,7 +20,7 @@ import { CheckFailed } from "@/features/machine/check-failed";
 import { getLastRun } from "@/features/labs/runs/last-run";
 import { useActiveOperations } from "@/features/labs/runs/operations";
 import { isLowRam } from "@/features/home/capacity";
-import type { ActiveOperation, AuthStatus, LabStatus, MachineMetrics, SystemReport } from "@/lib/tauri";
+import type { ActiveOperation, AuthStatus, LabStatus, MachineMetrics, Park, SystemReport } from "@/lib/tauri";
 import { useStableCallback } from "@/lib/use-stable-callback";
 import type { Tab } from "@/components/shell/shell-model";
 
@@ -37,22 +38,23 @@ type HomeProps = {
 /** The labs as the Overview shows them: the catalogue, what runs and deploys, what to jump back
  *  into, and the actions on them. */
 function useOverviewLabs(loggedIn: boolean) {
-  const { labs, imported, error, retry, statuses, scanned, completed, refreshStatus } = useLabs(loggedIn);
+  const { labs, imported, error, retry, statuses, runningOf, known, completed, refreshStatus } = useLabs(loggedIn);
   const servers = useSavedHosts().hosts;
   const actions = useLabActions(refreshStatus);
   // Operations running in the backend (started before a reload, or from the website), for the rows.
   const ops = useActiveOperations();
   const all = labs ?? [];
-  const running = labsRunning(all, statuses);
+  const running = labsRunning(all, runningOf);
   // Running here but not in the catalogue: an imported lab (its page opens like any lab's), or any
   // lab while the catalogue couldn't be loaded (listed by id).
-  const unlisted = runningUnlisted(labs, statuses, scanned);
+  const unlisted = runningUnlisted(labs, known, runningOf);
   const importedRunning = (imported ?? []).filter((l) => unlisted.includes(l.id));
   return {
     labs,
     error,
     retry,
     statuses,
+    runningOf,
     completed,
     actions,
     operations: ops,
@@ -62,7 +64,7 @@ function useOverviewLabs(loggedIn: boolean) {
     unlisted: unlisted.filter((id) => !importedRunning.some((l) => l.id === id)),
     labContainers: labContainerCount(running, statuses),
     activeOps: [...ops.values()],
-    recent: recentLabs(all, statuses, getLastRun),
+    recent: recentLabs(all, runningOf, getLastRun),
   };
 }
 
@@ -75,15 +77,17 @@ function useRowContext(
   o: OverviewLabs,
   { report, loggedIn, onLogin, openLab }: { report: SystemReport | null; loggedIn: boolean; onLogin?: () => Promise<boolean>; openLab: (slug: string) => void },
 ): RowContext {
-  const { stop, resume } = o.actions;
+  const { remove, resume } = o.actions;
   const onOpen = useStableCallback((lab: Lab) => {
     openLab(lab.slug);
   });
-  const onStop = useStableCallback((lab: Lab) => void stop(lab));
+  const onStop = useStableCallback((lab: Lab) => void remove(lab));
   const onResume = useStableCallback((lab: Lab) => void resume(lab));
+  const onPark = useStableCallback((lab: Lab, mode: Park) => void o.actions.park(lab, mode));
   const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
   return {
     statuses: o.statuses,
+    runningOf: o.runningOf,
     runs: o.actions.runs,
     completed: o.completed,
     operations: o.operations,
@@ -95,6 +99,7 @@ function useRowContext(
     emulates: emulatorReady(report?.readyHypervisors ?? []),
     onOpen,
     onStop,
+    onPark,
     onResume,
   };
 }
@@ -165,6 +170,7 @@ export function HomeScreen({ report, checkError = null, onRetryCheck, auth, onNa
       {!report && checkError && onRetryCheck && <CheckFailed error={checkError} onRetry={onRetryCheck} />}
       <UsageStats metrics={metrics} history={history} failed={metricsFailed} />
       {metrics && isLowRam(metrics.memTotal) && <LowRamCallout memTotalBytes={metrics.memTotal} onNavigate={onNavigate} />}
+      <TutorialOffer dockerReady={dockerReady} onOpenLabs={browse} />
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <RunningPanel running={runningCount} containers={o.labContainers}>

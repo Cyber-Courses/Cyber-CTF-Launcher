@@ -1,10 +1,11 @@
 import { CalendarDays, Cloud, FlaskConical, LayoutDashboard, type LucideIcon, MonitorCog, Server } from "lucide-react";
-import type { ActiveOperation, LabStatus, Provider, SystemReport } from "@/lib/tauri";
+import type { ActiveOperation, Provider, SystemReport } from "@/lib/tauri";
 import { engineName } from "@/features/machine/setup-steps/engines";
 import { labHypervisor, providerName } from "@/features/machine/hypervisors";
 import { versionNumber } from "@/features/machine/machine-status";
 import { prettyLabId } from "@/lib/format";
 import { isImportedId } from "@/features/labs/imported-labs";
+import { mayRun, type Running, type RunningOf } from "@/features/labs/lab-running";
 
 // The app shell's pure logic: the screens and their order, the breadcrumb, the header's engine
 // line, which labs the sidebar lists as running and the keyboard shortcuts.
@@ -28,11 +29,11 @@ export const NAV: NavEntry[] = [
 /** Whether `id` names a screen of the sidebar (what another window may ask to show). */
 export const isNavTab = (id: string): id is Tab => NAV.some((n) => n.id === id);
 
-/** Where you are: a lab page reads "Labs / <lab>", Settings "Settings / Settings", any other
- *  screen "This machine / <screen>". */
-export function breadcrumbs(tab: Tab, labTitle: string | null, title: (tab: Tab) => string, thisMachine: string): string[] {
+/** Where you are: a lab page reads "Labs / <lab>", any other screen its own name. Servers and
+ *  Cloud aren't this machine, and Labs run anywhere: no "This machine /" before them. */
+export function breadcrumbs(tab: Tab, labTitle: string | null, title: (tab: Tab) => string): string[] {
   if (tab === "labs" && labTitle) return [title("labs"), labTitle];
-  return [tab === "settings" ? title("settings") : thisMachine, title(tab)];
+  return [title(tab)];
 }
 
 /** The header's engine line: "OrbStack 29.5.3" while Docker runs (null otherwise), and the
@@ -47,25 +48,18 @@ export function engineSummary(report: SystemReport, preferred: Provider | null =
 }
 
 export type SidebarLab = { id: string; slug: string; title: string; category: string };
-export type ActiveLab = SidebarLab & { op: ActiveOperation | null };
+export type ActiveLab = SidebarLab & { op: ActiveOperation | null; runs: Running };
 
 /**
  * The labs the sidebar lists as running or busy: deploying (backend), with an operation in flight,
- * or seen running by the workload scan. A lab's own status, once known, has the last word over
- * the scan: the scan counts any VM a lab left behind (a half-started VM lab), so the sidebar said
- * "Running" while the Overview, from the same statuses, counted one lab fewer. A lab `labs`
+ * or that run or may by the rule every screen goes by (`labRunning`), among those the workload
+ * scan sees up (`runningIds`). A lab `labs`
  * doesn't list (the catalogue couldn't be loaded) is still listed, by its id made readable, with
  * no slug to open: a running lab must not vanish with the catalogue. An imported lab's opens by its
  * id, its page's slug, before the list of imported labs has it.
  */
-export function activeLabs(
-  labs: SidebarLab[],
-  ops: Map<string, ActiveOperation>,
-  runningIds: Set<string>,
-  statuses: Partial<Record<string, LabStatus>>,
-): ActiveLab[] {
-  const scanSaysRunning = (id: string) => runningIds.has(id) && (statuses[id]?.running ?? true);
-  const active = (id: string) => ops.has(id) || scanSaysRunning(id);
+export function activeLabs(labs: SidebarLab[], ops: Map<string, ActiveOperation>, runningIds: Set<string>, runningOf: RunningOf): ActiveLab[] {
+  const active = (id: string) => ops.has(id) || (runningIds.has(id) && mayRun(runningOf(id)));
   const listed = new Set(labs.map((l) => l.id));
   const unlisted = [...new Set([...ops.keys(), ...runningIds])]
     .filter((id) => !listed.has(id) && active(id))
@@ -75,6 +69,7 @@ export function activeLabs(
   return [...labs.filter((l) => active(l.id)), ...unlisted].map((l) => ({
     ...l,
     op: ops.get(l.id) ?? null,
+    runs: runningOf(l.id),
   }));
 }
 

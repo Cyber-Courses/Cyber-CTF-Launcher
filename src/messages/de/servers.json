@@ -1,7 +1,7 @@
 {
   "screen": {
     "title": "Server",
-    "lead": "Führe größere Labs mit mehreren Maschinen auf deiner eigenen Hardware aus. Proxmox oder ESXi, über dein Netzwerk.",
+    "lead": "Größere Labs mit mehreren Maschinen auf eigener Hardware. Proxmox, ESXi oder XCP-ng, über dein Netzwerk.",
     "testAll": "Alle testen",
     "addServer": "Server hinzufügen",
     "checking": "Wird geprüft…",
@@ -24,7 +24,7 @@
   },
   "empty": {
     "title": "Kein Server verbunden",
-    "description": "Füge deinen Proxmox- oder ESXi-Server hinzu, um schwerere Labs mit mehreren VMs dort statt auf diesem Rechner auszuführen."
+    "description": "Füge deinen Proxmox-, ESXi- oder XCP-ng-Server hinzu, um schwerere Labs mit mehreren VMs dort statt auf diesem Rechner auszuführen."
   },
   "host": {
     "status": {
@@ -38,7 +38,7 @@
     "isDefaultTitle": "Standard-Host für Starts von der Website. Klicken zum Aufheben.",
     "makeDefaultTitle": "Als Standard-Host für Starts von der Website festlegen.",
     "default": "Standard",
-    "setDefault": "Als Standard festlegen",
+    "setDefault": "Als Standard verwenden",
     "node": "Node {node}",
     "memFree": "{free} von {total} frei",
     "labsRunning": {
@@ -94,7 +94,8 @@
     "trademarks": {
       "cloud": "Amazon Web Services und AWS sind Marken von Amazon.com, Inc. Microsoft Azure und Google Cloud sind Marken ihrer jeweiligen Inhaber. Cyber CTF ist mit keinem davon verbunden.",
       "proxmox": "Proxmox® ist eine eingetragene Marke der Proxmox Server Solutions GmbH.",
-      "vmware": "VMware und ESXi sind Marken von Broadcom. Cyber CTF ist mit keinem davon verbunden."
+      "vmware": "VMware und ESXi sind Marken von Broadcom. Cyber CTF ist mit keinem davon verbunden.",
+      "xcpNg": "XCP-ng® ist eine eingetragene Marke der Vates SAS."
     },
     "nav": {
       "back": "Zurück",
@@ -103,7 +104,8 @@
       "done": "Fertig",
       "saveAndTest": "Speichern und testen",
       "recheck": "Erneut prüfen",
-      "testAgain": "Erneut testen"
+      "testAgain": "Erneut testen",
+      "skipVmTest": "Ohne beenden"
     },
     "kinds": {
       "proxmox": "Meldet sich bei der Proxmox-API an",
@@ -113,7 +115,8 @@
       "gcp": "VMs in deinem eigenen Projekt",
       "digitalocean": "Droplets in deinem eigenen Konto",
       "linode": "Linodes in deinem eigenen Konto",
-      "oci": "Instanzen in deinem eigenen Tenancy"
+      "oci": "Instanzen in deinem eigenen Tenancy",
+      "xcp_ng": "Meldet sich bei der XCP-ng-API an"
     },
     "hypervisor": {
       "title": "Hypervisor wählen",
@@ -163,7 +166,19 @@
         "notVmware": "Es ist vom Team {team} signiert, nicht von VMware (EG7KH642X6), und wurde daher nicht verwendet.",
         "notVmwareUnknown": "Es ist nicht von VMware (EG7KH642X6) signiert und wurde daher nicht verwendet."
       },
-      "terraformProxmox": "Steuert die Proxmox-API. Installiere es, um Proxmox-Labs auszuführen."
+      "terraformServer": "Steuert die {kind}-API. Installiere es, um {kind}-Labs auszuführen.",
+      "descriptionEsxi": "Vagrant und sein ESXi-Plugin, die die Lab-VMs auf dem Host erstellen und starten. Das OVF Tool von VMware folgt als Nächstes."
+    },
+    "ovftool": {
+      "title": "VMware OVF Tool",
+      "description": "ESXi-Labs laden ihre VMs mit dem OVF Tool von VMware hoch. VMware erlaubt dem Launcher nicht, es für dich zu installieren. Hol es dir auf einem der Wege unten: Dieser Schritt findet es von selbst.",
+      "watching": "Prüft alle paar Sekunden…",
+      "waysTitle": "So bekommst du es",
+      "hypervisorTitle": "{name} installieren",
+      "hypervisorDetail": "Kostenlos bei Broadcom (Anmeldung mit kostenlosem Konto). Das OVF Tool ist in {name} enthalten.",
+      "linuxBundle": "Unter Linux ist der Download ein .bundle-Installer: Führe ihn in einem Terminal aus mit",
+      "standaloneTitle": "Das OVF Tool einzeln herunterladen",
+      "standaloneDetail": "Kostenlos bei Broadcom (kostenloses Konto). Entpacke es und wähle dann den entpackten Ordner: Der Launcher kopiert es in seinen eigenen Tools-Ordner."
     },
     "server": {
       "title": "Dein {kind}-Server",
@@ -175,6 +190,7 @@
       "name": "Name",
       "namePlaceholderProxmox": "Proxmox im Keller",
       "namePlaceholderEsxi": "ESXi-Kiste",
+      "namePlaceholderXcpNg": "XCP-ng daheim",
       "host": "Host",
       "hostPlaceholder": "192.168.1.20 oder pve.lan",
       "apiPort": "API-Port",
@@ -213,8 +229,11 @@
       "datastore": "Datastore",
       "bridge": "Bridge",
       "portGroup": "Portgruppe",
+      "storageRepository": "Storage Repository",
+      "uplinkNetwork": "Uplink-Netzwerk",
       "selfSigned": "Selbstsigniertes Zertifikat",
       "selfSignedHint": "Proxmox nutzt standardmäßig eines. Deaktiviere es, wenn dein Host ein vertrauenswürdiges Zertifikat hat.",
+      "selfSignedHintEsxi": "ESXi nutzt standardmäßig eines. Cyber CTF zeigt darüber die Bildschirme deiner VMs. Deaktiviere es, wenn dein Host ein vertrauenswürdiges Zertifikat hat.",
       "reading": "Knoten, Speicher und Bridges des Servers werden gelesen…",
       "bridgeHint": "Vorausgewählt: die Bridge im Netz, über das dieser Rechner den Server erreicht",
       "noAddress": "keine Adresse",
@@ -339,10 +358,15 @@
       "description": "Gespeichert. Das konnte der Launcher von diesem Rechner aus prüfen.",
       "testing": "Verbindung wird getestet…",
       "checks": "Was geprüft wurde",
-      "vmLead": "Jetzt ein echtes Test-Lab auf dem Server, so gestartet wie ein Lab: eine kleine VM in ihrem eigenen Netz, danach entfernt. Das dauert ein paar Minuten.",
       "passed": "Bestanden",
       "warning": "Bestanden, mit einer Warnung",
       "failed": "Fehlgeschlagen"
+    },
+    "vmTest": {
+      "title": "Test-VM",
+      "description": "Jetzt ein echtes Test-Lab auf dem Server, so gestartet wie ein Lab: eine kleine VM in ihrem eigenen Netz, danach entfernt. Das dauert ein paar Minuten.",
+      "again": "Erneut ausführen",
+      "closeRunning": "Schließen, der Test läuft weiter"
     },
     "trust": {
       "title": "Bestätige die Identität dieses Servers",
@@ -351,6 +375,8 @@
       "changedBody": "Er zeigt einen anderen Fingerabdruck als den zuvor bestätigten, daher wurde nichts an ihn gesendet. Wenn du den Server neu installiert oder sein Zertifikat ersetzt hast, vergleiche den neuen Fingerabdruck mit dem, den der Server anzeigt, und bestätige ihn. Sonst brich ab: Jemand könnte die Verbindung abfangen.",
       "certificate": "TLS-Zertifikat (selbstsigniert)",
       "certificateWhere": "In der Proxmox-Weboberfläche: der Knoten > System > Zertifikate, der Fingerabdruck des Zertifikats. Auf dem Knoten: pvenode cert info.",
+      "certificateWhereEsxi": "Auf dem ESXi-Host, per SSH oder an seiner Konsole: openssl x509 -in /etc/vmware/ssl/rui.crt -noout -fingerprint -sha256",
+      "certificateWhereXcpNg": "Auf dem XCP-ng-Host, per SSH oder an seiner Konsole: openssl x509 -in /etc/xensource/xapi-ssl.pem -noout -fingerprint -sha256",
       "sha256": "SHA-256-Fingerabdruck",
       "previous": "Zuvor bestätigt",
       "sshKeys": "SSH-Hostschlüssel des Knotens",

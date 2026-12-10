@@ -129,6 +129,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_browser_sign_in_opens_its_link_and_brings_the_app_forward() {
+        let _serial = crate::account::auth::one_sign_in_at_a_time().await;
         let backend = crate::testing::backend::Backend::serve(vec![(200, tokens())]).await;
         let t = crate::testing::test_app::TestApp::reaching(backend.account());
         let sink = crate::testing::test_app::Sink::default();
@@ -153,6 +154,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_link_no_browser_opens_is_logged_and_a_cancel_ends_the_sign_in() {
+        let _serial = crate::account::auth::one_sign_in_at_a_time().await;
         let t = crate::testing::test_app::TestApp::new();
         crate::app::links::fail_opening(Some("no browser"));
         crate::testing::logs::take_warnings();
@@ -171,6 +173,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_code_sign_in_sends_its_code_and_the_agent_and_queries_answer() {
+        // Regression: run beside another test's sign-in, this one's was ended as cancelled.
+        let _serial = crate::account::auth::one_sign_in_at_a_time().await;
         let grant =
             json!({ "device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://auth.example/device", "expires_in": 600, "interval": 0 });
         let labs = json!({ "data": { "challenges": [] } });
@@ -178,7 +182,7 @@ mod tests {
         let t = crate::testing::test_app::TestApp::reaching(backend.account());
         let sink = crate::testing::test_app::Sink::default();
         let status = super::auth_login_device(t.handle().clone(), sink.channel()).await;
-        assert!(status.is_ok());
+        assert!(status.is_ok(), "{:?}", status.err());
         assert_eq!(sink.messages()[0]["userCode"], "WDJB-MJHT");
         let data = super::api_query(t.handle().clone(), crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
         assert!(data["challenges"].is_array());

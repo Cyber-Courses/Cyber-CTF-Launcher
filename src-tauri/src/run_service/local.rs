@@ -346,7 +346,7 @@ impl RunService for LocalRunService {
 
     fn reconcile_once(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
-            let seen = crate::runtime::recorded::running_here(&self.dirs).await.into_iter().collect::<std::collections::BTreeSet<_>>();
+            let seen = crate::runtime::recorded::running_anywhere(&self.dirs).await.into_iter().collect::<std::collections::BTreeSet<_>>();
             let lab_ids: Vec<String> = seen.iter().cloned().collect();
             if self.watch.lock().unwrap_or_else(PoisonError::into_inner).scanned(seen) {
                 self.events.emit(RunEvent::Running { lab_ids });
@@ -449,7 +449,8 @@ async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Outp
             let line = |l: String| log(l);
             let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, &env.ctx.github, env.account, launch, &line).await?;
             let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
-            let up = crate::labs::run(dirs, &env.ctx.github, launch, place.destination(), line);
+            // Not where the lab is reachable (a read of the run the website alone asks for).
+            let up = crate::labs::start(dirs, &env.ctx.github, launch, place.destination(), line);
             Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
         }
         Request::LaunchLocal { lab_id, src } => {
@@ -500,20 +501,23 @@ async fn with_attack_box(env: Env<'_>, id: &str, runtime: Runtime, log: Log) {
             return;
         }
     };
+    // Whether the box can go in and isn't in already: the run's record and the lab's files say,
+    // not a read of the run (a minute and more on Hyper-V, every VM asked), so the box's step
+    // shows as soon as the lab is up instead of after a silent read under green steps.
     let status = async || {
         let dir = lab_dir(dirs, id)?;
-        match attack_box::locate(dirs, &dir, id, runtime).await? {
-            Some(placed) => placed.status().await,
-            None => Ok(attack_box::AttackStatus::default()),
-        }
+        Ok(match attack_box::locate(dirs, &dir, id, runtime).await? {
+            Some(_) => attack_box::AttackStatus { reachable: true, added: attack_box::added(&dir)?, ..attack_box::AttackStatus::default() },
+            None => attack_box::AttackStatus::default(),
+        })
     };
     let attach = async |pick: AttachPick| Box::pin(attach_box(env, id, runtime, pick, Arc::clone(&log))).await;
     auto_attack_box(&settings, status, attach, &|l| log(l)).await;
 }
 
 /// The attack box added to a lab just up, as `settings` say: only with "start it with each lab"
-/// on, only where the launcher reaches a run to put it in (`status`: not on an ESXi host, nor
-/// beside a cloud-services lab) and the box isn't in the lab already (one that is came up with
+/// on, only where the launcher reaches a run to put it in (`status`: never beside a
+/// cloud-services lab) and the box isn't in the lab already (one that is came up with
 /// the lab's own start; added again, it would be a second box), from the saved image and with the
 /// saved desktop choice (`attach`). The lab stays up and usable whatever happens to its box:
 /// a box that can't be added is said in the log, never a failed launch.
@@ -544,18 +548,19 @@ async fn auto_attack_box(
 /// container box pulls its image on the first add.
 async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: AttachPick, log: Log) -> Result<()> {
     let dirs = env.dirs;
-    let AttachPick { network, image, desktop } = pick;
-    let dir = lab_dir(dirs, id)?;
+    let AttachPick { network, image, desktop } = crate::labs::tutorial::box_pick(id, pick);
     if let Some(image) = &image
         && !crate::platform::exec::valid_image(image)
     {
         return Err(Error::Invalid(format!("invalid attack-box image `{image}`")));
     }
-    let run = crate::runtime::attack_box::reachable(dirs, &dir, id, runtime).await?;
+    let run = crate::runtime::attack_box::reachable(dirs, &lab_dir(dirs, id)?, id, runtime).await?;
     let mut line = move |l: String| log(l);
     let image = image.unwrap_or_else(|| attack_box::default_image().to_owned());
+    // The size the learner gave the box in Settings (unreadable: the box's own).
+    let size = crate::settings::settings_get(dirs).map(|s| s.attack_size).unwrap_or_default();
     // The runner records the image its attach pulls (Storage cleans it).
-    Box::pin(run.add(env.ctx, dirs, attack_box::Pick { image: &image, desktop, network: network.as_deref() }, &mut line)).await
+    Box::pin(run.add(env.ctx, dirs, attack_box::Pick { image: &image, desktop, network: network.as_deref(), size }, &mut line)).await
 }
 
 /// Takes the attack box back out of running lab `id`, leaving the rest of the lab up.

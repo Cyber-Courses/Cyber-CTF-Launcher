@@ -91,6 +91,16 @@ describe("an imported lab's page", () => {
     expect(screen.queryByText("Brief")).toBeNull();
   });
 
+  it("gives the tutorial's lab, which ships in the app, its own Start and an answer field", async () => {
+    await openPage(imported({ id: "local-first-lab", name: "first-lab", objectives: [OBJECTIVES[0]] }), stopped);
+    // Started from the app's own copy: no folder to import again.
+    expect(screen.getByRole("button", { name: /Start lab/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Import/ })).toBeNull();
+    // Its flag is the launcher's to check, with no account.
+    expect(screen.getByRole("textbox", { name: "Answer for Read the flag" })).toBeTruthy();
+    expect(screen.queryByText(/Progress is tracked for published labs/)).toBeNull();
+  });
+
   it("has no objectives section when the .ctf folder has only metadata.json", async () => {
     await openPage(imported({ metadata: METADATA }));
     expect(screen.getByRole("heading", { name: "Supplier portal API" })).toBeTruthy();
@@ -112,13 +122,14 @@ describe("an imported lab's page", () => {
     expect(statusStrip()).not.toMatch(/·\s*·/);
     // What it does have.
     expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
-    expect(screen.getByText("Deployment")).toBeTruthy();
+    // Not how it was deployed: this window didn't deploy it and has no log of it.
+    expect(screen.queryByText("Deployment")).toBeNull();
     // The diagram, its code loaded on first use (slow under a full parallel run).
     expect((await screen.findAllByText(/10\.42\.0\.3/, {}, { timeout: 10_000 })).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Attack box").length).toBeGreaterThan(0);
     expect(screen.getByText("Runs on")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /open in browser/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /stop & remove/i })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /open .* in your browser/i })[0]).toBeTruthy();
+    expect(screen.getByRole("button", { name: /delete/i })).toBeTruthy();
     expect(backendOps(calls)).toEqual([]);
     expect(commands(calls)).toContain("attack_box_status");
   });

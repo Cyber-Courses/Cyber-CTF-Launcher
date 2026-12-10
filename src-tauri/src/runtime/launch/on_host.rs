@@ -18,11 +18,6 @@ pub(super) async fn start_on_server(
     let LabRef { dir, id, runtime } = lab;
     // The per-machine form was checked with the destination (`destination`), before the download.
     let conn = server::connection(dirs, host)?;
-    // So was a container lab's place, which is never a server (ESXi, Proxmox): checked again
-    // before anything is marked, for a start that reaches here another way.
-    if runtime == Runtime::Docker {
-        containers_run_on(Some(conn.provider))?;
-    }
     // GCP labs run in the account's labs project: make sure it exists (one free billing slot).
     if conn.provider == Provider::Gcp {
         log("Checking the Cyber CTF labs project on Google Cloud…".into());
@@ -59,7 +54,7 @@ pub(super) fn per_machine_runs_on(provider: Option<Provider>) -> Result<()> {
 }
 
 /// Whether a container lab's containers run on `provider`: a cloud account's VM (Isoloom's
-/// cloud-docker), not a server (ESXi, Proxmox), which runs VMs only.
+/// cloud-docker), not a server (ESXi, Proxmox), which runs the lab as one VM per machine.
 pub(super) fn containers_run_on(provider: Option<Provider>) -> Result<()> {
     match provider {
         Some(p) if p.is_cloud() => Ok(()),
@@ -84,10 +79,13 @@ pub(in crate::runtime) async fn server_place(dirs: &AppDirs, host: &str, conn: &
     // The launcher's own key: SSH signs in with the node's password, and the runner's public key
     // is the one let in.
     let (key, _) = crate::runtime::ssh::ensure_key(dirs).await?;
+    let mut vars = place_vars(conn, &key, isothrum::key_values(&home).await?);
+    // An XCP-ng host: the runner's key let in to its root, and its confirmed certificate's file.
+    vars.extend(server::xcpng::prepare(dirs, host, &key, &public).await?);
     Ok(isothrum::ServerPlace {
         label: host.to_owned(),
         name: conn.name.clone(),
-        vars: place_vars(conn, &key, isothrum::key_values(&home).await?),
+        vars,
         node: server::discovered_node(dirs, host).await?,
         jump: server::proxmox_jump_for_host(dirs, host, &key, &public).await?,
         nodes_known_hosts: Some(crate::runtime::ssh::node_known_hosts(&key)),

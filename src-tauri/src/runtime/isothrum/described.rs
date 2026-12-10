@@ -76,7 +76,7 @@ impl Described {
             Form::Containers => compose_runners(&snapshot),
             Form::Vms => vagrant_runners(&lab::vagrant_dir(dir)),
         };
-        Ok(Described { machines: machines(&snapshot, form), networks: networks(&snapshot), check_runners })
+        Ok(Described { machines: machines(&snapshot, form), networks: networks(&snapshot, form), check_runners })
     }
 
     /// The machine named `name`, when the lab declares it.
@@ -108,14 +108,16 @@ fn port(name: &str, p: &Value) -> Option<DeclaredPort> {
     Some(DeclaredPort { name: name.to_owned(), port, protocol: p["protocol"].as_str().unwrap_or("tcp").to_owned() })
 }
 
-/// The snapshot's networks.
-fn networks(snapshot: &Value) -> Vec<Network> {
+/// The snapshot's networks, each at its range in `form`: on the Compose targets the Docker block
+/// its machines' addresses are in (the spec's, moved by the lab's instance), the spec's elsewhere.
+fn networks(snapshot: &Value, form: Form) -> Vec<Network> {
     let Some(networks) = snapshot["networks"].as_object() else { return Vec::new() };
+    let docker = form == Form::Containers;
     networks
         .iter()
         .map(|(name, n)| Network {
             name: name.clone(),
-            subnet: n["cidr"].as_str().unwrap_or_default().to_owned(),
+            subnet: docker.then(|| n["docker_cidr"].as_str()).flatten().or(n["cidr"].as_str()).unwrap_or_default().to_owned(),
             internal: !n["internet"].as_bool().unwrap_or(true),
         })
         .collect()
@@ -241,6 +243,21 @@ mod tests {
         let nets: Vec<(&str, &str, bool)> = d.networks.iter().map(|n| (n.name.as_str(), n.subnet.as_str(), n.internal)).collect();
         assert_eq!(nets, [("front", "10.40.0.0/24", false), ("back", "10.41.0.0/24", true)]);
         assert!(d.check_runners.iter().all(|r| r.starts_with("isoloom-check")) && !d.check_runners.is_empty(), "{:?}", d.check_runners);
+    }
+
+    #[test]
+    fn a_container_labs_network_is_the_docker_range_its_machines_are_in() {
+        let spec = "version: 1\nname: t\nnetworks:\n  lab: { cidr: 10.77.0.0/24, internet: false }\nmachines:\n  web:\n    networks: { lab: 10 }\n    app: { image: nginx:1.27 }\n";
+        let dir = crate::runtime::test_support::write_lab(spec);
+        // An instance moves the lab's Docker block off the spec's.
+        std::fs::write(dir.join(lab::INSTANCE_MARKER), "2").unwrap();
+        let range = |form| Described::of(&dir, form).unwrap().networks[0].subnet.clone();
+        let ip = Described::of(&dir, Form::Containers).unwrap().machine("web").unwrap().interfaces[0].ip.clone();
+        // The same block: its first three numbers.
+        let block = |a: &str| a.split('.').take(3).collect::<Vec<_>>().join(".");
+        assert_eq!(block(&range(Form::Containers)), block(&ip), "{ip} in {}", range(Form::Containers));
+        assert_ne!(range(Form::Containers), "10.77.0.0/24", "moved by the instance");
+        assert_eq!(range(Form::Vms), "10.77.0.0/24", "VMs take the spec's own range");
     }
 
     #[test]

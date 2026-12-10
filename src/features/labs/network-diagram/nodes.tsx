@@ -1,20 +1,27 @@
 "use client";
 
+import { useContext } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { DoorOpen, Lock, Monitor, Network, ShieldCheck, Terminal } from "lucide-react";
 import { cn } from "@/lib/class-names";
 import { ComputerData, ServiceRow, ZoneData, attack, isIp, netLabel, publishHandle, serviceMeta } from "@/features/labs/network-diagram/model";
 import { useT, type T } from "@/lib/i18n";
 import { CopyText } from "@/features/labs/network-diagram/copy-text";
+import { MachineStates } from "@/features/labs/network-diagram/machine-states";
 
 // React Flow node cards for the lab network diagram.
 
-function PortHandles({ accent = "var(--faint)", sides = false, top = true }: { accent?: string; sides?: boolean; top?: boolean }) {
+type Ports = { accent?: string; sides?: boolean; top?: boolean; bottom?: boolean };
+
+/** A card's link handles. `bottom` false keeps the bottom one as an anchor only, not drawn: a
+ *  machine's, which few links leave from (a published port no service shows), so its dot read
+ *  as a loose end. */
+function PortHandles({ accent = "var(--faint)", sides = false, top = true, bottom = true }: Ports) {
   const style = { "--handle-accent": accent } as React.CSSProperties;
   return (
     <>
       {top && <Handle type="target" position={Position.Top} className="topology-handle" style={style} />}
-      <Handle type="source" position={Position.Bottom} className="topology-handle" style={style} />
+      <Handle type="source" position={Position.Bottom} className={cn("topology-handle", !bottom && "anchor-handle")} style={style} />
       {/* A pivot links to whole network segments, left (nearer) and right (deeper). */}
       {sides && <Handle id="w" type="target" position={Position.Left} className="topology-handle" style={style} />}
       {sides && <Handle id="e" type="source" position={Position.Right} className="topology-handle" style={style} />}
@@ -165,16 +172,19 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
   const meta = serviceMeta[data.rows[0]?.type ?? data.type];
   const ip = data.ifaces[0]?.ip ?? "";
   const pivot = data.ifaces.length > 1;
+  // Its state now, not the one it was laid out with: a machine coming up doesn't redraw the lab.
+  const state = useContext(MachineStates).get(data.hostname) ?? data.state;
+  const running = state === "running";
   return (
-    <div className="topology-node computer-node">
-      <PortHandles accent={meta.color} sides={pivot} />
+    <div className="topology-node computer-node" data-off={!running && state !== "starting" && state !== "created" ? "" : undefined}>
+      <PortHandles accent={meta.color} sides={pivot} bottom={false} />
       <div className="computer-header">
         <div className="computer-name">
           <Monitor size={15} />
           <span className="mono">{data.hostname}</span>
         </div>
-        <span className={data.running ? "running" : "running idle"} data-state={data.running ? "running" : "idle"}>
-          <i /> {stateLabel(t, data.state, data.running)}
+        <span className={running ? "running" : "running idle"} data-state={running ? "running" : state === "starting" ? "starting" : "idle"}>
+          <i /> {stateLabel(t, state, running)}
         </span>
       </div>
       {pivot ? (
@@ -188,15 +198,18 @@ function ComputerNode({ data }: NodeProps<Node<ComputerData>>) {
           ))}
         </div>
       ) : (
-        <div className="computer-ip mono">{isIp(ip) ? <CopyText text={ip}>{ip}</CopyText> : ip || t("diagram.computer.resolving")}</div>
+        // No address: no line, as no service gets no row (a "resolving" might never end).
+        ip && <div className="computer-ip mono">{isIp(ip) ? <CopyText text={ip}>{ip}</CopyText> : ip}</div>
       )}
       {/* With declared services, what the machine is moves up here: the rows below name the services. */}
-      {data.rows.length > 1 || data.rows[0]?.title !== data.kind ? <div className="computer-image mono">{data.kind}</div> : null}
-      <div className="service-rows">
-        {data.rows.map((r) => (
-          <ServiceChip key={r.title} row={r} ip={ip} />
-        ))}
-      </div>
+      {data.rows.length > 1 || (data.rows.length === 1 && data.rows[0].title !== data.kind) ? <div className="computer-image mono">{data.kind}</div> : null}
+      {data.rows.length > 0 && (
+        <div className="service-rows">
+          {data.rows.map((r) => (
+            <ServiceChip key={r.title} row={r} ip={ip} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

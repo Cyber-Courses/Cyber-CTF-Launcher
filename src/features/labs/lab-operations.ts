@@ -88,10 +88,15 @@ export async function runOperation(
   if (!lab.runtime) return null;
   const previous = getDeploySnapshot().runs[lab.id];
   beginDeploy(lab.id, op);
+  const began = getDeploySnapshot().runs[lab.id]?.startedAt;
+  // Another operation took the lab over (a start cancelled by a stop, which ends it): its run is
+  // the lab's now, and this one's end, cut short, is neither a failure to say nor its settling.
+  let takenOver = false;
   try {
     await body((line) => {
       appendDeployLog(lab.id, line);
     }, lab.runtime);
+    takenOver = getDeploySnapshot().runs[lab.id]?.startedAt !== began;
     return null;
   } catch (e) {
     // The player said no to a question the operation needed answered: nothing ran, nothing
@@ -100,6 +105,8 @@ export async function runOperation(
       restoreDeploy(lab.id, previous);
       return CALLED_OFF;
     }
+    takenOver = getDeploySnapshot().runs[lab.id]?.startedAt !== began;
+    if (takenOver) return CALLED_OFF;
     // The backend's answer to an operation started while another one runs on the lab (the
     // launcher's own, or the runner service's on the lab's run): refused, not failed.
     if (errorCode(e) === "alreadyInProgress") {
@@ -118,7 +125,7 @@ export async function runOperation(
     }
     return describeError(e);
   } finally {
-    await settle(lab);
+    if (!takenOver) await settle(lab);
   }
 }
 

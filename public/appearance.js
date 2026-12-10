@@ -3,6 +3,8 @@
 (function () {
   try {
     var m = localStorage.getItem("cyberctf.appearance");
+    // System: the operating system's light or dark.
+    if (m === "system") m = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
     if (m === "black" || m === "light") document.documentElement.classList.add(m);
   } catch {
     /* storage unavailable: Dark */

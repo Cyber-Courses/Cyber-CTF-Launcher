@@ -377,10 +377,11 @@ fn a_placement_the_lab_has_no_form_for_is_refused_by_its_code_as_it_is() {
     assert_eq!(check(Runtime::Vm, docker()).unwrap_err().code(), Code::NoHypervisor);
     // ESXi or Proxmox sent as a hypervisor here.
     assert!(check(Runtime::Vm, Placement::Vms { provider: Provider::Proxmox }).unwrap_err().to_string().contains("pick a server host"));
-    // One VM per machine on a server rather than a cloud account; containers on a server.
+    // A server sent as a cloud account, for one VM per machine or containers on one VM; a
+    // container lab on a server is its VM form there.
     assert_eq!(check(Runtime::Docker, cloud("pve", true)).unwrap_err().to_string(), super::PER_MACHINE_NOT_ON_SERVERS);
-    assert_eq!(check(Runtime::Docker, server("pve")).unwrap_err().to_string(), super::CONTAINERS_NOT_ON_SERVERS);
     assert_eq!(check(Runtime::Docker, cloud("pve", false)).unwrap_err().to_string(), super::CONTAINERS_NOT_ON_SERVERS);
+    assert!(check(Runtime::Docker, server("pve")).is_ok());
     // A cloud account sent as a server.
     assert_eq!(check(Runtime::Vm, server("aws1")).unwrap_err().to_string(), "this host is a cloud account, not a server");
     // A start on a cloud account under DisableCloudLaunches, which needs no spec.

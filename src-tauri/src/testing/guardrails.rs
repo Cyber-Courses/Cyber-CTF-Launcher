@@ -111,6 +111,11 @@ const SHELL_ALLOWED: &[(&str, &str, &str)] = &[
         "a lab's check runner, whole as Isoloom generated it (or its command), run in the lab's VM",
     ),
     ("screen/rdp.rs", "vec![\"-c\".into(), file]", "Remmina's -c is its connection file, not a shell"),
+    (
+        "runtime/attack_box.rs",
+        "Some(&[\"sh\".to_owned(), \"-c\".to_owned()][..])",
+        "recognises the `sh -c` of the runner's shell command, to run the desktop's program in its place: no script is built",
+    ),
 ];
 
 /// Whether `-c` on line `l` hands a shell a script that isn't a literal.
@@ -139,6 +144,7 @@ const PARSE_ALLOWED: &[(&str, &str, &str)] = &[
     ("app.rs", "serde_json::from_str(json)", "the webview's stored settings"),
     ("platform/policy.rs", "serde_json::from_str::<serde_json::Value>(text)", "the administrator's policy file"),
     ("runtime/attack_box.rs", "serde_json::from_str::<File>(IMAGE_FILE)", "the bundled attack box image file"),
+    ("runtime/attack_box.rs", "serde_json::from_str::<File>(pin)", "the bundled attack box image file, for its desktop build"),
     ("runtime/attack_box/scripts.rs", "serde_json::from_str(PIN)", "the bundled attack box pin (attack-box.json)"),
     ("runtime/server/secrets.rs", "serde_json::from_str(&raw)", "the app's own secrets file"),
     ("runtime/launch_values.rs", "serde_json::from_str(&raw)", "the values a run was launched with, as the app kept them"),
@@ -195,11 +201,15 @@ fn sleeps(l: &str) -> bool {
 /// stand-in that is slow on purpose, the poll inside a bounded wait). The two marked "wall clock"
 /// are waits on a time, to replace with the condition they wait for.
 const SLEEP_ALLOWED: &[(&str, &str, &str)] = &[
-    ("app.rs", "tokio::time::sleep(every).await;", "every_pass's own interval: shipped code after the test module"),
-    ("app.rs", "tokio::time::sleep(std::time::Duration::from_millis(5)).await;", "a poll under a 5 s timeout for the passes to count three"),
     ("app/quit.rs", "std::thread::sleep(Duration::from_millis(300));", "wall clock: an absence (the relaunched app doesn't exit) takes time to see"),
     ("account/auth/tests.rs", "tokio::time::sleep(std::time::Duration::from_millis(10)).await;", "a poll under a 5 s timeout for the refresh to be saved"),
     ("cloud_cli/tests.rs", "tokio::time::sleep(Duration::from_millis(100)).await;", "wall clock: the sign-in under way before it is cancelled"),
+    ("platform/sync.rs", "tokio::time::sleep(Duration::from_millis(5)).await;", "a poll under a 5 s timeout for the passes to count"),
+    (
+        "platform/sync.rs",
+        "tokio::time::sleep(Duration::from_millis(50)).await;",
+        "wall clock: an absence (no pass during the wait a pass asked for) takes time to see",
+    ),
     ("run_service/tests.rs", "tokio::time::sleep(Duration::from_millis(10)).await;", "polls for an operation's end and its first statuses, bounded"),
     ("runtime/server/store.rs", "std::thread::sleep(std::time::Duration::from_millis(5));", "an update held a moment, so the threads overlap"),
     ("screen.rs", "tokio::time::sleep(std::time::Duration::from_millis(50)).await;", "a poll, bounded, for a viewer's pid to be reaped"),

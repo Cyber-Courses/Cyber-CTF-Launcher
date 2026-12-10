@@ -4,6 +4,7 @@ import { awaitOperation } from "@/lib/tauri/run-events";
 
 export type { ActiveOperation } from "@/lib/tauri/run-events";
 import type {
+  BrowserWarns,
   CloudPreview,
   AttackStatus,
   ImportedLab,
@@ -83,6 +84,7 @@ export type {
   LabStatus,
   LabTool,
   Park,
+  BrowserWarns,
   Runtime,
   ScreenConnection,
   SharedFolder,
@@ -182,6 +184,16 @@ export const labLaunch = ({ offline = false, ...launch }: LabLaunch, onLog: (lin
  *  the running labs by its derived `local-<name>` id, driven by the ordinary lifecycle commands. */
 export const labLaunchLocal = (path: string, onLog: (line: string) => void) => invokeOperation("lab_launch_local", { path }, onLog);
 
+/** Installs the first lab without starting it: the Labs list then has it. */
+export const tutorialPrepare = () => invoke("tutorial_prepare");
+
+/** Starts the first lab, the one shipped in the app for the tutorial (imported like a lab from a
+ *  folder, under the id `local-first-lab`); the deploy's log is streamed to `onLog`. */
+export const tutorialStart = (onLog: (line: string) => void) => invokeOperation("tutorial_start", {}, onLog);
+
+/** Whether `answer` is the first lab's flag. */
+export const tutorialCheck = (answer: string) => invoke<boolean>("tutorial_check", { answer });
+
 /** The labs imported from a folder installed here, each with what its own `.ctf/` folder says of
  *  it (title, description, category, difficulty, challenges) and which of those files can't be read. */
 export const importedLabs = () => invoke<ImportedLab[]>("imported_labs");
@@ -213,8 +225,10 @@ export const terminalWindow = (id: string, runtime: Runtime, title: string) => i
 export const screenWindow = (id: string, runtime: Runtime, machine: string, title: string) => invokeUnit("screen_window", { id, runtime, machine, title });
 
 /** Opens lab `id`'s running VM `machine` in its hypervisor's own app ("Open in VirtualBox"), or its
- *  web console in the browser. */
-export const screenOpenNative = (id: string, runtime: Runtime, machine: string) => invokeUnit("screen_open_native", { id, runtime, machine });
+ *  web console in the browser. A web console the browser will warn about (a server's self-signed
+ *  certificate) isn't opened until `confirmed`: what to say of it comes back instead. */
+export const screenOpenNative = (id: string, runtime: Runtime, machine: string, confirmed = false) =>
+  invoke<BrowserWarns | null>("screen_open_native", { id, runtime, machine, confirmed });
 
 /** The screen of the calling screen window's machine: VNC through the window's bridge, or RDP for the
  *  system's client. */

@@ -22,7 +22,7 @@ import { useT } from "@/lib/i18n";
  *  - stopped: an engine installed but not running;
  *  - needsSetup: something it needs isn't installed yet (Fix sets it up);
  *  - cantRunHere: a hypervisor this machine can't run, whatever is installed (the detail says why). */
-export type RowStatus = "ready" | "testFailed" | "noPermission" | "stopped" | "needsSetup" | "cantRunHere";
+export type RowStatus = "ready" | "testFailed" | "noPermission" | "stopped" | "needsSetup" | "needsRestart" | "cantRunHere";
 
 const TONE: Record<RowStatus, Tone> = {
   ready: "ok",
@@ -30,6 +30,7 @@ const TONE: Record<RowStatus, Tone> = {
   noPermission: "warn",
   stopped: "warn",
   needsSetup: "warn",
+  needsRestart: "warn",
   cantRunHere: "warn",
 };
 

@@ -6,7 +6,7 @@ import { translate } from "@/lib/i18n";
 
 /**
  * What this machine is missing to run a lab, from facts the launcher already checked: a
- * running container engine for Docker labs; for VM labs, a place `runPlaces` reads as ready (a
+ * container engine for Docker labs (installed and usable: a stopped one isn't the lab's to say); for VM labs, a place `runPlaces` reads as ready (a
  * local hypervisor the lab supports that is fully usable, hypervisor + Vagrant + plugin, or a
  * saved server or cloud account it can run on); for cloud labs, Terraform and a connected account of a cloud the lab runs on
  * (its sign-in is checked when the account is picked). Null when it can run.
@@ -18,7 +18,8 @@ export function setupNeeded(lab: Lab, report: SystemReport | null, servers: Serv
   if (rt.runtime === "DOCKER") {
     if (!report.docker.installed) return translate("labs.readiness.needsEngine");
     if (report.dockerDenied) return translate("labs.readiness.dockerPermission");
-    if (!report.dockerRunning) return translate("labs.readiness.startEngine");
+    // An engine installed but stopped is this machine's state, not a lab's: the header says it,
+    // and the lab's page offers to start it. Each row repeating it said nothing more.
     return null;
   }
   // Ready where it runs as VMs: a hypervisor here (only an emulator for a lab built for another

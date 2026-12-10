@@ -20,7 +20,7 @@ describe("DetailsPanel", () => {
   it("shows a service's login under its port, the password masked until Show, copied either way", async () => {
     const user = userEvent.setup();
     render(<DetailsPanel status={status} place={null} meta="" provision={null} />);
-    expect(screen.getByText(":51234")).toBeTruthy();
+    expect(screen.getByText("127.0.0.1:51234")).toBeTruthy();
     expect(screen.getByText("admin")).toBeTruthy();
     expect(screen.getAllByText("Sign in")).toHaveLength(1);
     await expectMaskedPassword(user, PASSWORD);

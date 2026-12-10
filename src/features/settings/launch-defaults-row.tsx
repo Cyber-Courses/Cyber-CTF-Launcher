@@ -17,22 +17,24 @@ export function LaunchDefaultsRow({ onSaved }: { onSaved: () => void }) {
     <Row
       title={t("settings.launchDefaults.title")}
       description={remembered ? t("settings.launchDefaults.remembered") : t("settings.launchDefaults.asked")}
+      // Nothing remembered: nothing to reset, and no greyed button reading as plain text.
       control={
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!remembered}
-          onClick={() => {
-            // The host ports have their own row; this forgets the engine, VM form and hypervisor.
-            setDockerEngine(null);
-            setLocalVmForm(null);
-            setVmProvider(null);
-            setTick((n) => n + 1);
-            onSaved();
-          }}
-        >
-          {t("settings.launchDefaults.reset")}
-        </Button>
+        remembered && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // The host ports have their own row; this forgets the engine, VM form and hypervisor.
+              setDockerEngine(null);
+              setLocalVmForm(null);
+              setVmProvider(null);
+              setTick((n) => n + 1);
+              onSaved();
+            }}
+          >
+            {t("settings.launchDefaults.reset")}
+          </Button>
+        )
       }
     />
   );

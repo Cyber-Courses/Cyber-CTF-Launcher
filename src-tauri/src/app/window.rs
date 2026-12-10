@@ -26,9 +26,14 @@ fn fit_height(wanted: f64, available: Option<f64>) -> f64 {
     wanted.min(available.unwrap_or(wanted)).max(480.0)
 }
 
-/// Focuses the window `label`. False when it isn't open.
+/// Brings the window `label` to the front: shown (it may be hidden, the app finishing in the
+/// background), out of the Dock or taskbar, focused. False when it isn't open.
 pub fn focus_existing(app: &AppHandle, label: &str) -> bool {
-    app.get_webview_window(label).map(|w| w.set_focus()).is_some()
+    let Some(window) = app.get_webview_window(label) else { return false };
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    true
 }
 
 /// Whether the system draws the app's windows' frame (title bar and borders): only on macOS,
@@ -80,7 +85,33 @@ fn window_config(label: &str, url: String, theme: Theme) -> WindowConfig {
 /// A window with the app's look (see [`window_config`]), built from a configuration as the main
 /// window is.
 pub fn builder<'a>(app: &'a AppHandle, label: &str, url: impl Into<String>) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
-    WebviewWindowBuilder::from_config(app, &window_config(label, url.into(), opening_theme(app)))
+    from_config(app, &window_config(label, url.into(), opening_theme(app)))
+}
+
+/// The window `config` describes, its page responses through [`crate::screen::page_csp`]: every
+/// window's, the main one's first, since on Linux the first window's handler serves them all.
+pub fn from_config<'a>(app: &'a AppHandle, config: &WindowConfig) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
+    Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(|request, response| {
+        let uri = request.uri();
+        let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok());
+        if let Some(value) = csp.and_then(|c| crate::screen::page_csp(uri.path(), uri.query(), c)).and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
+            response.headers_mut().insert("Content-Security-Policy", value);
+        }
+    }))
+}
+
+/// Opens the main window, as `tauri.conf.json` describes it (`create: false` there, so it is
+/// built here, with [`from_config`]'s handler).
+pub fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN)
+        .cloned()
+        .unwrap_or_else(|| WindowConfig { label: MAIN.to_owned(), ..WindowConfig::default() });
+    from_config(app, &config)?.build().map(drop)
 }
 
 /// `builder` attached to the main window when it is open (it stays above it and closes with it).
@@ -141,9 +172,30 @@ pub fn open_shell(app: &AppHandle, id: &str, runtime: Runtime, title: &str) -> R
     Ok(())
 }
 
+/// How far a new screen window opens from the last one, down and to the right (logical pixels).
+const CASCADE_STEP: f64 = 28.0;
+
+/// Where a new screen window opens when others are (`open`: their top-left corners): a step down
+/// and right of the one furthest along, so no window opens exactly over another (two still
+/// loading looked like one that had started over). None with no other open: the system places it.
+fn cascade(open: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let (x, y) = open.iter().copied().max_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1)))?;
+    Some((x + CASCADE_STEP, y + CASCADE_STEP))
+}
+
+/// The top-left corners of the screen windows that are open, in logical pixels.
+fn screen_windows(app: &AppHandle) -> Vec<(f64, f64)> {
+    let corner = |w: &tauri::WebviewWindow<crate::AppRuntime>| {
+        let at = w.outer_position().ok()?.to_logical::<f64>(w.scale_factor().ok()?);
+        Some((at.x, at.y))
+    };
+    app.webview_windows().iter().filter(|(label, _)| label.starts_with("screen-")).filter_map(|(_, w)| corner(w)).collect()
+}
+
 /// Opens (or focuses) the screen window of `which`'s machine, titled after the lab's `title`: its
 /// session's bridge bound first, and the window's content security policy letting it connect to
-/// that bridge alone (`connect-src ws://127.0.0.1:<port>`); closing it ends the session.
+/// that bridge alone (`connect-src ws://127.0.0.1:<port>`); closing it ends the session. Beside
+/// other screen windows it opens a step off the last one ([`cascade`]).
 pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &str) -> Result<()> {
     let (label, page) = crate::screen::window(&which)?;
     if focus_existing(app, &label) {
@@ -151,22 +203,19 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
     }
     let machine = which.machine.clone();
     // Asked twice at once (a double click): the first open owns the window and its session.
-    let Some(port) = crate::screen::start(&label, which).await? else {
+    if crate::screen::start(&label, which).await?.is_none() {
         focus_existing(app, &label);
         return Ok(());
-    };
+    }
     let fail = |e: tauri::Error| Error::Invalid(format!("could not open the screen window: {e}"));
+    let at = cascade(&screen_windows(app));
     let built = builder(app, &label, page).map(|b| {
-        b.title(format!("{machine} · {}", terminal::window_title(title)))
-            .inner_size(1100.0, 720.0)
-            .min_inner_size(480.0, 320.0)
-            .resizable(true)
-            .on_web_resource_request(move |_, response| {
-                let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok()).map(|c| crate::screen::csp_with_bridge(c, port));
-                if let Some(value) = csp.and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
-                    response.headers_mut().insert("Content-Security-Policy", value);
-                }
-            })
+        let b = match at {
+            Some((x, y)) => b.position(x, y),
+            None => b,
+        };
+        // Its page's policy lets it reach its session's bridge: `builder`'s `screen::page_csp`.
+        b.title(format!("{machine} · {}", terminal::window_title(title))).inner_size(1100.0, 720.0).min_inner_size(480.0, 320.0).resizable(true)
     });
     let window = match built.and_then(tauri::WebviewWindowBuilder::build) {
         Ok(w) => w,
@@ -184,12 +233,11 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
 }
 
 /// Brings the main window back (it may be hidden while the app finishes in the background, or
-/// minimized).
+/// minimized). An app shown again stays open: it no longer exits once its operations end
+/// (whoever asked for the window: a relaunch, a sign-in link, a launch awaiting approval).
 pub fn reveal_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(MAIN) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+    if focus_existing(app, MAIN) {
+        super::quit::stop_lingering();
     }
 }
 
@@ -197,6 +245,14 @@ pub fn reveal_main(app: &AppHandle) {
 mod tests {
     use super::*;
     use crate::testing::test_app::TestApp;
+
+    #[test]
+    fn a_new_screen_window_opens_a_step_off_the_one_furthest_along() {
+        assert_eq!(cascade(&[]), None, "the first one is the system's to place");
+        assert_eq!(cascade(&[(100.0, 80.0)]), Some((128.0, 108.0)));
+        // Whatever order they are listed in: off the last of the cascade, not over a middle one.
+        assert_eq!(cascade(&[(128.0, 108.0), (100.0, 80.0), (156.0, 136.0)]), Some((184.0, 164.0)));
+    }
 
     #[test]
     fn settings_open_once_in_their_own_window() {

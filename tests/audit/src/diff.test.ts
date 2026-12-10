@@ -346,9 +346,11 @@ describe("the records and the command", () => {
   });
 
   it("knows it was run directly by any path to it, a link included", () => {
-    const d = folder();
-    const link = join(d, "main.ts");
-    symlinkSync(join(import.meta.dirname, "main.ts"), link);
+    // A link to the folder (a junction on Windows, which needs no rights there; a symlink
+    // elsewhere): a file symlink needs Developer Mode or admin rights on Windows.
+    const linked = join(folder(), "src");
+    symlinkSync(import.meta.dirname, linked, "junction");
+    const link = join(linked, "main.ts");
     expect(isMain(link, new URL("main.ts", import.meta.url).href)).toBe(true);
     expect(isMain(join(import.meta.dirname, "diff.ts"), new URL("main.ts", import.meta.url).href)).toBe(false);
     expect(isMain(undefined, import.meta.url)).toBe(false);

@@ -5,7 +5,7 @@ import type { SystemReport } from "@/lib/tauri";
 vi.mock("@/lib/tauri", () => ({}));
 
 const { firstPending, pathProgress, stepDone } = await import("@/features/machine/setup-steps/step-status");
-const { readyReport, withNeeds } = await import("@/test/fixtures");
+const { linuxDockerReport, withNeeds } = await import("@/test/fixtures");
 
 const ok = { result: "ok" as const, at: 1 };
 const fail = { result: "fail" as const, at: 1 };
@@ -15,15 +15,8 @@ const none = { docker: null, vm: null };
  *  hypervisor's `needs` as the core lists them for its Vagrant and plugins. */
 const ready = (over: Partial<SystemReport> = {}) =>
   withNeeds({
-    ...readyReport(),
-    dockerEngines: [],
-    dockerEnginesRunning: [],
-    os: "linux",
-    arch: "x86_64",
+    ...linuxDockerReport(),
     docker: { installed: true, version: "27.0" },
-    dockerRunning: true,
-    dockerEngine: "docker-engine",
-    pkgManager: { name: "apt", installed: true, version: "3.0" },
     vagrant: { installed: true, version: "2.4.3" },
     terraform: { installed: true, version: "1.9.8" },
     vmProviders: [
@@ -59,7 +52,7 @@ const fresh = (over: Partial<SystemReport> = {}) =>
 describe("where a path stands", () => {
   it("a machine with Docker installed and tested has nothing left on the container path", () => {
     expect(firstPending("docker", ready(), { ...none, docker: ok }, null)).toBeNull();
-    expect(pathProgress("docker", ready(), { ...none, docker: ok }, null)).toEqual({ done: 4, total: 4 });
+    expect(pathProgress("docker", ready(), { ...none, docker: ok }, null)).toEqual({ done: 5, total: 5 });
   });
 
   it("an untested engine leaves the test; a failed one too", () => {
@@ -68,11 +61,15 @@ describe("where a path stands", () => {
     expect(firstPending("docker", ready({ dockerRunning: false }), { ...none, docker: ok }, null)).toBe("docker");
   });
 
+  it("Homebrew with Command Line Tools too old for it leaves the package manager step to do", () => {
+    expect(firstPending("docker", ready({ commandLineToolsOutdated: true }), { ...none, docker: ok }, null)).toBe("pkgmgr");
+  });
+
   it("a fresh machine starts every path at the package manager, Windows' container path then needs WSL 2", () => {
     for (const path of ["docker", "vm"] as const) expect(firstPending(path, fresh(), none, null), path).toBe("pkgmgr");
     const windows = fresh({ os: "windows", pkgManager: { name: "winget", installed: true, version: "1.9" }, wsl: null });
     expect(firstPending("docker", windows, none, null)).toBe("virtualization");
-    expect(pathProgress("docker", windows, none, null)).toEqual({ done: 2, total: 5 });
+    expect(pathProgress("docker", windows, none, null)).toEqual({ done: 2, total: 6 });
   });
 
   it("the VM path waits on the hypervisor, then Vagrant, then its test", () => {

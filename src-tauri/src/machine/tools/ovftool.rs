@@ -12,6 +12,7 @@ use isothrum_machine::Context;
 use isothrum_machine::tools::Tool;
 use isothrum_machine::tools::ovftool::{self, PlaceError};
 pub use isothrum_machine::tools::ovftool::{Location, Outcome};
+use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::platform::AppDirs;
@@ -26,12 +27,36 @@ pub fn managed_dir(data: &Path) -> PathBuf {
     data.join("tools").join("ovftool")
 }
 
-/// The machine check's answer for the OVF Tool, asked with `cx`: its version (when `--version`
-/// runs) and where it was found, a hypervisor's own copy first, then the app's (under `data`),
-/// then the first on the `PATH` ([`providers::search_path`]).
+/// The OVF Tool as the ESXi server setup shows it ([`check`]).
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OvftoolCheck {
+    /// Its version, when `--version` runs.
+    pub tool: Tool,
+    /// Where it was found (Fusion's or Workstation's copy, the app's, or `PATH`), when it was,
+    /// even if it doesn't run.
+    pub location: Option<Location>,
+}
+
+/// The OVF Tool's answer, asked with `cx`: its version (when `--version` runs) and where it was
+/// found, a hypervisor's own copy first, then the app's (under `data`), then the first on the
+/// `PATH` ([`providers::search_path`]).
 pub async fn probe(cx: &Context, data: Option<&Path>) -> (Tool, Option<Location>) {
     let managed = data.map(managed_dir);
     ovftool::probe(cx, managed.as_deref(), providers::search_path().as_deref()).await
+}
+
+/// The OVF Tool, for the ESXi server setup only: the machine check leaves it out. Fusion's copy is
+/// built for Intel Macs, so on Apple silicon asking its version runs it through Rosetta, and
+/// macOS then warns that Cyber CTF holds a component the next macOS won't open. Only a player
+/// setting up ESXi needs the tool, so only they see that.
+pub async fn check(dirs: &AppDirs) -> OvftoolCheck {
+    let data = dirs.data().ok().map(Path::to_path_buf);
+    // A copy installed since the last check (from the app or not) is found without a restart.
+    let cx = providers::machine_setup().await;
+    crate::platform::env_path::refresh(&cx).await;
+    let (tool, location) = probe(&cx, data.as_deref()).await;
+    OvftoolCheck { tool, location }
 }
 
 /// The OVF Tool a lab on ESXi uploads its VMs with, as the machine check finds it ([`probe`]):

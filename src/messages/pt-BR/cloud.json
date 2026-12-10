@@ -5,9 +5,9 @@
     "setUp": "Configurar provedor de nuvem",
     "overOne": "{name} passou do orçamento mensal. Novos labs nela ficam bloqueados até você aumentar o orçamento ou até o próximo mês.",
     "overMany": "{count} contas passaram do orçamento mensal. Novos labs nelas ficam bloqueados até você aumentar o orçamento ou até o próximo mês.",
-    "runningNow": "Rodando agora",
+    "runningNow": "Ativos agora",
     "billingWhileRunning": "cobrados enquanto rodam",
-    "catalogueUnread": "Não foi possível carregar o catálogo de labs ({why}), então um lab rodando em uma das suas contas pode não aparecer em Rodando agora.",
+    "catalogueUnread": "Não foi possível carregar o catálogo de labs ({why}), então um lab rodando em uma das suas contas pode não aparecer em Ativos agora.",
     "autoStops": "para sozinho {time}",
     "stop": "Parar",
     "loading": "Carregando…",
@@ -51,6 +51,7 @@
   },
   "connect": {
     "title": "Conectar um provedor de nuvem",
-    "provider": "Conectar {provider}"
+    "provider": "Conectar {provider}",
+    "other": "Outro provedor…"
   }
 }

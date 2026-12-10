@@ -99,6 +99,71 @@ pub(crate) fn default_image() -> &'static str {
     &IMAGE
 }
 
+/// The Cyber CTF attack box with a desktop, as Settings names it: the image's `desktop` tag. A box
+/// picked as this runs [`desktop_image`], the build this launcher pins, so the name never goes
+/// stale in a player's settings as the pin moves.
+pub(crate) const DESKTOP_IMAGE: &str = "cyberctf/attack-box:desktop";
+
+/// The desktop build of the attack image, pinned by its digest ([`IMAGE_FILE`]'s `desktop`); none
+/// in a launcher whose pin predates it.
+pub(crate) fn desktop_image() -> Option<&'static str> {
+    static IMAGE: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| desktop_in(IMAGE_FILE));
+    IMAGE.as_deref()
+}
+
+/// The desktop build `pin` (an `attack-box.json`) names.
+fn desktop_in(pin: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        desktop: Option<String>,
+    }
+    serde_json::from_str::<File>(pin).ok().and_then(|f| f.desktop).filter(|d| !d.trim().is_empty())
+}
+
+/// The image a container box picked as `image` runs when that is the Cyber CTF box with a desktop
+/// ([`DESKTOP_IMAGE`], or the pinned build itself): the pinned build, else the tag where this
+/// launcher pins none. None for any other image, which has no desktop the launcher knows of.
+pub(crate) fn desktop_pick(image: &str) -> Option<&str> {
+    desktop_pick_in(image, desktop_image())
+}
+
+/// [`desktop_pick`] with the pinned build given.
+fn desktop_pick_in<'a>(image: &'a str, pinned: Option<&'a str>) -> Option<&'a str> {
+    (image == DESKTOP_IMAGE || Some(image) == pinned).then(|| pinned.unwrap_or(image))
+}
+
+/// The program of the attack image's desktop build that carries its screen: `connect` starts the
+/// desktop when it isn't up, then joins this process's input and output to its VNC server, which
+/// listens inside the container only (that repository's contract, which its smoke test checks).
+const DESKTOP_CONNECT: [&str; 2] = ["cyberctf-desktop", "connect"];
+
+/// The command that carries a container box's screen, from the one that opens its shell
+/// (`shell`, a Compose `exec … sh -c <shell>`): the same `exec`, without a terminal, running
+/// [`DESKTOP_CONNECT`]. None when `shell` isn't such an `exec`.
+pub(crate) fn desktop_command(shell: &isothrum_runner::ShellCommand) -> Option<isothrum_runner::ShellCommand> {
+    let exec = shell.args.iter().position(|a| a == "exec")?;
+    let tail = shell.args.len().checked_sub(3).filter(|at| *at > exec)?;
+    if shell.args.get(tail..tail + 2) != Some(&["sh".to_owned(), "-c".to_owned()][..]) {
+        return None;
+    }
+    let mut command = shell.clone();
+    command.args.truncate(tail);
+    command.args.insert(exec + 1, "-T".to_owned());
+    command.args.extend(DESKTOP_CONNECT.map(str::to_owned));
+    Some(command)
+}
+
+/// Whether the box in the lab in `dir` is a VM without a desktop: its screen is a login prompt,
+/// which the lab page doesn't offer (its shell is the way in).
+pub(crate) fn headless_vm(dir: &Path) -> Result<bool> {
+    overlay::attack_box_headless(dir)
+}
+
+/// The box's name in the lab in `dir` when it is a container with a desktop.
+pub(crate) fn container_desktop(dir: &Path) -> Result<Option<String>> {
+    Ok(if overlay::attack_box_desktop(dir)? { overlay::attack_box(dir)? } else { None })
+}
+
 /// The defaults earlier launchers had: the repository unpinned, its floating `latest` tag and
 /// each earlier pinned digest ([`IMAGE_FILE`]'s `previous`). A player's saved image equal to one
 /// of them follows the current default (`crate::settings`).
@@ -121,7 +186,7 @@ pub(crate) fn earlier_default_images() -> &'static [String] {
 /// has no image for the computer's CPU) is made Kali first: Kali's archive in place of Debian's,
 /// its signing keys checked against Kali's archive keys ([`Scripts::kali`]) before apt trusts them, pinned over
 /// what Debian installed, keeping its own kernel (Kali's doesn't fit the image's boot partition).
-const SETUP_FILE: &str = "cyberctf-attackbox.sh";
+pub(crate) const SETUP_FILE: &str = "cyberctf-attackbox.sh";
 
 /// The set-up script, from the attack box repository's pinned parts ([`Scripts`], its README says
 /// the order): Kali ([`Scripts::kali`]), then Kali's toolset ([`Scripts::toolset`]) unless a test
@@ -173,6 +238,62 @@ const DISK_GB: u32 = 40;
 /// VM's default.
 const DESKTOP_SIZE: (u32, u32) = (4096, 2);
 
+/// The size the learner gives the box in Settings: each part none keeps the box's own (a VM's
+/// [`DISK_GB`], a desktop's [`DESKTOP_SIZE`], else Isoloom's default). The disk is a VM box's
+/// alone: a container's is its engine's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct BoxSize {
+    /// Its CPUs.
+    pub cpus: Option<u32>,
+    /// Its memory, in MB.
+    pub memory_mb: Option<u32>,
+    /// A VM box's disk, in GB.
+    pub disk_gb: Option<u32>,
+}
+
+/// The CPUs a box may be given.
+pub(crate) const CPUS: std::ops::RangeInclusive<u32> = 1..=32;
+/// The memory (MB) a box may be given: Kali's tools want 1 GB at least.
+pub(crate) const MEMORY_MB: std::ops::RangeInclusive<u32> = 1024..=131_072;
+/// The disk (GB) a VM box may be given: Kali's image and toolset, with the desktop's room.
+pub(crate) const DISK_GB_RANGE: std::ops::RangeInclusive<u32> = 30..=2048;
+
+impl BoxSize {
+    /// Refused when a part is outside what a box may be given.
+    ///
+    /// # Errors
+    ///
+    /// The part, and what it may be.
+    pub(crate) fn checked(self) -> Result<BoxSize> {
+        let within = |v: Option<u32>, range: &std::ops::RangeInclusive<u32>, what: &str| match v {
+            Some(v) if !range.contains(&v) => Err(Error::Invalid(format!("the attack box's {what} must be {} to {}", range.start(), range.end()))),
+            _ => Ok(()),
+        };
+        within(self.cpus, &CPUS, "CPUs")?;
+        within(self.memory_mb, &MEMORY_MB, "memory (MB)")?;
+        within(self.disk_gb, &DISK_GB_RANGE, "disk (GB)")?;
+        Ok(self)
+    }
+
+    /// Its `resources` entries for a box of `kind`: each part given, else the box's own.
+    fn resources(self, kind: Kind<'_>) -> String {
+        let desktop = matches!(kind, Kind::Vm { desktop: true });
+        let vm = matches!(kind, Kind::Vm { .. });
+        let mut parts = Vec::new();
+        if vm {
+            parts.push(format!("disk_gb: {}", self.disk_gb.unwrap_or(DISK_GB)));
+        }
+        if let Some(m) = self.memory_mb.or(desktop.then_some(DESKTOP_SIZE.0)) {
+            parts.push(format!("memory_mb: {m}"));
+        }
+        if let Some(c) = self.cpus.or(desktop.then_some(DESKTOP_SIZE.1)) {
+            parts.push(format!("cpus: {c}"));
+        }
+        if parts.is_empty() { String::new() } else { format!("resources: {{ {} }}, ", parts.join(", ")) }
+    }
+}
+
 /// The highest address the box takes on its network: the ones above are the gateway's, the
 /// tools' and Isoloom's controller and router's.
 const HIGHEST: u8 = 249;
@@ -182,6 +303,12 @@ const HIGHEST: u8 = 249;
 pub(crate) enum Kind<'a> {
     /// A container beside the lab's, from `image`, kept up idle.
     Container {
+        /// The image the box's container runs.
+        image: &'a str,
+    },
+    /// A container from the attack image's desktop build (`image`): as [`Kind::Container`], with
+    /// a desktop its Screen shows ([`desktop_command`]).
+    ContainerDesktop {
         /// The image the box's container runs.
         image: &'a str,
     },
@@ -268,6 +395,15 @@ pub(crate) struct Inside<'a> {
     pub(crate) scripts: &'a Scripts,
     /// The shared folder, mounted in the box.
     pub(crate) shared: Option<&'a Shared>,
+    /// Its size, as the learner gave it.
+    pub(crate) size: BoxSize,
+}
+
+/// Adds a box of `kind` to the lab in `dir` as most tests do: the test scripts, the lab's CPU, the
+/// seat the lab declares and the default size, sharing `shared`.
+#[cfg(test)]
+pub(crate) fn add_for_test(dir: &Path, kind: Kind<'_>, shared: Option<&Shared>) {
+    add(dir, kind, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared, size: BoxSize::default() }).unwrap();
 }
 
 /// [`Networks`] for the box in the lab in `dir`, as [`add`] places it.
@@ -293,7 +429,8 @@ pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, i
     if added(dir)? {
         return Err(Error::Invalid("the attack box is in this lab already".into()));
     }
-    let Inside { scripts, shared } = inside;
+    let Inside { scripts, shared, size } = inside;
+    let resources = size.resources(kind);
     let Seat { name, networks, replaces } = seat(&lab::load(dir)?, network)?;
     let networks = networks.iter().map(|(n, o)| format!("{}: {o}", yaml_string(n))).collect::<Vec<_>>().join(", ");
     let hardware = match cpu {
@@ -311,26 +448,31 @@ pub(crate) fn add(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>, i
         )
     });
     let machine = match (kind, cpu) {
-        (Kind::Container { image }, _) => {
-            format!("{{ {hardware}{shared}app: {{ image: {} }}, networks: {{ {networks} }} }}", yaml_string(image))
+        (Kind::Container { image } | Kind::ContainerDesktop { image }, _) => {
+            format!("{{ {hardware}{shared}{resources}app: {{ image: {} }}, networks: {{ {networks} }} }}", yaml_string(image))
         }
         (Kind::Vm { desktop }, cpu) => {
             std::fs::write(dir.join(SETUP_FILE), setup_script(scripts, desktop, squashed))?;
             let os = if cpu == Cpu::Arm { "debian@12" } else { "kali@rolling" };
-            let size = if desktop { format!(", memory_mb: {}, cpus: {}", DESKTOP_SIZE.0, DESKTOP_SIZE.1) } else { String::new() };
-            format!(
-                "{{ os: {os}, {hardware}{shared}networks: {{ {networks} }}, resources: {{ disk_gb: {DISK_GB}{size} }}, app: {{ steps: [{{ run: {SETUP_FILE} }}] }} }}"
-            )
+            // A desktop restarts once set up: on Kali's cloud kernel (no display driver, mouse or
+            // USB) its set-up installs Kali's full kernel, which only a restart boots.
+            let restart = if desktop { ", reboot" } else { "" };
+            format!("{{ os: {os}, {hardware}{shared}networks: {{ {networks} }}, {resources}app: {{ steps: [{{ run: {SETUP_FILE} }}{restart}] }} }}")
         }
     };
     let mut machine = serde_yaml_ng::from_str::<Value>(&machine).map_err(|e| Error::Invalid(format!("the attack box's spec: {e}")))?;
-    if let (Kind::Container { .. }, Value::Mapping(m)) = (kind, &mut machine) {
+    if let (Kind::Container { .. } | Kind::ContainerDesktop { .. }, Value::Mapping(m)) = (kind, &mut machine) {
         m.insert("command".into(), container_command(scripts).into());
     }
     if let Value::Mapping(m) = &mut machine {
         m.insert("files".into(), Value::Sequence(vec![sign_in::hash_file(&sign_in::new(dir)?)]));
     }
-    let added = overlay::add_machine(dir, &name, machine, overlay::Adding { replaces, attack_box: true });
+    let screen = match kind {
+        Kind::ContainerDesktop { .. } => overlay::Screen::ContainerDesktop,
+        Kind::Vm { desktop: false } => overlay::Screen::Headless,
+        Kind::Container { .. } | Kind::Vm { desktop: true } => overlay::Screen::Run,
+    };
+    let added = overlay::add_machine(dir, &name, machine, overlay::Adding { replaces, attack_box: Some(screen) });
     if added.is_err() {
         sign_in::forget(dir);
     }

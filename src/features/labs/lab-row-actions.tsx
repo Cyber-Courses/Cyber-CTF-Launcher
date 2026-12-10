@@ -1,10 +1,10 @@
 "use client";
 
 import { type ButtonHTMLAttributes } from "react";
-import { ExternalLink, LogIn, Wrench } from "lucide-react";
-import { machineOpenSetup, serverOpenSetup, type LabStatus } from "@/lib/tauri";
+import { LogIn, Trash2, Wrench } from "lucide-react";
+import { machineOpenSetup, serverOpenSetup, type LabStatus, type Park } from "@/lib/tauri";
 import { Button } from "@/components/ui/button";
-import { openExternal, tell } from "@/lib/failure";
+import { tell } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 // A lab list row's action (see LabRow).
@@ -26,11 +26,12 @@ type RowActionState = {
   setup: string | null;
   /** The setup action connects a cloud account. */
   connectCloud: boolean;
+  /** How a running lab can be set aside, keeping its machines (its status's `controls`): shut
+   *  down first, else paused; none when it can only be deleted. */
+  parks?: Park | null;
 };
 
 type RowActionProps = {
-  /** The running lab's address, for Open. */
-  url: string | null;
   state: RowActionState;
   loggedIn: boolean;
   onLogin?: () => Promise<boolean>;
@@ -38,14 +39,17 @@ type RowActionProps = {
   onSignedIn?: () => void;
   /** Asks to confirm the stop. */
   onStop: () => void;
+  /** Sets a running lab aside as `parks` says. */
+  onPark?: (mode: Park) => void;
   onResume?: () => void;
 };
 
-/** The row action: Open and Stop while it runs, Resume when parked, setup or sign-in when needed. */
+/** The row action: Shut down (or Pause) and Delete while it runs, Resume when parked, setup or
+ *  sign-in when needed. */
 export function RowAction(p: RowActionProps) {
   const t = useT();
   const { running, parked, busy, doing, setup, connectCloud } = p.state;
-  if (running) return <RunningActions url={p.url} busy={busy} doing={doing} onStop={p.onStop} />;
+  if (running) return <RunningActions busy={busy} doing={doing} parks={p.onPark ? (p.state.parks ?? null) : null} onPark={p.onPark} onStop={p.onStop} />;
   if (parked) return <ParkedActions parked={parked} busy={busy} doing={doing} onResume={p.onResume} />;
   if (setup) return <SetupAction setup={setup} connectCloud={connectCloud} />;
   const { onLogin, onSignedIn } = p;
@@ -67,23 +71,50 @@ export function RowAction(p: RowActionProps) {
   return null;
 }
 
-/** A running lab: Open (when it has a URL) and Stop. */
-function RunningActions({ url, busy, doing, onStop }: { url: string | null; busy: boolean; doing: string | null; onStop: () => void }) {
+const PARK_WORDS = {
+  shutdown: { idle: "labs.detail.shutDown", hint: "labs.detail.shutdownHint" },
+  pause: { idle: "labs.detail.pause", hint: "labs.detail.pauseHint" },
+} as const satisfies Record<Park, { idle: string; hint: string }>;
+
+/** A running lab: what keeps its machines (Shut down, else Pause) as the row's word, and Delete
+ *  as a quiet icon beside it (asked first): a running lab's one visible action was a red Delete,
+ *  the most destructive thing to do to it. Without a way to keep it, Delete is the word, outlined.
+ *  While busy, what it is doing. What it serves opens from its page. */
+function RunningActions({
+  busy,
+  doing,
+  parks,
+  onPark,
+  onStop,
+}: {
+  busy: boolean;
+  doing: string | null;
+  parks: Park | null;
+  onPark?: (mode: Park) => void;
+  onStop: () => void;
+}) {
   const t = useT();
+  if (doing) return <RowButton disabled>{doing}</RowButton>;
+  if (!parks || !onPark)
+    return (
+      <RowButton onClick={onStop} disabled={busy} title={t("labs.detail.removeHint")}>
+        {t("labs.row.stop")}
+      </RowButton>
+    );
   return (
     <>
-      {url && (
-        <RowButton
-          onClick={() => {
-            openExternal(url);
-          }}
-        >
-          <ExternalLink className="size-3" /> {t("labs.row.openButton")}
-        </RowButton>
-      )}
-      <RowButton danger onClick={onStop} disabled={busy}>
-        {doing ?? t("labs.row.stop")}
+      <RowButton
+        onClick={() => {
+          onPark(parks);
+        }}
+        disabled={busy}
+        title={t(PARK_WORDS[parks].hint)}
+      >
+        {t(PARK_WORDS[parks].idle)}
       </RowButton>
+      <Button variant="ghost" size="icon-sm" onClick={onStop} disabled={busy} title={t("labs.detail.removeHint")} aria-label={t("labs.detail.stopRemove")}>
+        <Trash2 className="size-3.5" />
+      </Button>
     </>
   );
 }

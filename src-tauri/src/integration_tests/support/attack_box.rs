@@ -95,7 +95,14 @@ fn probe_args(console: &ShellCommand, probe: &str) -> Option<Vec<String>> {
 pub(crate) async fn add_box(placed: &Placed, dirs: &AppDirs, image: &str, l: &mut (impl FnMut(String) + Send), f: &mut Vec<String>) {
     // The player's box: the player's context, so the pinned scripts (a unit test's stand-ins make
     // no player account).
-    let added = placed.add(&crate::runtime::Context::default(), dirs, crate::runtime::attack_box::Pick { image, desktop: false, network: None }, l).await;
+    let added = placed
+        .add(
+            &crate::runtime::Context::default(),
+            dirs,
+            crate::runtime::attack_box::Pick { size: crate::runtime::attack_box::BoxSize::default(), image, desktop: false, network: None },
+            l,
+        )
+        .await;
     check(added.is_ok(), format!("the attack box is added to the lab ({:?})", added.err()), f);
 }
 

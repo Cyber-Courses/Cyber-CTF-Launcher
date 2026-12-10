@@ -46,15 +46,17 @@ fn generate(dir: &Path) {
     write_index(dir);
 }
 
+/// Exports each type with `cfg`, noting the [`Foreign`] ones in `foreign`.
+macro_rules! export {
+    ($cfg:expr, $foreign:expr; $($t:ty),* $(,)?) => {
+        $( export_one::<$t>($cfg, $foreign); )*
+    };
+}
+
 /// Exports every command type and the types they use; the [`Foreign`] ones among them.
 fn export_types(cfg: &Config) -> Foreign {
     let mut foreign = Foreign::default();
-    macro_rules! export {
-        ($($t:ty),* $(,)?) => {
-            $( export_one::<$t>(cfg, &mut foreign); )*
-        };
-    }
-    export!(
+    export!(cfg, &mut foreign;
         account::agent::AgentInfo,
         account::agent::LaunchRequest,
         account::api_operation::ApiOperation,
@@ -75,6 +77,7 @@ fn export_types(cfg: &Config) -> Foreign {
         machine::workloads::Workload,
         crate::run_service::Cursored,
         tools::install::Dependency,
+        tools::ovftool::OvftoolCheck,
         tools::ovftool::Outcome,
         tools::steps::Progress,
         tools::uninstall::Installed,
@@ -104,9 +107,10 @@ fn export_types(cfg: &Config) -> Foreign {
         shared_folder::SharedFolderInfo,
         terminal::TermEvent,
         crate::screen::Connection,
+        crate::screen::BrowserWarns,
+        crate::settings::Settings,
+        crate::settings::Change,
     );
-    export_one::<crate::settings::Settings>(cfg, &mut foreign);
-    export_one::<crate::settings::Change>(cfg, &mut foreign);
     foreign
 }
 
@@ -300,6 +304,7 @@ fn write_setup_tables(dir: &Path) {
         format!("{{{} }}", pairs.collect::<String>())
     });
     let asks = install_asks();
+    let own_installs = own_installs();
     let share = serde_json::to_string(&crate::machine::tools::install::share_asks()).unwrap();
     let text = format!(
         "{HEADER}import type {{ Dependency }} from \"./Dependency\";\nimport type {{ DockerEngine }} from \"./DockerEngine\";\nimport type {{ Interaction }} from \"./Interaction\";\nimport type {{ Os }} from \"./Os\";\nimport type {{ Provider }} from \"./Provider\";\n\n\
@@ -309,6 +314,7 @@ fn write_setup_tables(dir: &Path) {
          /** Where the player installs a tool themselves when the setup can't (Rust's tool rows, `own_url`). */\nexport const OWN_INSTALL_URLS: Partial<Record<Dependency, string>> = {{\n{own}}};\n\n\
          /** Where the player downloads a hypervisor the setup doesn't install, on each OS: its vendor and official page (Rust's `providers::download_page`). */\nexport const DOWNLOAD_PAGES: Record<Os, Partial<Record<Provider, {{ name: string; url: string }}>>> = {{\n{pages}}};\n\n\
          /** What each install asks of the player, by `os/cpu`, and on Linux `/package manager` (Rust's `install::interactions`, as the setup elevates). */\nexport const INSTALL_ASKS: Record<string, Partial<Record<Dependency, Interaction[]>>> = {{\n{asks}}};\n\n\
+         /** The tools the setup leaves to the player here, by `os/cpu`, and on Linux `/package manager` (`none`: none it installs through) (Rust's `setup::Options::own_installs`). */\nexport const OWN_INSTALLS: Record<string, Dependency[]> = {{\n{own_installs}}};\n\n\
          /** What letting VirtualBox share the CPU's virtualization with KVM asks of the player. */\nexport const SHARE_ASKS: Interaction[] = {share};\n"
     );
     fs::write(dir.join(format!("{SETUP_TABLES}.ts")), text).unwrap();
@@ -335,17 +341,48 @@ fn install_asks() -> String {
                         let _ = write!(pairs, " {}: {},", serde_json::to_string(&dependency_id(d)).unwrap(), serde_json::to_string(&asks).unwrap());
                     }
                 }
-                // The package manager decides only on Linux (Fedora's VirtualBox group).
-                let key = if os == HostOs::Linux {
-                    format!("{}/{}/{manager}", os_id(os), crate::platform::cpu_name(arch))
-                } else {
-                    format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
-                };
+                let key = table_key(os, arch, manager);
                 let _ = writeln!(rows, "  \"{key}\": {{{pairs} }},");
             }
         }
     }
     rows
+}
+
+/// [`write_setup_tables`]'s `OWN_INSTALLS`: for each OS, CPU and package manager a report names
+/// (on Linux also `none`, none a setup installs through), the tools the setup leaves to the
+/// player there (no vendor build, apt only on dnf, no package manager).
+fn own_installs() -> String {
+    use isothrum_machine::{Arch, HostOs};
+    let mut rows = String::new();
+    for os in isothrum_machine::host::ALL_OSES {
+        let managers: &[&str] = if os == HostOs::Linux { &["apt", "dnf", "none"] } else { &[isothrum_machine::host::usual_packages(os)] };
+        for arch in [Arch::Amd64, Arch::Arm64] {
+            for manager in managers {
+                let mut report = machine::setup::shapes::bare(os, arch);
+                if *manager == "none" {
+                    report.pkg_manager.installed = false;
+                } else {
+                    report.pkg_manager.name = (*manager).to_owned();
+                }
+                let own = machine::setup::options(&report, false).own_installs;
+                let ids = own.iter().map(|d| serde_json::to_string(&dependency_id(*d)).unwrap()).collect::<Vec<_>>().join(", ");
+                let key = table_key(os, arch, manager);
+                let _ = writeln!(rows, "  \"{key}\": [{ids}],");
+            }
+        }
+    }
+    rows
+}
+
+/// A table row's key: `os/cpu`, and its package manager on Linux, the one OS where it decides
+/// (Fedora's VirtualBox group, apt only on dnf).
+fn table_key(os: isothrum_machine::HostOs, arch: isothrum_machine::Arch, manager: &str) -> String {
+    if os == isothrum_machine::HostOs::Linux {
+        format!("{}/{}/{manager}", os_id(os), crate::platform::cpu_name(arch))
+    } else {
+        format!("{}/{}", os_id(os), crate::platform::cpu_name(arch))
+    }
 }
 
 /// A tool's id as the webview writes it (its serde name).

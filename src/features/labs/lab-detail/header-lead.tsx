@@ -19,6 +19,7 @@ function stateWord(t: T, s: LabState): { tone: Tone; word: string; pulse?: boole
     // The one word for a start, as in the list, the sidebar and the deployment panel.
     starting: { tone: "warn", word: operationStatus("launch", t), pulse: true },
     failed: { tone: "fail", word: t("labs.state.failed") },
+    unknown: { tone: "warn", word: t("labs.state.unknown") },
     paused: { tone: "muted", word: t("labs.state.paused") },
     shutDown: { tone: "muted", word: t("labs.state.shutDown") },
     interrupted: { tone: "warn", word: t("labs.state.interrupted") },

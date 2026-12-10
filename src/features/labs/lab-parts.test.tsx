@@ -17,7 +17,7 @@ import type { ActiveOperation, LabCheck, LabRunOptions, LabStatus, ServerHost } 
 import { answersDialog, commands, dialogsAsked, installTauri } from "@/test/tauri";
 import { flush } from "@/test/ui";
 import { must, startInAct } from "@/components/test-support";
-import { invoiceRowLab, rejectWith } from "@/features/labs/labs-test-kit";
+import { invoiceRowLab, rejectWith, runningFrom } from "@/features/labs/labs-test-kit";
 
 afterEach(() => {
   setPortMode(null);
@@ -459,9 +459,10 @@ describe("LabRow", () => {
   /** A row with `p`, its situation's fields among them. */
   function renderRow(p: Partial<ComponentProps<typeof LabRow>> & Partial<RowSituation> = {}) {
     const h = { onOpen: vi.fn(), onStop: vi.fn(), onResume: vi.fn() };
-    const { busy, operation, deploying, solved, failed, setup, connectCloud, ...props } = p;
+    const { runs, busy, operation, deploying, solved, failed, setup, connectCloud, ...props } = p;
     const given = Object.entries({ busy, operation, deploying, solved, failed, setup, connectCloud }).filter(([, v]) => v !== undefined);
-    const situation: RowSituation = { ...IDLE_ROW, ...Object.fromEntries(given) };
+    // It runs as its status says, unless `runs` says otherwise.
+    const situation: RowSituation = { ...IDLE_ROW, runs: runs ?? (props.status?.running ? "yes" : "no"), ...Object.fromEntries(given) };
     render(<LabRow lab={lab} loggedIn hostArch="x86_64" {...h} situation={situation} {...props} />);
     return h;
   }
@@ -478,25 +479,22 @@ describe("LabRow", () => {
     expect(screen.queryByRole("button", { name: "Open Invoice portal API" })).toBeNull();
   });
 
-  it("opens a running lab's URL and asks before stopping it", async () => {
+  it("offers a running lab only Delete, which asks first: what it serves opens from its page", async () => {
     let yes = false;
     const calls = installTauri({ "plugin:dialog|message": (a) => answersDialog(yes)(a) });
     const user = userEvent.setup();
     const h = renderRow({ status: running() });
     expect(screen.getByText("Running")).toBeTruthy();
     expect(screen.getByText("Medium")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /^Open$/ }));
-    await flush();
-    expect(calls.find((c) => c.cmd.includes("opener"))?.args).toMatchObject({ url: "http://127.0.0.1:8080" });
-    expect(h.onOpen).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(screen.queryByRole("button", { name: /^Open$/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     const [asked] = dialogsAsked(calls);
     expect(asked.title).toBe("Remove Invoice portal API?");
     expect(asked.message).toMatch(/To keep them, open the lab and shut it down instead/);
     expect(h.onStop).not.toHaveBeenCalled();
     yes = true;
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(h.onStop).toHaveBeenCalledTimes(1);
     expect(h.onOpen).not.toHaveBeenCalled();
@@ -505,9 +503,19 @@ describe("LabRow", () => {
   it("doesn't offer to keep a lab on a server, where the backend offers no shutdown", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<LabRow lab={lab} loggedIn hostArch="x86_64" onOpen={vi.fn()} onStop={vi.fn()} status={running({ host: "pve", url: null, controls: [] })} />);
+    render(
+      <LabRow
+        lab={lab}
+        loggedIn
+        hostArch="x86_64"
+        onOpen={vi.fn()}
+        onStop={vi.fn()}
+        status={running({ host: "pve", url: null, controls: [] })}
+        situation={{ ...IDLE_ROW, runs: "yes" }}
+      />,
+    );
     expect(screen.queryByRole("button", { name: /^Open$/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(dialogsAsked(calls)).toHaveLength(1);
     expect(dialogsAsked(calls)[0].message).not.toMatch(/To keep them/);
@@ -522,9 +530,9 @@ describe("LabRow", () => {
       lab: vmLab,
       status: running({ url: null, place: "local_vm", provider: "virtualbox", controls: ["pause", "shutdown", "provision", "repair"] }),
     });
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
-    expect(dialogsAsked(calls)[0].message).toMatch(/To keep them, open the lab and shut it down instead/);
+    expect(dialogsAsked(calls)[0].message).toMatch(/To keep them, open the lab and pause it instead/);
   });
 
   it("offers to connect a cloud account a cloud lab lacks", async () => {
@@ -532,7 +540,7 @@ describe("LabRow", () => {
     const user = userEvent.setup();
     const cloudLab: Lab = { ...lab, id: "lab-goat", title: "EC2 SSRF", runtime: { runtime: "CLOUD", architectures: [], providers: ["aws"] } };
     const h = renderRow({ lab: cloudLab, setup: "Needs an account on AWS", connectCloud: true });
-    expect(screen.getByText("cloud")).toBeTruthy();
+    expect(screen.getByText("Cloud")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Connect/ }));
     await flush();
     expect(calls.some((c) => c.cmd === "server_open_setup" && c.args?.kind === "cloud")).toBe(true);
@@ -544,7 +552,7 @@ describe("LabRow", () => {
     const user = userEvent.setup();
     const cloudLab: Lab = { ...lab, id: "lab-goat", title: "EC2 SSRF", runtime: { runtime: "CLOUD", architectures: [], providers: ["aws"] } };
     renderRow({ lab: cloudLab, status: running({ host: "AWS sandbox", url: null, place: "cloud", provider: "aws" }) });
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
     await flush();
     expect(dialogsAsked(calls)[0].message).toMatch(/Its cloud services are destroyed in your account/);
   });
@@ -566,6 +574,7 @@ describe("LabRow", () => {
     const op = (o: ActiveOperation["op"]): ActiveOperation => ({ labId: lab.id, op: o, machine: null, deploying: true, step: null });
     const ctx = (operations: [string, ActiveOperation][], runs: RowContext["runs"] = {}): RowContext => ({
       statuses: { [lab.id]: running() },
+      runningOf: runningFrom({ [lab.id]: running() }),
       runs,
       completed: new Set(),
       operations: new Map(operations),
@@ -576,6 +585,7 @@ describe("LabRow", () => {
       emulates: false,
       onOpen: vi.fn(),
       onStop: vi.fn(),
+      onPark: vi.fn(),
       onResume: vi.fn(),
     });
     // Regression: after a reload the row knew only this window's runs, so the service's pause read
@@ -587,7 +597,7 @@ describe("LabRow", () => {
     const provisioning = catalogueRowProps(lab, ctx([[lab.id, op("provision")]]));
     expect(provisioning.situation).toMatchObject({ busy: false, operation: "provision" });
     const mine = catalogueRowProps(lab, ctx([], { [lab.id]: { busy: true, logs: [], times: [], op: "provision" } }));
-    expect(mine.situation?.busy).toBe(false);
+    expect(mine.situation.busy).toBe(false);
     // This window's run names the operation until the backend reports it.
     const clicked = catalogueRowProps(lab, ctx([], { [lab.id]: { busy: true, logs: [], times: [], op: "stop" } }));
     expect(clicked.situation).toMatchObject({ busy: true, operation: "stop" });
@@ -661,8 +671,8 @@ describe("LabRow", () => {
     expect(open.textContent).toBe("Invoice portal API");
     expect(open.querySelector("button, a, [role=button], [tabindex]")).toBeNull();
     expect(document.querySelector("[role=button]")).toBeNull();
-    const [openUrl, stop] = [screen.getByRole("button", { name: /^Open$/ }), screen.getByRole("button", { name: "Stop" })];
-    expect(open.contains(openUrl) || open.contains(stop)).toBe(false);
+    const stop = screen.getByRole("button", { name: "Delete" });
+    expect(open.contains(stop)).toBe(false);
     // Its ::after stretches over the row (the positioned box); the actions are drawn above it.
     expect(open.className).toContain("after:absolute");
     expect(open.closest(".relative")?.contains(stop)).toBe(true);
@@ -672,8 +682,6 @@ describe("LabRow", () => {
     expect(document.activeElement).toBe(open);
     await user.keyboard("{Enter}");
     expect(h.onOpen).toHaveBeenCalledTimes(1);
-    await user.tab();
-    expect(document.activeElement).toBe(openUrl);
     await user.tab();
     expect(document.activeElement).toBe(stop);
     await user.keyboard("{Enter}");

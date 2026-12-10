@@ -24,7 +24,7 @@ import {
 import { answersDialog, commands, dialogsAsked, installTauri, progressLines, rejectWith, stream } from "@/test/tauri";
 import { agreeToInstall } from "@/test/install-consent";
 import { button, flush, settle } from "@/test/ui";
-import { installDockerDesktop, radioWith, turnOnWsl } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, StepBodies, allowMyAccount, installDockerDesktop, installHyperv, radioWith, turnOnWsl } from "@/features/machine/machine-test-kit";
 
 const text = () => document.body.textContent;
 
@@ -36,7 +36,7 @@ function Step({
   onRefresh = () => {},
   onSetup,
 }: {
-  step: MachineStep;
+  step: MachineStep | MachineStep[];
   report: SystemReport;
   onRefresh?: () => unknown;
   onSetup?: (s: MachineSetupState) => void;
@@ -46,13 +46,23 @@ function Step({
   onSetup?.(setup);
   return (
     <>
-      <MachineStepBody step={step} report={report} setup={setup} />
+      <StepBodies steps={step} report={report} setup={setup} />
       <SetupOutcome report={report} setup={setup} />
     </>
   );
 }
 
 /* ------------------------------------------------------------------ package manager, WSL */
+
+/** The Tauri calls recorded, a user, and the clipboard's `writeText` stubbed: a step that copies a
+ *  line and opens a page. */
+function withClipboard() {
+  const calls = installTauri();
+  const user = userEvent.setup();
+  const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  return { calls, user, writeText };
+}
 
 describe("package manager step", () => {
   it("shows an installed package manager", () => {
@@ -61,10 +71,32 @@ describe("package manager step", () => {
     expect(text()).toContain("brew4.4.0");
   });
 
-  it("warns Intel Mac players that Homebrew installs may compile from source, and nobody else", () => {
-    const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64" }} />);
-    expect(text()).toContain("Intel Mac");
+  it("says when Homebrew finds the Command Line Tools too old, and opens Software Update for them", async () => {
+    // Regression: nothing said so until "Install Terraform" failed on it, steps later.
+    const calls = installTauri();
+    const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), commandLineToolsOutdated: true }} />);
+    expect(text()).toContain("Command Line Tools");
+    expect(text()).toContain("Software Update");
+    // The pane itself, one click away.
+    expect(text()).toContain("Out of date");
+    await userEvent.click(button(/Software Update/));
+    const opened = calls.filter((c) => c.cmd === "plugin:opener|open_url").map((c) => (c.args as { url?: string } | undefined)?.url);
+    expect(opened).toEqual(["x-apple.systempreferences:com.apple.Software-Update-Settings.extension"]);
     unmount();
+    render(<Step step="pkgmgr" report={readyReport()} />);
+    expect(text()).not.toContain("Command Line Tools");
+  });
+
+  it("warns Intel Mac players who install through Homebrew that installs may compile from source, and nobody else", () => {
+    const brew = { name: "Homebrew", installed: true, version: "Homebrew 5.1.0" };
+    const { unmount } = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64", pkgManager: brew }} />);
+    expect(text()).toContain("compile from source");
+    unmount();
+    const ports = { name: "MacPorts", installed: true, version: "Version: 2.12.7" };
+    const intel = render(<Step step="pkgmgr" report={{ ...readyReport(), os: "macos", arch: "x86_64", pkgManager: ports }} />);
+    expect(text()).toContain("MacPorts");
+    expect(text()).not.toContain("compile from source");
+    intel.unmount();
     const arm = render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "aarch64" }} />);
     expect(text()).not.toContain("Intel Mac");
     arm.unmount();
@@ -72,12 +104,22 @@ describe("package manager step", () => {
     expect(text()).not.toContain("Intel Mac");
   });
 
-  it("gives Homebrew's install line on a Mac, and copies it", async () => {
-    const calls = installTauri();
-    const user = userEvent.setup();
-    const writeText = vi.fn<(s: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<Step step="pkgmgr" report={freshReport("macos")} />);
+  it("sends an Intel Mac without a package manager to MacPorts' installer, not Homebrew's", async () => {
+    const { calls, user, writeText } = withClipboard();
+    render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "x86_64", pkgManager: { name: "MacPorts", installed: false, version: null } }} />);
+    expect(text()).toContain("Homebrew no longer supports Intel Macs");
+    expect(text()).not.toContain("Homebrew/install");
+    await user.click(button(/^\s*copy$/i));
+    await flush();
+    expect(writeText.mock.calls[0][0]).toBe("xcode-select --install");
+    await user.click(button(/macports\.org/));
+    await flush();
+    expect(calls.find((c) => c.cmd === "plugin:opener|open_url")?.args).toMatchObject({ url: "https://www.macports.org/install.php" });
+  });
+
+  it("gives Homebrew's install line on an Apple silicon Mac, and copies it", async () => {
+    const { calls, user, writeText } = withClipboard();
+    render(<Step step="pkgmgr" report={{ ...freshReport("macos"), arch: "aarch64" }} />);
     expect(text()).toContain("Run this in Terminal");
     await user.click(button(/^\s*copy$/i));
     await flush();
@@ -298,14 +340,14 @@ function freshMacEngineStep() {
   const calls = installTauri();
   const onRefresh = vi.fn();
   const user = userEvent.setup();
-  render(<Step step="docker" report={freshReport("macos")} onRefresh={onRefresh} />);
+  render(<Step step={ENGINE_STEPS} report={freshReport("macos")} onRefresh={onRefresh} />);
   return { calls, onRefresh, user };
 }
 
 describe("engine step", () => {
   it("says nothing more when the chosen engine is in use", () => {
     installTauri();
-    render(<Step step="docker" report={readyReport()} />);
+    render(<Step step={ENGINE_STEPS} report={readyReport()} />);
     expect(radioWith("Docker Desktop").getAttribute("aria-checked")).toBe("true");
     expect(text()).toContain("in use");
     expect(screen.queryByRole("button", { name: /re-check|install|start|use /i })).toBeNull();
@@ -315,7 +357,7 @@ describe("engine step", () => {
     const calls = installTauri();
     const onRefresh = vi.fn();
     const user = userEvent.setup();
-    render(<Step step="docker" report={{ ...readyReport(), dockerEnginesRunning: ["docker-desktop", "orbstack"] }} onRefresh={onRefresh} />);
+    render(<Step step={ENGINE_STEPS} report={{ ...readyReport(), dockerEnginesRunning: ["docker-desktop", "orbstack"] }} onRefresh={onRefresh} />);
     await user.click(radioWith("OrbStack"));
     expect(text()).toContain("OrbStack is running, but Docker uses Docker Desktop right now.");
     await user.click(button(/use orbstack/i));
@@ -327,7 +369,7 @@ describe("engine step", () => {
   it("names another engine when Docker uses one without a tile", async () => {
     installTauri();
     const user = userEvent.setup();
-    render(<Step step="docker" report={{ ...readyReport(), dockerEngine: "podman", dockerEnginesRunning: ["podman", "colima"] }} />);
+    render(<Step step={ENGINE_STEPS} report={{ ...readyReport(), dockerEngine: "podman", dockerEnginesRunning: ["podman", "colima"] }} />);
     await user.click(radioWith("Colima"));
     expect(text()).toContain("Docker uses another engine right now.");
   });
@@ -342,7 +384,9 @@ describe("engine step", () => {
     });
     const onRefresh = vi.fn();
     const user = userEvent.setup();
-    render(<Step step="docker" report={{ ...readyReport(), dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] }} onRefresh={onRefresh} />);
+    render(
+      <Step step={ENGINE_STEPS} report={{ ...readyReport(), dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] }} onRefresh={onRefresh} />,
+    );
     expect(text()).toContain("Docker Desktop is installed but not running.");
     await user.click(button(/start docker desktop/i));
     await flush();
@@ -373,7 +417,7 @@ describe("engine step", () => {
         }),
     });
     const user = userEvent.setup();
-    render(<Step step="docker" report={{ ...readyReport(), dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] }} onRefresh={vi.fn()} />);
+    render(<Step step={ENGINE_STEPS} report={{ ...readyReport(), dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] }} onRefresh={vi.fn()} />);
     await user.click(button(/start docker desktop/i));
     expect(screen.getByTestId("install-hint").textContent).toContain(
       "If Docker Desktop shows its Subscription Service Agreement, accept it in its window: Cyber CTF never accepts it for you.",
@@ -396,7 +440,7 @@ describe("engine step", () => {
     await user.click(radioWith("Colima"));
     expect(text()).not.toContain("paid subscription");
     cleanup();
-    render(<Step step="docker" report={freshReport("linux")} />);
+    render(<Step step={ENGINE_STEPS} report={freshReport("linux")} />);
     expect(text()).not.toContain("paid subscription");
   });
 
@@ -404,7 +448,7 @@ describe("engine step", () => {
     // Regression: Install was offered, and failed only once clicked.
     const calls = installTauri(INSTALLS_OFF);
     const user = userEvent.setup();
-    render(<Step step="docker" report={freshReport("macos")} />);
+    render(<Step step={ENGINE_STEPS} report={freshReport("macos")} />);
     await flush();
     expect(text()).toContain(INSTALLS_OFF_NOTE);
     const install = button(/install docker desktop/i);
@@ -438,24 +482,28 @@ describe("engine step", () => {
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
-  it("explains the Linux post-install and the Windows reboot", async () => {
+  it("explains the Windows reboot", () => {
+    installTauri();
+    render(<Step step={ENGINE_STEPS} report={freshReport("windows")} />);
+    expect(text()).toContain("A reboot may be needed after enabling WSL.");
+  });
+
+  it("shows Linux's group steps only once a start has ended without Docker", async () => {
     installTauri();
     const user = userEvent.setup();
-    const r = render(<Step step="docker" report={freshReport("linux")} />);
-    expect(radioWith("Docker Engine").getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("sudo usermod -aG docker $USER");
-    // Docker Desktop on Linux: no post-install for Docker Engine.
+    render(<Step step={ENGINE_STEPS} report={{ ...readyReport(), os: "linux", dockerRunning: false, dockerEngine: null, dockerEnginesRunning: [] }} />);
     await user.click(radioWith("Docker Desktop"));
+    expect(text()).not.toContain("sudo usermod -aG kvm $USER");
+    await user.click(button(/start docker desktop/i));
+    await flush();
+    expect(text()).toContain("sudo usermod -aG kvm $USER");
     expect(text()).not.toContain("sudo systemctl enable --now docker");
-    r.unmount();
-    render(<Step step="docker" report={freshReport("windows")} />);
-    expect(text()).toContain("A reboot may be needed after enabling WSL.");
   });
 
   it("asks to finish another engine's install after Cyber CTF opened its installer", async () => {
     installTauri();
     const user = userEvent.setup();
-    render(<Step step="docker" report={freshDebian()} />);
+    render(<Step step={ENGINE_STEPS} report={freshDebian()} />);
     await user.click(button(/install docker engine/i));
     await agreeToInstall(user);
     await flush();
@@ -486,6 +534,20 @@ describe("attack box step", () => {
     await flush();
     expect(text()).toContain("Using a custom image from Settings: ghcr.io/me/box");
     expect(text()).not.toContain("It runs on your container engine");
+  });
+
+  it("keeps the shared folder to one line, its conditions in its tooltip, and the Terminal note to macOS's small print", async () => {
+    installTauri({ image_download_size: () => 1_200_000_000 });
+    const mac = render(<Step step="attack" report={{ ...readyReport(), os: "macos" }} />);
+    await flush();
+    expect(text()).toContain("Seen at /shared in the attack box: tools in, loot out.");
+    expect(text()).not.toContain("It stays when a lab is removed");
+    expect(screen.getByText("Shared folder").closest("label")?.getAttribute("title")).toContain("It stays when a lab is removed");
+    expect(text()).toContain("control Terminal");
+    mac.unmount();
+    render(<Step step="attack" report={{ ...readyReport(), os: "linux" }} />);
+    await flush();
+    expect(text()).not.toContain("control Terminal");
   });
 });
 
@@ -544,6 +606,88 @@ describe("VM step", () => {
     );
     expect(text()).toContain("Installed, but it can't run here.");
     expect(text()).toContain("You can't use /dev/kvm yet: add yourself to the kvm group");
+  });
+
+  it("leaves Hyper-V's turning on and its account's right to Hyper-V's own step", () => {
+    installTauri();
+    const off = hv({ provider: "hyperv", available: false, hypervisor: false });
+    render(<Step step="vm" report={windowsWith(off)} />);
+    expect(screen.queryByRole("button", { name: /install hyper-v/i })).toBeNull();
+    cleanup();
+    render(<Step step="vm" report={windowsWith(needsRights())} />);
+    expect(screen.queryByRole("button", { name: /allow my account/i })).toBeNull();
+    expect(text()).not.toContain("Vagrant drives Hyper-V only");
+  });
+});
+
+/** A Windows machine whose only local hypervisor is `hyperv` (as the core reports it). */
+const windowsWith = (hyperv: ProviderStatus): SystemReport => withNeeds({ ...readyReport(), os: "windows", ...hypervisors([hyperv]) });
+
+/** Hyper-V on, but this account may not manage it: not elevated, not in Hyper-V Administrators. */
+const needsRights = () => hv({ provider: "hyperv", available: false, reason: { code: "hypervNeedsAdmin" }, accountLacks: "hypervAdmin" });
+
+describe("Hyper-V step", () => {
+  it("lets an account that may not manage Hyper-V join Hyper-V Administrators, and waits for it, before the VM test", async () => {
+    const calls = installTauri({ hyperv_join_admins: () => null });
+    const onRefresh = vi.fn();
+    const user = userEvent.setup();
+    let setup: MachineSetupState | undefined;
+    const report = windowsWith(needsRights());
+    render(
+      <Step
+        step="hyperv"
+        report={report}
+        onRefresh={onRefresh}
+        onSetup={(s) => {
+          setup = s;
+        }}
+      />,
+    );
+    expect(text()).toContain("Vagrant drives Hyper-V only for an administrator or a member of Hyper-V Administrators");
+    expect(canContinue("hyperv", report, must(setup))).toBe(false);
+    await allowMyAccount(user, calls, onRefresh);
+  });
+
+  it("turns Hyper-V on when it is off, which can be skipped", async () => {
+    const calls = installTauri();
+    const user = userEvent.setup();
+    let setup: MachineSetupState | undefined;
+    const report = windowsWith(hv({ provider: "hyperv", available: false, hypervisor: false }));
+    render(
+      <Step
+        step="hyperv"
+        report={report}
+        onSetup={(s) => {
+          setup = s;
+        }}
+      />,
+    );
+    expect(canContinue("hyperv", report, must(setup))).toBe(true);
+    await installHyperv(user, calls);
+  });
+
+  it("says Hyper-V is ready once on and allowed, and that there is nothing to do for another hypervisor", () => {
+    installTauri();
+    render(<Step step="hyperv" report={windowsWith(hv({ provider: "hyperv" }))} />);
+    expect(text()).toContain("Hyper-V is on, and your account can manage it.");
+    cleanup();
+    render(
+      <Step
+        step="hyperv"
+        report={withNeeds({ ...readyReport(), os: "windows", ...hypervisors([hv({ provider: "hyperv" }), hv({ provider: "virtualbox" })]) })}
+      />,
+    );
+    // The core's pick is Hyper-V here: pick VirtualBox as the flow would.
+    expect(text()).toContain("Hyper-V");
+  });
+
+  it("is where the setup opens once Hyper-V is on but this account may not manage it, not the hypervisor's choice", () => {
+    const report = windowsWith(needsRights());
+    expect(firstPending("vm", report, { docker: null, vm: null }, "hyperv")).toBe("hyperv");
+    expect(firstPending("vm", windowsWith(hv({ provider: "hyperv" })), { docker: null, vm: null }, "hyperv")).toBe("vm-test");
+    // Another hypervisor picked: nothing for this step to do.
+    const both = withNeeds({ ...readyReport(), os: "windows", ...hypervisors([needsRights(), hv({ provider: "virtualbox" })]) });
+    expect(firstPending("vm", both, { docker: null, vm: null }, "virtualbox")).toBe("vm-test");
   });
 });
 
@@ -829,7 +973,7 @@ describe("MachineSetup window", () => {
         ),
     });
     const user = userEvent.setup();
-    render(<MachineSetup report={freshReport("macos")} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "docker", nonce: 1 }} />);
+    render(<MachineSetup report={freshReport("macos")} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "engine", nonce: 1 }} />);
     await flush();
     await user.click(button(/install docker desktop/i));
     await agreeToInstall(user);

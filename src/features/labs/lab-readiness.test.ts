@@ -61,7 +61,7 @@ describe("setupNeeded: container labs and missing facts", () => {
   it("says what the container engine needs, in order", () => {
     expect(setupNeeded(dockerLab, docker({ docker: { installed: false, version: null } }), [])).toBe("Needs a container engine");
     expect(setupNeeded(dockerLab, docker({ dockerDenied: true, dockerRunning: false }), [])).toBe("Docker needs permission (see Machine)");
-    expect(setupNeeded(dockerLab, docker({ dockerRunning: false }), [])).toBe("Start your container engine");
+    expect(setupNeeded(dockerLab, docker({ dockerRunning: false }), [])).toBeNull();
     expect(setupNeeded(dockerLab, docker({}), [])).toBeNull();
   });
 

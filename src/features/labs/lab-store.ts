@@ -103,7 +103,8 @@ export function refreshStatus(lab: Lab, { fresh = false }: { fresh?: boolean } =
 }
 
 /** Records why `id`'s status read failed (`undefined`: it succeeded), logging a new failure once,
- *  not on every poll that repeats it. */
+ *  not on every poll that repeats it. What the failure says of whether the lab runs is
+ *  `labRunning`'s to tell. */
 function setStatusError(id: string, error: unknown) {
   const had = id in state.statusErrors;
   if (error === undefined ? !had : had && describeError(state.statusErrors[id]) === describeError(error)) return;

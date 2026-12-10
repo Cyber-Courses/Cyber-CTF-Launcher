@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { screen as rendered, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
-import { AttackBoxRows } from "@/features/settings/attack-box-rows";
+import { AttackDesktopRow, AttackImageRow } from "@/features/settings/attack-box-rows";
 import { setAttackDesktop } from "@/lib/settings";
 import { exposeTerminalText, WDIO_TERMINAL_TEXT } from "@/lib/wdio";
 import { installTauri } from "@/test/tauri";
@@ -123,7 +123,8 @@ describe("a choice's state, said by a failed step", () => {
     setAttackDesktop(false);
     installTauri();
     const user = userEvent.setup();
-    render(createElement(AttackBoxRows, { onSaved: () => {} }));
+    const onSaved = () => {};
+    render(createElement(Fragment, null, createElement(AttackImageRow, { onSaved }), createElement(AttackDesktopRow, { onSaved })));
     await flush();
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
     const before = choiceState(GROUP, false);

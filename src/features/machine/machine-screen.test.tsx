@@ -15,6 +15,8 @@ import { SelfTest } from "@/features/machine/self-test";
 import { StepRow } from "@/features/machine/step-row";
 import { formatAgo, formatBytes, formatBytesOf, formatUptime } from "@/lib/format";
 import { LOCALES, setLocalePreference } from "@/lib/i18n";
+import { translate } from "@/lib/i18n";
+import { unavailableText } from "@/features/machine/unavailable";
 import { getLastTest, getVmProvider, setAttackImage, setLastTest, setVmProvider, type LastTest } from "@/lib/settings";
 import type { SelfTestEvent, SystemReport } from "@/lib/tauri";
 import { enginesFor } from "@/features/machine/setup-steps/engines";
@@ -143,6 +145,16 @@ describe("machine parts", () => {
     render(<StepRow state="done" label="with meta" meta="2s" action={<button>Go</button>} />);
     expect(text()).toContain("fail detail");
     expect(text()).toContain("2s");
+  });
+
+  it("folds a tool's raw output under Details, behind one plain sentence", () => {
+    render(<StepRow state="fail" label="Boot" detail={"Our own plain reason."} detailTone="fail" />);
+    expect(text()).toContain("Our own plain reason.");
+    expect(document.querySelector("details")).toBeNull();
+    render(<StepRow state="fail" label="Box" detail={"The box could not be found.\nURL: https://example.test\nError: 429"} detailTone="fail" />);
+    expect(text()).toContain("This step failed");
+    expect(document.querySelector("details summary")?.textContent).toBe("Details");
+    expect(document.querySelector("details")?.textContent).toContain("Error: 429");
   });
 });
 
@@ -287,8 +299,8 @@ describe("EngineRows", () => {
     expect(text()).not.toContain("Podman");
   });
 
-  it("gives every running engine its own test and the stopped one its fix", async () => {
-    const { onToggleTest, onFix } = renderThreeEngines();
+  it("gives every running engine its own test and starts the stopped one from its row", async () => {
+    const { calls, onToggleTest, onFix, onRefresh } = renderThreeEngines();
     const user = userEvent.setup();
     const tests = screen.getAllByRole("button", { name: /^test$/i });
     expect(tests).toHaveLength(2);
@@ -296,8 +308,13 @@ describe("EngineRows", () => {
     expect(onToggleTest).toHaveBeenLastCalledWith("docker:orbstack");
     await user.click(tests[1]);
     expect(onToggleTest).toHaveBeenLastCalledWith("docker:docker-desktop");
-    await user.click(button(/^fix$/i));
-    expect(onFix).toHaveBeenCalledWith("docker", undefined);
+    // Regression: a stopped engine offered Fix (the setup, to press its Start there): Start here.
+    expect(screen.queryByRole("button", { name: /^fix$/i })).toBeNull();
+    await user.click(button(/^\s*start$/i));
+    await flush();
+    expect(calls.find((c) => c.cmd === "docker_start_engine")?.args).toEqual({ engine: "colima" });
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(onFix).not.toHaveBeenCalled();
   });
 
   it("points Docker at another running engine made the default, then re-reads the machine", async () => {
@@ -375,8 +392,9 @@ describe("EngineRows", () => {
       />,
     );
     expect(providerRows()).toMatchObject([{ name: "Docker Desktop", status: "Stopped", slot: "Default" }]);
-    await user.click(button(/^fix$/i));
-    expect(onFix).toHaveBeenCalledWith("docker", undefined);
+    await user.click(button(/^\s*start$/i));
+    await flush();
+    expect(onFix).not.toHaveBeenCalled();
     stopped.unmount();
     // Nothing found: no row at all (Add a provider, in the header, is the way to one).
     const { container } = render(<EngineRows {...base} onFix={onFix} report={freshReport("linux")} last={null} />);
@@ -501,6 +519,64 @@ describe("HypervisorRows", () => {
       },
     ]);
     expect(button(/use a server/i)).toBeTruthy();
+  });
+
+  it("frees VirtualBox from KVM's hold at the VM step: no stale Ready, no Use by default", async () => {
+    installTauri();
+    setLastTest("vm", "ok", { provider: "virtualbox", primary: false });
+    const onFix = vi.fn();
+    const user = userEvent.setup();
+    const held = hv({ available: false, reason: { code: "kvmHoldsVirtualization" } });
+    render(rows({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({ provider: "libvirt" }), held]) }, null, { onFix }));
+    const vbox = providerRows().find((r) => r.name === "VirtualBox");
+    expect(vbox).toMatchObject({ status: "Needs setup", slot: "" });
+    // One line, like the other rows; the full explanation is its tooltip.
+    expect(vbox?.detail.startsWith("KVM holds the CPU's virtualization: Fix lets VirtualBox share it.")).toBe(true);
+    expect(screen.getAllByRole("tooltip").map((tip) => tip.textContent)).toContainEqual(
+      expect.stringContaining("KVM holds this computer's hardware virtualization"),
+    );
+    expect(screen.queryByRole("button", { name: /use by default/i })).toBeNull();
+    await user.click(button(/^fix$/i));
+    expect(onFix).toHaveBeenLastCalledWith("vm", "virtualbox");
+  });
+
+  it("says in full why another held hypervisor can't run, and nothing when it says no reason", () => {
+    installTauri();
+    // libvirt's group joined in this session: a new login applies it.
+    const relogin = hv({ provider: "libvirt", available: false, reason: { code: "newLogin", args: { group: "libvirt" } } });
+    const r = render(rows({ ...readyReport(), os: "linux" as const, groupsPending: ["libvirt"], ...hypervisors([hv({}), relogin]) }));
+    const libvirt = providerRows().find((row) => row.name === "libvirt");
+    expect(libvirt?.status).toBe("Needs setup");
+    expect(libvirt?.detail).toBe(unavailableText({ code: "newLogin", args: { group: "libvirt" } }, translate));
+    r.unmount();
+    render(
+      rows({
+        ...readyReport(),
+        os: "linux" as const,
+        groupsPending: ["libvirt"],
+        ...hypervisors([hv({}), hv({ provider: "libvirt", available: false, reason: null })]),
+      }),
+    );
+    expect(providerRows().find((row) => row.name === "libvirt")).toMatchObject({ status: "Needs setup", detail: "" });
+  });
+
+  it("says what a hypervisor short of its Vagrant plugin lacks, and fixes it at Vagrant's step", () => {
+    installTauri();
+    const reason = { code: "pluginMissing", args: { plugin: "vagrant-libvirt" } } as const;
+    const libvirt = hv({ provider: "libvirt", plugin: "vagrant-libvirt", pluginInstalled: false, available: false, reason });
+    render(rows(withNeeds({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({}), libvirt]) })));
+    expect(providerRows().find((row) => row.name === "libvirt")).toMatchObject({ status: "Needs setup", detail: unavailableText(reason, translate) });
+  });
+
+  it("asks for the restart that finishes VirtualBox's sharing, not for a server", () => {
+    installTauri();
+    const shared = hv({ available: false, reason: { code: "kvmSharesAfterRestart" } });
+    render(rows({ ...readyReport(), os: "linux" as const, ...hypervisors([hv({ provider: "libvirt" }), shared]) }));
+    const vbox = providerRows().find((r) => r.name === "VirtualBox");
+    expect(vbox).toMatchObject({ status: "Restart needed", slot: "" });
+    expect(vbox?.detail.startsWith("Restart the computer to finish letting VirtualBox share virtualization with KVM.")).toBe(true);
+    expect(screen.queryByRole("button", { name: /use a server/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^fix$/i })).toBeNull();
   });
 
   it("fixes a missing Vagrant at its step, and shows nothing with no hypervisor installed", async () => {
@@ -726,6 +802,12 @@ describe("MachineDetails", () => {
     expect(text()).toContain("Container enginenot running");
     expect(text()).toContain("Vagrantnot installed");
     expect(text()).toContain("aptnot installed");
+    expect(text()).not.toContain("Command Line Tools");
+  });
+
+  it("lists Command Line Tools too old for Homebrew", () => {
+    render(<MachineDetails report={{ ...readyReport(), commandLineToolsOutdated: true }} hypervisors={[]} hasHypervisor={false} />);
+    expect(text()).toContain("Command Line ToolsOut of date");
   });
 });
 

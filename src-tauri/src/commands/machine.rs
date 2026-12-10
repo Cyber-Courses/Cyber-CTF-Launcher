@@ -13,6 +13,7 @@ use crate::machine::selftest::{self, Kind};
 use crate::machine::setup::WindowsFeature;
 use crate::machine::storage::{self, Storage};
 use crate::machine::system::metrics::{self, MachineMetrics};
+use crate::machine::system::reopen;
 use crate::machine::system::{self, SystemReport, docker, wsl};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::ovftool;
@@ -49,6 +50,19 @@ pub async fn machine_open_setup(app: AppHandle, step: Option<String>, provider: 
 #[tauri::command]
 pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFeature) -> Result<()> {
     wsl::machine_restart(AppDirs::from(&app), reason, feature).await
+}
+
+/// Restarts this Linux computer now, for a group joined since the session started (kvm).
+#[tauri::command]
+pub async fn machine_reboot() -> Result<()> {
+    crate::machine::system::reboot::machine_reboot().await
+}
+
+/// Opens this app once at the next sign-in, while the setup waits for a restart or a new login
+/// (see [`reopen::register`]); whether it was written.
+#[tauri::command]
+pub fn reopen_at_next_sign_in() -> bool {
+    reopen::register()
 }
 
 /// Makes `engine` Docker's current context.
@@ -168,6 +182,13 @@ pub async fn uninstall_dependency(app: AppHandle, dependency: Dependency, logs: 
     uninstall::uninstall_dependency(AppDirs::from(&app), dependency, lines(logs)).await
 }
 
+/// The OVF Tool's version and where it was found, for the ESXi server setup (see
+/// [`ovftool::check`]): the machine check leaves it out.
+#[tauri::command]
+pub async fn ovftool_check(app: AppHandle) -> ovftool::OvftoolCheck {
+    ovftool::check(&AppDirs::from(&app)).await
+}
+
 /// Places the OVF Tool unpacked at `folder` (which the player picked) in the app's own folder,
 /// once verified as VMware's (see [`ovftool::place`]).
 #[tauri::command]
@@ -225,6 +246,24 @@ mod tests {
         assert_eq!(t.handle().webview_windows().len(), 1);
     }
 
+    /// A unit test never reaches the machine's sign-in: the command answers that nothing was
+    /// written, and writes nothing.
+    #[test]
+    fn reopening_at_the_next_sign_in_writes_nothing_from_a_test() {
+        assert!(!reopen_at_next_sign_in());
+    }
+
+    /// The ESXi setup's OVF Tool check, before any copy is placed: none found, and none run (its
+    /// finding and asking are `tools::ovftool`'s tests).
+    #[tokio::test]
+    async fn the_ovf_tool_check_finds_none_before_a_copy_is_placed() {
+        use isothrum_runner::fake::{FakeProcesses, Reply};
+        let t = TestApp::new();
+        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::missing()));
+        let found = ovftool_check(t.handle().clone()).await;
+        assert!(found.location.is_none() && !found.tool.installed, "{found:?}");
+    }
+
     /// A picked folder that isn't the OVF Tool is refused, said as such, and nothing is placed.
     #[tokio::test]
     async fn placing_a_folder_without_the_ovf_tool_is_refused() {
@@ -267,6 +306,7 @@ mod tests {
         assert!(serde_json::to_value(&report).unwrap().is_object());
         let _ = machine_metrics().await;
         assert!(machine_restart(app(), "WSL 2".into(), WindowsFeature::Wsl).await.is_err() || cfg!(windows));
+        assert!(!reopen_at_next_sign_in(), "a unit test never registers a reopen");
         assert!(docker_use_engine("colima".into()).await.is_err());
         assert!(docker_start_engine("colima".into()).await.is_err());
         assert_eq!(image_download_size("not an image!".into()).await, None, "refused before any registry is asked");

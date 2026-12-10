@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronRight, Circle, CircleCheck, Trophy } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronRight, Circle, CircleCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { FORM, PROSE } from "@/components/ui/screen-width";
 import { Spinner } from "@/components/ui/spinner";
 import { AnswerForm } from "@/features/labs/objectives/answer-form";
 import { GuidedHelp } from "@/features/labs/objectives/guided-help";
+import { GuidedSteps } from "@/features/labs/objectives/guided-steps";
+import { ObjectivesProgress } from "@/features/labs/objectives/objectives-progress";
 import { initiallyOpen, usedHelp, type Challenge, type LabProgress, type SubmitResult } from "@/features/labs/objectives/objectives";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/class-names";
@@ -18,10 +20,19 @@ export interface ObjectiveActions {
   revealHint: (key: string, index: number) => Promise<void>;
 }
 
-/** Which rows are open (the ones `initial` returns at first), and a toggle for one. */
-function useOpenRows(initial: () => string[]) {
+/** Which rows are open (the ones `initial` returns at first), and a toggle for one. Once the
+ *  player's progress is in (`settled`), the rows are picked again from it, unless the player has
+ *  opened or folded one meanwhile: nothing they typed is lost to a remount. */
+function useOpenRows(initial: () => string[], settled: boolean) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(initial()));
+  const [touched, setTouched] = useState(false);
+  const [seen, setSeen] = useState(settled);
+  if (settled && !seen) {
+    setSeen(true);
+    if (!touched) setOpen(new Set(initial()));
+  }
   const toggle = (key: string) => {
+    setTouched(true);
     setOpen((s) => {
       const next = new Set(s);
       if (next.has(key)) next.delete(key);
@@ -30,47 +41,6 @@ function useOpenRows(initial: () => string[]) {
     });
   };
   return [open, toggle] as const;
-}
-
-/** The header (required solved, or Completed), the progress bar and the completion note. */
-function ObjectivesProgress({ progress }: { progress: LabProgress }) {
-  const t = useT();
-  const total = progress.requiredTotal;
-  const done = Math.min(progress.requiredSolved, total);
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  return (
-    <>
-      <PanelHeader
-        title={t("labs.objectives.title")}
-        meta={progress.completed ? undefined : t("labs.objectives.required", { solved: done, total })}
-        action={
-          progress.completed ? (
-            <Badge variant="success" dot>
-              {t("labs.objectives.completed")}
-            </Badge>
-          ) : undefined
-        }
-      />
-      {total > 0 && (
-        <div
-          className="h-0.5 w-full bg-border"
-          role="progressbar"
-          aria-label={t("labs.objectives.progress")}
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={done}
-        >
-          <div className="meter-fill h-full transition-[width] duration-500" style={{ width: `${String(pct)}%` }} />
-        </div>
-      )}
-      {progress.completed && (
-        <div className="flex items-center gap-2.5 border-b border-border px-4 py-3 text-[0.8125rem] text-foreground">
-          <Trophy className="size-4 shrink-0 text-success" aria-hidden />
-          {t("labs.objectives.completedNote")}
-        </div>
-      )}
-    </>
-  );
 }
 
 /**
@@ -82,36 +52,90 @@ function ObjectivesProgress({ progress }: { progress: LabProgress }) {
 export function ObjectivesPanel({
   challenges,
   progress,
+  progressRead = true,
   signedIn,
   actions,
 }: {
   challenges: Challenge[];
   progress: LabProgress;
+  /** Whether `progress` is the player's, read (false: not in yet, shown as none solved). */
+  progressRead?: boolean;
   signedIn: boolean;
   actions: ObjectiveActions;
 }) {
   const t = useT();
-  const [open, toggle] = useOpenRows(() => initiallyOpen(challenges, progress.solved));
+  const [open, toggle] = useOpenRows(() => initiallyOpen(challenges, progress.solved), progressRead);
+  const only = challenges.length === 1 ? challenges[0] : undefined;
   return (
     <Panel>
-      <ObjectivesProgress progress={progress} />
+      <ObjectivesProgress progress={progress} alone={only !== undefined} />
       {!signedIn && <p className="border-b border-border px-4 py-2.5 text-[0.75rem] text-muted-foreground">{t("labs.objectives.signIn")}</p>}
-      <ol>
-        {challenges.map((c) => (
-          <ChallengeRow
-            key={c.key}
-            challenge={c}
-            progress={progress}
-            signedIn={signedIn}
-            open={open.has(c.key)}
-            onToggle={() => {
-              toggle(c.key);
-            }}
-            actions={actions}
-          />
-        ))}
-      </ol>
+      {only ? (
+        <OnlyChallenge challenge={only} progress={progress} signedIn={signedIn} actions={actions} />
+      ) : (
+        <ol>
+          {challenges.map((c) => (
+            <ChallengeRow
+              key={c.key}
+              challenge={c}
+              progress={progress}
+              signedIn={signedIn}
+              open={open.has(c.key)}
+              onToggle={() => {
+                toggle(c.key);
+              }}
+              actions={actions}
+            />
+          ))}
+        </ol>
+      )}
     </Panel>
+  );
+}
+
+/** A lab's only challenge: the card is the challenge. What is asked, at the card's own margin,
+ *  then the answer and the help: no row to fold, no title (the lab's own, most often) and no
+ *  tick to repeat what the header says once it is solved. */
+function OnlyChallenge({
+  challenge: c,
+  progress,
+  signedIn,
+  actions,
+}: {
+  challenge: Challenge;
+  progress: LabProgress;
+  signedIn: boolean;
+  actions: ObjectiveActions;
+}) {
+  const t = useT();
+  const solved = progress.solved.includes(c.key);
+  return (
+    <div className={cn("space-y-3 px-4 py-3.5", FORM)}>
+      <p className={cn("text-[0.8125rem] leading-relaxed whitespace-pre-line text-foreground", PROSE)}>{c.prompt || c.title}</p>
+      {(usedHelp(progress, c) || c.optional) && (
+        <div className="flex gap-1.5">
+          {usedHelp(progress, c) && <Badge>{t("labs.objectives.guided")}</Badge>}
+          {c.optional && <Badge variant="outline">{t("labs.objectives.optional")}</Badge>}
+        </div>
+      )}
+      <ChallengeBody challenge={c} progress={progress} signedIn={signedIn} solved={solved} actions={actions} />
+    </div>
+  );
+}
+
+/** A challenge's heading: the button folding its row. */
+function RowHead({ open, bodyId, onToggle, children }: { open: boolean; bodyId: string; onToggle: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={bodyId}
+      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-accent/40"
+    >
+      <ChevronRight className={cn("size-3.5 shrink-0 text-faint transition-transform", open && "rotate-90")} aria-hidden />
+      {children}
+    </button>
   );
 }
 
@@ -136,14 +160,7 @@ function ChallengeRow({
   const bodyId = `objective-${c.key}`;
   return (
     <li className="border-t border-border first:border-t-0">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-controls={bodyId}
-        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-accent/40"
-      >
-        <ChevronRight className={cn("size-3.5 shrink-0 text-faint transition-transform", open && "rotate-90")} aria-hidden />
+      <RowHead open={open} bodyId={bodyId} onToggle={onToggle}>
         {solved ? (
           <CircleCheck className="size-4 shrink-0 text-success" aria-label={t("labs.objectives.solved")} />
         ) : (
@@ -152,15 +169,39 @@ function ChallengeRow({
         <span className={cn("min-w-0 flex-1 truncate text-[0.8125rem]", solved ? "text-muted-foreground" : "text-foreground")}>{c.title}</span>
         {guided && <Badge>{t("labs.objectives.guided")}</Badge>}
         {c.optional && <Badge variant="outline">{t("labs.objectives.optional")}</Badge>}
-      </button>
+      </RowHead>
       {open && (
         <div id={bodyId} className={cn("space-y-3 px-4 pb-4 pl-[2.875rem]", FORM)}>
           {c.prompt && <p className={cn("text-[0.8125rem] leading-relaxed whitespace-pre-line text-foreground", PROSE)}>{c.prompt}</p>}
-          <AnswerForm objectiveKey={c.key} title={c.title} solved={solved} signedIn={signedIn} submit={actions.submit} />
-          <GuidedHelp challenge={c} progress={progress} signedIn={signedIn} actions={actions} />
+          <ChallengeBody challenge={c} progress={progress} signedIn={signedIn} solved={solved} actions={actions} />
         </div>
       )}
     </li>
+  );
+}
+
+/** A challenge's answer and its help. Guided, the steps lead to the flag: its answer comes after
+ *  them, not before. */
+function ChallengeBody({
+  challenge: c,
+  progress,
+  signedIn,
+  solved,
+  actions,
+}: {
+  challenge: Challenge;
+  progress: LabProgress;
+  signedIn: boolean;
+  solved: boolean;
+  actions: ObjectiveActions;
+}) {
+  if (c.steps.length > 0 && progress.stepsOpened.includes(c.key))
+    return <GuidedSteps challenge={c} progress={progress} signedIn={signedIn} solved={solved} actions={actions} />;
+  return (
+    <>
+      <AnswerForm objectiveKey={c.key} title={c.title} solved={solved} signedIn={signedIn} submit={actions.submit} />
+      <GuidedHelp challenge={c} progress={progress} signedIn={signedIn} actions={actions} />
+    </>
   );
 }
 

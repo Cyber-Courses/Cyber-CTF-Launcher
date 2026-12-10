@@ -216,6 +216,13 @@ pub(crate) struct VmStart<'a> {
 /// integration tests run exactly this.
 pub(crate) async fn start_vms(home: &Path, dir: &Path, id: &str, start: VmStart<'_>, log: &mut impl FnMut(String)) -> Result<()> {
     let VmStart { provider, inputs } = start;
+    // libvirt, VMware and Parallels make the lab's networks on this computer, one per block:
+    // Isoloom refuses an instance of the lab there, so it runs as written.
+    if provider.networks_are_the_computers()
+        && let Some(labs) = dir.parent()
+    {
+        lab::drop_instance(labs, dir)?;
+    }
     let prepared = lab::prepare(dir, lab::Target::Vagrant)?;
     check_provider(&prepared.lab, lab::Target::Vagrant, provider)?;
     warn_if_low_memory(&prepared.spec, log);
@@ -285,9 +292,6 @@ fn destination<'a>(dirs: &AppDirs, runtime: Runtime, to: &Destination<'a>) -> Re
             if kind.is_some_and(Provider::is_cloud) {
                 return Err(Error::Refused("this host is a cloud account, not a server".into()));
             }
-            if runtime == Runtime::Docker {
-                containers_run_on(kind)?;
-            }
             Ok(Place::Host(host, false))
         }
         Placement::Cloud { account, per_machine } => {
@@ -306,10 +310,10 @@ fn destination<'a>(dirs: &AppDirs, runtime: Runtime, to: &Destination<'a>) -> Re
 pub(crate) const PER_MACHINE_NOT_ON_SERVERS: &str =
     "One VM per machine runs on this machine or a cloud account: on a server (ESXi, Proxmox), the lab runs as it is published.";
 
-/// A container lab's containers run on this machine's Docker or on a cloud account's VM, not on a
-/// server, which runs VMs only.
+/// A container lab's containers on one VM run on a cloud account, not on a server, which runs the
+/// lab as one VM per machine.
 pub(crate) const CONTAINERS_NOT_ON_SERVERS: &str =
-    "A container lab runs on this machine (on Docker, or as one VM per machine) or in a cloud account, not on a server (ESXi, Proxmox).";
+    "Containers on one VM run in a cloud account: on a server (ESXi, Proxmox), the lab runs as one VM per machine.";
 
 /// How a lab runs on this machine.
 #[derive(Debug, PartialEq)]

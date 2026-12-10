@@ -321,6 +321,16 @@ fn into_profile_applies_provider_defaults() {
     let p = i.into_profile("ab".into(), c, None).unwrap();
     assert_eq!((p.port, p.node.as_deref(), p.auto_stop_hours), (8006, Some("n1"), None));
 
+    // An ESXi host's self-signed certificate is pinned as a Proxmox server's is (a VM's screen
+    // goes through its API).
+    let fingerprint = "AA:".repeat(31) + "AA";
+    let i = input(
+        serde_json::json!({"name": "esx", "provider": "vmware_esxi", "host": "esx", "username": "root", "insecureTls": true, "tlsFingerprint": fingerprint}),
+    );
+    let c = i.check().unwrap();
+    let p = i.into_profile("ab".into(), c, None).unwrap();
+    assert!(p.insecure_tls && p.tls_fingerprint.is_some(), "{p:?}");
+
     let i = input(
         serde_json::json!({"name": "a", "provider": "azure", "host": "westeurope", "username": "00000000-0000-0000-0000-000000000000", "autoStopHours": 73}),
     );

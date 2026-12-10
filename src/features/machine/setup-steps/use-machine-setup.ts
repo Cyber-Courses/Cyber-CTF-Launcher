@@ -5,6 +5,7 @@ import type { Provider } from "@/lib/tauri";
 import {
   installDependency,
   installVagrantPlugin,
+  machineReboot,
   machineRestart,
   machineSelftestPrefetch,
   shareVirtualization,
@@ -22,6 +23,7 @@ import { describeError } from "@/lib/errors";
 import { translate } from "@/lib/i18n";
 import { useToolInstallsOff } from "@/lib/use-managed";
 import { asksOf, type PendingInstall } from "@/features/machine/install-asks";
+import { useReopenAtSignIn } from "@/features/machine/setup-steps/use-reopen-at-sign-in";
 
 /** Starts each self-test's download in the background as soon as the machine can run it. */
 function usePrefetch(report: SystemReport | null) {
@@ -195,12 +197,22 @@ function useRestart() {
       tell(translate("machine.body.wsl.restartFailed"))(e);
     });
   };
-  return { restarting, restart };
+  /** Restarts Linux now, for a group joined since the session started (kvm). */
+  const reboot = () => {
+    if (restarting) return;
+    setRestarting(true);
+    machineReboot().catch((e: unknown) => {
+      setRestarting(false);
+      tell(translate("machine.engine.reboot.failed"))(e);
+    });
+  };
+  return { restarting, restart, reboot };
 }
 
 /** Install and test state for the setup steps. One per flow, passed to every step body. */
 export function useMachineSetup(report: SystemReport | null, onRefresh: () => unknown) {
   usePrefetch(report);
+  useReopenAtSignIn(report);
   const installs = useInstalls(report, onRefresh);
   const restart = useRestart();
   const [dockerTest, setDockerTest] = useState<SelfTestResult>("idle");
@@ -217,7 +229,7 @@ export function useMachineSetup(report: SystemReport | null, onRefresh: () => un
   return {
     /** The installs the steps run, their log and their failures (`useInstalls`). */
     installs,
-    /** The Windows restart that finishes WSL 2 or Hyper-V (`useRestart`). */
+    /** The Windows restart that finishes WSL 2 or Hyper-V, and the Linux one a new group waits for (`useRestart`). */
     restarts: restart,
     dockerTest,
     setDockerTest,

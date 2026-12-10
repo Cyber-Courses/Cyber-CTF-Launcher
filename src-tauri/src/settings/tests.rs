@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Change, PortMode, Settings, TestRecord, TestResult, VmForm, settings_change, settings_get};
+use super::{Change, PortMode, Settings, ShellTerminal, TestRecord, TestResult, VmForm, settings_change, settings_get};
 use crate::machine::system::docker::Engine;
 use crate::runtime::placement::Placement;
 use crate::runtime::providers::Provider;
@@ -17,7 +17,7 @@ fn a_player_who_chose_nothing_gets_the_defaults() {
     let t = TestApp::new();
     let s = settings_get(&t.dirs()).unwrap();
     assert_eq!(s, Settings::default());
-    assert!(s.attack_auto && !s.attack_desktop, "the box starts with each lab, headless");
+    assert!(s.attack_auto && !s.attack_desktop && s.attack_shell == ShellTerminal::App, "the box starts with each lab, headless, its shell in the app");
     assert_eq!((s.attack_image, s.vm_provider, s.docker_engine, s.port_mode, s.vm_form), (None, None, None, None, None));
 }
 
@@ -29,6 +29,7 @@ fn each_setting_is_kept_and_none_puts_it_back_to_its_default() {
         Change::AttackImage(Some("kalilinux/kali-rolling".into())),
         Change::AttackAuto(false),
         Change::AttackDesktop(true),
+        Change::AttackShell(ShellTerminal::System),
         Change::VmProvider(Some(Provider::Utm)),
         Change::DockerEngine(Some(Engine::Orbstack)),
         Change::PortMode(Some(PortMode::Default)),
@@ -37,7 +38,7 @@ fn each_setting_is_kept_and_none_puts_it_back_to_its_default() {
     settings_change(&dirs, &set).unwrap();
     let s = settings_get(&dirs).unwrap();
     assert_eq!(s.attack_image.as_deref(), Some("kalilinux/kali-rolling"));
-    assert!(!s.attack_auto && s.attack_desktop);
+    assert!(!s.attack_auto && s.attack_desktop && s.attack_shell == ShellTerminal::System);
     assert_eq!(
         (s.vm_provider, s.docker_engine, s.port_mode, s.vm_form),
         (Some(Provider::Utm), Some(Engine::Orbstack), Some(PortMode::Default), Some(VmForm::Vms))
@@ -45,6 +46,20 @@ fn each_setting_is_kept_and_none_puts_it_back_to_its_default() {
     let reset = [Change::AttackImage(None), Change::VmProvider(None), Change::DockerEngine(None), Change::PortMode(None), Change::VmForm(None)];
     let s = settings_change(&dirs, &reset).unwrap();
     assert_eq!((s.attack_image, s.vm_provider, s.docker_engine, s.port_mode, s.vm_form), (None, None, None, None, None));
+}
+
+#[test]
+fn the_attack_box_size_is_kept_refused_outside_its_bounds_and_cleared_back_to_the_boxs() {
+    use crate::runtime::attack_box::BoxSize;
+    let t = TestApp::new();
+    let dirs = t.dirs();
+    let size = BoxSize { cpus: Some(4), memory_mb: Some(8192), disk_gb: None };
+    assert_eq!(settings_change(&dirs, &[Change::AttackSize(size)]).unwrap().attack_size, size);
+    assert_eq!(settings_get(&dirs).unwrap().attack_size, size, "kept");
+    let too_small = BoxSize { memory_mb: Some(256), ..size };
+    assert!(settings_change(&dirs, &[Change::AttackSize(too_small)]).is_err());
+    assert_eq!(settings_get(&dirs).unwrap().attack_size, size, "nothing changed");
+    assert_eq!(settings_change(&dirs, &[Change::AttackSize(BoxSize::default())]).unwrap().attack_size, BoxSize::default());
 }
 
 #[test]
@@ -177,4 +192,16 @@ fn a_change_reaches_the_webview_in_the_shape_it_reads() {
     let json = serde_json::to_value(Settings::default()).unwrap();
     assert_eq!(json["attackAuto"], true);
     assert!(json["lastRuns"].as_object().is_some_and(serde_json::Map::is_empty));
+}
+
+#[test]
+fn asking_for_the_hypervisor_and_a_saved_one_are_one_choice() {
+    let t = TestApp::new();
+    let dirs = t.dirs();
+    let s = settings_change(&dirs, &[Change::VmProvider(Some(Provider::Utm)), Change::VmProviderAsk(true)]).unwrap();
+    assert_eq!((s.vm_provider, s.vm_provider_ask), (None, true));
+    let s = settings_change(&dirs, &[Change::VmProvider(Some(Provider::Qemu))]).unwrap();
+    assert_eq!((s.vm_provider, s.vm_provider_ask), (Some(Provider::Qemu), false));
+    let s = settings_change(&dirs, &[Change::VmProviderAsk(true), Change::VmProvider(None)]).unwrap();
+    assert_eq!((s.vm_provider, s.vm_provider_ask), (None, false));
 }

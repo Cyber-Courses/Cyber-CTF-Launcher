@@ -1,5 +1,6 @@
 import type { LabStatus, SystemReport } from "@/lib/tauri";
 import type { Lab } from "@/features/labs/use-labs";
+import { mayRun, type RunningOf } from "@/features/labs/lab-running";
 import type { MessageKey } from "@/lib/i18n";
 import { isDockerReady } from "@/features/machine/setup-steps/steps";
 
@@ -28,8 +29,8 @@ export function heroStatus(
   return running > 0 ? "running" : "ready";
 }
 
-/** The labs running now. */
-export const labsRunning = (labs: Lab[], statuses: Statuses) => labs.filter((l) => statuses[l.id]?.running);
+/** The labs that run now, or may (`labRunning`): as the sidebar lists them. */
+export const labsRunning = (labs: Lab[], runningOf: RunningOf) => labs.filter((l) => mayRun(runningOf(l.id)));
 
 /** The running labs' own containers: the engine's total also counts the player's other projects. */
 export const labContainerCount = (running: Lab[], statuses: Statuses) =>
@@ -37,11 +38,11 @@ export const labContainerCount = (running: Lab[], statuses: Statuses) =>
     .filter((l) => l.runtime?.runtime === "DOCKER" && (statuses[l.id]?.place ?? "container") === "container")
     .reduce((n, l) => n + (statuses[l.id]?.machines.length ?? 0), 0);
 
-/** "Jump back in": recently launched labs, most recent first, not already running. */
-export function recentLabs(labs: Lab[], statuses: Statuses, lastRun: (id: string) => number | null, max = 3) {
+/** "Jump back in": recently launched labs, most recent first, not among the running. */
+export function recentLabs(labs: Lab[], runningOf: RunningOf, lastRun: (id: string) => number | null, max = 3) {
   return labs
     .map((lab) => ({ lab, ts: lastRun(lab.id) }))
-    .filter((r): r is { lab: Lab; ts: number } => r.ts !== null && !statuses[r.lab.id]?.running)
+    .filter((r): r is { lab: Lab; ts: number } => r.ts !== null && !mayRun(runningOf(r.lab.id)))
     .sort((a, b) => b.ts - a.ts)
     .slice(0, max);
 }

@@ -129,8 +129,9 @@ pub fn intercept(app: &AppHandle) -> bool {
     let visible = app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false));
     {
         let mut state = state();
+        // Let through, this once: the phase stays, so a quit that doesn't follow (or a later
+        // one, during another operation) is asked about again.
         if !should_prompt(visible, state.prompted_at) {
-            state.phase = Phase::Forced;
             return false;
         }
         state.prompted_at = Some(Instant::now());
@@ -183,10 +184,14 @@ mod tests {
         assert!(intercept(t.handle()), "held, to ask");
         assert_eq!(*told.lock().unwrap(), ["1"]);
         assert!(!intercept(t.handle()), "insisting");
-        assert_eq!(phase(), Phase::Forced);
+        assert_eq!(phase(), Phase::Open, "let through this once, not for good");
+        drop(deploy);
+        // A later operation's quit is asked about again, once the insisting has passed.
+        state().prompted_at = Instant::now().checked_sub(QUIT_AGAIN_WINDOW + Duration::from_secs(1));
+        let deploy = service.hold("quit-test-later", crate::runtime::Operation::Launch);
+        assert!(intercept(t.handle()), "asked again");
         drop(deploy);
         window.close().unwrap();
-        state().phase = Phase::Open;
         state().prompted_at = None;
 
         // Quit anyway: the quit guard lets go and the runtime is asked to exit (Tauri's mock

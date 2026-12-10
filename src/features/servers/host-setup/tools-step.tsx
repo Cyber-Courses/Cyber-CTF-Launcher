@@ -5,11 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { LogConsole } from "@/components/ui/log-console";
 import { Requirement } from "@/features/machine/setup-steps/parts";
-import { PROVIDER_NAMES, installDependency, installVagrantPlugin } from "@/lib/tauri";
-import { progressAsLog } from "@/features/machine/install-asks";
+import { PROVIDER_NAMES, installVagrantPlugin } from "@/lib/tauri";
 import { Step } from "@/features/servers/host-setup/form";
 import { BackNav, ContinueButton } from "@/features/servers/host-setup/step-nav";
-import { OvftoolRequirement } from "@/features/servers/host-setup/ovftool-requirement";
+import { InstallToolButton } from "@/features/servers/host-setup/install-tool-button";
 import type { HostSetup } from "@/features/servers/host-setup/use-host-setup";
 import { useT, type T } from "@/lib/i18n";
 import { InstallsOffNote } from "@/components/installs-off-note";
@@ -17,25 +16,26 @@ import { InstallsOffNote } from "@/components/installs-off-note";
 /** The install log's title: the tool it installs, once one is (the log's own title before). */
 const logTitle = (t: T, tool: string | null) => (tool ? t("servers.setup.tools.install", { name: tool }) : undefined);
 
+/** What the step is for: the cloud's CLI (or none) and Terraform, or the server's tools. */
+function description(t: T, s: HostSetup): string {
+  const { provider } = s.form.v;
+  if (s.traits.cloud) {
+    const cloud = PROVIDER_NAMES[s.cloudProvider];
+    return s.tools.cloudHasCli ? t("servers.setup.tools.descriptionCli", { cloud }) : t("servers.setup.tools.descriptionToken", { cloud });
+  }
+  if (provider === "vmware_esxi") return t("servers.setup.tools.descriptionEsxi");
+  return t("servers.setup.tools.descriptionServer", { kind: PROVIDER_NAMES[provider] });
+}
+
 export function ToolsStep({ s }: { s: HostSetup }) {
   const t = useT();
-  const { report, onRefresh, onDone, cloudProvider } = s;
+  const { report, onRefresh, onDone } = s;
   const { v } = s.form;
   const { cloud } = s.traits;
   const { i, next, back } = s.nav;
-  const { pluginLog, toolLabel, toolBusy, cloudHasCli, toolsOk } = s.tools;
+  const { pluginLog, toolLabel, toolBusy, toolsOk } = s.tools;
   return (
-    <Step
-      icon={HardDrive}
-      title={cloud ? t("servers.setup.tools.titleCloud") : t("servers.setup.tools.titleServer")}
-      description={
-        cloud
-          ? cloudHasCli
-            ? t("servers.setup.tools.descriptionCli", { cloud: PROVIDER_NAMES[cloudProvider] })
-            : t("servers.setup.tools.descriptionToken", { cloud: PROVIDER_NAMES[cloudProvider] })
-          : t("servers.setup.tools.descriptionServer", { kind: PROVIDER_NAMES[v.provider] })
-      }
-    >
+    <Step icon={HardDrive} title={cloud ? t("servers.setup.tools.titleCloud") : t("servers.setup.tools.titleServer")} description={description(t, s)}>
       <div className="surface-panel overflow-hidden rounded-control">
         {!report ? (
           <div className="flex items-center gap-2 px-4 py-3 text-[0.8125rem] text-muted-foreground">
@@ -46,7 +46,10 @@ export function ToolsStep({ s }: { s: HostSetup }) {
         ) : v.provider === "vmware_esxi" ? (
           <EsxiTools s={s} />
         ) : (
-          <TerraformRequirement s={s} detail={report.terraform.installed ? null : t("servers.setup.tools.terraformProxmox")} />
+          <TerraformRequirement
+            s={s}
+            detail={report.terraform.installed ? null : t("servers.setup.tools.terraformServer", { kind: PROVIDER_NAMES[v.provider] })}
+          />
         )}
       </div>
       {s.tools.installsOff && !toolsOk && <InstallsOffNote className="mt-2" />}
@@ -79,7 +82,7 @@ export function ToolsStep({ s }: { s: HostSetup }) {
 function CloudTools({ s }: { s: HostSetup }) {
   const t = useT();
   const { cloudProvider } = s;
-  const { canInstallTools, installTool, cloudCli, cloudCliTool, cloudCliOk, terraformOk } = s.tools;
+  const { cloudCli, cloudCliTool, cloudCliOk, terraformOk } = s.tools;
   return (
     <>
       {cloudCli && (
@@ -87,18 +90,7 @@ function CloudTools({ s }: { s: HostSetup }) {
           ok={cloudCliOk}
           title={t("servers.setup.tools.cliTitle", { cloud: PROVIDER_NAMES[cloudProvider] })}
           detail={cloudCliOk ? (cloudCliTool?.version ?? t("servers.setup.tools.installed")) : t("servers.setup.tools.cliDetail", { cli: cloudCli.program })}
-          action={
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={!canInstallTools}
-              onClick={() => {
-                installTool(`${cloudCli.program} CLI`, (log) => installDependency(cloudCli.dependency, progressAsLog(log)));
-              }}
-            >
-              {t("servers.setup.tools.install", { name: cloudCli.program })}
-            </Button>
-          }
+          action={<InstallToolButton s={s} dependency={cloudCli.dependency} name={cloudCli.program} label={`${cloudCli.program} CLI`} />}
         />
       )}
       <TerraformRequirement s={s} detail={terraformOk ? null : t("servers.setup.tools.terraformCloud")} />
@@ -106,8 +98,8 @@ function CloudTools({ s }: { s: HostSetup }) {
   );
 }
 
-/** An ESXi host's tools: Vagrant, its ESXi plugin, and VMware's OVF Tool (a download, or inside
- *  VMware's desktop hypervisor). */
+/** An ESXi host's tools: Vagrant and its ESXi plugin, both installed here (VMware's OVF Tool,
+ *  which isn't, has the next step). */
 function EsxiTools({ s }: { s: HostSetup }) {
   const t = useT();
   const { report } = s;
@@ -119,18 +111,7 @@ function EsxiTools({ s }: { s: HostSetup }) {
         ok={vagrantOk}
         title="Vagrant"
         detail={vagrantOk ? (report?.vagrant.version ?? t("servers.setup.tools.installed")) : t("servers.setup.tools.vagrant")}
-        action={
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={!canInstallTools}
-            onClick={() => {
-              installTool("Vagrant", (log) => installDependency("vagrant", progressAsLog(log)));
-            }}
-          >
-            {t("servers.setup.tools.install", { name: "Vagrant" })}
-          </Button>
-        }
+        action={<InstallToolButton s={s} dependency="vagrant" name="Vagrant" />}
       />
       <Requirement
         ok={esxiPluginOk}
@@ -149,7 +130,6 @@ function EsxiTools({ s }: { s: HostSetup }) {
           </Button>
         }
       />
-      <OvftoolRequirement s={s} />
     </>
   );
 }
@@ -158,24 +138,13 @@ function EsxiTools({ s }: { s: HostSetup }) {
 function TerraformRequirement({ s, detail }: { s: HostSetup; detail: string | null }) {
   const t = useT();
   const { report } = s;
-  const { terraformOk, canInstallTools, installTool } = s.tools;
+  const { terraformOk } = s.tools;
   return (
     <Requirement
       ok={terraformOk}
       title="Terraform"
       detail={detail === null ? (report?.terraform.version ?? t("servers.setup.tools.installed")) : detail}
-      action={
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={!canInstallTools}
-          onClick={() => {
-            installTool("Terraform", (log) => installDependency("terraform", progressAsLog(log)));
-          }}
-        >
-          {t("servers.setup.tools.install", { name: "Terraform" })}
-        </Button>
-      }
+      action={<InstallToolButton s={s} dependency="terraform" name="Terraform" />}
     />
   );
 }

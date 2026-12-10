@@ -31,14 +31,12 @@ pub(crate) struct Placed {
 }
 
 /// Where lab `id`, installed in `dir` and declared `runtime`, runs, as [`host::locate`] finds it:
-/// its run on this machine, on a Proxmox server or in a cloud account. `None` where the launcher
-/// adds no box: on an ESXi host, not supported yet (a choice, not a limit of the run: the runner
-/// updates an ESXi run like any other), beside cloud services, which have no machines for it
-/// to join ([`Host::has_machines`]), wherever they run.
+/// its run on this machine, on a Proxmox or ESXi server or in a cloud account. `None` where the
+/// launcher adds no box: beside cloud services, which have no machines for it to join
+/// ([`Host::has_machines`]), wherever they run.
 pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtime) -> Result<Option<Placed>> {
     Ok(match host::locate(dirs, dir, id, runtime).await? {
         None => None,
-        Some(host) if host.on_esxi() => None,
         Some(host) if !host.has_machines() => None,
         // Its machines are VMs wherever its target runs them (on Proxmox, whatever its catalogue form).
         Some(host) => host.target().map(|target| Placed { target, host, dir: dir.to_path_buf(), vm: !matches!(target, Target::Docker | Target::CloudDocker) }),
@@ -63,6 +61,8 @@ pub(crate) struct Pick<'a> {
     pub(crate) desktop: bool,
     /// The lab network the box joins (else the seat the lab declares, else its first network).
     pub(crate) network: Option<&'a str>,
+    /// Its size, as the learner gave it in Settings.
+    pub(crate) size: super::BoxSize,
 }
 
 impl Placed {
@@ -83,10 +83,14 @@ impl Placed {
             lab::prepare(&self.dir, self.target)?;
             return self.host.update(dirs, log).await.map_err(|f| f.error);
         }
-        let kind = if self.vm { Kind::Vm { desktop: pick.desktop } } else { Kind::Container { image: pick.image } };
+        let kind = match super::desktop_pick(pick.image) {
+            _ if self.vm => Kind::Vm { desktop: pick.desktop },
+            Some(image) => Kind::ContainerDesktop { image },
+            None => Kind::Container { image: pick.image },
+        };
         let shared = self.shared_folder(dirs, log).await?;
         let scripts = ctx.scripts.scripts(dirs, log).await?;
-        let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref() })
+        let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref(), size: pick.size })
             .and_then(|()| lab::prepare(&self.dir, self.target).map(drop));
         let failed = match written {
             Err(error) => Failed { error, run_changed: false },
@@ -125,7 +129,7 @@ impl Placed {
     /// the lab's files exist), with the networks it can join ([`super::networks`]).
     pub(crate) async fn status(&self) -> Result<AttackStatus> {
         let super::Networks { pickable, default } = super::networks(&self.dir)?;
-        let seen = match self.host.run_status().await? {
+        let mut seen = match self.host.run_status().await? {
             None => AttackStatus { vm: self.vm, ..AttackStatus::default() },
             Some(status) => {
                 let name = super::name(&self.dir)?;
@@ -136,7 +140,25 @@ impl Placed {
                 status_of(&status, &name, network.as_deref(), declared.as_deref(), self.vm)
             }
         };
-        Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, ..seen })
+        let console = screen(seen.console.take(), seen.running, self.has_desktop()?, self.vm && super::headless_vm(&self.dir)?);
+        Ok(AttackStatus { reachable: true, added: super::added(&self.dir)?, networks: pickable, default_network: default, console, ..seen })
+    }
+
+    /// Whether the box is a container with a desktop the launcher can show: one from the attack
+    /// image's desktop build, in a lab run on this computer (its screen is carried by an `exec`
+    /// into the container, [`Placed::desktop_command`]).
+    fn has_desktop(&self) -> Result<bool> {
+        Ok(!self.vm && self.local() && super::container_desktop(&self.dir)?.is_some())
+    }
+
+    /// The command that carries the screen of the box `machine`, when it is a container with a
+    /// desktop ([`Placed::has_desktop`]); none for any other machine.
+    pub(crate) async fn desktop_command(&self, machine: &str) -> Result<Option<isothrum_runner::ShellCommand>> {
+        if !self.has_desktop()? || super::container_desktop(&self.dir)?.as_deref() != Some(machine) {
+            return Ok(None);
+        }
+        let shell = self.shell_command().await?;
+        super::desktop_command(&shell).map(Some).ok_or_else(|| Error::Invalid("the attack box's desktop can't be reached in this run".into()))
     }
 
     /// The command that opens a shell into the box, as the player's account ([`super::PLAYER`]).
@@ -196,6 +218,17 @@ impl Placed {
     /// Whether the box runs here, on this machine.
     fn local(&self) -> bool {
         self.host.is_here()
+    }
+}
+
+/// The screen the lab page offers for the box: the run's (`seen`); a container with a desktop the
+/// launcher shows ([`Placed::has_desktop`]) gets its own once it runs; a VM without a desktop
+/// (`headless`) none, its screen being a login prompt: its shell is the way in.
+fn screen(seen: Option<crate::runtime::Console>, running: bool, desktop: bool, headless: bool) -> Option<crate::runtime::Console> {
+    match seen {
+        None if running && desktop => Some(crate::runtime::Console::vnc()),
+        Some(_) if headless => None,
+        seen => seen,
     }
 }
 
@@ -330,7 +363,12 @@ mod tests {
         let placed = Placed { host: Host { run, conn: Some(conn) }, dir: dir.to_path_buf(), target, vm: false };
         let dirs = AppDirs::new(Some(home), None);
         let err = placed
-            .add(&crate::testing::context(), &dirs, Pick { image: "kalilinux/kali-rolling", desktop: false, network: None }, &mut |_| {})
+            .add(
+                &crate::testing::context(),
+                &dirs,
+                Pick { image: "kalilinux/kali-rolling", desktop: false, network: None, size: super::super::BoxSize::default() },
+                &mut |_| {},
+            )
             .await
             .unwrap_err();
         assert!(err.to_string().starts_with("Your sign-in to AWS has expired"), "{err}");
@@ -365,14 +403,7 @@ mod tests {
             ))
         };
         let dir = lab("app: { image: nginx }");
-        super::super::add(
-            &dir,
-            Kind::Container { image: "kalilinux/kali-rolling" },
-            Cpu::Lab,
-            None,
-            Inside { scripts: &super::super::test_scripts(), shared: None },
-        )
-        .unwrap();
+        super::super::add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, None);
         let home = dir.join("home");
         // A runner that never reaches this host's tools: the shell is worked out, nothing runs.
         crate::testing::service::serve_silent(&home);
@@ -383,13 +414,42 @@ mod tests {
         let compose: String = compose.map(|p| std::fs::read_to_string(p).unwrap()).collect();
         assert!(compose.contains(&format!("account={PLAYER} shared=/shared password_hash=")), "the box makes its account where it starts: {compose}");
 
+        // A container box with a desktop: its screen goes through the same exec, into the box alone.
+        let placed = |dir: &Path, home: &Path, vm| Placed {
+            host: Host::here(isothrum::Deployment::docker(home, dir, "t").unwrap()),
+            dir: dir.to_path_buf(),
+            target: Target::Docker,
+            vm,
+        };
+        assert_eq!(placed(&dir, &home, false).desktop_command(NAME).await.unwrap(), None, "a headless box has no screen");
+        super::super::remove(&dir).unwrap();
+        let desktop = Kind::ContainerDesktop { image: super::super::DESKTOP_IMAGE };
+        super::super::add_for_test(&dir, desktop, None);
+        lab::prepare(&dir, Target::Docker).unwrap();
+        let screen = placed(&dir, &home, false).desktop_command(NAME).await.unwrap().expect("the desktop's command");
+        assert!(screen.args.join(" ").ends_with(&format!(" exec -T --user {PLAYER} {NAME} cyberctf-desktop connect")), "{:?}", screen.args);
+        assert_eq!(placed(&dir, &home, false).desktop_command("web").await.unwrap(), None, "a target has none");
+        assert_eq!(placed(&dir, &home, true).desktop_command(NAME).await.unwrap(), None, "a VM box's screen is the run's");
+
         let dir = lab("os: debian@12");
-        super::super::add(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None, Inside { scripts: &super::super::test_scripts(), shared: None }).unwrap();
+        super::super::add_for_test(&dir, Kind::Vm { desktop: false }, None);
         let home = dir.join("home");
         crate::testing::service::serve_silent(&home);
         let shell = box_shell(&dir, Target::Vagrant, isothrum::Deployment::vm(&home, &dir, "t"), true).await;
         assert_eq!(shell.args[..3], ["ssh", NAME, "-c"], "{:?}", shell.args);
         assert!(shell.args[3].contains(&format!("exec sudo -iu {PLAYER}")), "a VM: a sudo login as the account: {:?}", shell.args);
+    }
+
+    /// A headless VM box offers no screen (it showed a bare login prompt), only its shell; a VM
+    /// box with Kali's desktop keeps the run's, and a container's desktop gets the launcher's.
+    #[test]
+    fn a_headless_vm_box_offers_no_screen_the_desktop_ones_do() {
+        use crate::runtime::Console;
+        assert_eq!(screen(Some(Console::vnc()), true, false, true), None, "a headless VM box");
+        assert_eq!(screen(Some(Console::vnc()), true, false, false), Some(Console::vnc()), "a VM box with a desktop");
+        assert_eq!(screen(None, true, true, false), Some(Console::vnc()), "a container box with a desktop, once it runs");
+        assert_eq!(screen(None, false, true, false), None, "not before");
+        assert_eq!(screen(None, true, false, false), None, "a container box without one");
     }
 
     /// Regression: on QEMU under Linux the player (uid 1001) couldn't create a file in the shared

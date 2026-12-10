@@ -6,7 +6,7 @@ import { DownloadByHand, downloadOf } from "@/features/machine/download-by-hand"
 import { InstallConsent, InstallHint, agreementsOf, asksOf } from "@/features/machine/install-asks";
 import type { Interaction, SystemReport } from "@/lib/tauri";
 import { SETUP_SHAPES } from "@/lib/tauri/generated/SetupShapes";
-import { PlanStep, setupShape } from "@/features/machine/machine-test-kit";
+import { ENGINE_STEPS, PlanSteps, setupShape } from "@/features/machine/machine-test-kit";
 import { commands, held, installTauri, progressLines, settled, stream } from "@/test/tauri";
 import { button } from "@/test/ui";
 
@@ -20,7 +20,7 @@ const DOCKER_AGREEMENT: Interaction = { kind: "vendorAgreement", app: "Docker De
 const MAC_PASSWORD: Interaction = { kind: "adminPassword", via: "mac" };
 
 describe("the consent before an install", () => {
-  it("says each thing the install asks, the agreement Docker Desktop will show to accept there, with nothing to tick", async () => {
+  it("says each thing the install asks, the agreement Docker Desktop will show to accept there and its sign-in to skip, with nothing to tick", async () => {
     const onInstall = vi.fn();
     const user = userEvent.setup();
     const asks: Interaction[] = [
@@ -36,8 +36,8 @@ describe("the consent before an install", () => {
       .getAllByRole("listitem")
       .map((li) => li.textContent);
     expect(said).toEqual([
-      "macOS will ask for your password, in a window of its own.",
-      "Docker Desktop will show the Docker Subscription Service Agreement when it first starts. Accept it there to use it: Cyber CTF never accepts it for you.",
+      "macOS will ask for your password, in a window of its own. The window is named “osascript”: that's Apple's own tool, which Cyber CTF uses to run the install as an administrator.",
+      "Docker Desktop will show the Docker Subscription Service Agreement when it first starts. Accept it there to use it: Cyber CTF never accepts it for you. Docker Desktop then asks you to sign in: no Docker account is needed, click Skip at the top right of its window.",
       "You'll need to allow the system extension from Oracle America, Inc. in System Settings › Privacy & Security.",
       "You'll need to restart your computer afterwards.",
       "This builds from source and can take about 15 minutes.",
@@ -93,7 +93,7 @@ describe("an install from the setup window", () => {
       ),
     });
     const user = userEvent.setup();
-    render(<PlanStep step="docker" report={setupShape("bareWindows")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("bareWindows")} />);
     await user.click(button(/install docker desktop/i));
     const dialog = await screen.findByRole("dialog", { name: "Before Docker Desktop installs" });
     expect(dialog.textContent).toContain("Windows will ask you to allow the changes (User Account Control).");
@@ -114,7 +114,7 @@ describe("an install from the setup window", () => {
   it("installs nothing when the player cancels", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<PlanStep step="docker" report={setupShape("bareWindows")} />);
+    render(<PlanSteps steps={ENGINE_STEPS} report={setupShape("bareWindows")} />);
     await user.click(button(/install docker desktop/i));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));

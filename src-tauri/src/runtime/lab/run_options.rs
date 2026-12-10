@@ -130,14 +130,14 @@ fn generated(lab: &Lab, runtime: Runtime, host: Arch) -> RunOptions {
         Runtime::Docker => {
             out.docker = paths.docker();
             out.vms = paths.on(Target::Vagrant, &vm_local);
+            // On a server (ESXi, Proxmox) a container lab runs as its VM form, one VM per machine.
+            out.servers = servers(&mut paths);
             out.cloud_docker = paths.on(Target::CloudDocker, &clouds(Target::CloudDocker));
             out.cloud_vm = paths.on(Target::CloudVm, &clouds(Target::CloudVm));
         }
         Runtime::Vm => {
             out.vms = paths.on(Target::Vagrant, &vm_local);
-            out.servers = paths.on(Target::Vagrant, &[Provider::VmwareEsxi]);
-            // Proxmox's own target has one form: no provider of its own in the evidence.
-            out.servers.extend(paths.offer(Target::Proxmox, Provider::Proxmox, None));
+            out.servers = servers(&mut paths);
             out.cloud_vm = paths.on(Target::CloudVm, &clouds(Target::CloudVm));
         }
         // A cloud-services lab's one way is its lab file's (`cloud_services::run_options_at`).
@@ -148,6 +148,14 @@ fn generated(lab: &Lab, runtime: Runtime, host: Arch) -> RunOptions {
         Runtime::Cloud => paths.refused.push(Refusal::by_isoloom(None, "cloud-services".to_owned(), crate::runtime::CLOUD_UNSUPPORTED.to_owned())),
     }
     out.refused = paths.refused;
+    out
+}
+
+/// The servers Isoloom generates the lab for: ESXi through Vagrant, Proxmox through its own
+/// target (one form: no provider of its own in the evidence).
+fn servers(paths: &mut Paths<'_>) -> Vec<RunPath> {
+    let mut out = paths.on(Target::Vagrant, &[Provider::VmwareEsxi]);
+    out.extend(paths.offer(Target::Proxmox, Provider::Proxmox, None));
     out
 }
 

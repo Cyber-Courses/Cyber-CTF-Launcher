@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeName, placeOf, placeText } from "@/features/labs/place";
+import { placeName, placeOf, placeText, startingPlaceKey, targetPlace } from "@/features/labs/place";
 import { deployDestination } from "@/features/labs/lab-detail/labels";
 import { isDockerEngine } from "@/features/machine/setup-steps/engines";
 import { labStatus } from "@/features/labs/labs-test-kit";
@@ -86,5 +86,26 @@ describe("where a deploy is headed (the Deployment panel)", () => {
       engine: "rancher-desktop",
     });
     expect(["docker", "virtualbox", "qemu", ""].some(isDockerEngine)).toBe(false);
+  });
+});
+
+describe("targetPlace", () => {
+  it("says where a start heads on this machine, before the runner records it", () => {
+    expect(targetPlace({ kind: "local-vms", provider: "libvirt" }, true, "docker-desktop")).toEqual({ kind: "hypervisor", provider: "libvirt" });
+    expect(targetPlace({ kind: "local", provider: "qemu" }, false, null)).toEqual({ kind: "hypervisor", provider: "qemu" });
+    expect(targetPlace({ kind: "local", engine: "colima" }, true, "docker-desktop")).toEqual({ kind: "engine", engine: "colima" });
+    expect(targetPlace({ kind: "local" }, true, "docker-desktop")).toEqual({ kind: "engine", engine: "docker-desktop" });
+    // A VM lab's start that names no hypervisor, and a server: the status says those.
+    expect(targetPlace({ kind: "local" }, false, "docker-desktop")).toBeNull();
+    expect(targetPlace({ kind: "host", id: "h1" }, true, "docker-desktop")).toBeNull();
+  });
+});
+
+describe("the place a start heads to, in Where it runs", () => {
+  it("is the saved host's kind for a host target, else this machine's", () => {
+    expect(startingPlaceKey({ kind: "host", id: "h" }, hosts, null)).toBe("server");
+    expect(startingPlaceKey({ kind: "host", id: "aws1" }, hosts, null)).toBe("cloud");
+    expect(startingPlaceKey({ kind: "local" }, hosts, { kind: "engine", engine: null })).toBe("container");
+    expect(startingPlaceKey({ kind: "local" }, hosts, null)).toBeNull();
   });
 });

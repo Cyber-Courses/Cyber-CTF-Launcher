@@ -137,6 +137,19 @@ describe("WindowTitleBar", () => {
     expect(bar()?.textContent).toBe("Settings");
   });
 
+  it("is the system's title bar height when compact: 28px on macOS, 32px elsewhere", async () => {
+    on("macos");
+    const mac = render(<WindowTitleBar compact />);
+    await flush();
+    expect(bar()?.className).toContain("h-7");
+    mac.unmount();
+    on("windows");
+    render(<WindowTitleBar compact />);
+    await flush();
+    expect(bar()?.className).toContain("h-8");
+    expect(document.querySelectorAll(".h-11")).toHaveLength(0);
+  });
+
   it("is nothing in a browser, but a toolbar keeps its controls there", () => {
     on("windows", false);
     const { rerender } = render(<WindowTitleBar title="Settings" />);

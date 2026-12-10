@@ -11,7 +11,9 @@ import type { Lab } from "@/features/labs/use-labs";
 import { CloudLaunchNote, useCloudConsent, type CloudPreviewRead } from "@/features/labs/cloud-panel";
 import { cloudNames } from "@/features/labs/lab-runtime";
 import { joinOr } from "@/features/labs/lab-readiness";
-import { serverOpenSetup } from "@/lib/tauri";
+import { serverOpenSetup, type DockerEngine } from "@/lib/tauri";
+import type { EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
+import { StartEngineButton, engineFirst } from "@/features/labs/lab-detail/start-engine-button";
 import { tell } from "@/lib/failure";
 import { useT, type T } from "@/lib/i18n";
 
@@ -25,6 +27,10 @@ type StartLabProps = {
   loggedIn: boolean;
   busy: boolean;
   dockerRunning: boolean | null;
+  /** While no engine answers: the engine to start (see `startableEngine`; null when none is
+   *  installed, undefined when the machine isn't read yet), and the machine's re-read once it
+   *  started. */
+  engineStart?: { engine?: DockerEngine | null; actions?: EngineActions };
   onStart: (target: RunTarget) => void;
   /** The last start failed: the same button, as Retry. */
   retry?: boolean;
@@ -51,6 +57,7 @@ export function StartLabButton({
   loggedIn,
   busy,
   dockerRunning,
+  engineStart = {},
   onStart,
   retry = false,
   chooseAtOnce = false,
@@ -58,6 +65,11 @@ export function StartLabButton({
   const t = useT();
   const [choosing, setChoosing] = useState(chooseAtOnce);
   const rt = lab.runtime;
+  const start = engineFirst({ isDocker, dockerRunning, engineStart, onStart });
+  // Containers here are its only place and no engine answers: its start would fail at once, so
+  // the engine's start comes first (with servers or a VM here, Start still asks where).
+  if (isDocker && !cloud && dockerRunning === false && !run.hasChoice && engineStart.engine !== undefined && engineStart.actions)
+    return <StartEngineButton engine={engineStart.engine} actions={engineStart.actions} />;
   if (cloud && !cloud.supported) return <p className="max-w-xs text-[0.8125rem] text-muted-foreground">{t("labs.detail.cloudServicesUnsupported")}</p>;
   if (cloud && run.cloudAccounts.length === 0) return <ConnectCloudButton providers={rt?.providers ?? []} />;
   return (
@@ -91,7 +103,7 @@ export function StartLabButton({
           onStart={(target) => {
             setChoosing(false);
             run.steps.resetSteps();
-            onStart(target);
+            start(target);
           }}
         />
       )}

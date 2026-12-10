@@ -6,6 +6,7 @@
 
 pub(crate) mod bridge;
 pub(crate) mod native;
+pub(crate) mod process;
 pub(crate) mod rdp;
 pub(crate) mod ws;
 
@@ -100,7 +101,12 @@ impl Reached {
             ConsoleEndpoint::Loopback { address } => bridge::Target::Tcp(*address),
             ConsoleEndpoint::ProxmoxVnc { websocket, header, authorization, insecure, .. } => bridge::Target::WebSocket {
                 url: websocket.clone(),
-                header: (header.clone(), authorization.clone()),
+                header: Some((header.clone(), authorization.clone())),
+                trust: if *insecure { trust } else { crate::runtime::server::tls_pin::Trust::System },
+            },
+            ConsoleEndpoint::EsxiWebMks { websocket, insecure } => bridge::Target::WebSocket {
+                url: websocket.clone(),
+                header: None,
                 trust: if *insecure { trust } else { crate::runtime::server::tls_pin::Trust::System },
             },
             _ => return Err(Error::Invalid("the runner reached the screen where this launcher can't show it".into())),
@@ -109,11 +115,28 @@ impl Reached {
         Ok(Reached { protocol, at, user, password, note, tunnelled: console.tunnelled, keep: None })
     }
 
+    /// A screen carried by `command`'s input and output (a container box's desktop): VNC with no
+    /// password, the command started when the viewer connects and ended with it.
+    pub(crate) fn through(command: isothrum_runner::ShellCommand) -> Reached {
+        Reached { protocol: Protocol::Vnc, at: bridge::Target::Process(command), user: None, password: None, note: None, tunnelled: false, keep: None }
+    }
+
     /// Keeps `guard` (what owns the console's tunnel) for as long as the console is kept: the
     /// window closing, or connecting again, drops it and ends the tunnel.
     pub(crate) fn hold(&mut self, guard: Box<dyn Send>) {
         self.keep = Some(Box::new((self.keep.take(), guard)));
     }
+}
+
+/// A server's web console the browser will warn about: its certificate is self-signed, trusted by
+/// the launcher only by the fingerprint the player confirmed, which the browser doesn't know.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrowserWarns {
+    /// The server's name, as saved.
+    pub(crate) server: String,
+    /// The SHA-256 fingerprint of its certificate, the one the player confirmed.
+    pub(crate) fingerprint: String,
 }
 
 /// What the screen window is told of its machine's screen.
@@ -172,7 +195,42 @@ pub(crate) fn window(which: &Which) -> Result<(String, String)> {
         return Err(Error::Invalid(format!("invalid machine name `{}`", which.machine)));
     }
     let page = format!("screen?id={}&runtime={}&machine={}", which.id, which.runtime.tag(), which.machine);
-    Ok((format!("screen-{}:{}", which.id, which.machine), page))
+    Ok((label(&which.id, &which.machine), page))
+}
+
+/// The label of the screen window of lab `id`'s machine `machine`.
+fn label(id: &str, machine: &str) -> String {
+    format!("screen-{id}:{machine}")
+}
+
+/// The screen window a request for a page at `path` with query `query` is for: the label its
+/// query names (`screen?id=…&machine=…`, as [`window`] writes it), none for any other page.
+fn window_of(path: &str, query: Option<&str>) -> Option<String> {
+    if path.trim_end_matches(".html") != "/screen" {
+        return None;
+    }
+    let (mut id, mut machine) = (None, None);
+    for (key, value) in url::form_urlencoded::parse(query?.as_bytes()) {
+        match key.as_ref() {
+            "id" => id = Some(value.into_owned()),
+            "machine" => machine = Some(value.into_owned()),
+            _ => {}
+        }
+    }
+    let (id, machine) = (id?, machine?);
+    (crate::runtime::validate_id(&id).is_ok() && plain(&machine)).then(|| label(&id, &machine))
+}
+
+/// The content security policy `csp` of the page at `path` (with `query`), as every window's
+/// page responses get it (`app::window::from_config`): a screen window's page with its bridge's
+/// address ([`csp_with_bridge`]), the session found by the page's own query ([`window_of`]), not
+/// by which window asks; None for any other page. On Linux the windows share one web context,
+/// where the app's scheme keeps the handler of the first window registered (the main window's)
+/// and drops every later one: a screen window's own never ran there, and its viewer was refused
+/// its bridge ("The operation is insecure").
+pub(crate) fn page_csp(path: &str, query: Option<&str>, csp: &str) -> Option<String> {
+    let port = window_of(path, query).and_then(|label| with_sessions(|s| s.get(&label).map(|s| s.bridge.port())))?;
+    Some(csp_with_bridge(csp, port))
 }
 
 /// The content security policy `csp` with the bridge's own address (`ws://127.0.0.1:<port>`)
@@ -235,7 +293,7 @@ pub(crate) fn connect(label: &str, reached: Reached, client: Option<&rdp::Client
                     password: reached.password.clone(),
                     address: match &reached.at {
                         bridge::Target::Tcp(at) => Some(at.to_string()),
-                        bridge::Target::WebSocket { .. } => None,
+                        bridge::Target::WebSocket { .. } | bridge::Target::Process(_) => None,
                     },
                     user: None,
                     has_password: false,
@@ -395,6 +453,41 @@ mod tests {
         assert_eq!(csp_with_bridge("default-src 'self'", 4100), "default-src 'self'; connect-src 'self' ws://127.0.0.1:4100");
     }
 
+    /// Regression: on Linux every window's page came through the main window's handler (one web
+    /// context, the app's scheme registered once), so a screen window's own never added its
+    /// bridge, and its viewer was refused it ("The operation is insecure"). The shared step finds
+    /// the session by the page's query, whichever window's handler runs it.
+    #[tokio::test]
+    async fn every_windows_handler_gives_a_screen_page_its_own_bridge() {
+        let (dc03, dc04) = ("screen-goad:dc03", "screen-goad:dc04");
+        let port3 = start(dc03, which("dc03")).await.unwrap().expect("a new session");
+        let port4 = start(dc04, which("dc04")).await.unwrap().expect("a new session");
+        let base = "default-src 'self'; connect-src ipc: http://ipc.localhost";
+        let served = |uri: &str| {
+            let (path, query) = uri
+                .strip_prefix("tauri://localhost")
+                .unwrap()
+                .split_once('?')
+                .map_or((uri.strip_prefix("tauri://localhost").unwrap(), None), |(p, q)| (p, Some(q)));
+            page_csp(path, query, base).unwrap_or_else(|| base.to_owned())
+        };
+        let (_, page3) = window(&which("dc03")).unwrap();
+        assert_eq!(served(&format!("tauri://localhost/{page3}")), csp_with_bridge(base, port3));
+        assert_eq!(served("tauri://localhost/screen.html?id=goad&runtime=VM&machine=dc04"), csp_with_bridge(base, port4), "each its own");
+        // Another page, a screen without a session, or a query that names no window: as served.
+        for uri in [
+            "tauri://localhost/?window=settings",
+            "tauri://localhost/shell?id=goad&machine=dc03",
+            "tauri://localhost/screen?id=goad&runtime=VM&machine=gone",
+            "tauri://localhost/screen?id=../goad&machine=dc03",
+            "tauri://localhost/screen",
+        ] {
+            assert_eq!(served(uri), base, "{uri}");
+        }
+        close(dc03);
+        close(dc04);
+    }
+
     /// Regression: a double click on a machine's screen started its session twice; the second
     /// replaced the first, and once its own window failed to open (the first had it) it closed
     /// the session, so the open window had none ("this screen window has no session").
@@ -520,9 +613,15 @@ mod tests {
         // A self-signed Proxmox is trusted by its confirmed fingerprint; one with a real certificate by the system.
         let trusted = |insecure| match Reached::to(&console("vnc", &proxmox(insecure)), pinned()).unwrap().at {
             bridge::Target::WebSocket { trust, .. } => trust,
-            bridge::Target::Tcp(_) => panic!("Proxmox's console is a websocket"),
+            bridge::Target::Tcp(_) | bridge::Target::Process(_) => panic!("Proxmox's console is a websocket"),
         };
         assert_eq!((trusted(true), trusted(false)), (pinned(), Trust::System));
+        // An ESXi host's: its URL holds the ticket, no header signs it in.
+        let esxi = serde_json::json!({ "at": "esxi_web_mks", "websocket": "wss://esxi/ticket/t", "insecure": true });
+        match Reached::to(&console("vnc", &esxi), pinned()).unwrap().at {
+            bridge::Target::WebSocket { url, header, trust } => assert_eq!((url.as_str(), header, trust), ("wss://esxi/ticket/t", None, pinned())),
+            bridge::Target::Tcp(_) | bridge::Target::Process(_) => panic!("an ESXi console is a websocket"),
+        }
         let err = Reached::to(&console("none", &loopback), pinned()).err().unwrap();
         assert_eq!(err.to_string(), "web has no screen");
     }

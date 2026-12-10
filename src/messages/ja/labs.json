@@ -16,7 +16,8 @@
     "notStarted": "未起動",
     "solved": "解決済み",
     "working": "処理中",
-    "failed": "起動に失敗"
+    "failed": "起動に失敗",
+    "unknown": "状態不明"
   },
   "places": {
     "container": "このマシン上のコンテナ",
@@ -50,7 +51,6 @@
   "readiness": {
     "needsEngine": "コンテナエンジンが必要です",
     "dockerPermission": "Docker に権限が必要です（「マシン」を参照）",
-    "startEngine": "コンテナエンジンを起動してください",
     "needsServer": "実行先のサーバーが必要です",
     "needsHypervisor": "{names} またはサーバーが必要です",
     "or": "{rest} または {last}",
@@ -72,7 +72,7 @@
     "thisMachine": "このマシン",
     "running": "実行中",
     "engineStopped": "エンジン停止中",
-    "engineStoppedHint": "コンテナエンジンを起動してください（「マシン」ページ）",
+    "engineStoppedHint": "開始するとまずエンジンを起動し、その後ラボを起動します",
     "ready": "準備完了",
     "pickHypervisor": "どのハイパーバイザー？",
     "perMachineVmHint": "ラボの VM レシピ：マシンをコンテナではなく仮想マシンとして実行",
@@ -101,6 +101,12 @@
     "default": "ラボのデフォルトポート",
     "defaultHint": "各サービスを固有のポートで公開します（例：CTFd は :8000）。",
     "defaultWarning": "別のアプリがポートをすでに使用している場合があります。その場合は起動が停止し、使用中のものを表示します。"
+  },
+  "hypervisorAsk": {
+    "question": "{title} をどのハイパーバイザーで実行しますか？",
+    "where": "VM はこのマシンで起動します。",
+    "remember": "すべての VM ラボでこれを使う",
+    "list": "準備済みのハイパーバイザー"
   },
   "deploy": {
     "ops": {
@@ -150,7 +156,9 @@
     "ready": "準備完了",
     "preparingEllipsis": "準備中…",
     "showLog": "完全なログを表示",
-    "hideLog": "完全なログを隠す"
+    "hideLog": "完全なログを隠す",
+    "showSteps": "デプロイの手順を表示",
+    "hideSteps": "デプロイの手順を隠す"
   },
   "row": {
     "open": "{title} を開く",
@@ -161,7 +169,7 @@
     "canRunOn": "実行可能な場所：{where}",
     "notAvailable": "利用不可：{where}",
     "openButton": "開く",
-    "stop": "停止",
+    "stop": "削除",
     "paused": "一時停止",
     "shutDown": "シャットダウン済み",
     "resumeHint": "元の状態に戻します",
@@ -176,6 +184,7 @@
     "remove": "削除",
     "removeBody": "ラボのマシンとアタックボックスが、変更・保存した内容ごと削除されます。次回の起動時にラボは一から再構築されます。",
     "removeKeep": "残したい場合は、ラボを開いてシャットダウンしてください。",
+    "removeKeepPause": "残したい場合は、ラボを開いて一時停止してください。",
     "connect": "接続",
     "connectHint": "{setup}: アカウントを接続",
     "connectFailed": "クラウドアカウントの設定を開けませんでした",
@@ -208,7 +217,7 @@
     "emptyDescription": "公開されたラボはここに表示され、このマシンですぐに実行できます。",
     "noMatchTitle": "一致するラボがありません",
     "noMatchDescription": "このフィルターに一致するものはありません。別の検索を試すか、フィルターを解除してください。",
-    "runningNow": "実行中",
+    "runningNow": "アクティブ",
     "labCount": {
       "one": "{count} 件のラボ",
       "other": "{count} 件のラボ"
@@ -259,7 +268,10 @@
   },
   "detail": {
     "systemRequirements": "必要環境",
-    "requirementsSummary": "{cpu} vCPU · {ram} GB RAM · {disk} GB ディスク",
+    "reqCpu": "vCPU",
+    "reqRam": "RAM",
+    "reqDisk": "ディスク",
+    "reqGb": "{n} GB",
     "yourServer": "あなたのサーバー",
     "serverWith": "{name} · {kind}",
     "cloudWith": "{cloud} · {region}",
@@ -283,7 +295,10 @@
     "shutDown": "シャットダウン",
     "removeHint": "マシンを削除します。次回の起動時にラボは一から再構築されます",
     "stopping": "停止中…",
-    "stopRemove": "停止して削除",
+    "stopRemove": "削除",
+    "cancelStart": "開始を中止",
+    "cancelStartTitle": "この開始を中止しますか？",
+    "cancelStartBody": "ここまでに用意したものは削除されます。ラボをもう一度開始すると最初からやり直します。",
     "resumeHint": "ラボを元の状態に戻します",
     "resuming": "再開中…",
     "resume": "再開",
@@ -295,6 +310,8 @@
     "noRuntime": "このラボにはまだランタイムがありません",
     "signInHint": "ラボを起動するにはサインインしてください",
     "startLab": "ラボを起動",
+    "engineStarting": "{engine} を起動中…",
+    "setUpEngine": "コンテナエンジンを設定",
     "cancel": "キャンセル",
     "start": "起動",
     "localNoteContainers": "あなたのシステム上でコンテナとして実行",
@@ -306,6 +323,7 @@
     "pausedNote": "ラボは状態を保存したまま一時停止しています。再開すると中断したところから続けられます。",
     "shutDownNote": "ラボはシャットダウンされています。マシンの状態は保持されています。再開すると再び起動します。",
     "readingRemote": "ホストからラボのマシンを読み込み中…",
+    "unknownNote": "ラボが動作中かどうかを今は読み取れません。読み取れ次第、マシンが表示されます。",
     "startToSee": "ラボを起動すると、マシンとネットワークが表示されます。",
     "observers": "オブザーバー",
     "objective": "目標",
@@ -315,6 +333,7 @@
     "placesUnread": "このラボを実行できる場所を読み取れませんでした（{why}）。",
     "notAvailable": "このラボでは利用できません",
     "na": "該当なし",
+    "startingHere": "ここで起動中",
     "installHypervisor": "ハイパーバイザーをインストール",
     "connectServer": "サーバーを接続",
     "connectAccount": "アカウントを接続",
@@ -327,7 +346,6 @@
     "address": "アドレス",
     "signIn": "サインイン",
     "insideLab": "ラボ内部",
-    "onHost": "{where} 上",
     "setup": "セットアップ",
     "setupDescription": "ラボのマシンをそのままにして、セットアップを再度実行します。マシンのセットアップが完了しなかった場合に使用してください。",
     "provisionTarget": "再セットアップするマシン",
@@ -340,6 +358,7 @@
     "remove": "削除",
     "removeBody": "ラボのマシンとアタックボックスが、変更・保存した内容ごと削除されます。次回の起動時にラボは一から再構築されます。",
     "removeKeep": "残したい場合は、代わりにラボをシャットダウンしてください。",
+    "removeKeepPause": "残したい場合は、代わりにラボを一時停止してください。",
     "cloudServices": "クラウドサービス",
     "cloudServicesTitle": "クラウドサービス",
     "cloudServicesUnsupported": "このラボは独自のクラウドサービスを実行しますが、このバージョンの Cyber CTF では実行できません。",
@@ -349,7 +368,8 @@
     "estimatedCost": "推定コスト",
     "removeBodyCloud": "クラウドサービスはアカウントから削除され、料金の発生も止まります。次回の起動で一から作り直されます。",
     "retry": "再試行",
-    "retryRandomPorts": "ランダムなポートで再試行"
+    "retryRandomPorts": "ランダムなポートで再試行",
+    "openService": "{what} をブラウザーで開く"
   },
   "cloud": {
     "hourly": "1 時間あたり約 {usd}",
@@ -379,6 +399,7 @@
   },
   "objectives": {
     "title": "目標",
+    "titleOne": "目標",
     "count": {
       "one": "{count} 件の目標",
       "other": "{count} 件の目標"
@@ -409,7 +430,8 @@
     "step": "ステップ {n}",
     "hint": "ヒント {n}",
     "revealHint": "ヒント {n}/{total} を表示",
-    "unread": "目標を読み込めませんでした（{why}）。"
+    "unread": "目標を読み込めませんでした（{why}）。",
+    "finalAnswer": "フラグ"
   },
   "reapFailed": {
     "title": "自動停止で {title} を削除できませんでした",
@@ -463,25 +485,26 @@
     "open": "画面",
     "openOf": "{machine} の画面を開く",
     "openNative": "{app} で開く",
+    "opening": "開いています…",
+    "openingNative": "{app} で開いています…",
     "openNativeOf": "{machine} を {app} で開く",
     "none": "画面なし: {why}",
     "notRunning": "起動すると画面を開けます。",
     "busy": "準備中です。完了すると画面を開けます。",
     "unavailable": "現在は画面がありません: {why}",
     "vnc": "ウィンドウに表示される画面",
-    "rdp": "リモートデスクトップアプリで開くリモートデスクトップ"
+    "rdp": "リモートデスクトップアプリで開くリモートデスクトップ",
+    "browserWarnsTitle": "ブラウザーに {server} についての警告が表示されます",
+    "browserWarnsBody": "{server} は自己署名証明書を使っており、Cyber CTF は確認済みのフィンガープリントでこれを信頼しています。ブラウザーはこの証明書を知らないため、ページを開く前に警告します。ブラウザーに同じ SHA-256 フィンガープリントが表示される場合にのみ続行してください（Firefox: 詳細情報 → 証明書を表示）。その後、Proxmox VE にサインインします。",
+    "fingerprint": "SHA-256 フィンガープリント",
+    "browserWarnsOpen": "ブラウザーで開く"
   },
   "uninstall": {
-    "title": "このコンピューター",
-    "noteImported": "Cyber CTF はインポート時に作成した独自のコピーからこのラボを実行します。ラボを削除するとこのコピーが消去されます。インポート元のフォルダーはそのまま残ります。",
-    "noteCatalogue": "Cyber CTF は初回起動以降、このラボのファイルをここに保存しています。ラボを削除すると容量が空き、次回の起動時に再ダウンロードされます。",
-    "button": "ラボを削除",
+    "button": "削除",
     "removing": "削除しています…",
-    "stopFirst": "先にラボを停止してください",
     "confirmTitle": "{title} をこのコンピューターから削除しますか？",
     "confirmBodyImported": "Cyber CTF はラボのコピーと、ここに保存しているすべて（実行記録、生成ファイル、デプロイログ）を削除します。インポート元のフォルダーはそのまま残ります。",
-    "confirmBodyCatalogue": "Cyber CTF はダウンロードしたラボのファイルと、ここに保存しているすべて（実行記録、生成ファイル、デプロイログ）を削除します。進捗は Cyber CTF アカウントに残り、次回の起動時にラボが再ダウンロードされます。",
-    "confirm": "ラボを削除",
+    "confirm": "削除",
     "removed": "{title} を削除しました",
     "removedImported": "インポート元のフォルダーには手を加えていません。",
     "partialTitle": "{title} を削除しましたが、一部のファイルが残りました",

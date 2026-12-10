@@ -1,12 +1,19 @@
 "use client";
 
 import { ConsentDialog } from "@/components/ui/consent-dialog";
-import type { ServerIdentity } from "@/lib/tauri";
+import type { ServerIdentity, ServerProvider } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 
 // The question a Proxmox server's identity is confirmed with: in its setup (`use-trust-check`),
 // and before a lab runs through a node whose SSH host keys were never confirmed
 // (`node-keys-prompt`).
+
+/** Where a server of each kind shows its own certificate's fingerprint. */
+const CERTIFICATE_WHERE = {
+  proxmox: "servers.setup.trust.certificateWhere",
+  vmware_esxi: "servers.setup.trust.certificateWhereEsxi",
+  xcp_ng: "servers.setup.trust.certificateWhereXcpNg",
+} as const satisfies Record<ServerProvider, string>;
 
 /** What the server offers that isn't confirmed yet: its certificate's fingerprint (and the one
  *  confirmed before, if it changed), and its node's keys when they are new or changed. */
@@ -14,6 +21,8 @@ export type Unconfirmed = {
   tls: { presented: string; pinned: string | null } | null;
   ssh: ServerIdentity["ssh"];
   sshError: string | null;
+  /** The server's kind: where to find its certificate's fingerprint differs. */
+  provider?: ServerProvider;
 };
 
 /** The question: each fingerprint in full, where to find the server's own to compare, and a
@@ -33,7 +42,7 @@ export function TrustDialog({ asking, onConfirm, onCancel }: { asking: Unconfirm
       {asking.tls && (
         <section className="mt-3" aria-label={t("servers.setup.trust.certificate")}>
           <p className="font-medium text-foreground">{t("servers.setup.trust.certificate")}</p>
-          <p className="text-[0.75rem]">{t("servers.setup.trust.certificateWhere")}</p>
+          <p className="text-[0.75rem]">{t(CERTIFICATE_WHERE[asking.provider ?? "proxmox"])}</p>
           {asking.tls.pinned && <Fingerprint label={t("servers.setup.trust.previous")} value={asking.tls.pinned} />}
           <Fingerprint label={t("servers.setup.trust.sha256")} value={asking.tls.presented} />
         </section>

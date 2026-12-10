@@ -13,8 +13,8 @@
     "checking": "Checking this machine…",
     "setUpDocker": "Set up Docker to start running labs.",
     "running": {
-      "one": "1 lab running on this machine.",
-      "other": "{count} labs running on this machine."
+      "one": "1 lab active on this machine.",
+      "other": "{count} labs active on this machine."
     },
     "ready": "This machine is ready. Pick a lab to attack.",
     "checkFailed": "Couldn’t check this machine."
@@ -41,7 +41,7 @@
     }
   },
   "running": {
-    "title": "Running now",
+    "title": "Active now",
     "labs": {
       "one": "1 lab",
       "other": "{count} labs"
@@ -56,8 +56,8 @@
   },
   "deploy": {
     "inProgress": "In progress",
-    "view": "View",
-    "running": "running"
+    "starting": "Starting now",
+    "view": "View"
   },
   "machine": {
     "title": "This machine",

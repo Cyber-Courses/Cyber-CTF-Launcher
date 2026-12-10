@@ -2,6 +2,7 @@ import type {
   CloudClis,
   CloudProvider,
   Dependency,
+  OvftoolCheck,
   ProxmoxPlacement,
   RemoteProvider,
   ServerHostInput,
@@ -9,7 +10,7 @@ import type {
   SshKeySignIn,
   SystemReport,
 } from "@/lib/tauri";
-import { CLOUD_PROVIDERS, HOST_KINDS, PROVIDER_NAMES, isCloudProvider, isServerProvider } from "@/lib/tauri";
+import { CLOUD_PROVIDERS, HOST_KINDS, PROVIDER_NAMES, hasVmTest, isCloudProvider, isServerProvider } from "@/lib/tauri";
 import { TOKEN_PATTERN } from "@/lib/tauri/generated/Patterns";
 import {
   AWS_REGIONS,
@@ -41,12 +42,18 @@ const isCliAuthCloud = (p: RemoteProvider) => HOST_KINDS[p].signIn === "cliSignI
  * The ordered steps for this setup. Editing skips choosing the provider or hypervisor and
  * installing the tools; a cloud setup opened on a chosen provider (`providerChosen`, the Cloud
  * page's Connect rows) skips choosing it too; only AWS asks how to connect (CLI or access keys).
- * Proxmox describes the server first, then picks how to sign in to it.
+ * Proxmox describes the server first, then picks how to sign in to it. ESXi gets VMware's OVF
+ * Tool in a step after its other tools. A server's setup ends on a test VM: a throwaway lab run
+ * on it the way a lab is.
  */
 export function setupSteps(provider: RemoteProvider, editing: boolean, providerChosen = false): StepKey[] {
   if (!isCloudProvider(provider)) {
     const connect: StepKey[] = provider === "proxmox" ? ["server", "connection"] : ["connection"];
-    return editing ? [...connect, "placement", "test"] : ["hypervisor", "tools", ...connect, "placement", "test"];
+    // ESXi's OVF Tool has a step of its own after Vagrant's: it isn't installed for the player.
+    const tools: StepKey[] = provider === "vmware_esxi" ? ["tools", "ovftool"] : ["tools"];
+    // A server ends on a real test lab, after the connection test, when the core has one for it.
+    const test: StepKey[] = hasVmTest(provider) ? ["placement", "test", "vmtest"] : ["placement", "test"];
+    return editing ? [...connect, ...test] : ["hypervisor", ...tools, ...connect, ...test];
   }
   const account: StepKey[] = provider === "aws" ? ["account"] : [];
   const choose: StepKey[] = editing ? [] : providerChosen ? ["tools"] : ["provider", "tools"];
@@ -219,10 +226,11 @@ export function cloudCli(provider: CloudProvider) {
 
 /**
  * What this machine needs to drive the chosen server or cloud, and what it has: ESXi goes through
- * Vagrant, its ESXi plugin and VMware's OVF Tool; Proxmox through Terraform (installed locally);
- * a cloud through Terraform and its CLI (the token and key clouds have none).
+ * Vagrant and its ESXi plugin (`toolsOk`), then VMware's OVF Tool (`ovftoolOk`, its own step and
+ * check: the machine report leaves it out); Proxmox through Terraform (installed locally); a cloud
+ * through Terraform and its CLI (the token and key clouds have none).
  */
-export function machineTools(provider: RemoteProvider, report: SystemReport | null) {
+export function machineTools(provider: RemoteProvider, report: SystemReport | null, ovftool: OvftoolCheck | null = null) {
   const cloud = isCloudProvider(provider);
   const cli = cloud ? cloudCli(provider) : null;
   const status = report?.vmProviders.find((p) => p.provider === provider);
@@ -233,7 +241,7 @@ export function machineTools(provider: RemoteProvider, report: SystemReport | nu
     esxiPluginOk: !!status?.pluginInstalled,
     // The Vagrant plugin ESXi needs, as the backend names it (none until the report is in).
     esxiPlugin: status?.plugin ?? null,
-    ovftoolOk: !!report?.ovftool.installed,
+    ovftoolOk: !!ovftool?.tool.installed,
     terraformOk: !!report?.terraform.installed,
     cloudHasCli,
     cloudCliTool,
@@ -244,7 +252,7 @@ export function machineTools(provider: RemoteProvider, report: SystemReport | nu
   const toolsOk = cloud
     ? (cloudHasCli ? tools.cloudCliOk : true) && tools.terraformOk
     : provider === "vmware_esxi"
-      ? tools.vagrantOk && tools.esxiPluginOk && tools.ovftoolOk
+      ? tools.vagrantOk && tools.esxiPluginOk
       : tools.terraformOk;
   return { ...tools, toolsOk };
 }

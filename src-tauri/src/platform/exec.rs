@@ -26,8 +26,7 @@ pub struct ToolSet(u64);
 
 impl ToolSet {
     /// Whether these are the machine's own tools, not a test's scripted ones: only they may
-    /// reach the machine beyond a tool's answer (a restart's `RunOnce`).
-    #[cfg(windows)]
+    /// reach the machine beyond a tool's answer (a restart's `RunOnce`, a reopen at sign-in).
     pub fn are_the_machines(self) -> bool {
         self == ToolSet(0)
     }

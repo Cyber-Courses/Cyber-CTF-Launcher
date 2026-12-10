@@ -73,7 +73,7 @@ describe("useAttackBox", () => {
     expect(count(calls, "attack_box_status")).toBe(1);
   });
 
-  it("stops reading, and never attaches, a box the backend says it can't reach (a lab on an ESXi host)", async () => {
+  it("stops reading, and never attaches, a box the backend says it can't reach (beside a cloud-services lab)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     const calls = installTauri({ attack_box_status: () => box({ reachable: false, networks: [], defaultNetwork: "" }) });
     renderHook(() => useAttackBox("ab-remote", { running: true, runtime: "DOCKER" }));
@@ -400,6 +400,36 @@ describe("AttackBoxPanel", () => {
     expect(screen.getByText("player")).toBeTruthy();
     expect(screen.getByText(/Sign in as player with this password wherever the box asks/)).toBeTruthy();
     await expectMaskedPassword(user, PASSWORD);
+  });
+
+  it("leads a running box with every way in it has: its screen and its hypervisor's app, each opened by its button", async () => {
+    const user = userEvent.setup();
+    const [onScreen, onNative] = [vi.fn(), vi.fn()];
+    const up = fake({ status: box({ running: true, ip: "10.30.0.77" }), vm: true });
+    const { rerender } = render(
+      <AttackBoxPanel box={up} running host="pve" onScreen={onScreen} native={{ app: "VirtualBox", open: onNative, opening: false }} />,
+    );
+    expect(screen.getByText("running on pve")).toBeTruthy();
+    // No shell yet: the screen and the app are the ways in.
+    expect(screen.queryByRole("button", { name: /shell/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open screen" }));
+    await user.click(screen.getByRole("button", { name: "Open in VirtualBox" }));
+    expect([onScreen.mock.calls.length, onNative.mock.calls.length]).toEqual([1, 1]);
+    // The app known but nothing to open it with, or no way in at all: no button.
+    rerender(<AttackBoxPanel box={up} running host="pve" />);
+    expect(screen.queryByRole("button", { name: /open/i })).toBeNull();
+  });
+
+  it("says what a running box is while the launcher keeps no password for it, and shows no address it doesn't have", () => {
+    const onShell = vi.fn();
+    const { rerender } = render(<AttackBoxPanel box={fake({ status: box({ running: true, ip: "" }) })} running host={null} onShell={onShell} shellReady />);
+    expect(screen.getByText(/Your machine in the lab: a container among the lab's/)).toBeTruthy();
+    expect(screen.queryByText("Address")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open attacker shell" })).toBeTruthy();
+    // A VM's says so; a shell that isn't ready yet isn't a way in.
+    rerender(<AttackBoxPanel box={fake({ status: box({ running: true, ip: "" }), vm: true })} running host={null} onShell={onShell} />);
+    expect(screen.getByText(/Your Kali machine in the lab: a VM among the lab's/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open attacker shell" })).toBeNull();
   });
 
   it("has no credentials row for a box the launcher keeps no password for, nor for one that isn't up", () => {

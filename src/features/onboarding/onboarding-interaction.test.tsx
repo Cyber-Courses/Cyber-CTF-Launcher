@@ -14,13 +14,16 @@ const text = () => document.body.textContent;
 const signedOut = () => ({ loggedIn: false, name: null, email: null });
 /** An install that fails as brew does, with the Rust core's `other` error. */
 const brewFails = rejects({ code: "other", message: "brew exited with status 1" });
-/** The mono "3 / 10 · Package manager" line under the mark. */
+/** The mono "3 / 11 · Package manager" line under the mark. */
 const progress = () => screen.getByText((_, el) => el?.tagName === "P" && /^\d+ \/ \d+ · /.test(el.textContent)).textContent;
 
 type User = ReturnType<typeof userEvent.setup>;
 
 /** The onboarding with `handlers` answering its commands, once its first reads have settled. */
 async function renderOnboarding(handlers: Record<string, Handler> = {}, user: User = userEvent.setup({ delay: null })) {
+  // A first start each time: a test that renders it again (one OS after another) doesn't resume
+  // the step the last one was on (onboarding-resume.test.tsx).
+  localStorage.clear();
   const calls = installTauri(handlers);
   const onComplete = vi.fn();
   render(<Onboarding onComplete={onComplete} />);
@@ -38,6 +41,18 @@ async function atFirstMachineStep(report: SystemReport | (() => SystemReport), e
   return opened;
 }
 
+/** From the package manager's step (it is in): past the engine's choice to its setup, then
+ *  Install Docker Desktop, agreed to. */
+async function installDockerDesktopFromPkgmgr(user: User) {
+  for (let i = 0; i < 2; i++) {
+    await user.click(await findButton(/^continue$/i));
+    await settled();
+  }
+  await user.click(await findButton(/install docker desktop/i));
+  await agreeToInstall(user);
+  await settled();
+}
+
 /** Presses the way forward (a button matching `forward`) until the summary, or none is left. */
 async function forwardToSummary(user: User, forward: RegExp) {
   for (let n = 0; n < 12 && !/Done$/.test(progress()); n++) {
@@ -50,10 +65,10 @@ async function forwardToSummary(user: User, forward: RegExp) {
 
 describe("Onboarding: the step list per OS", () => {
   it.each<[Os, number]>([
-    ["macos", 10],
-    ["linux", 10],
+    ["macos", 11],
+    ["linux", 11],
     // Windows gets the WSL step on top.
-    ["windows", 11],
+    ["windows", 12],
   ])("counts every step of a fresh %s machine in the progress line", async (os, total) => {
     await atFirstMachineStep(freshReport(os));
     expect(progress()).toBe(`3 / ${String(total)} · Package manager`);
@@ -64,7 +79,7 @@ describe("Onboarding: the step list per OS", () => {
     const { user } = await atFirstMachineStep(report);
     await user.click(await findButton(/^continue$/i));
     await settled();
-    expect(progress()).toBe("4 / 11 · Virtualization");
+    expect(progress()).toBe("4 / 12 · Virtualization");
     expect(text()).toContain("Turn on WSL 2");
   });
 
@@ -78,8 +93,12 @@ describe("Onboarding: the step list per OS", () => {
   });
 
   it("gives each OS its own way to get a package manager", async () => {
-    await atFirstMachineStep(freshReport("macos"));
+    await atFirstMachineStep({ ...freshReport("macos"), arch: "aarch64" });
     expect(text()).toContain("Homebrew/install");
+    cleanup();
+    await atFirstMachineStep({ ...freshReport("macos"), arch: "x86_64" });
+    expect(text()).toContain("macports.org");
+    expect(text()).not.toContain("Homebrew/install");
     cleanup();
     await atFirstMachineStep(freshReport("windows"));
     expect(text()).toContain("App Installer");
@@ -93,16 +112,16 @@ describe("Onboarding: Back, Continue and Skip", () => {
   it("goes back from the first machine step to the sign-in, then to the welcome", async () => {
     const { user } = await atFirstMachineStep(readyReport());
     await user.click(await findButton(/back$/i));
-    expect(progress()).toBe("2 / 10 · Sign in");
+    expect(progress()).toBe("2 / 11 · Sign in");
     await user.click(await findButton(/back$/i));
-    expect(progress()).toBe("1 / 10 · Welcome");
+    expect(progress()).toBe("1 / 11 · Welcome");
     expect(button(/get started/i).hasAttribute("disabled")).toBe(false);
   });
 
   it("reaches the summary on a ready machine and hides Skip there", async () => {
     const { user, onComplete } = await atFirstMachineStep(readyReport());
     await forwardToSummary(user, /^(continue|skip)$/i);
-    expect(progress()).toBe("10 / 10 · Done");
+    expect(progress()).toBe("11 / 11 · Done");
     // The summary has its own way out; "Skip setup" there would be the same button twice.
     expect(screen.queryByRole("button", { name: /skip setup/i })).toBeNull();
     await user.click(await findButton(/browse labs/i));
@@ -128,7 +147,7 @@ describe("Onboarding: Back, Continue and Skip", () => {
     const { user } = await renderOnboarding({ auth_status: signedOut });
     button(/get started/i).focus();
     await user.keyboard("{Enter}");
-    expect(progress()).toBe("2 / 10 · Sign in");
+    expect(progress()).toBe("2 / 11 · Sign in");
   });
 
   it("follows a language change made while it is open", async () => {
@@ -294,7 +313,7 @@ describe("Onboarding: a machine check that fails, then recovers", () => {
       throw new Error("hung");
     });
     await user.click(await findButton(/back$/i));
-    expect(progress()).toBe("2 / 10 · Sign in");
+    expect(progress()).toBe("2 / 11 · Sign in");
   });
 });
 
@@ -334,11 +353,7 @@ describe("Onboarding: installs that stream and then fail", () => {
         return brewFails(a);
       },
     });
-    await user.click(await findButton(/^continue$/i));
-    await settled();
-    await user.click(await findButton(/install docker desktop/i));
-    await agreeToInstall(user);
-    await settled();
+    await installDockerDesktopFromPkgmgr(user);
     expect(calls.find((c) => c.cmd === "install_dependency")?.args).toMatchObject({ dependency: "docker" });
     const log = text();
     expect(log.indexOf("==> Downloading docker.dmg")).toBeLessThan(log.indexOf("==> Verifying checksum"));
@@ -353,11 +368,7 @@ describe("Onboarding: installs that stream and then fail", () => {
     const { user } = await atFirstMachineStep(report, {
       install_dependency: brewFails,
     });
-    await user.click(await findButton(/^continue$/i));
-    await settled();
-    await user.click(await findButton(/install docker desktop/i));
-    await agreeToInstall(user);
-    await settled();
+    await installDockerDesktopFromPkgmgr(user);
     expect(text()).toContain("✗ brew exited with status 1");
     await user.click(await findButton(/back$/i));
     expect(text()).not.toContain("✗ brew exited with status 1");
@@ -412,12 +423,12 @@ describe("Onboarding: the summary and the machine check", () => {
     await user.click(await findButton(/^continue$/i));
     await settled();
     expect(text()).toContain("Turn on WSL 2");
-    expect(text()).toContain("4 / 11");
+    expect(text()).toContain("4 / 12");
     fail = true;
     await act(() => vi.advanceTimersByTimeAsync(5_100));
     await settled();
     // Still on the WSL step: a failed re-check neither blanks it nor shifts the step list.
     expect(text()).toContain("Turn on WSL 2");
-    expect(text()).toContain("4 / 11");
+    expect(text()).toContain("4 / 12");
   });
 });
