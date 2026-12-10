@@ -26,6 +26,7 @@
     "account": "Conta",
     "appearance": "Aparência",
     "labs": "Labs",
+    "attackBox": "Máquina de ataque",
     "maintenance": "Manutenção",
     "about": "Sobre"
   },
@@ -109,6 +110,17 @@
       "headlessNote": "Apenas ferramentas e um shell: a instalação mais leve.",
       "desktop": "Área de trabalho",
       "desktopNote": "A área de trabalho XFCE do Kali: cerca de 1 GB a mais para baixar, 3 GB a mais no disco, e 4 GB de memória e 2 CPUs para a VM."
+    },
+    "size": {
+      "title": "Tamanho da máquina de ataque",
+      "description": "Suas CPUs, sua memória e, numa VM de ataque, seu disco. Deixe um campo vazio para manter o padrão: 40 GB de disco numa VM, 4 GB de memória e 2 CPUs com desktop, senão o padrão do hipervisor ou do Docker. Vale para as máquinas adicionadas a partir de agora.",
+      "cpus": "CPUs",
+      "memory": "Memória",
+      "disk": "Disco (VM)",
+      "auto": "Padrão",
+      "save": "Salvar",
+      "range": "{lo} a {hi}",
+      "invalid": "Somente números inteiros: CPUs {cpus}, memória {memory} GB, disco {disk} GB."
     }
   },
   "hypervisor": {
@@ -238,5 +250,11 @@
       "RefusePrivilegedLabs": "Labs com máquinas privilegiadas"
     },
     "installsOff": "Sua organização desativou a instalação e a remoção de ferramentas com um clique neste computador (DisableToolInstalls). Faça isso você mesmo ou peça à sua equipe de TI."
+  },
+  "attackBoxTab": {
+    "title": "Máquina de ataque",
+    "description": "Sua caixa de ferramentas na rede de cada lab: sua pasta compartilhada, quando ela inicia, seu tamanho e onde seu shell abre. Salvo apenas neste computador.",
+    "containers": "A máquina ao lado de um lab em contêineres.",
+    "vms": "A máquina ao lado de um lab em VM."
   }
 }

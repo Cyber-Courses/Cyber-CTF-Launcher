@@ -20,7 +20,7 @@ use isothrum_machine::selftest::server::{self as machine, Esxi, Failure, Found, 
 use isothrum_runner::{ErrorReport, SecretValue};
 
 use super::isothrum::ServerPlace;
-use super::lab::esxi::{DATASTORE, HOSTNAME, HOSTPORT, PASSWORD, USERNAME, VIRTUAL_NETWORK};
+use super::lab::esxi::{DATASTORE, HOSTNAME, HOSTPORT, PASSWORD, TLS_FINGERPRINT, USERNAME, VIRTUAL_NETWORK};
 use super::launch::server_place;
 use super::providers::{self, Provider};
 use super::selftest_report::{Event, Reporter, StepState};
@@ -182,6 +182,9 @@ fn esxi_target(env: &[(String, String)], ovftool: &str, vm: &str) -> Result<Targ
     let mut e = Esxi::new(host, setting(USERNAME).unwrap_or_else(|| "root".into()), SecretValue::new(setting(PASSWORD).unwrap_or_default()));
     e.port = setting(HOSTPORT).and_then(|p| p.parse().ok()).unwrap_or(22);
     e.datastore = setting(DATASTORE);
+    // With no datastore named, Isothrum asks the host's API for its roomiest: its certificate
+    // confirmed in Servers is how that API is trusted.
+    e.tls_fingerprint = setting(TLS_FINGERPRINT);
     e.network = setting(VIRTUAL_NETWORK).and_then(|n| n.split(',').next().map(|n| n.trim().to_owned())).filter(|n| !n.is_empty());
     let network = e.network.clone().unwrap_or_else(|| DEFAULT_NETWORK.into());
     let kind = Kind::Esxi { network: network.clone(), datastore: e.datastore.clone() };

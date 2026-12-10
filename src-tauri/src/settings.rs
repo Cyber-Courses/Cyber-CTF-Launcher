@@ -82,6 +82,8 @@ pub struct Settings {
     pub attack_desktop: bool,
     /// Where the attack box's shell opens (the app's own shell window by default).
     pub attack_shell: ShellTerminal,
+    /// The attack box's CPUs, memory and a VM box's disk; each none keeps the box's own.
+    pub attack_size: crate::runtime::attack_box::BoxSize,
     /// The hypervisor VM labs run on here; none picks one.
     pub vm_provider: Option<Provider>,
     /// A VM lab's start here asks which ready hypervisor to run on, each time (off by default).
@@ -113,6 +115,7 @@ impl Default for Settings {
             attack_auto: true,
             attack_desktop: false,
             attack_shell: ShellTerminal::App,
+            attack_size: crate::runtime::attack_box::BoxSize::default(),
             vm_provider: None,
             vm_provider_ask: false,
             docker_engine: None,
@@ -138,6 +141,9 @@ pub enum Change {
     AttackDesktop(bool),
     /// Where the attack box's shell opens.
     AttackShell(ShellTerminal),
+    /// The attack box's size, for boxes added from now on: refused outside what a box may be
+    /// given.
+    AttackSize(crate::runtime::attack_box::BoxSize),
     /// The hypervisor VM labs run on here: one of this machine's, never a server or a cloud.
     VmProvider(Option<Provider>),
     /// Ask which hypervisor at each VM lab's start here. On, it forgets the saved hypervisor;
@@ -181,6 +187,7 @@ mod key {
     pub(super) const ATTACK_AUTO: &str = "attack_box.auto";
     pub(super) const ATTACK_DESKTOP: &str = "attack_box.desktop";
     pub(super) const ATTACK_SHELL: &str = "attack_box.shell";
+    pub(super) const ATTACK_SIZE: &str = "attack_box.size";
     pub(super) const VM_PROVIDER: &str = "labs.vm_provider";
     pub(super) const VM_PROVIDER_ASK: &str = "labs.vm_provider_ask";
     pub(super) const DOCKER_ENGINE: &str = "labs.docker_engine";
@@ -225,6 +232,7 @@ pub(crate) fn load(conn: &Connection) -> Result<Settings> {
         attack_auto: lenient(conn, key::ATTACK_AUTO)?.unwrap_or(d.attack_auto),
         attack_desktop: lenient(conn, key::ATTACK_DESKTOP)?.unwrap_or(d.attack_desktop),
         attack_shell: lenient(conn, key::ATTACK_SHELL)?.unwrap_or(d.attack_shell),
+        attack_size: lenient::<crate::runtime::attack_box::BoxSize>(conn, key::ATTACK_SIZE)?.filter(|s| s.checked().is_ok()).unwrap_or(d.attack_size),
         vm_provider: lenient::<Provider>(conn, key::VM_PROVIDER)?.filter(|p| !p.is_remote()),
         vm_provider_ask: lenient(conn, key::VM_PROVIDER_ASK)?.unwrap_or(d.vm_provider_ask),
         docker_engine: lenient(conn, key::DOCKER_ENGINE)?,
@@ -275,6 +283,10 @@ fn apply(conn: &Connection, change: &Change) -> Result<()> {
         Change::AttackAuto(on) => kv::set(conn, key::ATTACK_AUTO, Some(on)),
         Change::AttackDesktop(on) => kv::set(conn, key::ATTACK_DESKTOP, Some(on)),
         Change::AttackShell(terminal) => kv::set(conn, key::ATTACK_SHELL, Some(terminal)),
+        Change::AttackSize(size) => {
+            let size = size.checked()?;
+            kv::set(conn, key::ATTACK_SIZE, (size != crate::runtime::attack_box::BoxSize::default()).then_some(&size))
+        }
         Change::VmProvider(provider) => {
             if let Some(p) = provider.filter(|p| p.is_remote()) {
                 return Err(Error::Invalid(format!("{} isn't a hypervisor of this machine", p.label())));

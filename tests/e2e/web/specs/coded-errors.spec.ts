@@ -95,7 +95,9 @@ test.describe("coded errors", () => {
     await expect(app.header).toContainText("Docker not running");
     await app.nav("Labs").click();
     const row = labs.open("Blind orders");
-    await expect(row.locator("xpath=..")).toContainText("Start your container engine");
+    // A stopped engine is the machine's state, which the header says: the row doesn't repeat it.
+    await expect(row.locator("xpath=..")).toContainText("Pull a customer's email through blind SQL injection.");
+    await expect(row.locator("xpath=..")).not.toContainText("container engine");
     await row.click();
     await expect(app.title).toHaveText("Blind orders");
 

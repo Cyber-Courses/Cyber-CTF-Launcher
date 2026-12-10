@@ -5,7 +5,7 @@ import { SettingsWindow } from "../pages/settings";
 // The first-run onboarding, on each machine the dev mock can report (`?mock&onboarding` plus the
 // scenario switches `os`, `arch` and `machine`, see src/lib/dev-mock/scenario.ts).
 
-/** The step position line under the mark: "3 / 10 · Package manager". */
+/** The step position line under the mark: "3 / 11 · Package manager". */
 const progress = (page: Page) => page.getByText(/^\d+ \/ \d+ · /);
 
 /** A machine step's forward button: the one right after Back. */
@@ -17,6 +17,7 @@ const onboarded = (page: Page) => page.evaluate(() => localStorage.getItem("cybe
 const MACHINE_STEPS = [
   "Package manager",
   "Container engine",
+  "Engine setup",
   "Container test",
   "Attack box",
   "Virtual machines (optional)",
@@ -25,16 +26,26 @@ const MACHINE_STEPS = [
 ];
 
 const READY = [
-  { name: "macOS on Apple Silicon", query: "&os=macos&arch=arm64", wsl: false, intel: false },
-  { name: "macOS on Intel", query: "&os=macos&arch=x86_64", wsl: false, intel: true },
-  { name: "Windows", query: "&os=windows&arch=x86_64", wsl: true, intel: false },
-  { name: "Linux", query: "&os=linux&arch=x86_64", wsl: false, intel: false },
+  { name: "macOS on Apple Silicon", query: "&os=macos&arch=arm64", windows: false, intel: false },
+  { name: "macOS on Intel", query: "&os=macos&arch=x86_64", windows: false, intel: true },
+  { name: "Windows", query: "&os=windows&arch=x86_64", windows: true, intel: false },
+  { name: "Linux", query: "&os=linux&arch=x86_64", windows: false, intel: false },
 ];
 
 test.describe("onboarding", () => {
   for (const machine of READY) {
     test(`a ready ${machine.name} machine goes from the welcome to "You're all set"`, async ({ page, app }) => {
-      const steps = ["Welcome", "Sign in", ...MACHINE_STEPS.slice(0, 1), ...(machine.wsl ? ["Virtualization"] : []), ...MACHINE_STEPS.slice(1), "Done"];
+      // Windows has its own two: WSL 2 before the engine, Hyper-V after the hypervisor's choice.
+      const steps = [
+        "Welcome",
+        "Sign in",
+        ...MACHINE_STEPS.slice(0, 1),
+        ...(machine.windows ? ["Virtualization"] : []),
+        ...MACHINE_STEPS.slice(1, 6),
+        ...(machine.windows ? ["Hyper-V (optional)"] : []),
+        ...MACHINE_STEPS.slice(6),
+        "Done",
+      ];
       const total = steps.length;
       await page.goto(`/?mock&onboarding${machine.query}`);
       await expect(page.getByRole("heading", { level: 1, name: "Welcome to Cyber CTF" })).toBeVisible();
@@ -84,19 +95,21 @@ test.describe("onboarding", () => {
     await page.goto("/?mock&onboarding");
     await page.getByRole("button", { name: "Get started" }).click();
     await forward(page).click();
-    await expect(progress(page)).toHaveText("3 / 10 · Package manager");
+    await expect(progress(page)).toHaveText("3 / 11 · Package manager");
     await forward(page).click();
-    await expect(progress(page)).toHaveText("4 / 10 · Container engine");
+    await expect(progress(page)).toHaveText("4 / 11 · Container engine");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(progress(page)).toHaveText("3 / 10 · Package manager");
+    await expect(progress(page)).toHaveText("3 / 11 · Package manager");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(progress(page)).toHaveText("2 / 10 · Sign in");
+    await expect(progress(page)).toHaveText("2 / 11 · Sign in");
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(progress(page)).toHaveText("1 / 10 · Welcome");
+    await expect(progress(page)).toHaveText("1 / 11 · Welcome");
   });
 
   const FRESH = [
-    { os: "macos", query: "&os=macos&arch=x86_64", instructions: (page: Page) => page.getByText(/raw\.githubusercontent\.com\/Homebrew\/install/) },
+    { os: "macos", query: "&os=macos&arch=arm64", instructions: (page: Page) => page.getByText(/raw\.githubusercontent\.com\/Homebrew\/install/) },
+    // Homebrew no longer supports Intel Macs: MacPorts' installer, after Apple's Command Line Tools.
+    { os: "Intel macos", query: "&os=macos&arch=x86_64", instructions: (page: Page) => page.getByText(/download MacPorts’ installer/) },
     { os: "windows", query: "&os=windows&arch=x86_64", instructions: (page: Page) => page.getByText("App Installer (winget)") },
     { os: "linux", query: "&os=linux&arch=x86_64", instructions: (page: Page) => page.getByText(/package manager \(apt\)/) },
   ];
@@ -126,8 +139,8 @@ test.describe("onboarding", () => {
     await page.getByRole("button", { name: "Get started" }).click();
     await expect(page.getByText(/sign in later from Settings/)).toBeVisible();
     await page.getByRole("button", { name: "Skip for now" }).click();
-    await expect(progress(page)).toHaveText("3 / 10 · Package manager");
-    for (let n = 0; n < 7; n++) {
+    await expect(progress(page)).toHaveText("3 / 11 · Package manager");
+    for (let n = 0; n < 8; n++) {
       await expect(forward(page)).toBeEnabled();
       await forward(page).click();
     }
@@ -146,7 +159,7 @@ test.describe("onboarding", () => {
     await page.getByRole("button", { name: "Sign in with your browser" }).click();
     // The step says so (and so does the sign-in's toast, for a moment).
     await expect(page.getByText("Signed in as Ada Lovelace").first()).toBeVisible();
-    for (let n = 0; n < 8; n++) {
+    for (let n = 0; n < 9; n++) {
       await expect(forward(page)).toBeEnabled();
       await forward(page).click();
     }

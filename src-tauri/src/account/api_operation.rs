@@ -18,7 +18,7 @@ fn catalogue(fields: &str) -> String {
 pub enum ApiOperation {
     /// The published labs, for the Labs screen and Home.
     Labs,
-    /// Lab ids and titles, for the Running now panel.
+    /// Lab ids and titles, for the Active now panel.
     LabTitles,
     /// The labs the sidebar lists.
     SidebarLabs,

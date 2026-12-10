@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { Eraser, FlaskConical, Info, Palette, UserRound, type LucideIcon } from "lucide-react";
+import { Crosshair, Eraser, FlaskConical, Info, Palette, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/class-names";
 import { systemCheck, type AuthStatus, type SystemReport } from "@/lib/tauri";
 import { AboutSection } from "@/features/settings/about-section";
@@ -29,6 +29,7 @@ const TABS = [
   { id: "account", label: "settings.tabs.account", icon: UserRound },
   { id: "appearance", label: "settings.tabs.appearance", icon: Palette },
   { id: "labs", label: "settings.tabs.labs", icon: FlaskConical },
+  { id: "attackBox", label: "settings.tabs.attackBox", icon: Crosshair },
   { id: "maintenance", label: "settings.tabs.maintenance", icon: Eraser },
   { id: "about", label: "settings.tabs.about", icon: Info },
 ] as const satisfies readonly { id: string; label: MessageKey; icon: LucideIcon }[];
@@ -94,8 +95,8 @@ function SettingsTabs({ tab, onPick }: { tab: SettingsTab; onPick: (tab: Setting
   );
 }
 
-/** The Labs tab: what holds for every lab, then what is for container labs, then for VM labs.
- *  Each says "Saved" beside its own title, where the change was made. */
+/** The Labs tab: how labs start, then what is for container labs, then for VM labs. Each says
+ *  "Saved" beside its own title, where the change was made. */
 function LabsSections({ report, onNavigate, onRefresh }: { report: Read<SystemReport>; onNavigate: (tab: "machine") => void; onRefresh: () => void }) {
   const t = useT();
   const [labsSaved, flashLabs] = useSavedFlash();
@@ -105,14 +106,33 @@ function LabsSections({ report, onNavigate, onRefresh }: { report: Read<SystemRe
     <>
       <Section title={t("settings.labs.title")} description={t("settings.labs.description")} saved={labsSaved}>
         <LaunchDefaultsRow onSaved={flashLabs} />
-        <AttackBoxRows onSaved={flashLabs} />
       </Section>
       <Section title={t("settings.labs.containers.title")} description={t("settings.labs.containers.description")} saved={containersSaved}>
         <LabPortsRow onSaved={flashContainers} />
-        <AttackImageRow onSaved={flashContainers} />
       </Section>
       <Section title={t("settings.labs.vms.title")} description={t("settings.labs.vms.description")} saved={vmsSaved}>
         <HypervisorRow report={report.value} reportError={report.error} onSaved={flashVms} onNavigate={onNavigate} onRefresh={onRefresh} />
+      </Section>
+    </>
+  );
+}
+
+/** The Attack box tab: what holds for every box (its shared folder, starting with each lab, its
+ *  size, its shell), then a container box's image, then a VM box's desktop. */
+function AttackBoxSections() {
+  const t = useT();
+  const [boxSaved, flashBox] = useSavedFlash();
+  const [containersSaved, flashContainers] = useSavedFlash();
+  const [vmsSaved, flashVms] = useSavedFlash();
+  return (
+    <>
+      <Section title={t("settings.attackBoxTab.title")} description={t("settings.attackBoxTab.description")} saved={boxSaved}>
+        <AttackBoxRows onSaved={flashBox} />
+      </Section>
+      <Section title={t("settings.labs.containers.title")} description={t("settings.attackBoxTab.containers")} saved={containersSaved}>
+        <AttackImageRow onSaved={flashContainers} />
+      </Section>
+      <Section title={t("settings.labs.vms.title")} description={t("settings.attackBoxTab.vms")} saved={vmsSaved}>
         <AttackDesktopRow onSaved={flashVms} />
       </Section>
     </>
@@ -142,6 +162,8 @@ export function SettingsScreen({
         {tab === "appearance" && <AppearanceSection />}
 
         {tab === "labs" && <LabsSections report={report} onNavigate={onNavigate} onRefresh={recheck} />}
+
+        {tab === "attackBox" && <AttackBoxSections />}
 
         {tab === "maintenance" && <CleanupSection />}
 

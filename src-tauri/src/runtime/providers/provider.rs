@@ -33,6 +33,8 @@ pub enum Provider {
     VmwareEsxi,
     /// Remote Proxmox VE host (the runner's Terraform, bpg/proxmox).
     Proxmox,
+    /// Remote XCP-ng host (the runner's Terraform, xenserver/xenserver, through its API).
+    XcpNg,
     /// The player's AWS account (the runner's Terraform: a lab's `cloud-docker`, `cloud-vm` or `cloud-services`). Not a Vagrant
     /// provider and never detected locally, so it is not in `ALL`.
     Aws,
@@ -57,14 +59,14 @@ pub enum Provider {
 impl Provider {
     /// The player's own servers (as opposed to cloud accounts), in the order the launcher lists
     /// them. The webview reads them as `SERVER_PROVIDERS` (`testing/ts_bindings.rs`).
-    pub const SERVERS: [Provider; 2] = [Provider::Proxmox, Provider::VmwareEsxi];
+    pub const SERVERS: [Provider; 3] = [Provider::Proxmox, Provider::VmwareEsxi, Provider::XcpNg];
 
     /// The cloud accounts, in the order the launcher lists them.
     pub const CLOUDS: [Provider; 6] = [Provider::Aws, Provider::Azure, Provider::Gcp, Provider::DigitalOcean, Provider::Linode, Provider::Oci];
 
     /// The local hypervisors and the servers, not the clouds: the places the setup and the
     /// Machine page list (the machine check detects the Vagrant ones, [`detect`](super::detect)).
-    pub const ALL: [Provider; 9] = [
+    pub const ALL: [Provider; 10] = [
         Provider::Virtualbox,
         Provider::VmwareDesktop,
         Provider::Hyperv,
@@ -74,6 +76,7 @@ impl Provider {
         Provider::Utm,
         Provider::VmwareEsxi,
         Provider::Proxmox,
+        Provider::XcpNg,
     ];
 
     /// Its id: `vagrant up --provider`'s for a hypervisor, and the runner's and the webview's for
@@ -89,6 +92,7 @@ impl Provider {
             Provider::Utm => "utm",
             Provider::VmwareEsxi => "vmware_esxi",
             Provider::Proxmox => "proxmox",
+            Provider::XcpNg => "xcp_ng",
             Provider::Aws => "aws",
             Provider::Azure => "azure",
             Provider::Gcp => "gcp",
@@ -130,6 +134,7 @@ impl Provider {
             Provider::Utm => "UTM",
             Provider::VmwareEsxi => "VMware ESXi",
             Provider::Proxmox => "Proxmox",
+            Provider::XcpNg => "XCP-ng",
             Provider::Aws => "AWS",
             Provider::Azure => "Azure",
             Provider::Gcp => "Google Cloud",
@@ -163,7 +168,7 @@ impl Provider {
     }
 
     /// The Vagrant provider it is (the runner's and isothrum-machine's, by the same id): a local
-    /// hypervisor or ESXi. `None` for Proxmox and the clouds, which run through Terraform.
+    /// hypervisor or ESXi. `None` for Proxmox, XCP-ng and the clouds, which run through Terraform.
     pub fn vagrant(self) -> Option<isothrum_runner::Provider> {
         use isothrum_runner::Provider as V;
         Some(match self {
@@ -175,7 +180,14 @@ impl Provider {
             Provider::Qemu => V::Qemu,
             Provider::Utm => V::Utm,
             Provider::VmwareEsxi => V::VmwareEsxi,
-            Provider::Proxmox | Provider::Aws | Provider::Azure | Provider::Gcp | Provider::DigitalOcean | Provider::Linode | Provider::Oci => return None,
+            Provider::Proxmox
+            | Provider::XcpNg
+            | Provider::Aws
+            | Provider::Azure
+            | Provider::Gcp
+            | Provider::DigitalOcean
+            | Provider::Linode
+            | Provider::Oci => return None,
         })
     }
 

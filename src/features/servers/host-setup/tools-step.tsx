@@ -46,7 +46,10 @@ export function ToolsStep({ s }: { s: HostSetup }) {
         ) : v.provider === "vmware_esxi" ? (
           <EsxiTools s={s} />
         ) : (
-          <TerraformRequirement s={s} detail={report.terraform.installed ? null : t("servers.setup.tools.terraformProxmox")} />
+          <TerraformRequirement
+            s={s}
+            detail={report.terraform.installed ? null : t("servers.setup.tools.terraformServer", { kind: PROVIDER_NAMES[v.provider] })}
+          />
         )}
       </div>
       {s.tools.installsOff && !toolsOk && <InstallsOffNote className="mt-2" />}

@@ -39,7 +39,7 @@ export function useCloudPage() {
   const budgeted = useMemo(() => (list ? budgetedAccounts(list.hosts, list.budgets) : []), [list]);
   const spend = useMonthSpend(budgeted);
   // A catalogue that can't be loaded is said: the labs running on an account would be missing
-  // from Running now without a word, while they bill.
+  // from Active now without a word, while they bill.
   const { labs, error: labsError, statuses, runningOf, refreshStatus } = useLabs();
   // Through the shared lab actions: the lab reads busy everywhere (this list, Labs, its page)
   // until its status after the stop is read, so Stop can't be pressed twice.

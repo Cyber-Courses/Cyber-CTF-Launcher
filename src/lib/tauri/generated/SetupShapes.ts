@@ -4597,10 +4597,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
               "reason": "distribution",
               "dependency": "vagrant",
               "url": "https://developer.hashicorp.com/vagrant/install"
-            },
-            {
-              "kind": "plugin",
-              "plugin": "vagrant-libvirt"
             }
           ]
         },
@@ -4622,10 +4618,6 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
               "reason": "distribution",
               "dependency": "vagrant",
               "url": "https://developer.hashicorp.com/vagrant/install"
-            },
-            {
-              "kind": "plugin",
-              "plugin": "vagrant-qemu"
             }
           ]
         }

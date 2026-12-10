@@ -10,7 +10,8 @@ import { ServerSelfTest } from "@/features/servers/server-self-test";
 import { useT } from "@/lib/i18n";
 
 /** A server setup's last step: a real throwaway lab on the saved server (Proxmox or ESXi), run
- *  the way a lab is, then removed; it starts on arrival, and again, as a new run, on Run again. */
+ *  the way a lab is, then removed; it starts on arrival, and again, as a new run, on Run again.
+ *  Done once it ended; while it runs, Close leaves it running. */
 export function VmTestStep({ s }: { s: HostSetup }) {
   const t = useT();
   const { onDone } = s;
@@ -42,9 +43,17 @@ export function VmTestStep({ s }: { s: HostSetup }) {
           >
             {t("servers.setup.vmTest.again")}
           </Button>
-          <Button onClick={onDone}>
-            <Play className="size-4" /> {t("servers.setup.nav.done")}
-          </Button>
+          {/* Leaving doesn't stop the test on the server (opening it again shows it), but it
+              isn't done until it ends. */}
+          {running ? (
+            <Button variant="outline" onClick={onDone}>
+              {t("servers.setup.vmTest.closeRunning")}
+            </Button>
+          ) : (
+            <Button onClick={onDone}>
+              <Play className="size-4" /> {t("servers.setup.nav.done")}
+            </Button>
+          )}
         </span>
       </BackNav>
     </Step>

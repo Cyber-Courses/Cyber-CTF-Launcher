@@ -69,6 +69,8 @@ export function applyChange(settings: Settings, change: Change): Settings {
       return { ...settings, attackDesktop: change.value };
     case "attackShell":
       return { ...settings, attackShell: change.value };
+    case "attackSize":
+      return { ...settings, attackSize: change.value };
     // Asking and a saved hypervisor are one choice (as the core keeps them).
     case "vmProvider":
       return { ...settings, vmProvider: change.value, vmProviderAsk: false };

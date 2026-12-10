@@ -49,6 +49,20 @@ fn each_setting_is_kept_and_none_puts_it_back_to_its_default() {
 }
 
 #[test]
+fn the_attack_box_size_is_kept_refused_outside_its_bounds_and_cleared_back_to_the_boxs() {
+    use crate::runtime::attack_box::BoxSize;
+    let t = TestApp::new();
+    let dirs = t.dirs();
+    let size = BoxSize { cpus: Some(4), memory_mb: Some(8192), disk_gb: None };
+    assert_eq!(settings_change(&dirs, &[Change::AttackSize(size)]).unwrap().attack_size, size);
+    assert_eq!(settings_get(&dirs).unwrap().attack_size, size, "kept");
+    let too_small = BoxSize { memory_mb: Some(256), ..size };
+    assert!(settings_change(&dirs, &[Change::AttackSize(too_small)]).is_err());
+    assert_eq!(settings_get(&dirs).unwrap().attack_size, size, "nothing changed");
+    assert_eq!(settings_change(&dirs, &[Change::AttackSize(BoxSize::default())]).unwrap().attack_size, BoxSize::default());
+}
+
+#[test]
 fn the_default_attack_image_or_an_earlier_one_is_never_saved() {
     // Saved, it would hold the player on that image when a later launcher pins a newer one.
     let t = TestApp::new();

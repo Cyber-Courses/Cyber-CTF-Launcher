@@ -70,7 +70,7 @@ export function useWatchLabs(labs: Lab[] | null) {
   }, [labs]);
 }
 
-/** The labs the core's scan last saw up on this machine (the sidebar's running entries), kept
+/** The labs the core's scan last saw up, here, on a server or in a cloud (the sidebar's running entries), kept
  *  current by its events while `enabled`. */
 export function useScannedRunning(enabled: boolean): Set<string> {
   useEffect(() => {

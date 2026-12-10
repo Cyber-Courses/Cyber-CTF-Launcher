@@ -464,13 +464,16 @@ impl Deployment {
     /// The command that opens a console into `machine`, any machine of the lab, as account `user`
     /// when given: the runner's (for a module, an SSH along the route its outputs give: through
     /// its router, and through the jump host the run recorded first, `ssh_jump`, as the module's
-    /// user, then a login shell as `user`).
+    /// user, then a login shell as `user`). On ESXi its tool gets the host's password, which the
+    /// runner never keeps.
     pub(crate) async fn console_command(&self, machine: &str, user: Option<&str>) -> Result<isothrum_runner::ShellCommand> {
         if self.served.format == Format::Terraform {
             // Made when there is none: the key the module's machines let in.
             remote::public_key(&self.served.home).await?;
         }
-        match self.served.console_command(machine, user).await {
+        // On ESXi the shell's `vagrant ssh` asks the host for the VM's address, with its password.
+        let opts = if matches!(self.site, Site::Esxi(_)) { self.reading() } else { RunOptions::new() };
+        match self.served.console_command(machine, user, &opts).await {
             Ok(command) => Ok(command),
             Err(e) => Err(self.said(e)),
         }

@@ -101,7 +101,12 @@ impl Reached {
             ConsoleEndpoint::Loopback { address } => bridge::Target::Tcp(*address),
             ConsoleEndpoint::ProxmoxVnc { websocket, header, authorization, insecure, .. } => bridge::Target::WebSocket {
                 url: websocket.clone(),
-                header: (header.clone(), authorization.clone()),
+                header: Some((header.clone(), authorization.clone())),
+                trust: if *insecure { trust } else { crate::runtime::server::tls_pin::Trust::System },
+            },
+            ConsoleEndpoint::EsxiWebMks { websocket, insecure } => bridge::Target::WebSocket {
+                url: websocket.clone(),
+                header: None,
                 trust: if *insecure { trust } else { crate::runtime::server::tls_pin::Trust::System },
             },
             _ => return Err(Error::Invalid("the runner reached the screen where this launcher can't show it".into())),
@@ -611,6 +616,12 @@ mod tests {
             bridge::Target::Tcp(_) | bridge::Target::Process(_) => panic!("Proxmox's console is a websocket"),
         };
         assert_eq!((trusted(true), trusted(false)), (pinned(), Trust::System));
+        // An ESXi host's: its URL holds the ticket, no header signs it in.
+        let esxi = serde_json::json!({ "at": "esxi_web_mks", "websocket": "wss://esxi/ticket/t", "insecure": true });
+        match Reached::to(&console("vnc", &esxi), pinned()).unwrap().at {
+            bridge::Target::WebSocket { url, header, trust } => assert_eq!((url.as_str(), header, trust), ("wss://esxi/ticket/t", None, pinned())),
+            bridge::Target::Tcp(_) | bridge::Target::Process(_) => panic!("an ESXi console is a websocket"),
+        }
         let err = Reached::to(&console("none", &loopback), pinned()).err().unwrap();
         assert_eq!(err.to_string(), "web has no screen");
     }

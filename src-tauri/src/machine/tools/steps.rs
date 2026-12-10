@@ -159,6 +159,9 @@ fn said(note: isothrum_machine::install::Note) -> String {
         Note::TrustingAzureTap => "Trusting the azure/azure-cli tap (Homebrew 7 asks for it; older versions don't).".into(),
         Note::AzureCliCask => "Installing the prebuilt Azure CLI cask (avoids a long source build on this macOS).".into(),
         Note::DownloadingVmwareUtility { version } => format!("Downloading HashiCorp's Vagrant VMware Utility {version}…"),
+        Note::VagrantFromSource { version } => {
+            format!("Building Vagrant {version} from HashiCorp's source, which ships no Vagrant for Linux on Arm: this takes a minute or two.")
+        }
         Note::Removing(Machine::Docker) => "Running Docker Desktop's own uninstaller…".into(),
         Note::Removing(Machine::Virtualbox) => "Running VirtualBox's own uninstaller (macOS asks for your password)…".into(),
         Note::Removing(Machine::VmwareUtility) if isothrum_runner::this_host() == isothrum_machine::HostOs::Windows => {

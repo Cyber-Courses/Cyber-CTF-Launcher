@@ -262,7 +262,7 @@ fn proxmox_console(port: u16) -> Target {
     use crate::runtime::server::tls_pin::{Fingerprint, Trust, tests::FINGERPRINT_A};
     Target::WebSocket {
         url: format!("wss://127.0.0.1:{port}/api2/json/nodes/pve/qemu/100/vncwebsocket?port=5900&vncticket=t"),
-        header: ("Authorization".into(), "PVEAPIToken=root@pam!t=s".into()),
+        header: Some(("Authorization".into(), "PVEAPIToken=root@pam!t=s".into())),
         trust: Trust::Pinned(Some(Fingerprint::parse(FINGERPRINT_A).unwrap())),
     }
 }

@@ -376,7 +376,7 @@ areas:
         rig:
           - desktop-e2e
         gaps:
-          web: "partial: headings and the Docker-down line; the Running now list is only checked under a catalogue outage (failures.spec)"
+          web: "partial: headings and the Docker-down line; the Active now list is only checked under a catalogue outage (failures.spec)"
           desktop: launch/launch-ui only wait for the seeded lab to read running on the Overview; need CYBERCTF_TEST_LOCAL_LAB
 
       - id: catalogue.overview-deploys-and-jump-back
@@ -1643,7 +1643,7 @@ areas:
           integration: green only on libvirt; ~16 min Kali install per run
 
       - id: attack-box.cloud-and-server
-        what: The attack box in a cloud lab (a container in its instance, or a Kali instance), offered once the lab is up; none on a server yet.
+        what: The attack box in a lab on a cloud account or a server (a container in its instance, or a Kali VM or instance), offered once the lab is up.
         providers:
           - aws
           - azure
@@ -1652,10 +1652,11 @@ areas:
           - linode
           - oci
           - proxmox
+          - vmware_esxi
         host: true
         tests:
           unit:
-            - src-tauri/src/commands/labs.rs > a_cloud_lab_has_its_attack_box_in_both_forms_with_its_accounts_place
+            - src-tauri/src/commands/labs.rs > a_lab_on_a_cloud_account_or_esxi_host_has_its_attack_box_with_its_place
             - src-tauri/src/runtime/attack_box/place.rs > an_attack_box_refused_for_an_expired_cloud_sign_in_leaves_the_lab_as_published
             - src-tauri/src/runtime/attack_box/place.rs > on_a_server_or_in_a_cloud_account_the_box_takes_the_labs_cpu_whatever_this_computer_is
             - src/features/labs/attack-box.test.tsx > shows a remote lab
@@ -1794,6 +1795,8 @@ areas:
       - id: attack-box.image-setting
         what: Pick the container attack box's image in Settings (presets or a custom one), pinned default migrated.
         host: false
+        pages:
+          - settings:attackBox
         tests:
           unit:
             - src-tauri/src/runtime/attack_box/tests.rs > the_default_image_is_the_cyber_ctf_image_pinned_by_its_digest
@@ -1810,6 +1813,20 @@ areas:
           - container
         gaps:
           desktop: no spec starts a box on a non-default image
+
+      - id: attack-box.size-setting
+        what: Size the attack box in Settings > Attack box (CPUs, memory, a VM's disk), each part left empty keeping the box's own; a size out of bounds is refused.
+        host: false
+        pages:
+          - settings:attackBox
+        tests:
+          unit:
+            - src-tauri/src/runtime/attack_box/tests.rs > the_size_the_learner_gave_the_box_is_its_own_each_part_left_out_the_boxs
+            - src-tauri/src/runtime/attack_box/tests.rs > a_size_outside_what_a_box_may_be_given_is_refused
+            - src-tauri/src/settings/tests.rs > the_attack_box_size_is_kept_refused_outside_its_bounds_and_cleared_back_to_the_boxs
+            - src/features/settings/attack-size.test.tsx > keeps the box's own size by default, saves the parts given, and refuses one out of bounds
+        gaps:
+          desktop: no spec starts a box at a size given in Settings
 
       - id: attack-box.shell-window
         what: Open attacker shell opens a terminal window (xterm.js over a pseudo-terminal) into the box; type, resize, reconnect, close.
@@ -1983,7 +2000,7 @@ areas:
           - machine-setup
           - desktop-e2e
         gaps:
-          desktop: machine/page only checks the panel words (Providers, CPU, Memory, Disk, Running now, Downloads) appear; no figure or readiness verdict is checked against the machine
+          desktop: machine/page only checks the panel words (Providers, CPU, Memory, Disk, Active now, Downloads) appear; no figure or readiness verdict is checked against the machine
           integration: no scenario checks the report; the setup run's ready:<tool> lines are the only real check of it, Debian 13 only so far
         note: Windows and macOS hosts never ran the check in any tier but unit; non-English OS output of the probes is untested.
 
@@ -1999,7 +2016,7 @@ areas:
             - src-tauri/src/platform/exec/docker.rs > the_denied_message_names_the_command_to_run
             - src/features/machine/machine-screen.test.tsx > explains a denied or stopped current engine
           web:
-            - "docker-engine.spec.ts > engine stopped: the Overview, the header, the Machine page and the labs say to start it"
+            - "docker-engine.spec.ts > engine stopped: the Overview, the header and the Machine page say to start it, the labs list leaves it to them"
             - docker-engine.spec.ts > engine denied (Linux)
             - "docker-engine.spec.ts > engine denied (Windows): the hint names the docker-users group"
           desktop:
@@ -2147,7 +2164,7 @@ areas:
         rig:
           - desktop-e2e
         gaps:
-          web: no spec opens the Running now panel or stops a workload
+          web: no spec opens the Active now panel or stops a workload
           desktop: only the panel's title is checked; nothing is listed or stopped
           integration: the list and the memory are read from the runner, whose real-tool tests cover them; a Stop is the lab's own, run for real by the lab integration tests, never from this page
 
@@ -3042,6 +3059,24 @@ areas:
           web: stops at the tools step; never saves an ESXi host
           desktop: needs CYBERCTF_TEST_SERVER_ENV with an ESXi host; skips without it
           integration: server-lab-esxi runs a lab with the settings given directly, never through a saved host
+
+      - id: servers.xcp-ng-connect
+        what: Add or edit an XCP-ng host (address, root's password, storage repository, uplink network), its certificate and SSH host keys confirmed first; its Test signs in on that certificate and checks the placement, and a run on it lets the runner's key in to root and hands the module the confirmed certificate.
+        providers:
+          - xcp-ng
+        host: true
+        tests:
+          unit:
+            - src-tauri/src/runtime/server/xcpng/tests.rs > a_hosts_certificate_is_written_only_once_confirmed_and_while_it_is_the_one_offered
+            - src-tauri/src/runtime/server/xcpng/tests.rs > another_kind_of_host_needs_nothing_before_a_run
+            - src-tauri/src/runtime/lab/vars.rs > xcpng_vars_are_its_modules_with_the_certificate_always_checked
+            - src/features/servers/host-setup/setup-model.test.ts > walks a server through hypervisor, tools, connection and placement; Proxmox describes the server before signing in
+          integration:
+            - server-xcpng-connection
+        gaps:
+          unit: the wizard's XCP-ng screens are covered by the shared server tests only
+          web: no spec walks the XCP-ng variant
+          integration: no lab runs on XCP-ng through the launcher yet, the core has no VM test for it, and the workspace rig's results have no XCP-ng column yet
 
       - id: servers.host-tools
         what: The server setup's tools step installs what this machine needs for the host (Terraform for Proxmox; Vagrant and its ESXi plugin for ESXi); ESXi's OVF Tool follows in a step of its own.

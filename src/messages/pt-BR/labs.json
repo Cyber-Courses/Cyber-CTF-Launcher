@@ -217,7 +217,7 @@
     "emptyDescription": "Os labs publicados vão aparecer aqui, prontos para rodar nesta máquina.",
     "noMatchTitle": "Nenhum lab encontrado",
     "noMatchDescription": "Nada corresponde a esses filtros. Tente outra busca ou limpe um filtro.",
-    "runningNow": "Rodando agora",
+    "runningNow": "Ativos agora",
     "labCount": {
       "one": "{count} lab",
       "other": "{count} labs"

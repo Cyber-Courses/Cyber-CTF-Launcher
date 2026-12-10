@@ -217,7 +217,7 @@
     "emptyDescription": "公開されたラボはここに表示され、このマシンですぐに実行できます。",
     "noMatchTitle": "一致するラボがありません",
     "noMatchDescription": "このフィルターに一致するものはありません。別の検索を試すか、フィルターを解除してください。",
-    "runningNow": "実行中",
+    "runningNow": "アクティブ",
     "labCount": {
       "one": "{count} 件のラボ",
       "other": "{count} 件のラボ"

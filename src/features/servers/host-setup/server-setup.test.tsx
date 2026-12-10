@@ -47,11 +47,11 @@ describe("server connection step", () => {
     fireEvent.change(field("22"), { target: { value: "2222" } });
     await go(user, /^continue$/i);
     expect(screen.getByText("Port group")).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
     fireEvent.change(field("datastore1"), { target: { value: "ssd" } });
     await go(user, /save and test/i);
     expect(argsOf(calls, "server_save")[0]).toMatchObject({
-      input: { provider: "vmware_esxi", name: "10.0.4.12", host: "10.0.4.12", port: 2222, password: "hunter2", datastore: "ssd" },
+      input: { provider: "vmware_esxi", name: "10.0.4.12", host: "10.0.4.12", port: 2222, password: "hunter2", datastore: "ssd", insecureTls: true },
     });
   });
 
@@ -335,21 +335,73 @@ describe("the test VM step, after the connection test", () => {
     expect(argsOf(calls, "server_selftest")).toHaveLength(2);
   });
 
-  it("runs ESXi's own test lab, its VM uploaded with the OVF Tool", async () => {
-    const calls = installTauri({
-      ...selftest({ step: "connect", label: "Reach the host", state: "ok", detail: "esxi" }),
-      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
-    });
+  /** An ESXi host's edit, walked from its connection to the Test VM step. */
+  const toEsxiVmTest = async () => {
     const user = userEvent.setup();
     const handlers = await renderSetup(editing({ provider: "vmware_esxi", host: "10.0.4.12", username: "root", datastore: "datastore1" }));
     await go(user, /^continue$/i);
     await go(user, /save and test/i);
     await go(user, /^continue$/i);
     expect(heading()).toBe("Test VM");
+    return { user, handlers };
+  };
+
+  it("runs ESXi's own test lab, its VM uploaded with the OVF Tool", async () => {
+    const calls = installTauri({
+      ...selftest({ step: "connect", label: "Reach the host", state: "ok", detail: "esxi" }),
+      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
+    });
+    const { user, handlers } = await toEsxiVmTest();
     expect(argsOf(calls, "server_selftest")[0]).toMatchObject({ id: "pve" });
     expect(screen.getByText("Upload the test VM to the ESXi datastore")).toBeTruthy();
     await go(user, /^\s*done$/i);
     expect(handlers.onDone).toHaveBeenCalled();
+  });
+
+  it("says Done only once the test ended: while it runs, Close leaves it running", async () => {
+    let end = () => {};
+    installTauri({
+      server_selftest: (a) => {
+        stream(a, { step: "connect", label: "Reach the host", state: "ok", detail: "esxi" });
+        return new Promise<null>((resolve) => {
+          end = () => {
+            resolve(null);
+          };
+        });
+      },
+      ovftool_check: () => ({ tool: { installed: true, version: "9.1.1" }, location: null }),
+    });
+    const { user, handlers } = await toEsxiVmTest();
+    expect(screen.queryByRole("button", { name: /^\s*done$/i })).toBeNull();
+    expect(button(/run again/i).hasAttribute("disabled")).toBe(true);
+    end();
+    await flush();
+    expect(screen.queryByRole("button", { name: /keeps running/i })).toBeNull();
+    await go(user, /^\s*done$/i);
+    expect(handlers.onDone).toHaveBeenCalled();
+  });
+
+  it("leaves a running test with Close", async () => {
+    let end = () => {};
+    installTauri({
+      server_selftest: () =>
+        new Promise<null>((resolve) => {
+          end = () => {
+            resolve(null);
+          };
+        }),
+    });
+    const user = userEvent.setup();
+    const handlers = await renderSetup(editing({}));
+    await go(user, /^continue$/i);
+    await go(user, /^continue$/i);
+    await go(user, /save and test/i);
+    await go(user, /^continue$/i);
+    await go(user, /close, the test keeps running/i);
+    expect(handlers.onDone).toHaveBeenCalled();
+    // The run on the server ends on its own; the next test starts a new one.
+    end();
+    await flush();
   });
 
   it("goes on to no test VM while the connection test fails, and can finish without it", async () => {

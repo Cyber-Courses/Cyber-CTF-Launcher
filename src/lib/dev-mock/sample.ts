@@ -13,7 +13,7 @@ import { settingsCommands } from "@/lib/dev-mock/settings";
 export const report: SystemReport = withSetup({
   os: "macos",
   arch: "aarch64",
-  pkgManager: { name: "brew", installed: true, version: "4.4.0" },
+  pkgManager: { name: "Homebrew", installed: true, version: "4.4.0" },
   docker: { installed: true, version: "27.3.1" },
   dockerRunning: true,
   dockerDenied: false,

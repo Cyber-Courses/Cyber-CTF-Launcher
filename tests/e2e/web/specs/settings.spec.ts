@@ -62,7 +62,8 @@ test.describe("settings", () => {
   });
 
   test("the shared-folder switch is there and toggles", async ({ page, settingsWindow }) => {
-    await settingsWindow.open("Labs");
+    // The attack box's settings have their own tab.
+    await settingsWindow.open("Attack box");
     const shared = page.getByRole("switch", { name: /Shared folder/ });
     await expect(shared).toBeVisible();
     await expect(shared).toHaveAttribute("aria-checked", "false");
@@ -87,7 +88,8 @@ test.describe("settings", () => {
 
     await askAgain.click();
     await expect(page.getByText("The launch dialog asks each time.")).toBeVisible();
-    await expect(askAgain).toBeDisabled();
+    // Nothing left to forget: no button, rather than a greyed one.
+    await expect(askAgain).toHaveCount(0);
     expect(
       await page.evaluate(() => (JSON.parse(localStorage.getItem("cyberctf.devMock.settings") ?? "{}") as { vmForm?: string | null }).vmForm ?? null),
     ).toBeNull();

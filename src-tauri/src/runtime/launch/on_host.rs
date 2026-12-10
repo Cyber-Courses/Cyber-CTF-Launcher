@@ -79,10 +79,13 @@ pub(in crate::runtime) async fn server_place(dirs: &AppDirs, host: &str, conn: &
     // The launcher's own key: SSH signs in with the node's password, and the runner's public key
     // is the one let in.
     let (key, _) = crate::runtime::ssh::ensure_key(dirs).await?;
+    let mut vars = place_vars(conn, &key, isothrum::key_values(&home).await?);
+    // An XCP-ng host: the runner's key let in to its root, and its confirmed certificate's file.
+    vars.extend(server::xcpng::prepare(dirs, host, &key, &public).await?);
     Ok(isothrum::ServerPlace {
         label: host.to_owned(),
         name: conn.name.clone(),
-        vars: place_vars(conn, &key, isothrum::key_values(&home).await?),
+        vars,
         node: server::discovered_node(dirs, host).await?,
         jump: server::proxmox_jump_for_host(dirs, host, &key, &public).await?,
         nodes_known_hosts: Some(crate::runtime::ssh::node_known_hosts(&key)),

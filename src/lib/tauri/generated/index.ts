@@ -7,6 +7,7 @@ export type * from "./Arch";
 export type * from "./AttackStatus";
 export type * from "./AuthStatus";
 export type * from "./AzureSubscription";
+export type * from "./BoxSize";
 export type * from "./Bridge";
 export type * from "./BrowserWarns";
 export type * from "./Change";

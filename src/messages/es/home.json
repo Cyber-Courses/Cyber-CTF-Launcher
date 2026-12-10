@@ -13,8 +13,8 @@
     "checking": "Comprobando esta máquina…",
     "setUpDocker": "Configura Docker para empezar a ejecutar labs.",
     "running": {
-      "one": "1 lab en ejecución en esta máquina.",
-      "other": "{count} labs en ejecución en esta máquina."
+      "one": "1 lab activo en esta máquina.",
+      "other": "{count} labs activos en esta máquina."
     },
     "ready": "Esta máquina está lista. Elige un lab para atacar.",
     "checkFailed": "No se pudo comprobar esta máquina."
@@ -41,7 +41,7 @@
     }
   },
   "running": {
-    "title": "En ejecución",
+    "title": "Activos ahora",
     "labs": {
       "one": "1 lab",
       "other": "{count} labs"

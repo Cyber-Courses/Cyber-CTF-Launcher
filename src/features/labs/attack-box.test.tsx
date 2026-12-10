@@ -73,7 +73,7 @@ describe("useAttackBox", () => {
     expect(count(calls, "attack_box_status")).toBe(1);
   });
 
-  it("stops reading, and never attaches, a box the backend says it can't reach (a lab on an ESXi host)", async () => {
+  it("stops reading, and never attaches, a box the backend says it can't reach (beside a cloud-services lab)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     const calls = installTauri({ attack_box_status: () => box({ reachable: false, networks: [], defaultNetwork: "" }) });
     renderHook(() => useAttackBox("ab-remote", { running: true, runtime: "DOCKER" }));

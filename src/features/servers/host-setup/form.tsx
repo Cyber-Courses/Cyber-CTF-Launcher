@@ -8,12 +8,12 @@ import { openExternal } from "@/lib/failure";
 import { fieldClass } from "@/components/ui/input";
 import { useT } from "@/lib/i18n";
 
-/** Proxmox's own icon mark (official media kit, unaltered), or a neutral mark for ESXi / AWS. */
+/** Proxmox's own icon mark (official media kit, unaltered), or a neutral mark for ESXi, XCP-ng and AWS. */
 export function HypervisorMark({ provider }: { provider: RemoteProvider }) {
   if (provider === "proxmox")
     // eslint-disable-next-line @next/next/no-img-element -- static export, plain asset
     return <img src="/brands/proxmox-icon.svg" alt="" className="size-5 object-contain" draggable={false} />;
-  // VMware/Broadcom logos need Broadcom's approval, so ESXi gets a neutral mark until then.
+  // VMware/Broadcom logos need Broadcom's approval, and XCP-ng's Vates', so ESXi and XCP-ng get a neutral mark until then.
   if (provider === "aws") return <Cloud className="size-4" />;
   return <Server className="size-4" />;
 }
@@ -35,7 +35,7 @@ export function SetupTrademarks({ cloud = false }: { cloud?: boolean }) {
       >
         proxmox.com <ExternalLink className="size-3" />
       </button>{" "}
-      {t("servers.setup.trademarks.vmware")}
+      {t("servers.setup.trademarks.vmware")} {t("servers.setup.trademarks.xcpNg")}
     </p>
   );
 }

@@ -57,6 +57,19 @@ describe("Sidebar", () => {
     expect(document.querySelectorAll("[data-tauri-drag-region]")).toHaveLength(2);
   });
 
+  // Regression: a lab listed before its status was read (one on a server the scan sees up) kept
+  // "status unknown" after the read said it runs: the entry's comparison left out `runs`.
+  it("says a listed lab runs once its status says so", () => {
+    installTauri();
+    const lab = { id: "l1", slug: "l1", title: "Supplier portal API", category: "", op: null };
+    const onNavigate = vi.fn();
+    const { rerender } = render(<Sidebar {...props} onNavigate={onNavigate} activeLabs={[{ ...lab, runs: "unknown" }]} />);
+    expect(screen.getByText("status unknown")).toBeTruthy();
+    rerender(<Sidebar {...props} onNavigate={onNavigate} activeLabs={[{ ...lab, runs: "yes" }]} />);
+    expect(screen.queryByText("status unknown")).toBeNull();
+    expect(screen.getByText("running")).toBeTruthy();
+  });
+
   it("marks the open screen and navigates", async () => {
     installTauri();
     const onNavigate = vi.fn();

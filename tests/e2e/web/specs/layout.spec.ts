@@ -54,12 +54,22 @@ test.describe("layout", () => {
     await expect(shell).not.toHaveAttribute("data-more-right");
     expect(await horizontalOverflow(page), "lab page overflows").toEqual([]);
 
-    // Back to a narrow window: the diagram returns beside the rail, and scrolls sideways.
+    // From 1024 px the rail sits beside the main column, and the diagram goes above both: at
+    // 1280 px too, where it was once drawn at half size beside the rail.
     await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(shell).not.toHaveAttribute("data-more-right");
+    const [mid, railMid] = await Promise.all([page.locator(".hostcard").boundingBox(), page.locator("aside.h-fit").boundingBox()]);
+    expect(mid!.y + mid!.height).toBeLessThan(railMid!.y);
+    expect(mid!.x + mid!.width).toBeCloseTo(railMid!.x + railMid!.width, 0);
+
+    // Under 1024 px the rail goes under the main column: the diagram stays in that column, and
+    // scrolls sideways.
+    await page.setViewportSize({ width: 1000, height: 800 });
     await expect(shell).toHaveAttribute("data-more-right", "true");
     const narrow = await page.locator(".hostcard").boundingBox();
     const railNow = await page.locator("aside.h-fit").boundingBox();
-    expect(narrow!.x + narrow!.width).toBeLessThan(railNow!.x);
+    expect(narrow!.y + narrow!.height).toBeLessThan(railNow!.y);
+    expect(narrow!.x + narrow!.width).toBeLessThan(1000);
   });
 
   test("Settings fits the width", async ({ page }) => {

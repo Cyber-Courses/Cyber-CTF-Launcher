@@ -40,6 +40,9 @@ describe("setupSteps", () => {
     expect(setupSteps("proxmox", true)).toEqual(["server", "connection", "placement", "test", "vmtest"]);
     expect(setupSteps("vmware_esxi", false)).toEqual(["hypervisor", "tools", "ovftool", "connection", "placement", "test", "vmtest"]);
     expect(setupSteps("vmware_esxi", true)).toEqual(["connection", "placement", "test", "vmtest"]);
+    // XCP-ng signs in with root's password, and ends on its connection test: the core has no VM test for it yet.
+    expect(setupSteps("xcp_ng", false)).toEqual(["hypervisor", "tools", "connection", "placement", "test"]);
+    expect(setupSteps("xcp_ng", true)).toEqual(["connection", "placement", "test"]);
   });
 
   it("asks only AWS how to connect, and skips choosing when editing", () => {

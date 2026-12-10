@@ -179,6 +179,10 @@ fn a_long_or_unusual_steps_note_says_what_it_does() {
     assert!(source.starts_with("Installing QEMU with Homebrew") && source.contains("a quarter of an hour"), "{source}");
     assert!(said(Note::TrustingAzureTap).starts_with("Trusting the azure/azure-cli tap"));
     assert!(said(Note::AzureCliCask).contains("prebuilt Azure CLI cask"));
+    assert_eq!(
+        said(Note::VagrantFromSource { version: "2.4.9" }),
+        "Building Vagrant 2.4.9 from HashiCorp's source, which ships no Vagrant for Linux on Arm: this takes a minute or two."
+    );
     assert_eq!(said(Note::Removing(Machine::Virtualbox)), "Running VirtualBox's own uninstaller (macOS asks for your password)…");
     let utility = said(Note::Removing(Machine::VmwareUtility));
     if isothrum_runner::this_host() == isothrum_machine::HostOs::Windows {

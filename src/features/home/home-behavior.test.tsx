@@ -53,7 +53,7 @@ describe("HomeScreen", () => {
     await flush(50);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Ada");
     expect(screen.getByRole("heading", { level: 1 }).textContent).not.toContain("Amette");
-    expect(document.body.textContent).toMatch(/1 lab running/);
+    expect(document.body.textContent).toMatch(/1 lab active/);
     // Its 7 containers (the dev mock's wide lab), from the lab's own status.
     expect(document.body.textContent).toContain("7 containers");
     // Nothing deploying: the machine summary instead.

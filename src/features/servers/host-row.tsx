@@ -3,7 +3,7 @@
 import { FlaskConical, Pencil, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { PROVIDER_NAMES, type HostCapacity, type ServerHost } from "@/lib/tauri";
+import { PROVIDER_NAMES, hasVmTest, type HostCapacity, type ServerHost } from "@/lib/tauri";
 import { ServerSelfTest } from "@/features/servers/server-self-test";
 import { StatusPill } from "@/components/ui/status-pill";
 import { ProviderGlyph } from "@/features/servers/provider-glyph";
@@ -46,7 +46,7 @@ export function HostRow({ host, view, now, actions }: { host: ServerHost; view: 
       <div className="grid min-h-[3.25rem] grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3.5 px-4 py-2.5 transition-colors hover:bg-glass">
         <ProviderGlyph provider={host.provider} />
         <HostSummary host={host} view={view} now={now} status={status} onDefault={actions.onDefault} />
-        <HostControls view={view} status={status} actions={actions} />
+        <HostControls view={view} status={status} actions={actions} vmTest={hasVmTest(host.provider)} />
       </div>
       {view.vmTesting && (
         <div className="px-4 pb-3.5">
@@ -99,8 +99,8 @@ function HostSummary({ host, view, now, status, onDefault }: { host: ServerHost;
   );
 }
 
-/** The status pill, Test, and the overflow menu (VM test, edit, remove). */
-function HostControls({ view, status, actions }: { view: HostView; status: Status; actions: HostActions }) {
+/** The status pill, Test, and the overflow menu (VM test where the core has one, edit, remove). */
+function HostControls({ view, status, actions, vmTest }: { view: HostView; status: Status; actions: HostActions; vmTest: boolean }) {
   const t = useT();
   const testing = view.test === "testing";
   const latency = status.result?.latencyMs ?? null;
@@ -115,7 +115,9 @@ function HostControls({ view, status, actions }: { view: HostView; status: Statu
       </Button>
       <HostMenu
         items={[
-          { label: view.vmTesting ? t("servers.host.hideVmTest") : t("servers.host.vmTest"), icon: FlaskConical, onClick: actions.onVmTest },
+          ...(vmTest
+            ? [{ label: view.vmTesting ? t("servers.host.hideVmTest") : t("servers.host.vmTest"), icon: FlaskConical, onClick: actions.onVmTest }]
+            : []),
           { label: t("servers.host.edit"), icon: Pencil, onClick: actions.onEdit },
           { label: t("servers.host.remove"), icon: Trash2, danger: true, onClick: actions.onRemove },
         ]}

@@ -14,6 +14,7 @@ mod replace;
 mod resilience;
 mod resilience_vm;
 mod server_lab;
+mod server_xcpng;
 mod setup;
 pub(crate) mod support;
 mod vm_lab;

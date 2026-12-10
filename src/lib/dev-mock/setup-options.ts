@@ -116,8 +116,8 @@ function getHypervisor(r: Machine, p: ProviderStatus): SetupAction {
   return page ? byHand(page.name, page.url) : { kind: "manual", interactions: [], reason: "vendor", dependency: null, url: null };
 }
 
-/** What Vagrant needs to drive `p`, as the core plans it: a provider driven through VMware's
- *  utility gets neither the utility nor its plugin before its hypervisor is installed, and its
+/** What Vagrant needs to drive `p`, as the core plans it: no plugin after a Vagrant installed by
+ *  hand; a provider driven through VMware's utility gets neither the utility nor its plugin before its hypervisor is installed, and its
  *  plugin only with the utility's install in the same plan (or once the utility is there): the
  *  plugin without the utility breaks Vagrant for every provider. */
 function vagrant(r: Machine, p: ProviderStatus): SetupAction[] {
@@ -125,9 +125,14 @@ function vagrant(r: Machine, p: ProviderStatus): SetupAction[] {
   if (throughUtility && p.hypervisor !== true) return p.needs.includes("vagrant") ? [install(r, "vagrant")] : [];
   const utility = install(r, "vmware-utility");
   const utilityInstalls = !p.needs.includes("vmwareUtility") || utility.kind === "install";
+  // A plugin follows only a Vagrant that is there or that the plan installs: never one the player
+  // installs by hand, which nothing could run the plugin's install through yet.
+  const ownVagrant = install(r, "vagrant");
+  const vagrantThere = !p.needs.includes("vagrant") || ownVagrant.kind === "install";
   return p.needs.flatMap((need): SetupAction[] => {
-    if (need === "vagrant") return [install(r, "vagrant")];
+    if (need === "vagrant") return [ownVagrant];
     if (need === "vmwareUtility") return [utility];
+    if (!vagrantThere) return [];
     if (throughUtility && !utilityInstalls) return [];
     return p.plugin ? [{ kind: "plugin", plugin: p.plugin }] : [];
   });

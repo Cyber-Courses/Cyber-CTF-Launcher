@@ -88,8 +88,7 @@ function useAttackBoxRun(refresh: () => void) {
 /**
  * The lab's attack box, a machine the launcher adds to the lab (at the seat the lab declares for
  * the player, else on the network picked): polled while the lab is up where the launcher reaches
- * its run (the status says: wherever the lab runs but an ESXi host, and never beside a
- * cloud-services lab), so running / IP stay current,
+ * its run (the status says: wherever the lab runs, but never beside a cloud-services lab), so running / IP stay current,
  * added and taken out with a streamed log. Added with the lab when the Settings preference is on by
  * the backend's launch alone (in the same operation as the lab), wherever it was started: the page
  * shows the box it added on its next read, and a click while it adds joins it. `runtime` is the

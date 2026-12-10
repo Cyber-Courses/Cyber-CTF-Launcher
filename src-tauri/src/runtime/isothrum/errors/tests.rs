@@ -299,8 +299,6 @@ fn a_taken_port_names_its_holder_as_the_player_knows_it() {
     }
 }
 
-/// Regression (docs/contributing/testing/resilience.md N4): a revoked Proxmox token or a changed
-/// ESXi password showed only as the step's raw failure.
 /// A Proxmox VE node without the memory free for a step's VMs: refused before any is made.
 #[test]
 fn a_full_proxmox_node_says_what_the_vms_need_and_what_is_free() {
@@ -312,6 +310,8 @@ fn a_full_proxmox_node_says_what_the_vms_need_and_what_is_free() {
     );
 }
 
+/// Regression (docs/contributing/testing/resilience.md N4): a revoked Proxmox token or a changed
+/// ESXi password showed only as the step's raw failure.
 #[test]
 fn a_server_refusing_the_credentials_is_named_as_servers_names_it() {
     let refused = coded(&report("server_auth_failed", Some("status"), Some(json!({ "kind": "server_auth_failed" }))));

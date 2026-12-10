@@ -104,7 +104,18 @@ pub(crate) fn parked(record: &RunRecord) -> Option<Park> {
 /// The labs whose runs run on this machine, as the runner records them ([`runs_here`]); none
 /// when the runner's runs can't be listed.
 pub(crate) async fn running_here(dirs: &AppDirs) -> Vec<String> {
-    match runs_here(dirs).await {
+    ids(runs_here(dirs).await)
+}
+
+/// The labs whose runs run anywhere, this machine, a server or a cloud ([`running_runs`]): the
+/// sidebar's running entries. None when the runner's runs can't be listed.
+pub(crate) async fn running_anywhere(dirs: &AppDirs) -> Vec<String> {
+    ids(running_runs(dirs, false).await)
+}
+
+/// The labs of `listed`, runs by lab id; none, said in the log, when they couldn't be listed.
+fn ids<T>(listed: Result<Vec<(String, T)>>) -> Vec<String> {
+    match listed {
         Ok(runs) => runs.into_iter().map(|(id, _)| id).collect(),
         Err(e) => {
             log::warn!("the runner's runs can't be listed: {e}");
@@ -114,24 +125,34 @@ pub(crate) async fn running_here(dirs: &AppDirs) -> Vec<String> {
 }
 
 /// Each lab whose run runs on this machine, by id, with its run as the home's service last saw
-/// it: any state but parked or absent, but a failed run only while a machine of it was last seen
-/// running. What changed outside the app shows once a status read has seen it.
+/// it ([`running_runs`]).
 ///
 /// # Errors
 ///
 /// The runner's runs can't be listed.
 pub(crate) async fn runs_here(dirs: &AppDirs) -> Result<Vec<(String, RunRow)>> {
+    running_runs(dirs, true).await
+}
+
+/// Each lab whose run runs, on this machine alone when `here`, by id, with its run as the home's
+/// service last saw it: any state but parked or absent, but a failed run only while a machine of
+/// it was last seen running. What changed outside the app shows once a status read has seen it.
+///
+/// # Errors
+///
+/// The runner's runs can't be listed.
+async fn running_runs(dirs: &AppDirs, here: bool) -> Result<Vec<(String, RunRow)>> {
     let rows = isothrum::rows(&super::paths::runner_home(dirs)?).await?;
-    let mut here: Vec<(String, RunRow)> = rows
+    let mut found: Vec<(String, RunRow)> = rows
         .into_iter()
-        .filter(|r| r.record.host_label.is_none() && up(r.record.state, running_machines(r) > 0))
+        .filter(|r| (!here || r.record.host_label.is_none()) && up(r.record.state, running_machines(r) > 0))
         .filter_map(|r| {
             let id = super::docker::lab_of_project(r.record.name.as_str()).filter(|id| super::is_lab_id(id))?.to_owned();
             Some((id, r))
         })
         .collect();
-    here.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(here)
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(found)
 }
 
 /// How many machines of `row`'s run were last seen running.
@@ -210,5 +231,7 @@ mod tests {
         }
         // No service runs here: the records, a failed run not taken for running.
         assert_eq!(super::running_here(&t.dirs()).await, ["vms", "web"]);
+        // The sidebar's: a lab running on a server or a cloud is running too.
+        assert_eq!(super::running_anywhere(&t.dirs()).await, ["cloud", "vms", "web"]);
     }
 }
