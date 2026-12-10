@@ -6,7 +6,27 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-10
+
 ### Added
+
+- **XCP-ng hosts as servers.** Servers → Add a server → XCP-ng: the host's address and root's
+  password, its certificate and SSH host keys confirmed once, then the storage repository and the
+  uplink network labs use (Local storage and Pool-wide network 0 when left empty). Test connection
+  signs in and checks both, and the host's row shows its CPUs and memory. Labs run there through
+  Isoloom's XCP-ng target, Terraform checking the host against the confirmed certificate only.
+  XCP-ng has no VM test yet: its setup ends on the connection test.
+
+- **Container labs run on servers.** A container lab Isoloom builds for Proxmox or ESXi can be
+  started on that server, as one VM per machine, like a VM lab. The default server still takes a
+  container lab only when it is sent there.
+
+- **The attack box on Proxmox and ESXi.** A lab on a Proxmox or ESXi server gets its Kali attack
+  box there, as a VM beside the lab's machines; Stop stops only the box.
+
+- **An ESXi VM's screen opens in the launcher.** The Screen button shows it through the host's
+  web console, after the host's self-signed certificate is confirmed once in Servers. A VM's shell
+  signs in with the host's password.
 
 - **The attack box has its own Settings tab**: Settings → Attack box holds its shared folder,
   starting it with each lab, its size, its shell, a container box's image and a VM box's
@@ -61,6 +81,21 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   of an empty line.
 
 ### Changed
+
+- **"Active now", not "Running now".** The lab list on Overview, Labs, Machine and Cloud holds
+  every lab with something underway, starting and stopping included, so its heading says "Active
+  now", and Overview counts the labs active on this machine. Each row still says its own state.
+
+- **Both server setups end on a Test VM step.** Proxmox and ESXi alike: once the connection test
+  passes, Continue runs a test VM (Finish without it skips it). Run again starts a new run; Done
+  shows once the test has ended, and Close leaves a running test going.
+
+- **ESXi's OVF Tool has its own setup step.** The tools step installs Vagrant and its ESXi plugin;
+  the next step finds VMware's OVF Tool or says how to get it (with Workstation or Fusion, or the
+  standalone download), and checks again by itself until it is there.
+
+- **A lab running on a server or in a cloud is listed among the sidebar's running labs**, and its
+  entry follows its status once read.
 
 - **Lab rows keep the lab first.** A running lab's row in Overview and Labs offers Pause or Shut
   down; Delete is a quiet icon beside it, asked first. A lab being started is listed under
