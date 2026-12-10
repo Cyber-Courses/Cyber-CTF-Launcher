@@ -95,7 +95,7 @@
     "description": "Instale um mecanismo de contêineres ou um hipervisor para rodar labs nesta máquina."
   },
   "running": {
-    "title": "Rodando agora",
+    "title": "Ativos agora",
     "inUse": "{size} em uso",
     "empty": "Nada rodando.",
     "readFailed": "Não foi possível ler o que está rodando nesta máquina ({why}).",

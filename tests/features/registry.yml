@@ -376,7 +376,7 @@ areas:
         rig:
           - desktop-e2e
         gaps:
-          web: "partial: headings and the Docker-down line; the Running now list is only checked under a catalogue outage (failures.spec)"
+          web: "partial: headings and the Docker-down line; the Active now list is only checked under a catalogue outage (failures.spec)"
           desktop: launch/launch-ui only wait for the seeded lab to read running on the Overview; need CYBERCTF_TEST_LOCAL_LAB
 
       - id: catalogue.overview-deploys-and-jump-back
@@ -1983,7 +1983,7 @@ areas:
           - machine-setup
           - desktop-e2e
         gaps:
-          desktop: machine/page only checks the panel words (Providers, CPU, Memory, Disk, Running now, Downloads) appear; no figure or readiness verdict is checked against the machine
+          desktop: machine/page only checks the panel words (Providers, CPU, Memory, Disk, Active now, Downloads) appear; no figure or readiness verdict is checked against the machine
           integration: no scenario checks the report; the setup run's ready:<tool> lines are the only real check of it, Debian 13 only so far
         note: Windows and macOS hosts never ran the check in any tier but unit; non-English OS output of the probes is untested.
 
@@ -2147,7 +2147,7 @@ areas:
         rig:
           - desktop-e2e
         gaps:
-          web: no spec opens the Running now panel or stops a workload
+          web: no spec opens the Active now panel or stops a workload
           desktop: only the panel's title is checked; nothing is listed or stopped
           integration: the list and the memory are read from the runner, whose real-tool tests cover them; a Stop is the lab's own, run for real by the lab integration tests, never from this page
 

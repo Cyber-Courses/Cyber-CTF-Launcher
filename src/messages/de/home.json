@@ -13,8 +13,8 @@
     "checking": "Dieser Rechner wird geprüft…",
     "setUpDocker": "Richte Docker ein, um Labs auszuführen.",
     "running": {
-      "one": "1 Lab läuft auf diesem Rechner.",
-      "other": "{count} Labs laufen auf diesem Rechner."
+      "one": "1 Lab ist auf diesem Rechner aktiv.",
+      "other": "{count} Labs sind auf diesem Rechner aktiv."
     },
     "ready": "Dieser Rechner ist bereit. Wähle ein Lab zum Angreifen.",
     "checkFailed": "Dieser Rechner konnte nicht geprüft werden."
@@ -41,7 +41,7 @@
     }
   },
   "running": {
-    "title": "Läuft gerade",
+    "title": "Gerade aktiv",
     "labs": {
       "one": "1 Lab",
       "other": "{count} Labs"

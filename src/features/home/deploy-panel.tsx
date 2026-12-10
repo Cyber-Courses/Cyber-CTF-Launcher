@@ -11,7 +11,7 @@ import type { ActiveOperation } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 
 /** The second column of the Overview: the labs with an operation in flight, one row each, as
- *  Running now lists the labs that are up. "Starting now" while they are all starting. */
+ *  Active now lists the labs that are up. "Starting now" while they are all starting. */
 export function DeployPanel({ ops, labs, onOpen }: { ops: ActiveOperation[]; labs: Lab[]; onOpen: (slug: string) => void }) {
   const t = useT();
   const starting = ops.every((o) => o.op === "launch");

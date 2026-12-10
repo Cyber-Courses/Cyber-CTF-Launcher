@@ -1,7 +1,7 @@
-// Functional: stop a running lab from the Machine > Running now panel; it must stop and clear.
+// Functional: stop a running lab from the Machine > Active now panel; it must stop and clear.
 import { finish, goTo, LAB_START_MS, labRunning, localLab, localLabName, mainText, openApp, results, waitForLab } from "../support/app.mjs";
 
-/** The name the Running now panel gives a local lab (prettyLabId of its `local-<slug>` id). */
+/** The name the Active now panel gives a local lab (prettyLabId of its `local-<slug>` id). */
 const prettyName = (lab) =>
   `local-${localLabName(lab)}`
     .split(/[-_\s]+/)

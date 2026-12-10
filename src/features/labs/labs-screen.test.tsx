@@ -29,7 +29,7 @@ describe("Labs list", () => {
     render(<Labs {...props} />);
     await flush(80);
     expect(screen.getByText("6 in the catalogue · 1 running on this machine · 1 solved")).toBeTruthy();
-    expect(screen.getByText("Running now")).toBeTruthy();
+    expect(screen.getByText("Active now")).toBeTruthy();
     expect(screen.getByText("1 lab")).toBeTruthy();
     expect(titles()).toEqual(["Invoice portal API", "Blind orders", "EC2 SSRF", "Exposed dashboard", "GOAD Light", "Public backup"]);
   });
@@ -172,7 +172,7 @@ describe("Labs list", () => {
     expect(onDetailChange).toHaveBeenLastCalledWith("Blind orders");
     await user.click(screen.getByRole("button", { name: /All labs/ }));
     expect(onDetailChange).toHaveBeenLastCalledWith(null);
-    expect(screen.getByText("Running now")).toBeTruthy();
+    expect(screen.getByText("Active now")).toBeTruthy();
   });
 
   it("follows navigation to another lab and back to the list", async () => {
@@ -184,7 +184,7 @@ describe("Labs list", () => {
     expect(screen.getByRole("heading", { name: "GOAD Light" })).toBeTruthy();
     rerender(<Labs {...props} openLab={{ slug: null, tick: 2 }} />);
     await flush();
-    expect(screen.getByText("Running now")).toBeTruthy();
+    expect(screen.getByText("Active now")).toBeTruthy();
   });
 
   it("asks before stopping a running lab from its row, then stops it", async () => {

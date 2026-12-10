@@ -32,7 +32,7 @@ test.describe("overview", () => {
 
   test("Jump back in is not shown before any lab was launched here", async ({ page, app }) => {
     await openApp(page);
-    await expect(app.main).toContainText("Running now");
+    await expect(app.main).toContainText("Active now");
     await expect(app.main.getByText("Jump back in")).toHaveCount(0);
   });
 });
