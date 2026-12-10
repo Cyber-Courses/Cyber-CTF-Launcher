@@ -108,47 +108,33 @@ const fn shape(valid: fn(&str) -> bool, message: &'static str) -> Shape {
     Shape { valid, message }
 }
 
+/// A server of the player's own (`provider`, its Terraform target, its default port): reached at
+/// an address, signed in to with a login and its password.
+const fn server(provider: Provider, terraform: Option<&'static str>, default_port: u16) -> Kind {
+    Kind {
+        provider,
+        terraform,
+        default_port,
+        host: HostField::Address,
+        region: None,
+        account: AccountField::Login,
+        account_shape: None,
+        size_var: None,
+        secret: Secret::Password,
+        terraform_env: no_env,
+        cli_sign_in: None,
+    }
+}
+
 /// Every kind of host the launcher runs labs on.
 pub const KINDS: [Kind; 9] = [
+    // ESXi is driven over SSH by Vagrant's plugin (no Terraform target).
+    server(Provider::VmwareEsxi, None, 22),
     Kind {
-        provider: Provider::VmwareEsxi,
-        terraform: None,
-        default_port: 22,
-        host: HostField::Address,
-        region: None,
-        account: AccountField::Login,
-        account_shape: None,
-        size_var: None,
-        secret: Secret::Password,
-        terraform_env: no_env,
-        cli_sign_in: None,
-    },
-    Kind {
-        provider: Provider::Proxmox,
-        terraform: Some("proxmox"),
-        default_port: 8006,
-        host: HostField::Address,
-        region: None,
-        account: AccountField::Login,
         account_shape: Some(shape(|u| u.contains('@'), "Proxmox users include a realm, e.g. root@pam")),
-        size_var: None,
-        secret: Secret::Password,
-        terraform_env: no_env,
-        cli_sign_in: None,
+        ..server(Provider::Proxmox, Some("proxmox"), 8006)
     },
-    Kind {
-        provider: Provider::XcpNg,
-        terraform: Some("xcp-ng"),
-        default_port: 443,
-        host: HostField::Address,
-        region: None,
-        account: AccountField::Login,
-        account_shape: None,
-        size_var: None,
-        secret: Secret::Password,
-        terraform_env: no_env,
-        cli_sign_in: None,
-    },
+    server(Provider::XcpNg, Some("xcp-ng"), 443),
     Kind {
         provider: Provider::Aws,
         terraform: Some("aws"),
