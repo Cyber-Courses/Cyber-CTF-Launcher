@@ -549,13 +549,12 @@ async fn auto_attack_box(
 async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: AttachPick, log: Log) -> Result<()> {
     let dirs = env.dirs;
     let AttachPick { network, image, desktop } = crate::labs::tutorial::box_pick(id, pick);
-    let dir = lab_dir(dirs, id)?;
     if let Some(image) = &image
         && !crate::platform::exec::valid_image(image)
     {
         return Err(Error::Invalid(format!("invalid attack-box image `{image}`")));
     }
-    let run = crate::runtime::attack_box::reachable(dirs, &dir, id, runtime).await?;
+    let run = crate::runtime::attack_box::reachable(dirs, &lab_dir(dirs, id)?, id, runtime).await?;
     let mut line = move |l: String| log(l);
     let image = image.unwrap_or_else(|| attack_box::default_image().to_owned());
     // The size the learner gave the box in Settings (unreadable: the box's own).

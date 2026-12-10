@@ -205,8 +205,8 @@ mod tests {
             }))
             .unwrap()
         };
-        let refused = server_identity(app(), input("vmware_esxi")).await.unwrap_err();
-        assert!(matches!(&refused, crate::error::Error::Invalid(m) if m == "only Proxmox servers are confirmed by their fingerprints"), "{refused}");
+        let refused = server_identity(app(), input("aws")).await.unwrap_err();
+        assert!(matches!(&refused, crate::error::Error::Invalid(m) if m == "only Proxmox and ESXi servers are confirmed by their fingerprints"), "{refused}");
         let tools = crate::runtime::providers::testing::fake(
             FakeProcesses::script().expect("ssh-keyscan", Reply::ok(&format!("127.0.0.1 ssh-ed25519 {NODE_KEY}\n"))).build(),
         );
