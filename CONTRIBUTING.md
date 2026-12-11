@@ -126,16 +126,15 @@ pnpm check                             # every step (pnpm release-check adds the
 
 CI runs the check and nothing else, so a red job is a red step you can run here:
 
-| Workflow            | When                                                  | What                                                                |
-| ------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| `ci.yml`            | pull requests into `dev`, pushes to `dev`             | `pnpm check:fast` on Linux, macOS and Windows                       |
-| `gate.yml`          | pull requests into `main`, pushes to `main`, releases | every step but the native end-to-end, each job a few steps (`ONLY`) |
-| `package-smoke.yml` | pull requests into `main` that touch the app          | the real installers built, installed and launched on each platform  |
-| `release.yml`       | a version tag                                         | the gate, then the signed builds, the draft and its publication     |
-| `distribute.yml`    | a published release                                   | the Homebrew cask and the apt repository brought to it              |
-| `msix.yml`          | by hand                                               | the Microsoft Store package, and its submission                     |
+| Workflow            | When                                                    | What                                                                |
+| ------------------- | ------------------------------------------------------- | ------------------------------------------------------------------- |
+| `gate.yml`          | every pull request, pushes to `main`, Mondays, releases | every step but the native end-to-end, each job a few steps (`ONLY`) |
+| `package-smoke.yml` | every pull request that touches the app                 | the real installers built, installed and launched on each platform  |
+| `release.yml`       | a version tag                                           | the gate, then the signed builds, the draft and its publication     |
+| `distribute.yml`    | a published release                                     | the Homebrew cask and the apt repository brought to it              |
+| `msix.yml`          | by hand                                                 | the Microsoft Store package, and its submission                     |
 
-`scripts/check/workflows.test.ts` holds `ci.yml` and `gate.yml` to the check. The tests that need
+`scripts/check/workflows.test.ts` holds `gate.yml` to the check. The tests that need
 a real Docker engine, hypervisor or server (the Docker labs, the native end-to-end, the server
 labs) run on the maintainers' test machines, not on GitHub's runners.
 
