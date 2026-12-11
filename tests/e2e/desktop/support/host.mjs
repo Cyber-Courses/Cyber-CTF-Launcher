@@ -10,7 +10,7 @@
 // the app (`builtApp`) and where the runner keeps its wdio build (`wdioApp`). No dependency of its own, so the runner loads it before webdriverio.
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -154,6 +154,22 @@ export function dockerPluginDirs(env = process.env, home = homedir()) {
     /* no config, or one that doesn't read: its plugin folder alone */
   }
   return [...new Set([join(config, "cli-plugins"), ...extra])].filter((d) => existsSync(d));
+}
+
+/**
+ * The folder a run's own folder is made in: the system's temporary folder, but on Linux, unless
+ * `TMPDIR` names one, `$XDG_CACHE_HOME/cyberctf-e2e` (else `~/.cache/cyberctf-e2e`). Docker
+ * Desktop for Linux runs its engine in a VM that sees only the home folder: a lab's files under
+ * `/tmp` were "not shared from the host and is not known to Docker", and every lab start of the
+ * run failed on it (2026-12-10). Docker Engine sees both.
+ * @param {Record<string, string | undefined>} env
+ * @param {NodeJS.Platform} platform
+ * @param {string} home
+ * @returns {string}
+ */
+export function runParent(env = process.env, platform = process.platform, home = homedir()) {
+  if (platform !== "linux" || env.TMPDIR || !home) return tmpdir();
+  return join(env.XDG_CACHE_HOME || join(home, ".cache"), "cyberctf-e2e");
 }
 
 /** The checkout this file is in (read when asked: in jsdom, where the unit tests load this file,

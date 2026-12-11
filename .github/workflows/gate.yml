@@ -1,9 +1,11 @@
 name: Gate
 
 # Every step of the check (scripts/release/release-check.sh) but the native layer, which the
-# workspace's rig machines run: before main (pull requests into main, pushes to main), and from
-# release.yml (workflow_call), which builds nothing unless it passes. Pull requests into dev run
-# the short list (ci.yml).
+# workspace's rig machines run: on every pull request, into dev as into main (a dev that only ran
+# a short list let e2e-mock, the coverage floor, cargo-deny and the features registry fail first
+# on the pull request into main, all at once, at release time), on pushes to main, every Monday
+# (a new advisory against a locked crate turns it red before a release does), and from release.yml
+# (workflow_call), which builds nothing unless it passes.
 #
 # A job here only installs what its steps need and runs the check with ONLY, STRICT=1 (a step
 # whose tool is missing fails, it never passes for one that ran): the two can't drift
@@ -11,9 +13,11 @@ name: Gate
 
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   push:
     branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_call:
   workflow_dispatch:
 
@@ -62,7 +66,9 @@ jobs:
       matrix:
         os: [ubuntu-22.04, ubuntu-22.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # The Intel Mac runner is the slowest: its tests all passed at minute 40 and the job was
+    # cancelled (2026-12-10).
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 60 || 40 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: startsWith(matrix.os, 'ubuntu')
