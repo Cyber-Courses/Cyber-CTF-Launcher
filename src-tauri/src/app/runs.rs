@@ -51,7 +51,7 @@ pub(crate) fn start(app: &AppHandle) {
     let service = of(app);
     let to = app.clone();
     service.events().listen(Box::new(move |e| crate::app::events::emit(&to, RUN_EVENT, e.clone())));
-    let screens = crate::screen::of(app);
+    let screens = crate::app::window::screens(app);
     service.events().listen(Box::new(move |e| screens.on_run_event(e)));
     // What another process asks of the runner service (an earlier run of the app, the command
     // line), told as it happens; followed again whenever the service's stream ends.

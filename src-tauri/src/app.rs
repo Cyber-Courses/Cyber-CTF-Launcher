@@ -452,7 +452,7 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
     if let RunEvent::Exit = event {
         platform::processes::end_all_now();
         app.state::<terminal::Terminals>().close_all();
-        crate::screen::of(app).close_all();
+        crate::app::window::screens(app).close_all();
     }
 }
 

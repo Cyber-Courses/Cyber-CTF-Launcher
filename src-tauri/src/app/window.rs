@@ -99,10 +99,15 @@ pub fn builder<'a>(app: &'a AppHandle, label: &str, url: impl Into<String>) -> t
     from_config(app, &window_config(label, url.into(), opening_theme(app)))
 }
 
+/// The app's screen sessions ([`crate::screen::Screens`]), from its state.
+pub(crate) fn screens<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> crate::screen::Screens {
+    app.state::<crate::screen::Screens>().inner().clone()
+}
+
 /// The window `config` describes, its page responses through [`crate::screen::Screens::page_csp`]: every
 /// window's, the main one's first, since on Linux the first window's handler serves them all.
 pub fn from_config<'a>(app: &'a AppHandle, config: &WindowConfig) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
-    let screens = crate::screen::of(app);
+    let screens = crate::app::window::screens(app);
     Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(move |request, response| {
         let uri = request.uri();
         let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok());
@@ -211,7 +216,7 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
         return Ok(());
     }
     let machine = which.machine.clone();
-    let screens = crate::screen::of(app);
+    let screens = crate::app::window::screens(app);
     // Asked twice at once (a double click): the first open owns the window and its session.
     if screens.start(&label, which).await?.is_none() {
         focus_existing(app, &label);
@@ -299,12 +304,12 @@ mod tests {
         open_screen(t.handle(), which("dc01"), "GOAD").await.unwrap();
         let w = t.handle().get_webview_window("screen-winlab:dc01").expect("the screen window");
         assert!(w.url().unwrap().as_str().ends_with("screen?id=winlab&runtime=VM&machine=dc01"), "{}", w.url().unwrap());
-        assert!(crate::screen::of(t.handle()).has_session("screen-winlab:dc01"), "its bridge is bound");
+        assert!(crate::app::window::screens(t.handle()).has_session("screen-winlab:dc01"), "its bridge is bound");
         open_screen(t.handle(), which("dc01"), "GOAD").await.unwrap();
         assert_eq!(t.handle().webview_windows().len(), 1);
         w.destroy().unwrap();
-        crate::screen::of(t.handle()).close("screen-winlab:dc01");
-        assert!(!crate::screen::of(t.handle()).has_session("screen-winlab:dc01"));
+        crate::app::window::screens(t.handle()).close("screen-winlab:dc01");
+        assert!(!crate::app::window::screens(t.handle()).has_session("screen-winlab:dc01"));
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub async fn screen_window(app: AppHandle, id: String, runtime: Runtime, machine
 pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection> {
     Box::pin(async move {
         let label = window.label().to_owned();
-        let screens = screen::of(&window);
+        let screens = crate::app::window::screens(&window);
         let which = screens.which(&label)?;
         let dirs = AppDirs::from(window.app_handle());
         let dir = paths::lab_dir(&dirs, &which.id)?;
@@ -152,13 +152,13 @@ impl Drop for EndsOnDrop {
 pub fn screen_open_rdp(window: WebviewWindow, clipboard: bool) -> Result<()> {
     let client = client().ok_or_else(|| Error::Invalid(missing_client(isothrum_runner::this_host()).into()))?;
     let dirs = AppDirs::from(window.app_handle());
-    screen::of(&window).open_rdp(window.label(), &client, &dirs.data()?.join("screen"), clipboard)
+    crate::app::window::screens(&window).open_rdp(window.label(), &client, &dirs.data()?.join("screen"), clipboard)
 }
 
 /// This window's Remote Desktop password, for the learner to paste in the client.
 #[tauri::command]
 pub fn screen_password(window: WebviewWindow) -> Result<String> {
-    screen::of(&window).password(window.label())
+    crate::app::window::screens(&window).password(window.label())
 }
 
 /// How the player signs in to this window's machine where its screen asks (the screen locker,
@@ -166,7 +166,7 @@ pub fn screen_password(window: WebviewWindow) -> Result<String> {
 /// password the launcher keeps for it. None for any other machine.
 #[tauri::command]
 pub fn screen_sign_in(window: WebviewWindow) -> Result<Option<crate::runtime::attack_box::SignIn>> {
-    let which = screen::of(&window).which(window.label())?;
+    let which = crate::app::window::screens(&window).which(window.label())?;
     let dir = paths::lab_dir(&AppDirs::from(window.app_handle()), &which.id)?;
     crate::runtime::attack_box::sign_in(&dir, Some(&which.machine))
 }
@@ -236,7 +236,7 @@ mod tests {
             async move {
                 window::open_screen(app, which, "Sign in").await.unwrap();
                 let got = screen_sign_in(app.get_webview_window(&label).unwrap());
-                crate::screen::of(app).close(&label);
+                crate::app::window::screens(app).close(&label);
                 got
             }
         };
@@ -264,6 +264,6 @@ mod tests {
         let tools = crate::runtime::providers::testing::no_tools();
         assert!(screen_connect(w).await.is_err());
         assert!(tools.lines().is_empty(), "nothing ran");
-        crate::screen::of(t.handle()).close("screen-gone:web");
+        crate::app::window::screens(t.handle()).close("screen-gone:web");
     }
 }

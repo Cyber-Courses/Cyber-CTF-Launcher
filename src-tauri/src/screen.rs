@@ -179,11 +179,6 @@ struct Session {
 #[derive(Clone, Default)]
 pub(crate) struct Screens(Arc<Mutex<HashMap<String, Session>>>);
 
-/// The app's screen sessions, from its state.
-pub(crate) fn of<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> Screens {
-    app.state::<Screens>().inner().clone()
-}
-
 impl Screens {
     fn with<T>(&self, f: impl FnOnce(&mut HashMap<String, Session>) -> T) -> T {
         f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
