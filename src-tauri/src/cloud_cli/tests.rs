@@ -38,22 +38,23 @@ async fn the_cloud_commands_read_their_clis() {
     assert_eq!((billing.len(), billing[0].id.as_str(), billing[0].name.as_str(), billing[0].open), (1, "AAAAAA-BBBBBB-CCCCCC", "Main", true));
     let orgs = gcp_organizations().await;
     assert_eq!((orgs.len(), orgs[0].id.as_str(), orgs[0].name.as_str()), (1, "123", "Org"));
+    let signing_in = CliSignIn::default();
     let (channel, seen) = sink();
-    cloud_login(Cloud::Azure, channel).await.unwrap();
+    cloud_login(&signing_in, Cloud::Azure, channel).await.unwrap();
     assert_eq!(*seen.lock().unwrap(), ["$ az login", "signed in"]);
     let (channel, seen) = sink();
-    aws_login(Some("labs".into()), None, channel).await.unwrap();
+    aws_login(&signing_in, Some("labs".into()), None, channel).await.unwrap();
     assert_eq!(seen.lock().unwrap()[0], "$ aws login --profile labs");
     // The setup's region goes with it: a CLI with none configured would ask for one and fail.
     let (channel, seen) = sink();
-    aws_login(None, Some("eu-west-3".into()), channel).await.unwrap();
+    aws_login(&signing_in, None, Some("eu-west-3".into()), channel).await.unwrap();
     assert_eq!(seen.lock().unwrap()[0], "$ aws login --region eu-west-3");
     let (channel, seen) = sink();
-    cloud_login(Cloud::Gcp, channel).await.unwrap();
+    cloud_login(&signing_in, Cloud::Gcp, channel).await.unwrap();
     // gcloud's login also writes the credentials Terraform reads.
     assert_eq!(seen.lock().unwrap()[0], "$ gcloud auth login --update-adc");
     // Nothing to cancel any more: a no-op.
-    cloud_login_cancel();
+    cloud_login_cancel(&signing_in);
 }
 
 #[tokio::test]
@@ -87,7 +88,7 @@ async fn signed_out_clis_read_as_nothing() {
     assert!(azure_subscriptions().await.is_empty());
     assert_eq!(gcp_account().await, None, "an expired sign-in counts as signed out");
     assert!(gcp_billing_accounts().await.is_empty() && gcp_organizations().await.is_empty());
-    assert!(cloud_login(Cloud::Gcp, sink().0).await.is_err());
+    assert!(cloud_login(&CliSignIn::default(), Cloud::Gcp, sink().0).await.is_err());
 }
 
 /// Regression: every list read a failure as "none", nothing logged, so a setup showing no
@@ -141,7 +142,6 @@ async fn a_profiles_spend_is_read_with_that_profile() {
 async fn a_sign_in_can_be_cancelled_and_never_waits_forever() {
     // Regression: `cloud_login` had no time limit and no cancel: a CLI waiting for a browser
     // sign-in nobody finished kept the setup busy for good.
-    // Its own cancel, so tests running at the same time can't end it.
     let (cancel, cancelled) = oneshot::channel();
     let waiting = tokio::spawn(sign_in_within(Duration::from_secs(30), std::future::pending(), cancelled));
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -153,10 +153,14 @@ async fn a_sign_in_can_be_cancelled_and_never_waits_forever() {
     assert_eq!(err.code(), Code::LoginTimeout { minutes: 0 });
     assert_eq!(LOGIN_TIMEOUT, Duration::from_secs(600));
     // The command cancels the sign-in in progress.
-    let pending = cancellable();
-    cloud_login_cancel();
-    // (A sign-in started meanwhile by another test cancels it too.)
+    let signing_in = CliSignIn::default();
+    let pending = cancellable(&signing_in);
+    cloud_login_cancel(&signing_in);
     assert!(pending.await.is_ok());
+    // A new sign-in cancels the one before it.
+    let first = cancellable(&signing_in);
+    let _second = cancellable(&signing_in);
+    assert!(first.await.is_ok());
 }
 
 #[test]

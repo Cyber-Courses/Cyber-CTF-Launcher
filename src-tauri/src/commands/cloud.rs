@@ -6,23 +6,29 @@ use crate::cloud_cli::{self, AzureSubscription, Cloud, GcpBillingAccount, GcpOrg
 use crate::error::Result;
 
 use super::lines;
+use crate::AppHandle;
+
+/// The app's CLI sign-in, from its state.
+fn signing_in(app: &AppHandle) -> cloud_cli::CliSignIn {
+    tauri::Manager::state::<cloud_cli::CliSignIn>(app).inner().clone()
+}
 
 /// Signs in to `provider` through its CLI, the CLI's lines sent on `logs` (see [`cloud_cli::cloud_login`]).
 #[tauri::command]
-pub async fn cloud_login(provider: Cloud, logs: Channel<String>) -> Result<()> {
-    cloud_cli::cloud_login(provider, lines(logs)).await
+pub async fn cloud_login(app: AppHandle, provider: Cloud, logs: Channel<String>) -> Result<()> {
+    cloud_cli::cloud_login(&signing_in(&app), provider, lines(logs)).await
 }
 
 /// Cancels the CLI sign-in in progress, if any.
 #[tauri::command]
-pub fn cloud_login_cancel() {
-    cloud_cli::cloud_login_cancel();
+pub fn cloud_login_cancel(app: AppHandle) {
+    cloud_cli::cloud_login_cancel(&signing_in(&app));
 }
 
 /// Signs in to AWS in the browser (`aws login`), the CLI's lines sent on `logs`.
 #[tauri::command]
-pub async fn aws_login(profile: Option<String>, region: Option<String>, logs: Channel<String>) -> Result<()> {
-    cloud_cli::aws_login(profile, region, lines(logs)).await
+pub async fn aws_login(app: AppHandle, profile: Option<String>, region: Option<String>, logs: Channel<String>) -> Result<()> {
+    cloud_cli::aws_login(&signing_in(&app), profile, region, lines(logs)).await
 }
 
 /// The identity the AWS CLI resolves for `profile`, if any.
@@ -84,10 +90,10 @@ mod tests {
     async fn each_cloud_command_answers_through_its_cli_and_none_answering_reads_as_nothing() {
         // Every CLI refuses: the sign-ins fail saying why, the reads find nothing.
         let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "not signed in")));
-        let logs = Sink::default();
-        assert!(cloud_login(Cloud::Azure, logs.channel()).await.is_err());
-        assert!(aws_login(Some("dev".into()), None, logs.channel()).await.is_err());
-        cloud_login_cancel();
+        let (t, logs) = (crate::testing::test_app::TestApp::new(), Sink::default());
+        assert!(cloud_login(t.handle().clone(), Cloud::Azure, logs.channel()).await.is_err());
+        assert!(aws_login(t.handle().clone(), Some("dev".into()), None, logs.channel()).await.is_err());
+        cloud_login_cancel(t.handle().clone());
         assert_eq!(aws_cli_identity(None).await, None);
         assert_eq!(aws_month_to_date_cost(None).await, None);
         assert_eq!(aws_profiles().await, Vec::<String>::new());
