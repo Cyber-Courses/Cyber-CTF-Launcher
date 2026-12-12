@@ -54,6 +54,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   move the focus into a radio group's Custom field; Tab comes back into an open dialog once the
   focus fell to the page; each dialog's labels name its own title.
 - **The screen window says why its tunnel closed.** The viewer's own message no longer replaces it.
+- **Jump back in waits for a start under way.** A lab another window was starting, or one still
+  starting after a reload, offered Resume on the Overview: a second, colliding start. Its button
+  now waits, as the lab's row does.
 
 ## [2.1.0] — 2026-12-10
 
