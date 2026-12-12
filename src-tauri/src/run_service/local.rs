@@ -323,7 +323,7 @@ impl RunService for LocalRunService {
 /// another process's operation (`told`: those begun, by the service's id), and a run that left
 /// its standing state ([`RunEvent::Left`], whose lab's screens end on it).
 fn tell(events: &EventLog, running: &Under, told: &mut HashMap<i64, (OperationId, String)>, seen: Others) {
-    let lab_of = |run: &str| crate::runtime::lab_of_project(run).unwrap_or(run).to_owned();
+    let lab_of = |run: &str| crate::runtime::lab_or_run(run).to_owned();
     match seen {
         Others::Began { operation, run, op } => {
             let Some(op) = ui_op(op) else { return };
@@ -501,10 +501,8 @@ async fn auto_attack_box(
 async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: AttachPick, log: Log) -> Result<()> {
     let dirs = env.dirs;
     let AttachPick { network, image, desktop } = crate::labs::tutorial::box_pick(id, pick);
-    if let Some(image) = &image
-        && !crate::platform::exec::valid_image(image)
-    {
-        return Err(Error::Invalid(format!("invalid attack-box image `{image}`")));
+    if let Some(image) = &image {
+        crate::runtime::attack_box::check_image(image)?;
     }
     let run = crate::runtime::attack_box::reachable(dirs, &lab_dir(dirs, id)?, id, runtime).await?;
     let mut line = move |l: String| log(l);

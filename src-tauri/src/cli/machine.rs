@@ -11,7 +11,6 @@ use super::args::{Machine, SetupFor, Storage, Tools};
 use super::labs::InstalledLab;
 use super::{Context, Exit, Failure, Output, by_id, id_of};
 use crate::account::auth::AuthStatus;
-use crate::commands::server::HostList;
 use crate::error::Error;
 use crate::machine::setup::run::{Event, OnFailure, Outcome, left_alone, walk, would};
 use crate::machine::setup::{Action, Plan, SetupPath, Wanted, plan};
@@ -20,6 +19,7 @@ use crate::machine::system::{SystemReport, Tool, system_check};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::uninstall;
 use crate::runtime::providers::Provider;
+use crate::runtime::server::hosts::HostList;
 use isothrum_machine::HostOs;
 
 /// How many of a failed step's last lines its error repeats.
@@ -296,8 +296,10 @@ pub(super) async fn storage(command: Storage, ctx: &Context, out: &mut Output<'_
             if let Err(e) = ctx.confirm(out, "Remove what Cyber CTF stored that no lab needs now") {
                 return out.fail(&e);
             }
-            let answer =
-                crate::commands::machine::storage_clean_in(ctx.dirs.clone(), Vec::new()).await.map(|freed| json!({ "freed": freed })).map_err(Failure::from);
+            let answer = crate::machine::storage::machine_storage_clean(ctx.dirs.clone(), Vec::new())
+                .await
+                .map(|freed| json!({ "freed": freed }))
+                .map_err(Failure::from);
             out.finish(answer, |v| format!("Freed {} bytes.", v["freed"]))
         }
     }
@@ -342,7 +344,7 @@ struct Report {
 
 /// [`doctor`]'s report.
 async fn report(ctx: &Context) -> Report {
-    let servers = crate::commands::server::host_list(&ctx.dirs).map_err(Failure::from);
+    let servers = crate::runtime::server::hosts::host_list(&ctx.dirs).map_err(Failure::from);
     let labs = super::labs::list(ctx).await;
     let problem = |f: &Failure| f.error.message.clone();
     Report {

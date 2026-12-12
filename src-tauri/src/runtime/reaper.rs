@@ -80,7 +80,7 @@ where
     let mut swept = Swept::default();
     for record in isothrum::expired_clouds(home).await? {
         let name = record.name.to_string();
-        let id = super::docker::lab_of_project(&name).unwrap_or(&name).to_owned();
+        let id = super::docker::lab_or_run(&name).to_owned();
         // Busy: another operation acts on the lab, so it is left for a later sweep rather than
         // destroyed under it (not a failure).
         if busy(&id) {
@@ -150,7 +150,7 @@ fn keep_failures(dirs: &AppDirs, swept: Swept, report: &Report) {
     let prior: BTreeSet<String> = store.read(crate::store::autostop::failed).unwrap_or_default().into_iter().collect();
     let mut kept = Vec::new();
     for (run, e) in failures {
-        let id = super::docker::lab_of_project(&run).unwrap_or(&run).to_string();
+        let id = super::docker::lab_or_run(&run).to_owned();
         let message = format!("Auto-stop couldn't destroy {id}: {e}");
         log::warn!("{message}");
         if !prior.contains(&id) {

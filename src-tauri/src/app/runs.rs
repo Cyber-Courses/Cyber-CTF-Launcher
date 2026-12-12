@@ -62,3 +62,18 @@ pub(crate) fn start(app: &AppHandle) {
         async move { service.reconcile_once().await }
     }));
 }
+
+/// The runtime's labs, for the Machine page.
+impl crate::machine::workloads::LabRuntime for AppHandle {
+    fn runtime_here(&self, id: &str, in_vm: bool) -> impl Future<Output = Option<crate::runtime::Runtime>> + Send {
+        let dirs = crate::platform::AppDirs::from(self);
+        let id = id.to_owned();
+        async move { crate::runtime::runtime_here(&dirs, &id, in_vm).await }
+    }
+
+    fn stop_lab(&self, id: &str, runtime: crate::runtime::Runtime) -> impl Future<Output = Result<()>> + Send {
+        let app = self.clone();
+        let request = crate::run_service::Request::Stop { lab_id: id.to_owned(), runtime };
+        async move { run(&app, request).await }
+    }
+}

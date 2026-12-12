@@ -27,7 +27,7 @@ struct Targets<'a>(&'a AppHandle);
 impl terminal::ShellTargets for Targets<'_> {
     fn command(&self, id: &str, runtime: Runtime) -> impl Future<Output = Result<ShellCommand>> + Send {
         let (dirs, id) = (AppDirs::from(self.0), id.to_owned());
-        async move { super::labs::box_shell_command(&dirs, &id, runtime).await }
+        async move { crate::runtime::reads::box_shell_command(&dirs, &id, runtime).await }
     }
 }
 

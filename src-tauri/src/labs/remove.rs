@@ -55,7 +55,7 @@ pub struct Leftover {
 pub(crate) async fn remove(dirs: &AppDirs, id: &str) -> Result<Removal> {
     runtime::validate_id(id)?;
     // Refused while an operation of this process acts on the lab (the runner service's are
-    // asked by the command, `commands::labs::remove_in`); held to the end: a start is refused.
+    // asked by the command, [`remove_checked`]); held to the end: a start is refused.
     let _held = crate::run_service::LocalRunService::of(dirs)?.claim(id)?;
     let dir = paths::lab_dir(dirs, id)?;
     runtime::forget_gone(dirs, id, &mut |l| log::info!("{id}: {l}")).await?;
@@ -100,7 +100,7 @@ fn aside(labs: &Path, id: &str) -> PathBuf {
 /// runner's: its record is forgotten through the runner.
 fn traces(base: &Path, id: &str) -> Vec<PathBuf> {
     let labs = paths::labs_root_in(base);
-    vec![labs.join(format!(".{id}.staging")), labs.join(format!(".{id}.old")), super::offline::kept_path(base, id)]
+    vec![super::staging_dir(&labs, id), super::old_dir(&labs, id), super::offline::kept_path(base, id)]
 }
 
 /// Moves lab `id`'s copy under `base` aside with `rename`, then deletes it and every trace of the
@@ -150,6 +150,16 @@ fn held(e: std::io::Error, dir: &Path) -> Error {
     } else {
         Error::Io(e)
     }
+}
+
+/// Removes lab `id` (see [`remove`]), refused while the runner service runs or holds an
+/// operation of the lab's run.
+pub(crate) async fn remove_checked(dirs: &AppDirs, id: &str) -> Result<Removal> {
+    // Refused while the runner service runs or holds an operation of the lab's run.
+    if crate::runtime::isothrum::busy_in_service(dirs).await.map_err(Error::Invalid)?.iter().any(|l| l == id) {
+        return Err(Error::coded(crate::error::Code::AlreadyInProgress));
+    }
+    remove(dirs, id).await
 }
 
 #[cfg(test)]

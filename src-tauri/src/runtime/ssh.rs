@@ -58,6 +58,11 @@ pub fn node_known_hosts(identity: &Path) -> PathBuf {
     identity.with_file_name("nodes_known_hosts")
 }
 
+/// The launcher's SSH public key (generated on first use).
+pub async fn public_key(dirs: &AppDirs) -> Result<String> {
+    Ok(ensure_key(dirs).await?.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

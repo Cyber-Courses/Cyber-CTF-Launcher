@@ -192,6 +192,11 @@ fn staging_dir(labs: &Path, lab_id: &str) -> PathBuf {
     labs.join(format!(".{lab_id}.staging"))
 }
 
+/// Where lab `lab_id`'s previous copy under `labs` waits while a new one is swapped in.
+fn old_dir(labs: &Path, lab_id: &str) -> PathBuf {
+    labs.join(format!(".{lab_id}.old"))
+}
+
 /// Lab `lab_id`'s staging folder under `labs`, filled by `fill` (an archive extracted, a folder
 /// copied). Returns the staging folder.
 fn stage(labs: &Path, lab_id: &str, fill: impl FnOnce(&Path) -> Result<()>) -> Result<PathBuf> {
@@ -232,7 +237,7 @@ fn swap_in(staging: &Path, dir: &Path) -> Result<()> {
 /// the error says where the old copy is.
 fn swap_in_with(staging: &Path, dir: &Path, rename: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Result<()> {
     let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let old = dir.with_file_name(format!(".{name}.old"));
+    let old = old_dir(dir.parent().unwrap_or(Path::new("")), &name);
     clear_leftover(&old);
     let had_old = dir.exists();
     if had_old {

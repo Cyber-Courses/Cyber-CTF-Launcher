@@ -36,6 +36,17 @@ pub fn focus_existing(app: &AppHandle, label: &str) -> bool {
     true
 }
 
+/// The window `label` brought to the front ([`focus_existing`]) when it is open (None), else
+/// built by `build` (its answer). Every window the app opens once goes through here, so each one
+/// comes back the same way: shown, unminimized and focused, a window hidden by "finish in the
+/// background" too.
+pub fn open_or_focus<T, E>(app: &AppHandle, label: &str, build: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<Option<T>, E> {
+    if focus_existing(app, label) {
+        return Ok(None);
+    }
+    build().map(Some)
+}
+
 /// Whether the system draws the app's windows' frame (title bar and borders): only on macOS,
 /// where the page's own title bar sits under the traffic lights. On Linux the window manager drew
 /// it from its own theme, whatever the window asked (xfwm4: a white frame around the dark app),
@@ -135,14 +146,13 @@ pub fn open_over_main<'a>(app: &'a AppHandle, builder: tauri::Result<WebviewWind
 /// Opens Settings in its own window (label `settings`), focusing it if already open. The window
 /// loads the main entry with `?window=settings` so the frontend renders only the settings screen.
 pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
-    if focus_existing(app, "settings") {
-        return Ok(());
-    }
     // The root page in Settings mode. Not `index.html?...`: in `tauri dev` that resolves against
     // the Next dev server, which has no `/index.html` route (a 404 page), while the root serves
     // in both dev and the static export.
-    let settings = builder(app, "settings", "?window=settings")?.title("Settings").inner_size(760.0, 640.0).min_inner_size(560.0, 480.0).resizable(true);
-    child_of_main(app, settings)?.build()?;
+    open_or_focus(app, "settings", || {
+        let settings = builder(app, "settings", "?window=settings")?.title("Settings").inner_size(760.0, 640.0).min_inner_size(560.0, 480.0).resizable(true);
+        child_of_main(app, settings)?.build()
+    })?;
     Ok(())
 }
 
@@ -151,18 +161,16 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
 pub fn open_shell(app: &AppHandle, id: &str, runtime: Runtime, title: &str) -> Result<()> {
     crate::runtime::validate_id(id)?;
     let (label, page) = terminal::shell_window(id, runtime);
-    if focus_existing(app, &label) {
-        return Ok(());
-    }
     let fail = |e: tauri::Error| Error::Invalid(format!("could not open the shell window: {e}"));
-    let window = builder(app, &label, page)
-        .map_err(fail)?
-        .title(format!("{} · attack box", terminal::window_title(title)))
-        .inner_size(900.0, 560.0)
-        .min_inner_size(480.0, 280.0)
-        .resizable(true)
-        .build()
-        .map_err(fail)?;
+    let built = open_or_focus(app, &label, || {
+        builder(app, &label, page)?
+            .title(format!("{} · attack box", terminal::window_title(title)))
+            .inner_size(900.0, 560.0)
+            .min_inner_size(480.0, 280.0)
+            .resizable(true)
+            .build()
+    });
+    let Some(window) = built.map_err(fail)? else { return Ok(()) };
     let terminals = app.state::<terminal::Terminals>().inner().clone();
     window.on_window_event(move |e| {
         if matches!(e, tauri::WindowEvent::Destroyed) {

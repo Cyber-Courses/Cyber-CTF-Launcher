@@ -15,6 +15,12 @@ pub fn lab_of_project(name: &str) -> Option<&str> {
     name.strip_prefix(PROJECT_PREFIX)
 }
 
+/// The lab run `name` is of, or `name` itself when it isn't a lab's (a run named otherwise is
+/// shown and counted under its own name).
+pub fn lab_or_run(name: &str) -> &str {
+    lab_of_project(name).unwrap_or(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{lab_of_project, project};

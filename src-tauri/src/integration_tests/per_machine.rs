@@ -57,7 +57,7 @@ async fn up_as_vms(t: &TestApp, dir: &Path, id: &str, f: &mut Vec<String>) {
 /// The lab's own checks, run as the lab page runs them (by its catalogue runtime, the run found
 /// by the form recorded with the lab): they run in the VMs, and pass.
 async fn checks_pass(t: &TestApp, id: &str, f: &mut Vec<String>) {
-    match crate::commands::labs::check_in(&t.dirs(), id, Runtime::Docker).await {
+    match crate::runtime::reads::check(&t.dirs(), id, Runtime::Docker).await {
         Ok(c) => check(
             c.available && c.ok && !c.results.is_empty(),
             format!("its checks pass in the VMs ({:?}: {})", c.results.iter().map(|r| (&r.name, r.ok)).collect::<Vec<_>>(), c.output.trim()),
