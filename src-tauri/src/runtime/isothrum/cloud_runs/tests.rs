@@ -4,6 +4,7 @@ use crate::runtime::Runtime;
 fn place() -> CloudPlace {
     CloudPlace {
         label: "aws1".into(),
+        name: "AWS labs".into(),
         region: Some("us-east-1".into()),
         allowed_cidr: Some("203.0.113.7/32".into()),
         tf_env: [("AWS_ACCESS_KEY_ID", "AKIA"), ("AWS_SECRET_ACCESS_KEY", "sk"), ("AWS_PROFILE", "labs"), ("AWS_REGION", "us-east-1")]

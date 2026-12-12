@@ -189,31 +189,33 @@ async fn two_starts_of_a_lab_one_is_refused_and_a_start_during_a_stop_is_refused
     let _ = service.events().ended(&id).await;
 }
 
-#[tokio::test]
-async fn a_stop_waits_for_the_operation_asked_before_it_then_runs() {
+/// A service of this process with lab `web` installed, and operation `op` begun on it running
+/// `work`: the service, its id, and the app it serves (kept for the test's length).
+fn begun(
+    op: Operation,
+    work: super::BoxFuture<'static, Result<()>>,
+) -> (super::LocalRunService, OperationId, TestApp, crate::runtime::providers::testing::Faked) {
     let t = TestApp::new();
-    let _tools = crate::runtime::providers::testing::no_tools();
+    let tools = crate::runtime::providers::testing::no_tools();
     t.lab("web", &[]);
     let service = super::LocalRunService::new(t.dirs(), crate::testing::contexts());
-    let (release, released) = tokio::sync::oneshot::channel::<()>();
-    let launch = OperationId::new();
-    let started =
-        RunEvent::Started { operation: launch.clone(), lab_id: "web".into(), op: Operation::Launch, machine: None, runtime: None, deploying: true, at: 0 };
-    service
-        .begin(started, true, |_| {
-            Box::pin(async move {
-                let _ = released.await;
-                Ok(())
-            })
-        })
-        .unwrap();
-    // Asked while the launch runs (still downloading, say): taken, never refused, but it waits.
-    // Its end is waited on, to a deadline: one that ran beside the launch ends well within it.
+    let id = OperationId::new();
+    let deploying = op.deploying();
+    let started = RunEvent::Started { operation: id.clone(), lab_id: "web".into(), op, machine: None, runtime: None, deploying, at: 0 };
+    service.begin(started, op != Operation::Stop, |_| work).unwrap();
+    (service, id, t, tools)
+}
+
+/// Regression (#128): a stop asked during a launch waited for the whole launch (a cloud lab
+/// created and billed, an image pulled) before tearing it down. The launch is cut short at its
+/// next step, and the stop runs once it has ended, never beside it.
+#[tokio::test]
+async fn a_stop_cuts_the_operation_asked_before_it_short_then_runs() {
+    // A launch that would never end on its own (still downloading, say).
+    let (service, launch, _app, _tools) = begun(Operation::Launch, Box::pin(std::future::pending()));
     let stop = service.start(Request::Stop { lab_id: "web".into(), runtime: Runtime::Docker }).unwrap();
-    let beside = tokio::time::timeout(Duration::from_millis(300), service.events().ended(&stop)).await;
-    assert!(beside.is_err(), "the stop runs after the launch, never beside it: {beside:?}");
-    release.send(()).unwrap();
-    assert_eq!(service.events().ended(&launch).await, Ok(()));
+    let cut = tokio::time::timeout(Duration::from_secs(10), service.events().ended(&launch)).await.expect("the launch is cut short");
+    assert_eq!(cut.unwrap_err().message, "Cut short: the lab is being stopped.");
     service.events().ended(&stop).await.unwrap();
     let ends: Vec<OperationId> = service
         .events()
@@ -226,6 +228,25 @@ async fn a_stop_waits_for_the_operation_asked_before_it_then_runs() {
         .collect();
     assert_eq!(ends, [launch, stop], "the launch ends first, then the stop");
     assert!(!service.is_busy("web"));
+}
+
+/// A stop is never cut short by the next one: its teardown isn't left half done.
+#[tokio::test]
+async fn a_second_stop_waits_for_the_first_without_cutting_it() {
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let (service, first, _app, _tools) = begun(
+        Operation::Stop,
+        Box::pin(async move {
+            let _ = released.await;
+            Ok(())
+        }),
+    );
+    let second = service.start(Request::Stop { lab_id: "web".into(), runtime: Runtime::Docker }).unwrap();
+    let cut = tokio::time::timeout(Duration::from_millis(500), service.events().ended(&first)).await;
+    assert!(cut.is_err(), "the first stop runs on: {cut:?}");
+    release.send(()).unwrap();
+    assert_eq!(service.events().ended(&first).await, Ok(()));
+    service.events().ended(&second).await.unwrap();
 }
 
 #[tokio::test]

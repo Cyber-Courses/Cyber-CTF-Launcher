@@ -320,10 +320,20 @@ impl Deployment {
         let provider = provider.map(runner_provider).transpose()?;
         // Kept before it goes up, wherever it runs, for its later operations (a resume after a
         // restart, the attack box's update, a provisioning run): the runner service holds them
-        // for this operation only, and runs it to its end whatever becomes of the app.
-        crate::runtime::launch_values::keep(self.served.name.as_str(), inputs.values);
-        let opts = self.changing(Some(Start { inputs, provider })).await?;
-        self.act(remote::Act::Up, &opts, log).await?;
+        // for this operation only, and runs it to its end whatever becomes of the app. An `up`
+        // refused before it acted (another operation holds the run) gives the kept ones back:
+        // the run goes on as it was launched.
+        let name = self.served.name.as_str();
+        let before = crate::runtime::launch_values::kept(name);
+        crate::runtime::launch_values::keep(name, inputs.values);
+        let given_back = || crate::runtime::launch_values::keep(name, &before);
+        let opts = self.changing(Some(Start { inputs, provider })).await.inspect_err(|_| given_back())?;
+        if let Err(e) = self.run(remote::Act::Up, &opts, log).await {
+            if !e.run_changed() {
+                given_back();
+            }
+            return Err(self.said(e));
+        }
         // The ports the run got, which the message names: none read, the spec's.
         let run = self.read().await.ok();
         super::described::log_message(&self.dir, self.target(), run.as_ref(), log);
@@ -598,5 +608,39 @@ mod tests {
         }
         crate::runtime::launch_values::forget("cyberctf-web").unwrap();
         assert!(server.changing(None).await.unwrap().secrets.get("CTF_LAUNCH_TOKEN").is_none(), "none kept: the lab's defaults");
+    }
+
+    /// Regression (#128): a second launch of a running lab, refused because another operation
+    /// held the run, had already replaced the values the lab was launched with, so its later
+    /// operations ran with values it wasn't.
+    #[tokio::test]
+    async fn a_launch_refused_before_it_acted_leaves_the_kept_values_as_they_were() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let slow = std::sync::Arc::new(AtomicBool::new(false));
+        let (dir, run, fake, _module) = super::super::test_lab::in_cloud(&slow);
+        let first = [("CTF_LAUNCH_TOKEN".to_owned(), "first".to_owned())];
+        let second = [("CTF_LAUNCH_TOKEN".to_owned(), "second".to_owned())];
+        let launch = |values| Inputs { values, ..Inputs::default() };
+        run.up(launch(&first), None, &mut |_| {}).await.unwrap();
+        // An update holds the run while a second launch is asked.
+        slow.store(true, Ordering::SeqCst);
+        let applied = fake.made("terraform apply").len();
+        let mut quiet = |_| {};
+        let (held, refused) = tokio::join!(run.update(&mut quiet), async {
+            // Asked once the update's apply runs.
+            let applying = async {
+                while fake.made("terraform apply").len() == applied {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(30), applying).await.expect("the update's apply runs");
+            run.up(launch(&second), None, &mut |_| {}).await
+        });
+        held.map_err(|f| f.error).unwrap();
+        assert_eq!(refused.unwrap_err().code(), crate::error::Code::AlreadyInProgress);
+        crate::runtime::launch_values::restart();
+        assert_eq!(crate::runtime::launch_values::kept("cyberctf-t"), first, "the values the run was launched with");
+        crate::runtime::launch_values::forget("cyberctf-t").unwrap();
+        super::super::stop_service(&super::super::test_lab::cloud_runner_home(&dir)).await;
     }
 }
