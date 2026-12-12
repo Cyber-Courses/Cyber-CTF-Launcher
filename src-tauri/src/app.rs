@@ -322,8 +322,9 @@ fn setup(app: &mut App) {
     {
         use tauri_plugin_deep_link::DeepLinkExt;
         let handle = app.handle().clone();
+        let account = app.state::<account::Context>().inner().clone();
         app.deep_link().on_open_url(move |event| {
-            if event.urls().iter().any(account::auth::deliver_link) {
+            if event.urls().iter().any(|url| account::auth::deliver_link(&account, url)) {
                 window::reveal_main(&handle);
             }
         });

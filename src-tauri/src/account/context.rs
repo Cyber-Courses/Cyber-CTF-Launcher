@@ -4,7 +4,7 @@
 //! builds one with fakes (a scripted CyberBackend and cyber-auth, `testing::backend`, a fake
 //! keychain, `platform::keychain::fake`).
 
-use crate::account::auth::Vault;
+use crate::account::auth::{SignIns, Vault};
 use crate::platform::config;
 
 /// The account's ways out (see the module).
@@ -16,13 +16,15 @@ pub(crate) struct Context {
     pub(crate) auth_base: String,
     /// Where the session is kept.
     pub(crate) vault: Vault,
+    /// The sign-in waiting now, shared by every clone (`auth::SignIns`).
+    pub(crate) sign_ins: std::sync::Arc<SignIns>,
 }
 
 impl Default for Context {
     /// The player's: the endpoints of the build (`config`), the session where this build keeps
     /// it.
     fn default() -> Self {
-        Context { api: config::api_url(), auth_base: config::auth_base(), vault: Vault::default() }
+        Context { api: config::api_url(), auth_base: config::auth_base(), vault: Vault::default(), sign_ins: std::sync::Arc::default() }
     }
 }
 

@@ -47,8 +47,8 @@ pub async fn auth_login_device(app: AppHandle, events: Channel<DeviceCode>) -> R
 
 /// Ends the sign-in waiting for the browser (or for a code's approval), if any.
 #[tauri::command]
-pub fn auth_login_cancel() {
-    auth::auth_login_cancel();
+pub fn auth_login_cancel(app: AppHandle) {
+    auth::auth_login_cancel(&account(&app));
 }
 
 /// Whether the player is signed in, and as whom.
@@ -158,11 +158,12 @@ mod tests {
         let t = crate::testing::test_app::TestApp::new();
         crate::app::links::fail_opening(Some("no browser"));
         crate::testing::logs::take_warnings();
-        let cancel = tokio::spawn(async {
-            while !crate::account::auth::sign_in_waits() {
+        let app = t.handle().clone();
+        let cancel = tokio::spawn(async move {
+            while !crate::account::auth::sign_in_waits(&super::account(&app)) {
                 tokio::task::yield_now().await;
             }
-            super::auth_login_cancel();
+            super::auth_login_cancel(app);
         });
         let ended = super::auth_login(t.handle().clone(), crate::testing::test_app::Sink::default().channel()).await;
         cancel.await.unwrap();
