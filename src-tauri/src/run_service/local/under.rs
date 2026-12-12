@@ -25,7 +25,7 @@ pub(super) struct Running {
 
 /// This process's operations under way, by id, and a signal each time one ends. They are the one
 /// account of what the launcher itself does to a lab: what refuses a second operation on a lab
-/// ([`LocalRunService::admit`]) and what a stop waits for ([`Under::earlier_ended`]). The lab's
+/// ([`super::LocalRunService::admit`]) and what a stop waits for ([`Under::earlier_ended`]). The lab's
 /// run takes no lock of the launcher's: the runner service runs one operation per run and refuses
 /// another (`locked`, the launcher's `AlreadyInProgress`).
 #[derive(Default)]
