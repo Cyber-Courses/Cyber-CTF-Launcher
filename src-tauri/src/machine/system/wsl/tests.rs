@@ -10,6 +10,8 @@ fn a_wsl_check_is_logged_at_info_only_when_its_outcome_changes() {
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::*;
+use crate::machine::setup::WindowsFeature;
+use crate::machine::system::restart::*;
 use isothrum_runner::fake::{FakeProcesses, Reply};
 
 use crate::runtime::providers::testing::{Faked, fake};

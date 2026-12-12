@@ -5,6 +5,7 @@ pub mod docker;
 pub mod metrics;
 pub mod reboot;
 pub mod reopen;
+pub mod restart;
 pub mod wsl;
 
 use serde::Serialize;

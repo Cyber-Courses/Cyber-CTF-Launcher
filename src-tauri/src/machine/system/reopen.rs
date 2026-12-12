@@ -50,7 +50,7 @@ const RUN_ONCE: &str = r"Software\Microsoft\Windows\CurrentVersion\RunOnce";
 
 #[cfg(windows)]
 fn write(exe: &Path) -> bool {
-    super::wsl::reopen_line_for(exe).is_some_and(|line| crate::platform::sys::set_user_registry_string(RUN_ONCE, NAME, &line))
+    super::restart::reopen_line_for(exe).is_some_and(|line| crate::platform::sys::set_user_registry_string(RUN_ONCE, NAME, &line))
 }
 
 #[cfg(not(windows))]

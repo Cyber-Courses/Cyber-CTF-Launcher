@@ -12,7 +12,7 @@ use crate::machine::setup::WindowsFeature;
 use crate::machine::storage::{self, Storage};
 use crate::machine::system::metrics::{self, MachineMetrics};
 use crate::machine::system::reopen;
-use crate::machine::system::{self, SystemReport, docker, wsl};
+use crate::machine::system::{self, SystemReport, docker, restart};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::ovftool;
 use crate::machine::tools::steps::Progress;
@@ -46,7 +46,7 @@ pub async fn machine_open_setup(app: AppHandle, step: Option<String>, provider: 
 /// Restarts the computer, for `reason`: turning `feature` on finishes (WSL 2, Hyper-V).
 #[tauri::command]
 pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFeature) -> Result<()> {
-    wsl::machine_restart(AppDirs::from(&app), reason, feature).await
+    restart::machine_restart(AppDirs::from(&app), reason, feature).await
 }
 
 /// Restarts this Linux computer now, for a group joined since the session started (kvm).
