@@ -153,18 +153,10 @@ export function useLabDetail(p: LabDetailProps) {
     runtime: rt,
     hostArch: p.hostArch,
     readyVms,
-    busy: deploy.busy,
     acting,
     parkable: !!p.onPark,
     provisionable: !!p.onProvision,
-    logs: deploy.logs,
-    times: deploy.times,
-    marks: deploy.marks,
-    runOp: deploy.op,
-    runStartedAt: deploy.startedAt,
-    runFailureCode: deploy.failureCode,
-    runFailureHolder: deploy.failureHolder,
-    runFailureOperation: deploy.failureOperation,
+    deploy,
   });
   const run = useRunTarget(lab, readyVms, p.dockerEngine ?? null, p.dockerEnginesRunning ?? []);
   const preview = useCloudPreview(lab.id, rt);
