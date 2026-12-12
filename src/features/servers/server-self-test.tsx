@@ -10,7 +10,7 @@ import { useNow } from "@/lib/use-now";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { describeError } from "@/lib/errors";
 import { saveVmTest } from "@/features/servers/vm-tests";
-import { StepMark, type StepState } from "@/features/labs/deploy-step-parts";
+import { StepMark, type StepState } from "@/components/ui/step-mark";
 import { stepAfter, statesOf, stepTime, type Stamped, type StepStates } from "@/features/servers/self-test-steps";
 
 /** One step the test runs, with its label; `uploads` when it uploads the VM's image (it then
