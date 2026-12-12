@@ -42,7 +42,7 @@ export function LabHeaderActions({ mode, page, props: p, onRemove }: { mode: Hea
           // Remounted when a sign-in from this header went through: the "where" question opens
           // at once when there is one (see useStartAfterSignIn).
           key={afterSignIn.tick}
-          chooseAtOnce={afterSignIn.tick > 0}
+          askAtOnce={afterSignIn.asking ? afterSignIn.asked : undefined}
           retry={mode === "failed"}
           lab={p.lab}
           run={page.run}

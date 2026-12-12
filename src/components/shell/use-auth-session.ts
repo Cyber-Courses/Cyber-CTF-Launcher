@@ -13,6 +13,7 @@ import { toast } from "@/lib/toast";
 import { useLatest } from "@/lib/use-latest";
 import { useRereadOnFocus } from "@/lib/focus-reread";
 import { translate } from "@/lib/i18n";
+import { onSignedIn } from "@/features/account/sign-in";
 
 const SIGNED_IN_POLL_MS = 30_000;
 const SIGNED_OUT: AuthStatus = { loggedIn: false, name: null, email: null };
@@ -48,6 +49,46 @@ function useKnownSession() {
     setAuth((prev) => (structurallyEqual(prev, s) ? prev : s));
   }, []);
   return { auth, setAuth, keep };
+}
+
+/** The changes made in this window to the session it knows: `set` (a read asked before it
+ *  doesn't replace it), and `changed`, which also tells the other windows. Every sign-in that goes
+ *  through here is one, whichever view started it. */
+function useChanges(auth: AuthStatus | null, setAuth: (s: AuthStatus) => void, begin: () => unknown) {
+  // The session as last set or rendered, at once: a change told twice (the sign-in's own news,
+  // then the view that started it) is told to the other windows once.
+  const known = useRef<AuthStatus | null>(null);
+  useEffect(() => {
+    known.current = auth;
+  }, [auth]);
+
+  /** The session as this window now knows it (a sign-in or out here): a read asked before it
+   *  doesn't replace it. */
+  const set = useCallback(
+    (status: AuthStatus) => {
+      begin();
+      known.current = status;
+      setAuth(status);
+    },
+    [begin, setAuth],
+  );
+
+  /** Signed in or out here: the other windows (Settings, if open) hear it too. */
+  const changed = useCallback(
+    (status: AuthStatus) => {
+      if (structurallyEqual(known.current, status)) return;
+      set(status);
+      send(authChanged).catch(warn("Couldn't tell the other windows about the sign-in"));
+    },
+    [set],
+  );
+
+  // Every sign-in that goes through in this window, whichever view started it and whether or
+  // not it is still there (#131: one started on the onboarding, then skipped, left the window
+  // signed out; one started from Home or a lab never reached the Settings window).
+  useEffect(() => onSignedIn(changed), [changed]);
+
+  return { set, changed };
 }
 
 /**
@@ -104,24 +145,7 @@ export function useAuthSession() {
   // the app's own windows, so the other windows hear it as an app event.
   useTauriEvent(authChanged, reread);
 
-  /** The session as this window now knows it (a sign-in or out here): a read asked before it
-   *  doesn't replace it. */
-  const set = useCallback(
-    (status: AuthStatus) => {
-      begin();
-      setAuth(status);
-    },
-    [begin, setAuth],
-  );
-
-  /** Signed in or out here: the other windows (Settings, if open) hear it too. */
-  const changed = useCallback(
-    (status: AuthStatus) => {
-      set(status);
-      send(authChanged).catch(warn("Couldn't tell the other windows about the sign-in"));
-    },
-    [set],
-  );
+  const { set, changed } = useChanges(auth, setAuth, begin);
 
   /** The first read (see [`readSessionOnce`]), unless a newer read or change came meanwhile. */
   const init = useCallback(() => {

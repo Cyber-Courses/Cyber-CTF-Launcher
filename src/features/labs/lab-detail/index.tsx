@@ -39,8 +39,11 @@ export function LabDetail(props: LabDetailProps) {
   const placement = deployPlacement(s, { busy: page.busy, failed: s.deployFailed, logged: s.deployLog.lines.length > 0 });
   // The lab's own hourly estimate, for the aside.
   const cost = s.isCloud ? costEstimate(t, page.preview.preview?.hourlyUsd) : null;
-  const deploy = (
-    <div data-tour="deploy">
+  // A lab that is up: how it was deployed is behind it, so it comes after what to do (`bottom`).
+  // Rendered in one place whichever its placement, ordered by CSS: moved between two places in
+  // the tree it mounted again when a start finished, folding its open step and its log (#130).
+  const deploy = placement && (
+    <div data-tour="deploy" className={placement === "bottom" ? "order-last" : undefined}>
       <LabDeployment page={page} />
     </div>
   );
@@ -71,15 +74,13 @@ export function LabDetail(props: LabDetailProps) {
       {above && <LabNetwork page={page} props={props} meta={meta} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-5">
-          {placement === "top" && deploy}
+        <div className="flex min-w-0 flex-col gap-5">
+          {deploy}
           <LabPanels page={page} props={props} meta={meta} network={!above} />
           {/* The brief first: it sets the scene (and the lab's accounts) the objectives build on.
               It is the catalogue's: an imported lab has none. */}
           {!lab.imported && <LabBrief labId={lab.id} />}
           <LabObjectives page={page} props={props} />
-          {/* A lab that is up: how it was deployed is behind it, so it comes after what to do. */}
-          {placement === "bottom" && deploy}
         </div>
 
         <LabSideRail page={page} props={props} meta={meta} cost={cost} />

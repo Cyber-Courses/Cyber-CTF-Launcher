@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { LabDetail } from "@/features/labs/lab-detail";
@@ -113,6 +113,21 @@ const defaultEsx: Record<string, Handler> = {
 
 /** The page of `dockerLab` with nothing ready for a VM here, `props` over it: its handlers,
  *  the asynchronous ones settling at once as the screen's do. */
+/** A lab's page rendered by hand (to re-render it with other props), `p` over a stopped Docker lab. */
+const labPage = (p: Partial<Parameters<typeof LabDetail>[0]>) => (
+  <LabDetail
+    lab={dockerLab}
+    status={stopped}
+    loggedIn
+    hostArch="x86_64"
+    dockerRunning
+    onBack={vi.fn()}
+    onStart={vi.fn()}
+    onStop={vi.fn(() => Promise.resolve())}
+    {...p}
+  />
+);
+
 function renderDetail(props: Partial<Parameters<typeof LabDetail>[0]> = {}) {
   const settled = () => vi.fn(() => Promise.resolve());
   const h = {
@@ -387,20 +402,7 @@ describe("LabDetail: starting", () => {
     const user = userEvent.setup();
     const onLogin = vi.fn(() => Promise.resolve(true));
     const onStart = vi.fn();
-    const page = (loggedIn: boolean) => (
-      <LabDetail
-        lab={dockerLab}
-        status={stopped}
-        loggedIn={loggedIn}
-        hostArch="x86_64"
-        readyVms={["virtualbox"]}
-        dockerRunning
-        onBack={vi.fn()}
-        onStart={onStart}
-        onStop={vi.fn(() => Promise.resolve())}
-        onLogin={onLogin}
-      />
-    );
+    const page = (loggedIn: boolean) => labPage({ loggedIn, readyVms: ["virtualbox"], onStart, onLogin });
     const { rerender } = render(page(false));
     await flush();
     await user.click(screen.getByRole("button", { name: /Sign in to start/ }));
@@ -409,6 +411,66 @@ describe("LabDetail: starting", () => {
     await flush();
     expect(onStart).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Where should the lab run?" })).toBeTruthy();
+  });
+
+  it("asks where to run once per sign-in, not again when the Start button comes back", async () => {
+    // Regression (#130): the question opened by itself again whenever the Start button mounted
+    // again (the start failed, the lab was stopped or removed).
+    installTauri({ ...quiet, lab_run_options: bothForms });
+    const user = userEvent.setup();
+    const page = (loggedIn: boolean, at: ReturnType<typeof status>) =>
+      labPage({ loggedIn, status: at, readyVms: ["virtualbox"], onLogin: vi.fn(() => Promise.resolve(true)) });
+    const { rerender } = render(page(false, stopped));
+    await flush();
+    await user.click(screen.getByRole("button", { name: /Sign in to start/ }));
+    rerender(page(true, stopped));
+    await flush();
+    expect(screen.getByRole("dialog", { name: "Where should the lab run?" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    // The lab runs, then is stopped: the Start button is back, and asks nothing by itself.
+    rerender(page(true, status()));
+    await flush();
+    rerender(page(true, stopped));
+    await flush();
+    expect(screen.queryByRole("dialog", { name: "Where should the lab run?" })).toBeNull();
+  });
+
+  it("starts nothing when the sign-in ends after another lab was opened", async () => {
+    // Regression (#130): a sign-in started on lab A started A once it went through, behind lab B.
+    installTauri(quiet);
+    const user = userEvent.setup();
+    let signedIn: (yes: boolean) => void = () => {};
+    const onLogin = vi.fn(() => new Promise<boolean>((r) => (signedIn = r)));
+    const onStart = vi.fn();
+    const page = (lab: typeof dockerLab) => labPage({ lab, loggedIn: false, onStart, onLogin });
+    const { rerender } = render(page(dockerLab));
+    await flush();
+    await user.click(screen.getByRole("button", { name: /Sign in to start/ }));
+    rerender(page({ ...dockerLab, id: "another-lab", slug: "another-lab", title: "Another lab" }));
+    await flush();
+    await act(async () => {
+      signedIn(true);
+      await Promise.resolve();
+    });
+    await flush();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("keeps the same deployment panel when a start finishes and it moves under the panels", async () => {
+    // Regression (#130): rendered in two places, the panel mounted again once the lab was up,
+    // folding its open step and its log.
+    installTauri(quiet);
+    const deploy = (busy: boolean) => ({ busy, logs: ["Pulling images", "Started"], times: [1, 2], op: "launch" as const, startedAt: 0 });
+    const page = (at: ReturnType<typeof status>, busy: boolean) => labPage({ status: at, deploy: deploy(busy) });
+    const { container, rerender } = render(page(stopped, true));
+    await flush();
+    const before = container.querySelector('[data-tour="deploy"]');
+    expect(before).toBeTruthy();
+    rerender(page(status(), false));
+    await flush();
+    const after = container.querySelector('[data-tour="deploy"]');
+    expect(after).toBe(before);
+    expect(after?.className).toContain("order-last");
   });
 
   it("explains where a lab can run and when it runs emulated", async () => {

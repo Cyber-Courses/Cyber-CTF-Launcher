@@ -207,9 +207,23 @@ describe("useFocusTrap", () => {
     render(<Dialog active empty />);
     const dialog = screen.getByTestId("dialog");
     expect(document.activeElement).toBe(dialog);
-    const e = new KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+    const e = new KeyboardEvent("keydown", { key: "Tab", cancelable: true, bubbles: true });
     dialog.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
+  });
+
+  it("brings Tab back into the dialog once the focus has fallen to the page", () => {
+    // Regression (#131): Tab was heard on the dialog only, so with the focus on the page (a
+    // backdrop click, its focused button disabled) it left the dialog.
+    render(<Dialog active />);
+    visible();
+    const [first] = screen.getAllByRole("button", { name: /first|last/ });
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    const e = new KeyboardEvent("keydown", { key: "Tab", cancelable: true, bubbles: true });
+    document.body.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
   });
 
   it("wraps Tab and Shift+Tab, pulls focus back in, and restores it on close", () => {
@@ -225,7 +239,7 @@ describe("useFocusTrap", () => {
     const [first, last] = screen.getAllByRole("button", { name: /first|last/ });
     expect(document.activeElement).toBe(first);
     const tab = (shift: boolean) => {
-      const e = new KeyboardEvent("keydown", { key: "Tab", shiftKey: shift, cancelable: true });
+      const e = new KeyboardEvent("keydown", { key: "Tab", shiftKey: shift, cancelable: true, bubbles: true });
       dialog.dispatchEvent(e);
       return e.defaultPrevented;
     };

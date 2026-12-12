@@ -157,9 +157,10 @@ function LabsView(props: ViewProps) {
   const { labs, statuses, actions, detail, setDetailSlug } = v;
   const ctx = useRowContext(v, props);
 
-  // An imported lab's page needs no catalogue: it opens while the catalogue can't be read too.
-  if (v.error && !detail?.imported)
-    return <LabsUnreachable known={v.known} runningOf={v.runningOf} labs={labs} imported={v.imported} ctx={ctx} onRetry={onRetry} />;
+  // An imported lab's page needs no catalogue: it opens while the catalogue can't be read too. A
+  // lab page already open stays open when a reload (a sign-in or a sign-out) fails: replaced by
+  // the unreachable screen, its Retry landed on the list (#130).
+  if (v.error && !detail) return <LabsUnreachable known={v.known} runningOf={v.runningOf} labs={labs} imported={v.imported} ctx={ctx} onRetry={onRetry} />;
   if (v.detailSlug && !detail && !labs) return <OpenLabLoading />;
   if (detail) {
     return (
