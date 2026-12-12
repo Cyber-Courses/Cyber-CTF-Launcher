@@ -23,8 +23,8 @@ pub fn terraform_failing(on: &'static str, said: &'static str) -> isothrum_runne
     })
 }
 
-/// How [`empty_terraform`] answers `call`.
-fn empty_module(call: &isothrum_runner::fake::Call) -> isothrum_runner::fake::Reply {
+/// How [`empty_terraform`] answers `call`: a model of a test's own answers some of.
+pub fn empty_module(call: &isothrum_runner::fake::Call) -> isothrum_runner::fake::Reply {
     use isothrum_runner::fake::Reply;
     match call.args.first().map(String::as_str) {
         Some("version") => Reply::ok(r#"{"terraform_version":"1.10.5"}"#),
@@ -32,6 +32,19 @@ fn empty_module(call: &isothrum_runner::fake::Call) -> isothrum_runner::fake::Re
         Some("output") => Reply::ok("{}"),
         _ => Reply::ok(""),
     }
+}
+
+/// The runner's `ssh-keygen` as a cloud start runs it (the key the lab's instances let in): it
+/// writes the key pair it is asked for. None for a call to any other tool.
+pub fn runner_keygen(call: &isothrum_runner::fake::Call) -> Option<isothrum_runner::fake::Reply> {
+    if !call.program.ends_with("ssh-keygen") {
+        return None;
+    }
+    if let Some(key) = call.args.iter().skip_while(|a| *a != "-f").nth(1) {
+        std::fs::write(key, "private").unwrap();
+        std::fs::write(format!("{key}.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest runner").unwrap();
+    }
+    Some(isothrum_runner::fake::Reply::ok(""))
 }
 
 /// Saves `record` (a run record, as the runner's JSON) in the store of the runner whose home is

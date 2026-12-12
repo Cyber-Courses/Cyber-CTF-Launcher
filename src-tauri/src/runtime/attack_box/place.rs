@@ -308,13 +308,7 @@ mod tests {
     fn signing_out(ran_out: Switch) -> FakeProcesses {
         FakeProcesses::model(move |call| match call.args.first().map(String::as_str) {
             // The runner's key, which the lab's instances let in.
-            _ if call.program.ends_with("ssh-keygen") => {
-                if let Some(key) = call.args.iter().skip_while(|a| *a != "-f").nth(1) {
-                    std::fs::write(key, "private").unwrap();
-                    std::fs::write(format!("{key}.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest runner").unwrap();
-                }
-                Reply::ok("")
-            }
+            _ if let Some(reply) = crate::testing::runner::runner_keygen(call) => reply,
             Some("version") => Reply::ok(r#"{"terraform_version":"1.10.5"}"#),
             Some("show") => Reply::ok(
                 r#"{"values":{"root_module":{"resources":[{"address":"aws_instance.web","mode":"managed","type":"aws_instance","values":{"id":"i-1"}}]}}}"#,

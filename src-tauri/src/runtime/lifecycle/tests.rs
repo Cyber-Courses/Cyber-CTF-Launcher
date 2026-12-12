@@ -21,11 +21,11 @@ async fn a_lab_on_a_cloud_account_is_neither_parked_nor_provisioned_there() {
     let err = provision_lab(&t.dirs(), "web", Runtime::Vm, None, |_| {}).await.unwrap_err().to_string();
     assert!(err.contains("Proxmox or a cloud"), "{err}");
     assert_eq!(tools.lines(), Vec::<String>::new());
-    // Stopping it destroys it with Terraform there: with no module, nothing is left to destroy,
-    // and the lab doesn't read as running there; the record stays, as nothing was removed.
-    stop_lab(&t.dirs(), "web", Runtime::Docker, std::future::ready(()), |_| {}).await.unwrap();
-    let dir = t.data().join("labs/web");
-    assert!(!crate::runtime::status::status(&t.dirs(), &dir, "web", Runtime::Docker).await.unwrap().running);
+    // Stopping it destroys it with Terraform there. Its module is gone and can't be made again
+    // (the lab has no spec): what its start made may still bill, so the Stop fails saying where,
+    // never "nothing to remove" (#128); the record stays, as nothing was removed.
+    let err = stop_lab(&t.dirs(), "web", Runtime::Docker, std::future::ready(()), |_| {}).await.unwrap_err().to_string();
+    assert!(err.starts_with("This lab's files are gone") && err.contains("in the cloud account Host az1"), "{err}");
     assert_eq!(Recorded::of(&t.dirs(), "web").await.unwrap().host(), Some("az1"));
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
 }

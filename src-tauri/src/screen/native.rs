@@ -70,11 +70,12 @@ pub(crate) fn installed_here(app: Option<&NativeApp>) -> Option<String> {
     installed(app, isothrum_runner::this_host(), crate::platform::home_dir().as_deref(), Path::exists, on_path)
 }
 
-/// `name` where this computer's `PATH` has it (on Windows, `name.exe` too).
+/// `name` where this computer's `PATH` has it now (on Windows, `name.exe` too): a client
+/// installed since the app started is found ([`crate::platform::env_path::search_path`]).
 pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
     let names: Vec<String> =
         if cfg!(windows) && Path::new(name).extension().is_none() { vec![name.to_owned(), format!("{name}.exe")] } else { vec![name.to_owned()] };
-    let path = std::env::var_os("PATH")?;
+    let path = crate::platform::env_path::search_path()?;
     std::env::split_paths(&path).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
 }
 
