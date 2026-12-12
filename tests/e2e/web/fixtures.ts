@@ -262,9 +262,11 @@ export function emitEvent(page: Page, event: string, payload: unknown) {
 export async function answerConfirm(page: Page, accept: boolean): Promise<string> {
   const dialog = page.getByRole("alertdialog");
   await dialog.waitFor();
-  const title = await dialog.locator("#confirm-title").innerText();
-  const asked = `${title}\n\n${await dialog.locator("#confirm-body").innerText()}`;
+  // Its title and body by the ids it names them with (each dialog's own, from React's useId).
+  const part = async (named: "aria-labelledby" | "aria-describedby") => dialog.locator(`[id="${(await dialog.getAttribute(named)) ?? ""}"]`).innerText();
+  const title = await part("aria-labelledby");
+  const asked = `${title}\n\n${await part("aria-describedby")}`;
   await (accept ? dialog.getByRole("button").last() : dialog.getByRole("button", { name: "Cancel" })).click();
-  await page.locator("#confirm-title", { hasText: title }).waitFor({ state: "detached" });
+  await page.getByRole("alertdialog", { name: title }).waitFor({ state: "detached" });
   return asked;
 }
