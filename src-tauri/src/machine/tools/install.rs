@@ -134,7 +134,7 @@ pub async fn install_dependency(dirs: crate::platform::AppDirs, dependency: Depe
     // What of the tool is here before its plan runs (its packages, or the tool itself), so what
     // the install added is known after it: isothrum-machine's.
     let before = isothrum_machine::install::before(&crate::runtime::providers::machine_setup().await, dependency).await;
-    let ran = run_plan(&steps, &mut on).await;
+    let ran = run_plan(&steps, false, &mut on).await;
     // Windows: the installer wrote its folder to the registry PATH; pick it up before looking.
     crate::platform::env_path::refresh(&crate::runtime::providers::machine()).await;
     // Remembered so Cleanup can offer to remove what Cyber CTF installed, and only that: what was
@@ -223,7 +223,7 @@ pub async fn install_vagrant_plugin(plugin: String, mut on_line: impl FnMut(Stri
         return Err(Error::Invalid(format!("invalid plugin name `{plugin}`")));
     };
     on_line(isothrum_machine::install::command_line(&step));
-    run_step(&step, &mut on_line).await?;
+    run_step(&step, false, &mut on_line).await?;
     on_line("Done. Re-checking this machine…".into());
     Ok(())
 }

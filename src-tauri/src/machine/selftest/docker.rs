@@ -60,10 +60,12 @@ pub(super) async fn run_test(dirs: &crate::platform::AppDirs, dir: &Path, contex
     passed
 }
 
-/// Pulls the test image ahead of the test, unless it is here.
-pub(super) async fn prefetch(dirs: &crate::platform::AppDirs) -> Result<()> {
+/// Pulls the test image ahead of the test, unless it is here, on the engine behind `context` the
+/// test will run on (the CLI's current one when none is named): pulled on another, it would be
+/// downloaded twice.
+pub(super) async fn prefetch(dirs: &crate::platform::AppDirs, context: Option<&str>) -> Result<()> {
     let cx = crate::runtime::providers::machine_selftest();
-    let (_, pulled) = engine::pull(&cx, None).await.map_err(Error::Invalid)?;
+    let (_, pulled) = engine::pull(&cx, context).await.map_err(Error::Invalid)?;
     super::keep(dirs, pulled).await;
     Ok(())
 }

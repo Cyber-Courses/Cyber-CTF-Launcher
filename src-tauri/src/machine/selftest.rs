@@ -99,9 +99,9 @@ async fn keep(dirs: &AppDirs, pulled: Option<isothrum_runner::DownloadToAdopt>) 
 
 /// Starts the test downloads early (called when setup opens), recording what they download as
 /// the app's. Errors are ignored by the UI: the test itself retries and reports them.
-pub async fn machine_selftest_prefetch(dirs: AppDirs, kind: Kind, provider: Option<Provider>) -> Result<()> {
+pub async fn machine_selftest_prefetch(dirs: AppDirs, kind: Kind, provider: Option<Provider>, context: Option<&str>) -> Result<()> {
     match kind {
-        Kind::Docker => docker::prefetch(&dirs).await,
+        Kind::Docker => docker::prefetch(&dirs, context).await,
         Kind::Vm => {
             let Some(p) = vm::test_provider(provider).await.and_then(Provider::vagrant) else { return Ok(()) };
             // No test box for this hypervisor on this CPU (Hyper-V on Arm): nothing to fetch; the
@@ -258,6 +258,21 @@ mod tests {
         assert_eq!(said[5], ("cleanup:ok:Clean up", ""));
     }
 
+    /// Regression (#129): the prefetch pulled on the CLI's current engine whatever engine the test
+    /// would run on, so the image came down twice.
+    #[tokio::test]
+    async fn the_container_tests_prefetch_pulls_on_the_engine_the_test_runs_on() {
+        use isothrum_runner::fake::{FakeProcesses, Reply};
+        let t = crate::testing::test_app::TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|call| {
+            if call.args.iter().any(|a| a == "inspect") { Reply::fail(1, "No such image") } else { Reply::ok("") }
+        }));
+        let _ = machine_selftest_prefetch(t.dirs(), Kind::Docker, None, Some("colima")).await;
+        let docker: Vec<String> = tools.calls().iter().filter(|c| c.program.ends_with("docker")).map(|c| c.args.join(" ")).collect();
+        assert!(docker.iter().any(|c| c.contains("pull")), "{docker:?}");
+        assert!(docker.iter().all(|c| c.starts_with("--context colima ")), "{docker:?}");
+    }
+
     #[tokio::test]
     async fn a_failed_container_test_says_the_hint_and_stops_at_its_step() {
         let (ran, seen) = engine_test(false).await;
@@ -372,7 +387,7 @@ mod tests {
         let calls: Vec<String> = tools.calls().iter().map(|c| format!("{} {}", c.program, c.args.join(" "))).collect();
         assert!(calls.iter().any(|c| c.starts_with("vagrant up --provider")) && calls.iter().any(|c| c.starts_with("vagrant destroy")), "{calls:?}");
         // The box is there already: nothing to prefetch.
-        machine_selftest_prefetch(t.dirs(), Kind::Vm, None).await.unwrap();
+        machine_selftest_prefetch(t.dirs(), Kind::Vm, None, None).await.unwrap();
         assert!(!tools.calls().iter().any(|c| c.args.join(" ").contains("box add")));
     }
 

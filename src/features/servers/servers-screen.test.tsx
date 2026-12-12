@@ -474,6 +474,29 @@ describe("HostRow", () => {
 });
 
 describe("ServerSelfTest", () => {
+  it("keeps a run's result when its view is gone before it ends", async () => {
+    // Regression (#129): the view saved the result, so leaving the test (another host's opened,
+    // the tab left) lost it and the whole test had to be run again.
+    let finish: () => void = () => {};
+    installTauri({
+      server_selftest: () =>
+        new Promise<null>((r) => {
+          finish = () => {
+            r(null);
+          };
+        }),
+    });
+    const { unmount } = render(<ServerSelfTest id="left" provider="vmware_esxi" onDone={vi.fn()} />);
+    await flush();
+    unmount();
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    await flush();
+    expect(loadVmTests().left?.result).toBe("fail");
+  });
+
   it("plans the ESXi steps it runs and reports a failed step, the cleanup still run", async () => {
     installTauri({
       server_selftest: (a) => {

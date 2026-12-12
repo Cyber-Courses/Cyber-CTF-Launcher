@@ -28,6 +28,20 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   native screen and Remote Desktop clients. A shell whose window closed while it opened, or whose
   terminal couldn't be set up, is ended rather than left running.
 
+- **A Fix arriving during an install keeps it.** The setup window's guided steps and Add a
+  provider share one setup flow: switching between them while an install runs keeps its log, its
+  hold on the steps and its failures, and no second install can start beside it.
+- **The container test's image is downloaded once.** It is fetched ahead of the test on the engine
+  the test runs on, not on the current one when Add a provider tests another.
+- **Restart computer works again after a restart was called off.** A restart scheduled then
+  aborted no longer leaves later asks doing nothing until the app restarts; WSL is marked as
+  restarted for even when it joins a restart asked for Hyper-V; a second ask while the first is
+  still asking hears whether it failed.
+- **A cancelled removal reads as one.** A removal step spelled otherwise than `uninstall` no
+  longer says "The installation was cancelled".
+- **Test results stay current.** The Machine page follows a test recorded in the setup window,
+  and a server's VM test keeps its result when its view is left before it ends.
+
 ## [2.1.0] — 2026-12-10
 
 ### Added

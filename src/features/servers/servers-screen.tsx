@@ -13,7 +13,7 @@ import { HostRow, type HostActions } from "@/features/servers/host-row";
 import { CapacityPanel } from "@/features/servers/capacity-panel";
 import { ServersEmptyState } from "@/features/servers/servers-empty-state";
 import { StatusDot, type Tone } from "@/components/ui/status-pill";
-import { loadVmTests, saveVmTest, type VmTests } from "@/features/servers/vm-tests";
+import { loadVmTests, type VmTests } from "@/features/servers/vm-tests";
 import { canRunVmHere, capacityHost, hostsSummary } from "@/features/servers/servers-model";
 import { useServerHosts, type ServerHosts } from "@/features/servers/use-server-hosts";
 import { useNow } from "@/lib/use-now";
@@ -99,8 +99,9 @@ function HostRows({ page, hosts }: { page: ServerHosts; hosts: ServerHost[] }) {
         if (go) setVmTestId(h.id);
       });
     },
-    onVmTestDone: (result) => {
-      setVmResults(saveVmTest(h.id, result));
+    // The run recorded its result itself (`ServerSelfTest`): read it.
+    onVmTestDone: () => {
+      setVmResults(loadVmTests());
       void page.test(h.id);
       void page.loadRunning();
     },

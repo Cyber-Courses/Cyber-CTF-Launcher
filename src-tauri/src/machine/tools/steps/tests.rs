@@ -22,7 +22,7 @@ async fn what_a_check_read_while_a_step_ran_is_forgotten_once_it_ends() {
         keep(&during, "vagrant-qemu (0.8.0, global)");
         Reply::ok("Installed the plugin 'vagrant-vmware-desktop (3.0.5)'!")
     }));
-    run_step(&step("vagrant", &["plugin", "install", "vagrant-vmware-desktop"]), &mut |_| {}).await.unwrap();
+    run_step(&step("vagrant", &["plugin", "install", "vagrant-vmware-desktop"]), false, &mut |_| {}).await.unwrap();
     assert!(!is_kept(&key), "what the check read during the step is forgotten");
 }
 
@@ -42,7 +42,7 @@ async fn a_plan_streams_its_lines_says_its_notes_and_stops_at_its_first_failure(
     let mut noted = step("first", &["a"]);
     noted.note = Some(Note::QemuUpdatingHomebrewFirst);
     let mut lines = Vec::new();
-    let err = run_plan(&[noted, step("second", &[]), step("third", &[])], &mut as_lines(|l| lines.push(l))).await.unwrap_err();
+    let err = run_plan(&[noted, step("second", &[]), step("third", &[])], false, &mut as_lines(|l| lines.push(l))).await.unwrap_err();
     assert_eq!(lines, [said(Note::QemuUpdatingHomebrewFirst).as_str(), "out-1", "out-2", "$ second ", "broken"]);
     assert_eq!(err.to_string(), "`second` exited with exit status: 1");
 }
@@ -89,7 +89,16 @@ fn a_step_done_although_it_exited_non_zero_reads_as_the_launcher_said_it() {
     assert_eq!(done_said(Done::AlreadyInstalled, false), "Already installed and up to date: nothing to do.");
     assert_eq!(done_said(Done::RestartToFinish, true), "Removed. Restart Windows to finish.");
     assert_eq!(done_said(Done::RestartToFinish, false), "Installed. Restart Windows to finish.");
-    assert!(is_removal(&step("winget", &["uninstall", "-e"])) && !is_removal(&step("winget", &["install"])));
+}
+
+/// Regression (#129): a removal was told by its first argument being `uninstall`, so a vendor's
+/// uninstaller run through PowerShell, cancelled at its prompt, read as a cancelled installation.
+#[tokio::test]
+async fn a_cancelled_removal_spelled_otherwise_than_uninstall_reads_as_a_removal() {
+    let _tools = fake(FakeProcesses::model(|call| if call.program == "powershell" { Reply::fail(1223, "") } else { Reply::missing() }));
+    let removal = step("powershell", &["-NoProfile", "-Command", "Start-Process -Verb RunAs -Wait vendor-remove.exe"]);
+    let err = run_step(&removal, true, &mut |_| {}).await.unwrap_err();
+    assert!(err.to_string().starts_with("The removal was cancelled"), "{err}");
 }
 
 #[test]
@@ -127,7 +136,7 @@ async fn a_step_that_asks_something_says_it_before_it_runs() {
     let mut asking = step("second", &[]);
     asking.interactions.clone_from(&asks);
     let mut told = Vec::new();
-    run_plan(&[step("first", &[]), asking], &mut |p| told.push(p)).await.unwrap();
+    run_plan(&[step("first", &[]), asking], false, &mut |p| told.push(p)).await.unwrap();
     let line = |l: &str| Progress::Line { line: l.to_owned() };
     assert_eq!(told, [line("$ first "), line("out"), Progress::Asks { interactions: asks }, line("$ second ")]);
 
@@ -211,7 +220,7 @@ async fn an_install_homebrew_refuses_for_old_command_line_tools_says_to_update_t
     let refused = "Error: Your Command Line Tools are too outdated.\nUpdate them from Software Update in System Settings.\nYou should download the Command Line Tools for Xcode 27.0.";
     let _tools = fake(FakeProcesses::model(move |call| if call.program == "brew" { Reply::fail(1, refused) } else { Reply::missing() }));
     let mut lines = Vec::new();
-    let err = run_step(&step("brew", &["install", "hashicorp/tap/terraform"]), &mut |l| lines.push(l)).await.unwrap_err();
+    let err = run_step(&step("brew", &["install", "hashicorp/tap/terraform"]), false, &mut |l| lines.push(l)).await.unwrap_err();
     assert_eq!(err.to_string(), BREW_CLT_OUTDATED);
     assert!(lines.iter().any(|l| l.contains("too outdated")), "Homebrew's own lines stay in the log: {lines:?}");
 }

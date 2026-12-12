@@ -25,11 +25,13 @@ import { useToolInstallsOff } from "@/lib/use-managed";
 import { asksOf, type PendingInstall } from "@/features/machine/install-asks";
 import { useReopenAtSignIn } from "@/features/machine/setup-steps/use-reopen-at-sign-in";
 
-/** Starts each self-test's download in the background as soon as the machine can run it. */
-function usePrefetch(report: SystemReport | null) {
+/** Starts each self-test's download in the background as soon as the machine can run it, while
+ *  `on` (the guided setup's tests, on the current engine and the chosen hypervisor: "Add a
+ *  provider" tests the one it adds, and fetches for it itself). */
+function usePrefetch(report: SystemReport | null, on: boolean) {
   const prefetched = useRef({ docker: false, vm: false });
-  const dockerReady = isDockerReady(report);
-  const vmReady = hasHypervisor(report) && !!report?.vagrant.installed;
+  const dockerReady = on && isDockerReady(report);
+  const vmReady = on && hasHypervisor(report) && !!report?.vagrant.installed;
   useEffect(() => {
     if (dockerReady && !prefetched.current.docker) {
       prefetched.current.docker = true;
@@ -210,8 +212,8 @@ function useRestart() {
 }
 
 /** Install and test state for the setup steps. One per flow, passed to every step body. */
-export function useMachineSetup(report: SystemReport | null, onRefresh: () => unknown) {
-  usePrefetch(report);
+export function useMachineSetup(report: SystemReport | null, onRefresh: () => unknown, { prefetch = true }: { prefetch?: boolean } = {}) {
+  usePrefetch(report, prefetch);
   useReopenAtSignIn(report);
   const installs = useInstalls(report, onRefresh);
   const restart = useRestart();

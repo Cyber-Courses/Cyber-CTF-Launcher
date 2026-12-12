@@ -6,8 +6,6 @@
 
 #![cfg_attr(not(windows), allow(dead_code, reason = "off Windows only the UI's types and the tests use most of this"))]
 
-use std::sync::atomic::{AtomicU8, Ordering};
-
 pub use isothrum_machine::wsl::WslState;
 use isothrum_machine::wsl::{Marks, Wsl};
 use serde::Serialize;
@@ -158,16 +156,18 @@ fn reason(text: &str) -> Result<String> {
     Ok(if text.is_empty() { DEFAULT_REASON.to_string() } else { text.to_string() })
 }
 
-/// No restart asked for in this run of the app.
-const IDLE: u8 = 0;
-/// One being asked for right now.
-const ASKING: u8 = 1;
-/// Windows counts down to it.
-const SCHEDULED: u8 = 2;
-
 /// The restart of this run of the app: each window has its own WSL step (and the onboarding
-/// remounts it), but Windows restarts once and `RunOnce` is written once.
-static RESTART: AtomicU8 = AtomicU8::new(IDLE);
+/// remounts it), but Windows restarts once and `RunOnce` is written once. It holds when the last
+/// restart was scheduled; asks take turns on it, so a second one hears how the first went.
+pub(super) struct Restart(tokio::sync::Mutex<Option<std::time::Instant>>);
+
+impl Restart {
+    pub(super) const fn new() -> Self {
+        Self(tokio::sync::Mutex::const_new(None))
+    }
+}
+
+static RESTART: Restart = Restart::new();
 
 /// Opening the app once at the next sign-in (shared across the command's await: `Sync`).
 trait Reopen {
@@ -179,24 +179,32 @@ trait Reopen {
 /// How long Windows counts down to the restart.
 const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long past its countdown a scheduled restart still stands for the next ask: Windows takes a
+/// while to close the apps. Later, the app still running, it was called off (`shutdown /a`) and
+/// the next ask schedules it again.
+const RESTART_LAPSES: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Asks Windows to restart in a few seconds ([`isothrum_machine::setup::schedule_restart`]), once
-/// per run of the app: a second ask while it counts down (another window, a remounted step, or a
-/// restart Windows has scheduled already) is the same restart. `RunOnce` is removed again only if
-/// this call wrote it and the restart couldn't be scheduled.
-async fn schedule_restart(dirs: &AppDirs, state: &AtomicU8, reason: &str, reopen: &(dyn Reopen + Sync), feature: WindowsFeature) -> Result<()> {
-    if state.compare_exchange(IDLE, ASKING, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-        return Ok(());
-    }
-    let registered = reopen.register();
-    // WSL's own mark: Hyper-V's restart is no restart for WSL (its turned-on mark expires with
-    // this boot by itself).
+/// per countdown: a second ask while it counts down (another window, a remounted step, the other
+/// feature, or a restart Windows has scheduled already) is the same restart, once the first ask
+/// has it scheduled; an ask while the first is still asking waits for its outcome. A restart for
+/// WSL is marked as one even when it joins one asked for Hyper-V. `RunOnce` is removed again only
+/// if this call wrote it and the restart couldn't be scheduled.
+async fn schedule_restart(dirs: &AppDirs, restart: &Restart, reason: &str, reopen: &(dyn Reopen + Sync), feature: WindowsFeature) -> Result<()> {
+    let mut scheduled = restart.0.lock().await;
+    // WSL's own mark: Hyper-V's restart alone is no restart for WSL (its turned-on mark expires
+    // with this boot by itself), but one WSL asks for too is.
     let for_wsl = feature == WindowsFeature::Wsl;
     if for_wsl {
         mark(dirs, RESTART_MARK, sysinfo::System::boot_time());
     }
+    if scheduled.is_some_and(|at| at.elapsed() < RESTART_AFTER + RESTART_LAPSES) {
+        return Ok(());
+    }
+    let registered = reopen.register();
     match isothrum_machine::setup::schedule_restart(&crate::runtime::providers::machine(), RESTART_AFTER, reason).await {
         Ok(_) => {
-            state.store(SCHEDULED, Ordering::SeqCst);
+            *scheduled = Some(std::time::Instant::now());
             Ok(())
         }
         Err(e) => {
@@ -206,7 +214,7 @@ async fn schedule_restart(dirs: &AppDirs, state: &AtomicU8, reason: &str, reopen
             if for_wsl {
                 unmark(dirs, RESTART_MARK);
             }
-            state.store(IDLE, Ordering::SeqCst);
+            *scheduled = None;
             Err(Error::Invalid(e.to_string()))
         }
     }
