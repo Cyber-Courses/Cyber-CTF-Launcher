@@ -373,7 +373,8 @@ fn status_text(lab: &LabState) -> String {
 async fn remove(ctx: &Context, out: &mut Output<'_>, id: &str) -> Answer {
     crate::runtime::validate_id(id)?;
     ctx.confirm(out, &format!("Remove lab {id} and everything the app keeps for it"))?;
-    to_json(&remove_checked(&ctx.dirs, id).await?)
+    let held = crate::run_service::LocalRunService::of(&ctx.dirs)?.claim(id)?;
+    to_json(&remove_checked(&ctx.dirs, id, held).await?)
 }
 
 /// Lab `id`'s run's operations, as the runner service journals them, and with `follow` those

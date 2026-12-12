@@ -58,7 +58,9 @@ pub async fn lab_installed(app: AppHandle, id: String) -> Result<bool> {
 /// runs on it (see [`labs::remove`]). What couldn't be deleted is in the answer.
 #[tauri::command]
 pub async fn lab_remove(app: AppHandle, id: String) -> Result<labs::remove::Removal> {
-    labs::remove::remove_checked(&AppDirs::from(&app), &id).await
+    let dirs = AppDirs::from(&app);
+    let held = crate::run_service::LocalRunService::of(&dirs)?.claim(&id)?;
+    labs::remove::remove_checked(&dirs, &id, held).await
 }
 
 /// The labs with any operation in flight, in this process or the runner service: what an update

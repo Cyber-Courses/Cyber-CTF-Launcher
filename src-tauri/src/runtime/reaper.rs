@@ -23,24 +23,23 @@ use crate::platform::AppDirs;
 pub type Report = dyn Fn(&str, &str) + Send + Sync;
 
 /// Destroys every cloud lab the runner records as past its auto-stop (see the module).
-pub async fn reap_expired_labs(dirs: &AppDirs, report: &Report) {
-    reap_runner_clouds(dirs, report).await;
+pub async fn reap_expired_labs(dirs: &AppDirs, report: &Report, busy: &(dyn Fn(&str) -> bool + Sync)) {
+    reap_runner_clouds(dirs, report, busy).await;
 }
 
 /// Destroys the cloud labs (cloud-vm, cloud-docker, cloud-services) the runner records as past
 /// their auto-stop, with the account each was created on. The runner keeps their state and expiry;
 /// this ends what they cost. A failure is logged, kept for the lab's page and notified once; a
 /// lab destroyed (or no longer expired) has its record cleared.
-async fn reap_runner_clouds(dirs: &AppDirs, report: &Report) {
+async fn reap_runner_clouds(dirs: &AppDirs, report: &Report, busy: &(dyn Fn(&str) -> bool + Sync)) {
     let Ok(home) = super::paths::runner_home(dirs) else { return };
     let Ok(labs) = super::paths::labs_root(dirs) else { return };
     // A connection that can't be read (the keychain refused, an account removed) is the lab's
     // failure, kept and notified: silent, auto-stop would look as if it never ran.
     let account = |host: &str| server::connection(dirs, host).map(|c| c.tf_env);
-    // A lab an operation of this process acts on (a Stop, an install) is left for a later sweep;
-    // the runner service refuses the destroy itself while another process's runs on the run.
-    let service = crate::run_service::LocalRunService::of(dirs).ok();
-    let busy = |id: &str| service.as_ref().is_some_and(|s| s.is_busy(id));
+    // A lab an operation of this process acts on (a Stop, an install: `busy`, the app shell's run
+    // service) is left for a later sweep; the runner service refuses the destroy itself while
+    // another process's runs on the run.
     let swept = match sweep(&home, &labs, account, busy).await {
         Ok(swept) => swept,
         Err(e) => {

@@ -164,7 +164,7 @@ async fn tear_down(deps: &Deps, lab_id: &str, runtime: Runtime) -> Result<()> {
     }
     // Boxed: the stop's future is large, and the operation around it adds to it.
     let stop = |log: crate::run_service::local::Log| {
-        Box::pin(labs::stop_lab_retiring_colocation(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
+        Box::pin(crate::account::colocation::stop_retiring(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
     };
     // Told as an operation of the lab, so its page shows it stopping.
     let service = deps.service()?;

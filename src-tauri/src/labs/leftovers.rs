@@ -27,19 +27,19 @@ const ASIDE: [&str; 3] = [".removing", ".staging", ".old"];
 
 /// Deletes every leftover under the app's data folder (see the module), but those of a lab an
 /// operation acts on: its install is filling the staging copy, its removal deleting the other.
+/// Each is claimed with `claim` (the app shell's run service) while it is deleted.
 /// Returns how many went.
 ///
 /// # Errors
 ///
 /// No data folder.
-pub(crate) async fn collect(dirs: &AppDirs) -> Result<usize> {
+pub(crate) async fn collect<H>(dirs: &AppDirs, claim: impl Fn(&str) -> Result<H>) -> Result<usize> {
     let base = dirs.data()?.to_path_buf();
-    let service = crate::run_service::LocalRunService::of(dirs)?;
     let found = blocking(move || Ok(leftovers(&base))).await?;
     let mut gone = 0;
     for (id, path) in found {
         // Held while it is deleted: a start or an install asked meanwhile is refused, not raced.
-        let Ok(_held) = service.claim(&id) else {
+        let Ok(_held) = claim(&id) else {
             log::debug!("leftovers: {} is left for a later pass (an operation acts on {id})", path.display());
             continue;
         };

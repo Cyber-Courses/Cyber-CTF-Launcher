@@ -385,7 +385,9 @@ fn spawn_reaper(app: AppHandle) {
         async move {
             let dirs = platform::AppDirs::from(&app);
             let report = move |title: &str, body: &str| notify(&app, title, body);
-            Box::pin(runtime::reap_expired_labs(&dirs, &report)).await;
+            let service = crate::run_service::LocalRunService::of(&dirs).ok();
+            let busy = |id: &str| service.as_ref().is_some_and(|s| s.is_busy(id));
+            Box::pin(runtime::reap_expired_labs(&dirs, &report, &busy)).await;
         }
     }));
 }
@@ -396,7 +398,11 @@ fn spawn_leftovers(dirs: platform::AppDirs) {
     tauri::async_runtime::spawn(platform::sync::every_pass(REAP_EVERY, move || {
         let dirs = dirs.clone();
         async move {
-            if let Err(e) = crate::labs::leftovers::collect(&dirs).await {
+            let pass = async {
+                let service = crate::run_service::LocalRunService::of(&dirs)?;
+                crate::labs::leftovers::collect(&dirs, |id: &str| service.claim(id)).await
+            };
+            if let Err(e) = pass.await {
                 log::warn!("leftovers: the pass couldn't run: {e}");
             }
         }

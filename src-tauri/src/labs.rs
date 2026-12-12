@@ -332,23 +332,6 @@ pub(crate) async fn start(dirs: &AppDirs, github: &GitHub, launch: Launch, to: r
     Ok(dir)
 }
 
-/// Stops lab `id` wherever it runs ([`runtime::stop_lab`]), first ending what the runner service
-/// still runs on it, if any (`end_operations`, handed in by the app shell), and the website's
-/// co-location check of it.
-pub(crate) async fn stop_lab_retiring_colocation(
-    dirs: &AppDirs,
-    id: &str,
-    runtime: Runtime,
-    end_operations: impl Future<Output = ()>,
-    log: impl FnMut(String),
-) -> Result<()> {
-    let end_first = async {
-        end_operations.await;
-        crate::account::colocation::retire(id);
-    };
-    runtime::stop_lab(dirs, id, runtime, end_first, log).await
-}
-
 /// The backend's operation starting a lab for the signed-in player: what to download and run,
 /// and the launch's values (the evidence claim, the player's flags).
 const START_LAB: &str = "mutation ($id: ID!) { startLab(labId: $id) { labId runtime repository commit env { name value } } }";

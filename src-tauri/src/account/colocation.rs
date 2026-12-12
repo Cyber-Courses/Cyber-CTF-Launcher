@@ -211,5 +211,22 @@ pub fn retire(lab: &str) {
     }
 }
 
+/// Stops lab `id` wherever it runs ([`crate::runtime::stop_lab`]), first ending what the runner service
+/// still runs on it, if any (`end_operations`, handed in by the app shell), and the website's
+/// co-location check of it.
+pub(crate) async fn stop_retiring(
+    dirs: &crate::platform::AppDirs,
+    id: &str,
+    runtime: crate::runtime::Runtime,
+    end_operations: impl Future<Output = ()>,
+    log: impl FnMut(String),
+) -> Result<()> {
+    let end_first = async {
+        end_operations.await;
+        retire(id);
+    };
+    crate::runtime::stop_lab(dirs, id, runtime, end_first, log).await
+}
+
 #[cfg(test)]
 mod tests;
