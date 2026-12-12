@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
 import { StatusDot } from "@/components/ui/status-pill";
 import { SELFTEST_STEPS, serverSelftest, type SelfTestEvent, type ServerHost } from "@/lib/tauri";
 import { cn } from "@/lib/class-names";
@@ -11,6 +10,7 @@ import { useNow } from "@/lib/use-now";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { describeError } from "@/lib/errors";
 import { saveVmTest } from "@/features/servers/vm-tests";
+import { StepMark, type StepState } from "@/features/labs/deploy-step-parts";
 import { stepAfter, statesOf, stepTime, type Stamped, type StepStates } from "@/features/servers/self-test-steps";
 
 /** One step the test runs, with its label; `uploads` when it uploads the VM's image (it then
@@ -200,7 +200,7 @@ function StepList({ plan, states, now }: { plan: PlanStep[]; states: StepStates;
         const time = stepTime(s, now);
         return (
           <div key={p.step} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-3 px-4 py-1.5 text-[0.8125rem]">
-            <StepMark state={st} />
+            <StepMark state={markOf(st)} className="mt-px" />
             <div className="min-w-0">
               <p className={cn(st === "idle" || st === "skip" ? "text-faint" : "text-foreground")}>{t(p.label)}</p>
               {p.uploads && st === "running" && (
@@ -218,26 +218,7 @@ function StepList({ plan, states, now }: { plan: PlanStep[]; states: StepStates;
   );
 }
 
-/** The step's circle: filled with a check when done, a pulsing ring while it runs. */
-function StepMark({ state }: { state: string }) {
-  const base = "mt-px grid size-[1.1rem] place-items-center rounded-full";
-  if (state === "ok")
-    return (
-      <span className={cn(base, "bg-success text-background")}>
-        <Check className="size-2.5" strokeWidth={3.5} />
-      </span>
-    );
-  if (state === "fail")
-    return (
-      <span className={cn(base, "bg-destructive text-background")}>
-        <X className="size-2.5" strokeWidth={3.5} />
-      </span>
-    );
-  if (state === "running")
-    return (
-      <span className={cn(base, "shadow-[inset_0_0_0_0.1rem_var(--warning)]")}>
-        <StatusDot tone="warn" pulse />
-      </span>
-    );
-  return <span className={cn(base, "shadow-[inset_0_0_0_0.1rem_var(--input)]", state === "skip" && "opacity-50")} />;
+/** A test step's state as its mark shows it (`StepMark`, a deploy step's). */
+function markOf(state: string): StepState | "skip" {
+  return state === "ok" || state === "fail" || state === "running" || state === "skip" ? state : "pending";
 }
