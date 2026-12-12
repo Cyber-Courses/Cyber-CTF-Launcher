@@ -1074,6 +1074,12 @@ export async function stopLeftover(b, r) {
  * `answerOf`: what a panel read, as it read it (its arguments are the page's own).
  */
 export async function recordAnswers(b, cmd) {
+  // A page mid-load (Next's dev server reloads it on a route's first compile) has no Tauri
+  // internals yet: wait for them, or the hook would throw (2026-12-12, the cleanup spec).
+  await b.waitUntil(() => b.execute(() => typeof window.__TAURI_INTERNALS__?.invoke === "function"), {
+    timeout: 30000,
+    timeoutMsg: "the page never had Tauri's internals to record answers from",
+  });
   await b.execute((c) => {
     const internals = window.__TAURI_INTERNALS__;
     internals.__recorded = { ...internals.__recorded, [c]: true };
