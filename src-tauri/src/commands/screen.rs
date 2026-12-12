@@ -24,11 +24,12 @@ pub async fn screen_window(app: AppHandle, id: String, runtime: Runtime, machine
 pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection> {
     Box::pin(async move {
         let label = window.label().to_owned();
-        let which = screen::which(&label)?;
+        let screens = screen::of(&window);
+        let which = screens.which(&label)?;
         let dirs = AppDirs::from(window.app_handle());
         let dir = paths::lab_dir(&dirs, &which.id)?;
         if let Some(desktop) = box_desktop(&dirs, &dir, &which).await? {
-            return screen::connect(&label, Reached::through(desktop), None);
+            return screens.connect(&label, Reached::through(desktop), None);
         }
         let located = host::locate(&dirs, &dir, &which.id, which.runtime).await?.ok_or_else(|| Error::Invalid("this lab doesn't run anywhere".into()))?;
         let trust = match (located.run.site(), &located.conn) {
@@ -44,7 +45,7 @@ pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection>
             reached.hold(watch_tunnel(window.app_handle().clone(), label.clone(), tunnel));
         }
         let client = (reached.protocol == Protocol::Rdp).then(client).flatten();
-        screen::connect(&label, reached, client.as_ref())
+        screens.connect(&label, reached, client.as_ref())
     })
     .await
 }
@@ -151,13 +152,13 @@ impl Drop for EndsOnDrop {
 pub fn screen_open_rdp(window: WebviewWindow, clipboard: bool) -> Result<()> {
     let client = client().ok_or_else(|| Error::Invalid(missing_client(isothrum_runner::this_host()).into()))?;
     let dirs = AppDirs::from(window.app_handle());
-    screen::open_rdp(window.label(), &client, &dirs.data()?.join("screen"), clipboard)
+    screen::of(&window).open_rdp(window.label(), &client, &dirs.data()?.join("screen"), clipboard)
 }
 
 /// This window's Remote Desktop password, for the learner to paste in the client.
 #[tauri::command]
 pub fn screen_password(window: WebviewWindow) -> Result<String> {
-    screen::password(window.label())
+    screen::of(&window).password(window.label())
 }
 
 /// How the player signs in to this window's machine where its screen asks (the screen locker,
@@ -165,7 +166,7 @@ pub fn screen_password(window: WebviewWindow) -> Result<String> {
 /// password the launcher keeps for it. None for any other machine.
 #[tauri::command]
 pub fn screen_sign_in(window: WebviewWindow) -> Result<Option<crate::runtime::attack_box::SignIn>> {
-    let which = screen::which(window.label())?;
+    let which = screen::of(&window).which(window.label())?;
     let dir = paths::lab_dir(&AppDirs::from(window.app_handle()), &which.id)?;
     crate::runtime::attack_box::sign_in(&dir, Some(&which.machine))
 }
@@ -235,7 +236,7 @@ mod tests {
             async move {
                 window::open_screen(app, which, "Sign in").await.unwrap();
                 let got = screen_sign_in(app.get_webview_window(&label).unwrap());
-                crate::screen::close(&label);
+                crate::screen::of(app).close(&label);
                 got
             }
         };
@@ -263,6 +264,6 @@ mod tests {
         let tools = crate::runtime::providers::testing::no_tools();
         assert!(screen_connect(w).await.is_err());
         assert!(tools.lines().is_empty(), "nothing ran");
-        crate::screen::close("screen-gone:web");
+        crate::screen::of(t.handle()).close("screen-gone:web");
     }
 }

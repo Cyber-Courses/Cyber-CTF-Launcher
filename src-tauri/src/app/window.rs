@@ -99,13 +99,14 @@ pub fn builder<'a>(app: &'a AppHandle, label: &str, url: impl Into<String>) -> t
     from_config(app, &window_config(label, url.into(), opening_theme(app)))
 }
 
-/// The window `config` describes, its page responses through [`crate::screen::page_csp`]: every
+/// The window `config` describes, its page responses through [`crate::screen::Screens::page_csp`]: every
 /// window's, the main one's first, since on Linux the first window's handler serves them all.
 pub fn from_config<'a>(app: &'a AppHandle, config: &WindowConfig) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
-    Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(|request, response| {
+    let screens = crate::screen::of(app);
+    Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(move |request, response| {
         let uri = request.uri();
         let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok());
-        if let Some(value) = csp.and_then(|c| crate::screen::page_csp(uri.path(), uri.query(), c)).and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
+        if let Some(value) = csp.and_then(|c| screens.page_csp(uri.path(), uri.query(), c)).and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
             response.headers_mut().insert("Content-Security-Policy", value);
         }
     }))
@@ -210,8 +211,9 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
         return Ok(());
     }
     let machine = which.machine.clone();
+    let screens = crate::screen::of(app);
     // Asked twice at once (a double click): the first open owns the window and its session.
-    if crate::screen::start(&label, which).await?.is_none() {
+    if screens.start(&label, which).await?.is_none() {
         focus_existing(app, &label);
         return Ok(());
     }
@@ -228,13 +230,13 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
     let window = match built.and_then(tauri::WebviewWindowBuilder::build) {
         Ok(w) => w,
         Err(e) => {
-            crate::screen::close(&label);
+            screens.close(&label);
             return Err(fail(e));
         }
     };
     window.on_window_event(move |e| {
         if matches!(e, tauri::WindowEvent::Destroyed) {
-            crate::screen::close(&label);
+            screens.close(&label);
         }
     });
     Ok(())
@@ -297,12 +299,12 @@ mod tests {
         open_screen(t.handle(), which("dc01"), "GOAD").await.unwrap();
         let w = t.handle().get_webview_window("screen-winlab:dc01").expect("the screen window");
         assert!(w.url().unwrap().as_str().ends_with("screen?id=winlab&runtime=VM&machine=dc01"), "{}", w.url().unwrap());
-        assert!(crate::screen::has_session("screen-winlab:dc01"), "its bridge is bound");
+        assert!(crate::screen::of(t.handle()).has_session("screen-winlab:dc01"), "its bridge is bound");
         open_screen(t.handle(), which("dc01"), "GOAD").await.unwrap();
         assert_eq!(t.handle().webview_windows().len(), 1);
         w.destroy().unwrap();
-        crate::screen::close("screen-winlab:dc01");
-        assert!(!crate::screen::has_session("screen-winlab:dc01"));
+        crate::screen::of(t.handle()).close("screen-winlab:dc01");
+        assert!(!crate::screen::of(t.handle()).has_session("screen-winlab:dc01"));
     }
 
     #[test]

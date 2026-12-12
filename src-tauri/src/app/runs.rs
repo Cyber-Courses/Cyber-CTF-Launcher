@@ -45,13 +45,14 @@ pub(crate) async fn run(app: &AppHandle, request: Request) -> Result<()> {
 }
 
 /// Connects the app's run service to the webview (every event, as [`RUN_EVENT`]) and to the
-/// screens ([`crate::screen::on_run_event`]), and picks up the operations an earlier run of the
+/// screens ([`crate::screen::Screens::on_run_event`]), and picks up the operations an earlier run of the
 /// app left running.
 pub(crate) fn start(app: &AppHandle) {
     let service = of(app);
     let to = app.clone();
     service.events().listen(Box::new(move |e| crate::app::events::emit(&to, RUN_EVENT, e.clone())));
-    service.events().listen(Box::new(crate::screen::on_run_event));
+    let screens = crate::screen::of(app);
+    service.events().listen(Box::new(move |e| screens.on_run_event(e)));
     // What another process asks of the runner service (an earlier run of the app, the command
     // line), told as it happens; followed again whenever the service's stream ends.
     let following = Arc::clone(&service);
