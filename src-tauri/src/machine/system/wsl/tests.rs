@@ -7,7 +7,7 @@ fn a_wsl_check_is_logged_at_info_only_when_its_outcome_changes() {
     assert!(log_if_changed(&a));
 }
 
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::*;
 use isothrum_runner::fake::{FakeProcesses, Reply};
@@ -149,7 +149,7 @@ fn shutdown(reply: Reply) -> Faked {
 async fn a_restart_is_scheduled_once_whoever_asks() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
-    let (state, reopen) = (AtomicU8::new(IDLE), FakeReopen::default());
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
     schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
     assert!(reopen.written());
@@ -169,12 +169,55 @@ async fn a_restart_is_scheduled_once_whoever_asks() {
 async fn a_restart_for_hyper_v_leaves_wsls_restart_mark_alone() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
-    let (state, reopen) = (AtomicU8::new(IDLE), FakeReopen::default());
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
     schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Hyperv).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
     assert!(reopen.written());
     // WSL never reads it as a restart made for it.
     assert_eq!(marked_boot(&t.dirs(), RESTART_MARK), None);
+}
+
+/// Regression (#129): the latch never reset, so a restart called off (`shutdown /a`) left every
+/// later "Restart computer" answering Ok and doing nothing until the app restarted.
+#[tokio::test]
+async fn a_restart_called_off_is_scheduled_again_once_its_countdown_has_lapsed() {
+    let t = TestApp::new();
+    let tools = shutdown(Reply::ok(""));
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
+    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    // The app still runs well past the countdown: the restart was called off.
+    let past = RESTART_AFTER + RESTART_LAPSES + std::time::Duration::from_secs(1);
+    *state.0.lock().await = std::time::Instant::now().checked_sub(past);
+    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    assert_eq!(tools.lines(), [SHUTDOWN, SHUTDOWN]);
+}
+
+/// Regression (#129): a restart scheduled for Hyper-V made WSL's ask return before WSL's mark was
+/// written, so the next boot's check didn't read it as restarted for WSL.
+#[tokio::test]
+async fn wsl_asking_during_hyper_vs_restart_is_marked_as_restarted_for() {
+    let t = TestApp::new();
+    let tools = shutdown(Reply::ok(""));
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
+    schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Hyperv).await.unwrap();
+    schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Wsl).await.unwrap();
+    assert_eq!(tools.lines().len(), 1, "the same restart");
+    assert!(marked_boot(&t.dirs(), RESTART_MARK).is_some());
+}
+
+/// Regression (#129): a second ask while the first was still asking answered Ok, even when the
+/// first's `shutdown` then failed: it waits for that outcome, then asks again itself.
+#[tokio::test]
+async fn an_ask_while_the_first_is_asking_hears_whether_it_failed() {
+    let t = TestApp::new();
+    // The first's `shutdown` still runs when the second asks.
+    let tools = shutdown(Reply::fail(1, "Access is denied.(5)").after(std::time::Duration::from_millis(200)));
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
+    let dirs = t.dirs();
+    let (first, second) =
+        tokio::join!(schedule_restart(&dirs, &state, "x", &reopen, WindowsFeature::Wsl), schedule_restart(&dirs, &state, "x", &reopen, WindowsFeature::Wsl));
+    assert!(first.is_err() && second.is_err(), "{first:?} {second:?}");
+    assert_eq!(tools.lines().len(), 2);
 }
 
 #[test]
@@ -183,7 +226,7 @@ fn the_restart_can_run_as_a_tauri_command() {
     // only Windows awaits it from the command.
     fn send<T: Send>(_: &T) {}
     let t = TestApp::new();
-    let (state, reopen) = (AtomicU8::new(IDLE), FakeReopen::default());
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
     send(&schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Wsl));
     send(&machine_restart(t.dirs(), String::new(), WindowsFeature::Wsl));
 }
@@ -192,10 +235,10 @@ fn the_restart_can_run_as_a_tauri_command() {
 async fn a_restart_already_scheduled_by_windows_counts_as_this_one() {
     let t = TestApp::new();
     let _tools = shutdown(Reply::fail(1, "A system shutdown has already been scheduled.(1190)"));
-    let (state, reopen) = (AtomicU8::new(IDLE), FakeReopen::default());
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
     schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert!(reopen.written(), "the app still reopens after that restart");
-    assert_eq!(state.load(Ordering::SeqCst), SCHEDULED);
+    assert!(state.0.lock().await.is_some(), "scheduled");
     assert!(marked_boot(&t.dirs(), RESTART_MARK).is_some());
 }
 
@@ -203,7 +246,7 @@ async fn a_restart_already_scheduled_by_windows_counts_as_this_one() {
 async fn a_failed_restart_takes_back_what_it_wrote_and_can_be_tried_again() {
     let t = TestApp::new();
     let tools = shutdown(Reply::fail(1, "Access is denied.(5)"));
-    let (state, reopen) = (AtomicU8::new(IDLE), FakeReopen::default());
+    let (state, reopen) = (Restart::new(), FakeReopen::default());
     let err = schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap_err();
     assert!(err.to_string().contains("Access is denied"), "{err}");
     assert!(!reopen.written(), "RunOnce removed");
@@ -229,10 +272,10 @@ async fn a_failed_restart_leaves_a_runonce_it_didnt_write() {
     }
     let t = TestApp::new();
     let _tools = shutdown(Reply::fail(1, "Access is denied.(5)"));
-    assert!(schedule_restart(&t.dirs(), &AtomicU8::new(IDLE), "x", &Untouchable, WindowsFeature::Wsl).await.is_err());
+    assert!(schedule_restart(&t.dirs(), &Restart::new(), "x", &Untouchable, WindowsFeature::Wsl).await.is_err());
     let refused = FakeReopen { refuses: true, ..FakeReopen::default() };
     let _tools = shutdown(Reply::ok(""));
-    schedule_restart(&t.dirs(), &AtomicU8::new(IDLE), "x", &refused, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart(&t.dirs(), &Restart::new(), "x", &refused, WindowsFeature::Wsl).await.unwrap();
     assert!(!refused.written());
 }
 
@@ -261,7 +304,7 @@ async fn the_restart_command_runs_shutdown_with_the_note() {
     machine_restart(t.dirs(), "Cyber CTF: finishing WSL 2".into(), WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
     // The process-wide state: later asks in this test process are the same restart.
-    RESTART.store(IDLE, Ordering::SeqCst);
+    *RESTART.0.lock().await = None;
 }
 
 #[cfg(windows)]

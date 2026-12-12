@@ -22,6 +22,20 @@ async function addPick(user: ReturnType<typeof userEvent.setup>, name: string) {
   await flush();
 }
 
+/** A Debian machine with Vagrant and VirtualBox's package missing: "Add a provider" open, the
+ *  VirtualBox install started from it (and held running by the test's `install_dependency`). */
+async function installingVirtualbox(user: ReturnType<typeof userEvent.setup>) {
+  const vbox = hv({ provider: "virtualbox", hypervisor: false, available: false });
+  const report = withNeeds({ ...freshDebian(), vagrant: { installed: true, version: "2.4.9" }, vmProviders: [vbox] });
+  const { rerender } = render(<MachineSetup report={report} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+  await flush();
+  await addPick(user, "VirtualBox");
+  await user.click(button(/install virtualbox/i));
+  await agreeToInstall(user);
+  await flush();
+  return { vbox, report, rerender };
+}
+
 const enabled = () => screen.queryAllByRole("button").filter((b) => !b.hasAttribute("disabled"));
 const text = (b: HTMLElement = document.body) => b.textContent.trim();
 /** The path chooser's button on the row named `path` (Set up, or Review once the path is done). */
@@ -254,19 +268,39 @@ describe("MachineSetup window", () => {
   it("a hypervisor whose install is still running can't go on to its test, even once the check sees it", async () => {
     // The install never ends here: its package is in, its setup still asks for the password.
     installTauri({ install_dependency: () => new Promise(() => {}) });
-    const user = userEvent.setup();
-    const vbox = hv({ provider: "virtualbox", hypervisor: false, available: false });
-    const before = withNeeds({ ...freshDebian(), vagrant: { installed: true, version: "2.4.9" }, vmProviders: [vbox] });
-    const { rerender } = render(<MachineSetup report={before} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
-    await flush();
-    await addPick(user, "VirtualBox");
-    await user.click(button(/install virtualbox/i));
-    await agreeToInstall(user);
-    await flush();
+    const { vbox, report: before, rerender } = await installingVirtualbox(userEvent.setup());
     const seen = withNeeds({ ...before, vmProviders: [{ ...vbox, hypervisor: true, available: true }] });
     rerender(<MachineSetup report={seen} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
     await flush();
     expect(button(/^continue$/i)).toHaveProperty("disabled", true);
+  });
+
+  it('keeps an install running in "Add a provider" when a Fix swaps the window to the guided steps', async () => {
+    // Regression (#129): each view had its own setup flow, so a Fix arriving mid-install dropped
+    // its log, its "Installing…" and the hold on the steps, and a second install could start.
+    const calls = installTauri({ install_dependency: () => new Promise(() => {}) });
+    const { report, rerender } = await installingVirtualbox(userEvent.setup());
+    rerender(<MachineSetup report={report} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "vagrant", nonce: 2 }} />);
+    await flush();
+    expect(button(/back$/i)).toHaveProperty("disabled", true);
+    expect(calls.filter((c) => c.cmd === "install_dependency")).toHaveLength(1);
+  });
+
+  it('prefetches the container test\'s image on the engine "Add a provider" adds, not the current one', async () => {
+    // Regression (#129): the window's prefetch pulled on the current engine, then the test pulled
+    // again on the one added.
+    const calls = installTauri();
+    const user = userEvent.setup();
+    const before = { ...readyReport(), dockerEngines: [{ engine: "docker-desktop", context: "desktop-linux", running: true, current: true }] } as SystemReport;
+    const { rerender } = render(<MachineSetup report={before} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+    await flush();
+    await addPick(user, "OrbStack");
+    const prefetched = () => calls.filter((c) => c.cmd === "machine_selftest_prefetch").map((c) => c.args);
+    expect(prefetched()).toEqual([]);
+    const after = { ...before, dockerEngines: [...before.dockerEngines, { engine: "orbstack" as const, context: "orbstack", running: true, current: false }] };
+    rerender(<MachineSetup report={after} onRefresh={vi.fn()} onClose={vi.fn()} startAt={{ step: "add", nonce: 1 }} />);
+    await flush();
+    expect(prefetched()).toEqual([{ kind: "docker", provider: null, context: "orbstack" }]);
   });
 
   for (const [name, report] of MACHINES) {

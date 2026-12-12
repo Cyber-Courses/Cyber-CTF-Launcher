@@ -911,6 +911,21 @@ describe("MachineScreen", () => {
     for (const name of ["OrbStack", "Colima", "VirtualBox", "VMware", "UTM", "Not on this machine", "Use a server"]) expect(providers).not.toContain(name);
   });
 
+  it("follows a test recorded elsewhere", async () => {
+    // Regression (#129): the page read the last tests once, so a Fix whose test passed in the
+    // setup window left the page on the failed one until the tab was opened again.
+    installTauri();
+    setLastTest("vm", "fail");
+    render(<MachineScreen report={readyReport()} onRefresh={vi.fn()} onNavigate={vi.fn()} />);
+    await flush(50);
+    expect(text()).toContain("last test failed just now");
+    act(() => {
+      setLastTest("vm", "ok");
+    });
+    await flush();
+    expect(text()).not.toContain("last test failed");
+  });
+
   it("shows the last saved test results", async () => {
     setLastTest("vm", "fail");
     installTauri();

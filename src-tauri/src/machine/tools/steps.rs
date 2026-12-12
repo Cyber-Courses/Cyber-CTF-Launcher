@@ -80,14 +80,14 @@ pub fn asks_said(interaction: &Interaction) -> String {
 
 /// Runs `plan`'s steps in order, each announced as `$ program args` (redacted) unless it says what
 /// it is ([`said`]), and, first, what it asks of the player when it asks something
-/// ([`Progress::Asks`]).
-pub async fn run_plan(plan: &[Step], on: &mut impl FnMut(Progress)) -> Result<()> {
+/// ([`Progress::Asks`]). `removal` says the plan removes its tool, for the words of its outcome.
+pub async fn run_plan(plan: &[Step], removal: bool, on: &mut impl FnMut(Progress)) -> Result<()> {
     for step in plan {
         if !step.interactions.is_empty() {
             on(Progress::Asks { interactions: step.interactions.clone() });
         }
         on(Progress::Line { line: step_said(step) });
-        run_step(step, &mut |line| on(Progress::Line { line })).await?;
+        run_step(step, removal, &mut |line| on(Progress::Line { line })).await?;
     }
     Ok(())
 }
@@ -105,7 +105,9 @@ pub(crate) fn step_said(step: &Step) -> String {
 /// Vagrant's plugins) are forgotten before and after it, so the next machine check asks them
 /// again: a check while the step ran (the Machine page checks whenever it is shown) would
 /// otherwise keep what it read then, the plugin not installed yet, for minutes after the install.
-pub async fn run_step(step: &Step, on_line: &mut impl FnMut(String)) -> Result<()> {
+/// `removal` says the step removes its tool (its caller knows; the step's spelling doesn't), for
+/// the words of its outcome: a cancelled removal never reads as a cancelled installation.
+pub async fn run_step(step: &Step, removal: bool, on_line: &mut impl FnMut(String)) -> Result<()> {
     crate::platform::remembered::forget_all();
     let cx = crate::runtime::providers::machine_setup().await;
     // Its lines come through a channel: the step's future stays `Send` whatever `on_line` is.
@@ -128,16 +130,10 @@ pub async fn run_step(step: &Step, on_line: &mut impl FnMut(String)) -> Result<(
     };
     let (ran, clt_too_old) = tokio::join!(run, shown);
     crate::platform::remembered::forget_all();
-    let removal = is_removal(step);
     if let Some(done) = ran.map_err(|failed| if clt_too_old { Error::Invalid(BREW_CLT_OUTDATED.into()) } else { step_failed(failed, removal) })? {
         on_line(done_said(done, removal).into());
     }
     Ok(())
-}
-
-/// Whether `step` removes its tool (`winget uninstall …`), for the words of its outcome.
-fn is_removal(step: &Step) -> bool {
-    step.args.first().is_some_and(|a| a == "uninstall")
 }
 
 /// What a step is, in the player's words, said before it instead of its command line.
