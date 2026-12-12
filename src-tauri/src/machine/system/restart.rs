@@ -19,18 +19,11 @@ pub(super) fn reason(text: &str) -> Result<String> {
     Ok(if text.is_empty() { DEFAULT_REASON.to_string() } else { text.to_string() })
 }
 
-/// The restart of this run of the app: each window has its own WSL step (and the onboarding
-/// remounts it), but Windows restarts once and `RunOnce` is written once. It holds when the last
+/// The restart of this run of the app, in its state: each window has its own WSL step (and the
+/// onboarding remounts it), but Windows restarts once and `RunOnce` is written once. It holds when the last
 /// restart was scheduled; asks take turns on it, so a second one hears how the first went.
-pub(super) struct Restart(pub(super) tokio::sync::Mutex<Option<std::time::Instant>>);
-
-impl Restart {
-    pub(super) const fn new() -> Self {
-        Self(tokio::sync::Mutex::const_new(None))
-    }
-}
-
-pub(super) static RESTART: Restart = Restart::new();
+#[derive(Default)]
+pub(crate) struct Restart(pub(super) tokio::sync::Mutex<Option<std::time::Instant>>);
 
 /// Opening the app once at the next sign-in (shared across the command's await: `Sync`).
 pub(super) trait Reopen {
@@ -84,9 +77,10 @@ pub(super) async fn schedule_restart(dirs: &AppDirs, restart: &Restart, reason: 
 }
 
 /// Restarts Windows in a few seconds (`shutdown /r`), to finish turning WSL 2 (or Hyper-V) on. Before that,
-/// asks Windows to open Cyber CTF once when the player signs back in (`RunOnce`). Windows only.
+/// asks Windows to open Cyber CTF once when the player signs back in (`RunOnce`). Once per
+/// countdown of the app's `restart`. Windows only.
 #[cfg_attr(not(windows), allow(clippy::unused_async, reason = "it awaits the restart on Windows"))]
-pub async fn machine_restart(dirs: AppDirs, reason: String, feature: WindowsFeature) -> Result<()> {
+pub async fn machine_restart(dirs: AppDirs, restart: &Restart, reason: String, feature: WindowsFeature) -> Result<()> {
     let reason = self::reason(&reason)?;
     #[cfg(windows)]
     {
@@ -94,11 +88,11 @@ pub async fn machine_restart(dirs: AppDirs, reason: String, feature: WindowsFeat
         // test's own, or missing (`runtime::providers::machine`).
         let machines = crate::platform::exec::tools_in_use().are_the_machines();
         let reopen = windows::UserRunOnce(if machines { windows::reopen_command() } else { None });
-        schedule_restart(&dirs, &RESTART, &reason, &reopen, feature).await
+        schedule_restart(&dirs, restart, &reason, &reopen, feature).await
     }
     #[cfg(not(windows))]
     {
-        let _ = (dirs, reason, feature);
+        let _ = (dirs, restart, reason, feature);
         Err(Error::Invalid("Restarting from Cyber CTF is only available on Windows.".into()))
     }
 }

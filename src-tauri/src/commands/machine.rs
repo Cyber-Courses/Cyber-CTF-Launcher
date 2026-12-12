@@ -46,7 +46,7 @@ pub async fn machine_open_setup(app: AppHandle, step: Option<String>, provider: 
 /// Restarts the computer, for `reason`: turning `feature` on finishes (WSL 2, Hyper-V).
 #[tauri::command]
 pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFeature) -> Result<()> {
-    restart::machine_restart(AppDirs::from(&app), reason, feature).await
+    restart::machine_restart(AppDirs::from(&app), tauri::Manager::state::<restart::Restart>(&app).inner(), reason, feature).await
 }
 
 /// Restarts this Linux computer now, for a group joined since the session started (kvm).

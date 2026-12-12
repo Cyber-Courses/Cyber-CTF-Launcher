@@ -117,6 +117,7 @@ pub(crate) fn services(builder: tauri::Builder<AppRuntime>, context: crate::runt
         .manage(crate::screen::Screens::default())
         .manage(quit::Quit::default())
         .manage(crate::cloud_cli::CliSignIn::default())
+        .manage(crate::machine::system::restart::Restart::default())
         .manage(context)
         .manage(account)
 }
