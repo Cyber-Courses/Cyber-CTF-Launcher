@@ -65,6 +65,14 @@ pub fn for_tool(env: &Env) -> Option<std::ffi::OsString> {
     std::env::join_paths(dirs).ok()
 }
 
+/// The `PATH` a tool the app starts itself is searched on (the attack box's shell, a native
+/// console's app): [`for_tool`]'s, worked out again now, else this process's. The process's own
+/// predates a tool installed since: the lab started, but its shell said `docker` wasn't found
+/// until the app restarted.
+pub fn search_path() -> Option<std::ffi::OsString> {
+    for_tool(&Env::here()).or_else(|| std::env::var_os("PATH"))
+}
+
 /// A runner whose tools each start with the `PATH` worked out again for them ([`for_tool`])
 /// unless their call sets one. A process's `PATH` predates a tool installed since (Docker Desktop
 /// installed from the Machine page): the runner service outlives the app that started it, and the

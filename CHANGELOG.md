@@ -8,6 +8,26 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **Stop cuts a launch short.** A Stop asked while the lab was still launching (its download, a
+  cloud lab being created, an image pulled) waited for the whole launch, then tore it down. The
+  launch now ends at its next step, and what it began in the runner is cancelled.
+
+- **A Stop no longer reports success for a server or cloud lab whose files were deleted.** Its
+  module is generated again and destroyed. When that can't be done (the lab's own files are gone
+  too), the Stop fails and says where to remove the lab's VMs or resources by hand.
+
+- **A second launch refused while the lab was busy kept the first launch's values.** It had
+  replaced the token and flags the running lab was started with, so its later operations (the
+  attack box, a resume, provisioning) ran with values it wasn't launched with.
+
+- **Closing a screen window ends its console.** The viewer kept a live connection to the
+  machine's screen after its window closed or its lab stopped.
+
+- **The attack box's shell finds tools installed since the app started**, as labs do: it no
+  longer needs a restart after Docker or Vagrant is installed into a new folder. So do a VM's
+  native screen and Remote Desktop clients. A shell whose window closed while it opened, or whose
+  terminal couldn't be set up, is ended rather than left running.
+
 - **A Fix arriving during an install keeps it.** The setup window's guided steps and Add a
   provider share one setup flow: switching between them while an install runs keeps its log, its
   hold on the steps and its failures, and no second install can start beside it.
