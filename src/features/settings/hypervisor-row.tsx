@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LogConsole } from "@/components/ui/log-console";
@@ -8,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { labHypervisor, providerLabel } from "@/features/machine/hypervisors";
 import { Row } from "@/features/settings/settings-layout";
 import { askVmProvider, getVmProvider, getVmProviderAsk, setVmProvider } from "@/lib/settings";
+import { useSetting } from "@/lib/use-setting";
 import type { Provider, ProviderStatus, SystemReport } from "@/lib/tauri";
 import { describeError } from "@/lib/errors";
 import { useT } from "@/lib/i18n";
@@ -96,8 +96,8 @@ function HypervisorChoice({
   onRefresh: () => void;
 }) {
   const t = useT();
-  const [provider, setProvider] = useState<Provider | null>(() => getVmProvider());
-  const [asks, setAsks] = useState(() => getVmProviderAsk());
+  const provider = useSetting(getVmProvider);
+  const asks = useSetting(getVmProviderAsk);
   const { installing, log, installAddon, allowHyperv } = useAddonInstall(onRefresh);
   const installsOff = useToolInstallsOff();
   // Ready = hypervisor + Vagrant + its plugin: VM labs can start on it right now.
@@ -116,14 +116,10 @@ function HypervisorChoice({
 
   function choose(p: Provider | null) {
     setVmProvider(p);
-    setProvider(p);
-    setAsks(false);
     onSaved();
   }
   function ask() {
     askVmProvider();
-    setProvider(null);
-    setAsks(true);
     onSaved();
   }
   const name = current ? providerLabel(current, report.os) : "";

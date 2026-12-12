@@ -3,6 +3,9 @@
 import { useEffect, type RefObject } from "react";
 import { useEscape } from "@/lib/use-escape";
 
+/** The traps active now, the newest (the dialog on top) last. */
+const open: HTMLElement[] = [];
+
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /**
@@ -21,8 +24,15 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true, 
     const focusable = () => Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.offsetParent !== null);
     (focusable()[0] ?? el).focus();
 
+    open.push(el);
+    // Heard on the document, not the dialog: once the focus has fallen to the page (a backdrop
+    // click, its focused button disabled) Tab no longer reaches the dialog, and left it (#131).
+    // A dialog acts on a Tab from inside it, or, the one on top, from the page.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
+      const from = document.activeElement;
+      const fallen = !from || from === document.body;
+      if (fallen ? open.at(-1) !== el : !el.contains(from)) return;
       const f = focusable();
       if (f.length === 0) {
         e.preventDefault();
@@ -39,9 +49,10 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true, 
         first.focus();
       }
     };
-    el.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
     return () => {
-      el.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey);
+      open.splice(open.indexOf(el), 1);
       // Restore focus to where it was before the dialog opened (if still in the document).
       if (previouslyFocused && document.contains(previouslyFocused)) previouslyFocused.focus();
     };

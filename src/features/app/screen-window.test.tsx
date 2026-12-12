@@ -7,6 +7,8 @@ import { deferred } from "@/test/deferred";
 import { commands, installTauri, rejectWith } from "@/test/tauri";
 import { flush } from "@/test/ui";
 import { setLocalePreference } from "@/lib/i18n";
+import { emit } from "@tauri-apps/api/event";
+import { EVENTS } from "@/lib/tauri/generated/Events";
 
 // A lab machine's screen window in each of its states: connecting, showing (VNC), a Remote
 // Desktop, not available (and why), and a connection that fails or is lost.
@@ -105,6 +107,21 @@ describe("the screen window", () => {
     expect(commands(calls).filter((c) => c === "screen_connect")).toHaveLength(2);
     expect(made[0].disconnected).toBe(true);
     expect(made).toHaveLength(2);
+  });
+
+  it("keeps the tunnel's reason when the viewer's disconnect follows it", async () => {
+    // Regression (#131): the tunnel's closing said why, then noVNC's disconnect put "connection
+    // lost" over it.
+    made.length = 0;
+    installTauri({ screen_connect: () => VNC });
+    render(<ScreenWindow />);
+    await flush();
+    fire(made[0], "connect");
+    await act(() => emit(EVENTS.screenTunnelClosed, { label: "main", reason: "the SSH host went away" }));
+    fire(made[0], "disconnect", { clean: false });
+    await flush();
+    expect(screen.getByText("The console's tunnel closed: the SSH host went away")).toBeTruthy();
+    expect(screen.queryByText("The connection to the machine's screen was lost.")).toBeNull();
   });
 
   it("says where the screen didn't answer when the bridge closes before it ever shows", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ModalFrame } from "@/components/ui/modal-frame";
@@ -22,18 +23,20 @@ type ConfirmDialogProps = {
 
 export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, acknowledge = false }: ConfirmDialogProps) {
   const t = useT();
+  // Its own ids: two prompts open together (a quit guard over a removal) must not share them.
+  const id = useId();
 
   return (
-    <ModalFrame role="alertdialog" className="max-w-[26rem]" onCancel={onCancel} aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <ModalFrame role="alertdialog" className="max-w-[26rem]" onCancel={onCancel} aria-labelledby={`${id}-title`} aria-describedby={`${id}-body`}>
       <div className="flex items-start gap-3">
         <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-control bg-destructive/10 text-destructive shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_30%,transparent)]">
           <AlertTriangle className="size-4" />
         </span>
         <div className="min-w-0">
-          <p id="confirm-title" className="text-[0.9375rem] font-medium text-foreground">
+          <p id={`${id}-title`} className="text-[0.9375rem] font-medium text-foreground">
             {title}
           </p>
-          <div id="confirm-body" className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <div id={`${id}-body`} className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">
             {children}
           </div>
         </div>

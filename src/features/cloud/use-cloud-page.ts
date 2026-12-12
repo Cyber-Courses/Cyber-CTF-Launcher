@@ -29,8 +29,10 @@ function useMonthSpend(budgeted: { host: ServerHost }[]) {
   return spend;
 }
 
-/** The Cloud page's state and actions: the accounts, their tests and spend, the labs running on them. */
-export function useCloudPage() {
+/** The Cloud page's state and actions: the accounts, their tests and spend, the labs running on
+ *  them. `loggedIn` keys the catalogue as Labs and Home do: under a key of its own it replaced
+ *  their cached one, and they showed their skeleton again after a visit here (#130). */
+export function useCloudPage(loggedIn: boolean) {
   const t = useT();
   const { list, error, setError, reload } = useServerList();
   const allHosts = list?.hosts ?? null;
@@ -40,7 +42,7 @@ export function useCloudPage() {
   const spend = useMonthSpend(budgeted);
   // A catalogue that can't be loaded is said: the labs running on an account would be missing
   // from Active now without a word, while they bill.
-  const { labs, error: labsError, statuses, runningOf, refreshStatus } = useLabs();
+  const { labs, error: labsError, statuses, runningOf, refreshStatus } = useLabs(loggedIn);
   // Through the shared lab actions: the lab reads busy everywhere (this list, Labs, its page)
   // until its status after the stop is read, so Stop can't be pressed twice.
   const { runs, stop } = useLabActions(refreshStatus);

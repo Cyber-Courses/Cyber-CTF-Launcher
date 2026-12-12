@@ -335,6 +335,21 @@ describe("HypervisorRow", () => {
     expect(props.onNavigate).toHaveBeenCalledWith("machine");
   });
 
+  it("follows the hypervisor setting changed elsewhere (Reset on Launch defaults, another window)", async () => {
+    // Regression (#131): the row kept its own copy of the setting, so a Reset left the radio and
+    // "VM labs run on …" on the old hypervisor.
+    installTauri();
+    setVmProvider("vmware_desktop");
+    render(<HypervisorRow report={withProviders([hv({}), hv({ provider: "vmware_desktop" })])} {...props} />);
+    await flush();
+    const checked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
+    expect(checked()).toMatch(/VMware/);
+    act(() => {
+      setVmProvider(null);
+    });
+    expect(checked()).toMatch(/Automatic/);
+  });
+
   // Regression: one ready hypervisor was a radio list of one.
   it("says the single ready hypervisor, with no choice to make", () => {
     installTauri();
@@ -499,6 +514,24 @@ describe("AttackBoxRows", () => {
     await user.click(radioWith("kalilinux/kali-rolling"));
     expect(getAttackImage()).toBe("kalilinux/kali-rolling");
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("leaves the focus on the Custom row when the arrow keys pass onto it, and gives it to the field when it is picked", async () => {
+    // Regression (#131): arrowing past the last preset focused the custom field, whose caret the
+    // arrows then moved: only Shift+Tab got back out.
+    installTauri();
+    const user = userEvent.setup();
+    render(<AttackImageRow onSaved={vi.fn()} />);
+    await flush();
+    const radios = screen.getAllByRole("radio");
+    const custom = must(radios.at(-1), "the Custom row");
+    must(radios.at(-2), "the last preset").focus();
+    await user.keyboard("{ArrowDown}");
+    expect(custom.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(custom);
+    await user.click(must(radios[0], "the first preset"));
+    await user.click(custom);
+    expect(document.activeElement?.tagName).toBe("INPUT");
   });
 
   it("shows the pinned default by its repository, not its digest", async () => {

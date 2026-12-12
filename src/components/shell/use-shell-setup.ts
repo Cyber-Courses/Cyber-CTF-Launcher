@@ -38,19 +38,21 @@ export function useShellMount(check: () => Promise<void>, readSession: () => voi
 }
 
 /** The app-wide listeners: requests from the Settings window, deep links and the keyboard
- *  shortcuts. The first two only in the main window. */
+ *  shortcuts. The first two only in the main window, the shortcuts only once `onboarded`. */
 export function useShellListeners({
   navigate,
   findALab,
   setOnboarded,
   setPaletteOpen,
   mainWindow,
+  onboarded,
 }: {
   navigate: (tab: Tab, slug?: string) => void;
   findALab: () => void;
   setOnboarded: (onboarded: boolean) => void;
   setPaletteOpen: Dispatch<SetStateAction<boolean>>;
   mainWindow: boolean;
+  onboarded: boolean;
 }) {
   // Asked from the Settings window: switch screens, or show the onboarding again.
   useWindowRequests(
@@ -69,11 +71,14 @@ export function useShellListeners({
     navigate("labs", slug);
   }, mainWindow);
 
-  useAppShortcuts({
-    togglePalette: () => {
-      setPaletteOpen((o) => !o);
+  useAppShortcuts(
+    {
+      togglePalette: () => {
+        setPaletteOpen((o) => !o);
+      },
+      openSettings: openSettingsWindow,
+      findLab: findALab,
     },
-    openSettings: openSettingsWindow,
-    findLab: findALab,
-  });
+    onboarded,
+  );
 }

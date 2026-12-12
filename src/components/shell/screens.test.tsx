@@ -63,7 +63,7 @@ describe("CloudScreen", () => {
   it("lists the cloud accounts with their spend", async () => {
     const calls = installTauri();
     const user = userEvent.setup();
-    render(<CloudScreen />);
+    render(<CloudScreen loggedIn={false} />);
     await flush(50);
     expect(screen.getAllByText("AWS sandbox").length).toBeGreaterThan(0);
     await clickEverything(user, { max: 20 });
@@ -73,7 +73,7 @@ describe("CloudScreen", () => {
   it("shows the empty state without accounts", async () => {
     const calls = installTauri({ server_list: () => ({ default: null, hosts: [] }) });
     const user = userEvent.setup();
-    render(<CloudScreen />);
+    render(<CloudScreen loggedIn={false} />);
     await flush(50);
     await clickEverything(user, { max: 5 });
     expect(commands(calls)).toContain("server_open_setup");

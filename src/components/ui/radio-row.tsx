@@ -5,7 +5,9 @@ import { cn } from "@/lib/class-names";
 
 type RadioRowProps = {
   selected: boolean;
-  onSelect: () => void;
+  /** Picks the row; `passing` when the arrow keys move the choice through it (RadioList), not
+   *  a click or Enter/Space on it: a field it opens then leaves the focus on the row (#131). */
+  onSelect: (passing: boolean) => void;
   title: ReactNode;
   subtitle?: ReactNode;
   disabled?: boolean;
@@ -25,8 +27,8 @@ type RadioRowProps = {
  * Inside a RadioList the group is one Tab stop (the selected row); arrow keys move the choice.
  */
 export function RadioRow({ selected, onSelect, title, subtitle, disabled, hint, compact, leading, trailing, children }: RadioRowProps) {
-  const pick = () => {
-    if (!disabled) onSelect();
+  const pick = (passing: boolean) => {
+    if (!disabled) onSelect(passing);
   };
   return (
     <div
@@ -37,12 +39,15 @@ export function RadioRow({ selected, onSelect, title, subtitle, disabled, hint, 
       // when none is selected, and moves it with the arrow keys.
       tabIndex={selected && !disabled ? 0 : -1}
       title={hint}
-      onClick={pick}
+      // RadioList's arrow keys click the row they move to (a click with no pointer: `detail` 0).
+      onClick={(e) => {
+        pick(e.detail === 0);
+      }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          pick();
+          pick(false);
         }
       }}
       className={cn(
