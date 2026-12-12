@@ -566,7 +566,7 @@ mod tests {
         screens.connect(label, reached(Protocol::Rdp, "127.0.0.1:24002"), None).unwrap();
         let dir = crate::testing::temp_dir("screen-rdp");
         // `true` stands in for the client: it opens nothing.
-        open_rdp(label, &rdp::Client::Mstsc("true".into()), &dir, false).unwrap();
+        screens.open_rdp(label, &rdp::Client::Mstsc("true".into()), &dir, false).unwrap();
         let file = dir.join("screen-goad-rdp01.rdp");
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("full address:s:127.0.0.1:24002") && !text.contains("pw-1"), "{text}");
@@ -590,7 +590,7 @@ mod tests {
         let client = dir.join("client.sh");
         std::fs::write(&client, "#!/bin/sh\necho $$ > \"$1.pid.tmp\" && mv \"$1.pid.tmp\" \"$1.pid\"\n").unwrap();
         std::fs::set_permissions(&client, std::fs::Permissions::from_mode(0o700)).unwrap();
-        open_rdp(label, &rdp::Client::Mstsc(client), &dir, false).unwrap();
+        screens.open_rdp(label, &rdp::Client::Mstsc(client), &dir, false).unwrap();
         let said = dir.join("screen-goad-rdp02.rdp.pid");
         let reaped = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| !stat.contains(") Z "));
         let mut gone = false;
