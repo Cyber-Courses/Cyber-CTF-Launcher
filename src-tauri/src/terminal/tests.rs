@@ -185,6 +185,20 @@ fn the_pty_runs_the_runners_command_in_its_folder() {
     assert_eq!(argv_by_name(&d), ["docker", "compose", "exec", "kali", "bash"]);
 }
 
+/// Regression (#128): the shell was searched for, and run, on the app's startup `PATH`: after a
+/// tool was installed into a folder not on it then, labs started (the runner works its `PATH` out
+/// again for each tool) but their shell failed until the app restarted.
+#[test]
+fn the_pty_runs_on_the_path_the_runners_tools_get_unless_its_command_sets_one() {
+    let dir = std::env::temp_dir();
+    let path = |c: &CommandBuilder| c.get_env("PATH").map(std::ffi::OsStr::to_os_string);
+    let fresh = pty_command(&ShellCommand::new("docker", ["compose", "exec", "kali", "bash"], dir.clone()));
+    assert_eq!(path(&fresh), crate::platform::env_path::search_path());
+    let own = vec![("PATH".to_owned(), "/opt/own/bin".to_owned())];
+    let set = pty_command(&ShellCommand::new("docker", ["ps"], dir).with_env(own));
+    assert_eq!(path(&set), Some("/opt/own/bin".into()), "the command's own");
+}
+
 #[test]
 fn a_bare_program_runs_as_windows_finds_it_through_pathext_not_an_extensionless_file() {
     // Regression (Windows): Docker Desktop's bin folder holds `docker` (a script) and
@@ -453,4 +467,37 @@ async fn the_shells_still_open_end_with_the_app() {
     assert!(terms.with_sessions(|s| !s.contains_key(&session)), "none is left open");
     let ended = std::iter::from_fn(|| rx.recv_timeout(std::time::Duration::from_secs(15)).ok()).any(|e| matches!(e, TermEvent::Exit { .. }));
     assert!(ended, "its view heard it end");
+}
+
+/// The runner's command for a lab's box, answered once `asked` lets it: a shell asked for while
+/// its window closes.
+struct Slow(std::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>);
+
+impl ShellTargets for Slow {
+    fn command(&self, _id: &str, _runtime: crate::runtime::Runtime) -> impl Future<Output = Result<ShellCommand>> + Send {
+        let asked = self.0.lock().unwrap().take().unwrap();
+        async move {
+            let _ = asked.await;
+            let (program, args) = if cfg!(windows) { ("cmd.exe", ["/c", "exit"]) } else { ("sh", ["-c", "exit"]) };
+            Ok(ShellCommand::new(program, args, std::env::temp_dir()))
+        }
+    }
+}
+
+/// Regression (#128): a window closed while its shell was asked for (the runner reading the
+/// lab) still got the session, kept after the window's close had ended its others.
+#[tokio::test]
+async fn a_window_closed_while_its_shell_is_asked_for_gets_none() {
+    let terms = Terminals::default();
+    let (answer, asked) = tokio::sync::oneshot::channel();
+    let targets = Slow(std::sync::Mutex::new(Some(asked)));
+    let shell = Shell { id: "web".into(), runtime: crate::runtime::Runtime::Docker, cols: 80, rows: 24 };
+    let opening = terms.open(&targets, "shell-web", shell, |_| true);
+    let closing = async {
+        terms.close_window("shell-web");
+        answer.send(()).unwrap();
+    };
+    let (opened, ()) = tokio::join!(opening, closing);
+    assert_eq!(opened.unwrap_err().to_string(), "the shell's window was closed");
+    assert!(terms.with_sessions(|s| s.is_empty()), "no session outlives its window");
 }

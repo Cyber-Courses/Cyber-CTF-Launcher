@@ -840,7 +840,7 @@ areas:
           unit:
             - src-tauri/src/run_service/tests.rs > a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_ends
             - src-tauri/src/run_service/tests.rs > two_starts_of_a_lab_one_is_refused_and_a_start_during_a_stop_is_refused_too
-            - src-tauri/src/run_service/tests.rs > a_stop_waits_for_the_operation_asked_before_it_then_runs
+            - src-tauri/src/run_service/tests.rs > a_stop_cuts_the_operation_asked_before_it_short_then_runs
             - src-tauri/src/run_service/tests.rs > an_operation_cut_off_with_its_process_leaves_nothing_holding_the_lab
             - src-tauri/src/runtime/isothrum/errors/tests.rs > a_refusal_or_the_runners_own_words_keep_the_sentence_the_player_reads
             - src/features/labs/lab-failures.test.tsx > says another operation is still running, as a refusal and not a failed start
