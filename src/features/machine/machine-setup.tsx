@@ -49,6 +49,18 @@ export function MachineSetup({
   startAt?: StartAt;
 }) {
   const t = useT();
+  const adding = startAt?.step === "add";
+  // One flow for both views: a "Fix" or "Add a provider" arriving while an install runs swaps
+  // the view, never the install's log, its consent or its failures (nor lets a second start).
+  const setup = useMachineSetup(report, onRefresh, { prefetch: !adding });
+  // A row's Fix sets up that hypervisor (picked for this flow, not made the default): the steps,
+  // their "done" and the test then read it, not whichever another rule would pick. Picked here,
+  // where the flow's state lives: a step view setting it while rendering is React's error.
+  const [targeted, setTargeted] = useState<number | null>(null);
+  if (!adding && startAt?.provider && startAt.nonce !== targeted) {
+    setTargeted(startAt.nonce);
+    setup.pickHypervisor(startAt.provider);
+  }
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       <WindowTitleBar />
@@ -66,8 +78,8 @@ export function MachineSetup({
         </div>
       )}
       {/* "Add a provider" (the Machine page's button): the picker, not the lab-type guide. */}
-      {report !== null && startAt?.step === "add" && <AddProvider report={report} onRefresh={onRefresh} onClose={onClose} />}
-      {report !== null && startAt?.step !== "add" && <SetupWizard report={report} startAt={startAt} onRefresh={onRefresh} onClose={onClose} />}
+      {report !== null && adding && <AddProvider report={report} setup={setup} onClose={onClose} />}
+      {report !== null && !adding && <SetupWizard report={report} setup={setup} startAt={startAt} onClose={onClose} />}
     </div>
   );
 }
@@ -76,18 +88,10 @@ export function MachineSetup({
  *  The step fills the window (up to 56rem, centred in a taller one): its body scrolls and
  *  its footer stays at the bottom, so Back / Continue are always in view and in the same place
  *  from step to step. The window scrolls only if it is shorter still. */
-function SetupWizard({ report, startAt, onRefresh, onClose }: { report: SystemReport; startAt: StartAt; onRefresh: () => void; onClose: () => void }) {
+function SetupWizard({ report, setup, startAt, onClose }: { report: SystemReport; setup: MachineSetupState; startAt: StartAt; onClose: () => void }) {
   const t = useT();
   const last = { docker: getLastTest("docker"), vm: getLastTest("vm") };
-  const setup = useMachineSetup(report, onRefresh);
   const { steps, path, at, key, next, back, start } = useWindowSteps(report, startAt, last, setup.hypervisor);
-  // A row's Fix sets up that hypervisor (picked for this flow, not made the default): the steps,
-  // their "done" and the test then read it, not whichever another rule would pick.
-  const [targeted, setTargeted] = useState<number | null>(null);
-  if (startAt?.provider && startAt.nonce !== targeted) {
-    setTargeted(startAt.nonce);
-    setup.pickHypervisor(startAt.provider);
-  }
   // The path's steps and the summary (the chooser, first in the list, counts for neither).
   const walk = steps.slice(1);
   return (

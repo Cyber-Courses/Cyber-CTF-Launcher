@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { MachineMetrics, Provider, SystemReport } from "@/lib/tauri";
 import { getLastTest, type LastTest } from "@/lib/settings";
 import { useVmProvider } from "@/lib/use-vm-provider";
+import { subscribeSettings } from "@/lib/settings-store";
 import type { LabKind } from "@/features/machine/machine-parts";
 import { ProvidersPanel } from "@/features/machine/provider-row";
 import { EngineRows } from "@/features/machine/engine-rows";
@@ -18,19 +19,23 @@ import { useMachineMetrics } from "@/features/machine/use-machine-metrics";
 import { useNow } from "@/lib/use-now";
 import { useOpenSetup } from "@/features/machine/use-open-setup";
 
-const lastTests = (): Record<LabKind, LastTest | null> => ({ docker: getLastTest("docker"), vm: getLastTest("vm") });
+/** The last test of `kind` labs run on, kept current as it is recorded anywhere: here, or in the
+ *  setup window after a Fix (the core tells each window, `settings-store`). */
+function useLastTest(kind: LabKind): LastTest | null {
+  const read = () => getLastTest(kind);
+  return useSyncExternalStore(subscribeSettings, read, read);
+}
 
 /** Last self-test per lab type (kept locally; each row reads its provider's own), which row's
  *  test is open inline, and the "now" the rows and the running list read. */
 function useLabTests() {
-  const [last, setLast] = useState(lastTests);
+  // Read live, as the rows read theirs: a snapshot taken once kept the header's needs-setup count
+  // on the old result after a Fix whose test passed in the setup window (#129).
+  const last: Record<LabKind, LastTest | null> = { docker: useLastTest("docker"), vm: useLastTest("vm") };
   const [testing, setTesting] = useState<string | null>(null);
   const [now, touchNow] = useNow(30_000);
-  const refreshLast = () => {
-    setLast(lastTests());
-    // Bumping "now" also refreshes the running list (a test may have started or stopped things).
-    touchNow();
-  };
+  // Bumping "now" also refreshes the running list (a test may have started or stopped things).
+  const refreshLast = touchNow;
   return { last, testing, setTesting, now, refreshLast };
 }
 

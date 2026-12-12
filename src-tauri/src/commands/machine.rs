@@ -93,10 +93,11 @@ pub async fn machine_selftest(app: AppHandle, kind: Kind, provider: Option<Provi
     .await
 }
 
-/// Downloads what the self-test of `kind` needs ahead of it.
+/// Downloads what the self-test of `kind` needs ahead of it: on `provider` for a VM, on the
+/// Docker CLI `context` the container test will run on.
 #[tauri::command]
-pub async fn machine_selftest_prefetch(app: AppHandle, kind: Kind, provider: Option<Provider>) -> Result<()> {
-    selftest::machine_selftest_prefetch(AppDirs::from(&app), kind, provider).await
+pub async fn machine_selftest_prefetch(app: AppHandle, kind: Kind, provider: Option<Provider>, context: Option<String>) -> Result<()> {
+    selftest::machine_selftest_prefetch(AppDirs::from(&app), kind, provider, context.as_deref()).await
 }
 
 /// The labs running on this machine.
@@ -312,7 +313,7 @@ mod tests {
         assert_eq!(image_download_size("not an image!".into()).await, None, "refused before any registry is asked");
         let events = Channel::new(|_| Ok(()));
         assert!(machine_selftest(app(), Kind::Docker, None, None, events).await.is_err());
-        let _ = machine_selftest_prefetch(app(), Kind::Docker, None).await;
+        let _ = machine_selftest_prefetch(app(), Kind::Docker, None, None).await;
         assert!(machine_workloads(app()).await.unwrap_or_default().is_empty());
         let _ = machine_workload_stop(app(), workloads::WorkloadKind::Docker, "nope".into()).await;
         assert!(install_dependency(app(), Dependency::Vagrant, Channel::new(|_| Ok(()))).await.is_err());

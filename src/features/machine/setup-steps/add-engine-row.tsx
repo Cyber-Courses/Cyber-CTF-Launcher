@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { ChoiceAction } from "@/components/ui/choice-card";
 import { StepCircle } from "@/features/machine/step-row";
 import { EngineLogo } from "@/features/machine/engine-logo";
@@ -10,7 +11,8 @@ import { Log } from "@/features/machine/setup-steps/parts";
 import { useEngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import type { SelfTestTarget } from "@/features/machine/self-test";
 import type { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
-import type { SystemReport } from "@/lib/tauri";
+import { machineSelftestPrefetch, type SystemReport } from "@/lib/tauri";
+import { ignore } from "@/lib/failure";
 import { useT } from "@/lib/i18n";
 
 /** One container engine this OS can run but doesn't have: its install (or where to get it, then
@@ -55,6 +57,18 @@ function foundEngine(report: SystemReport, id: Engine["id"], setup: MachineSetup
 export function engineTarget(report: SystemReport, id: Engine["id"], setup: MachineSetupState): SelfTestTarget | null {
   const found = foundEngine(report, id, setup);
   return found?.running ? { provider: id, context: found.context, primary: found.current } : null;
+}
+
+/** The container test's image fetched ahead of it on the engine `id` being added (its own
+ *  context), once that engine runs: on the current engine it would be downloaded for nothing. */
+export function useEnginePrefetch(report: SystemReport, id: Engine["id"] | undefined, setup: MachineSetupState) {
+  const context = id ? engineTarget(report, id, setup)?.context : undefined;
+  const fetched = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (context === undefined || fetched.current === context) return;
+    fetched.current = context;
+    machineSelftestPrefetch("docker", null, context).catch(ignore("a head start only; the self-test pulls the image when it runs"));
+  }, [context]);
 }
 
 /** The engine is here: in and running (on to its test), or not running yet. */
