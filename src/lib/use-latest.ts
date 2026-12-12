@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
+import { useMounted } from "@/lib/use-mounted";
 
 /** Whether an answer may still be applied: its request is the newest of its kind, and the
  *  component that asked is still mounted. */
@@ -14,16 +15,13 @@ export type IsLatest = () => boolean;
  */
 export function useLatest(): (key?: string) => IsLatest {
   const seqs = useRef(new Map<string, number>());
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  return useCallback((key = "") => {
-    const mine = (seqs.current.get(key) ?? 0) + 1;
-    seqs.current.set(key, mine);
-    return () => alive.current && seqs.current.get(key) === mine;
-  }, []);
+  const alive = useMounted();
+  return useCallback(
+    (key = "") => {
+      const mine = (seqs.current.get(key) ?? 0) + 1;
+      seqs.current.set(key, mine);
+      return () => alive() && seqs.current.get(key) === mine;
+    },
+    [alive],
+  );
 }

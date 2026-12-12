@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/errors";
+import { useMounted } from "@/lib/use-mounted";
 
 /** A user action as the page shows it: not started (or done), under way, or failed with why. */
 type ActionState = { state: "idle" } | { state: "running" } | { state: "failed"; error: string };
@@ -30,31 +31,28 @@ export function useAction<A extends unknown[]>(act: (...args: A) => Promise<unkn
     latest.current = act;
   });
   const under = useRef(false);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted();
   const [state, setState] = useState<ActionState>({ state: "idle" });
-  const run = useCallback((...args: A) => {
-    if (under.current) return;
-    under.current = true;
-    setState({ state: "running" });
-    void latest
-      .current(...args)
-      .then(
-        () => {
-          if (alive.current) setState({ state: "idle" });
-        },
-        (e: unknown) => {
-          if (alive.current) setState({ state: "failed", error: describeError(e) });
-        },
-      )
-      .finally(() => {
-        under.current = false;
-      });
-  }, []);
+  const run = useCallback(
+    (...args: A) => {
+      if (under.current) return;
+      under.current = true;
+      setState({ state: "running" });
+      void latest
+        .current(...args)
+        .then(
+          () => {
+            if (alive()) setState({ state: "idle" });
+          },
+          (e: unknown) => {
+            if (alive()) setState({ state: "failed", error: describeError(e) });
+          },
+        )
+        .finally(() => {
+          under.current = false;
+        });
+    },
+    [alive],
+  );
   return { state, running: state.state === "running", error: state.state === "failed" ? state.error : null, run };
 }
