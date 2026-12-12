@@ -55,7 +55,7 @@ fn origin_allowed_in(origin: &str, dev: bool) -> bool {
     ALLOWED_ORIGINS.contains(&origin) || (dev && is_loopback_origin(origin))
 }
 
-/// How long a probe server waits, given by whoever starts one ([`serve`]'s are [`SERVED`]).
+/// How long a probe server waits, given by whoever starts one ([`Servers::serve`]'s are [`SERVED`]).
 #[derive(Debug, Clone, Copy)]
 struct Limits {
     /// How long a connection gets to send its request, and to take the answer: a client that

@@ -559,8 +559,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn the_rdp_file_is_owner_only_and_goes_with_the_window() {
-        let screens = Screens::default();
         use std::os::unix::fs::PermissionsExt as _;
+        let screens = Screens::default();
         let label = "screen-goad:rdp01";
         screens.start(label, which("rdp01")).await.unwrap().expect("a new session");
         screens.connect(label, reached(Protocol::Rdp, "127.0.0.1:24002"), None).unwrap();
@@ -580,8 +580,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_closed_remote_desktop_client_is_reaped() {
-        let screens = Screens::default();
         use std::os::unix::fs::PermissionsExt as _;
+        let screens = Screens::default();
         let label = "screen-goad:rdp02";
         screens.start(label, which("rdp02")).await.unwrap();
         screens.connect(label, reached(Protocol::Rdp, "127.0.0.1:24003"), None).unwrap();
