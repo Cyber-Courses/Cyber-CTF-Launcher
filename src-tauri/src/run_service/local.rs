@@ -17,71 +17,12 @@ use crate::runtime::isothrum::Others;
 use crate::runtime::paths::lab_dir;
 use crate::runtime::{Context, Operation, Runtime, attack_box};
 
+mod under;
+
+use under::{Under, cut_short};
+
 /// Where an operation's log lines go.
 pub(crate) type Log = Arc<dyn Fn(String) + Send + Sync>;
-
-/// An operation under way.
-struct Running {
-    /// The lab it acts on.
-    lab_id: String,
-    /// What it is.
-    op: Operation,
-    /// When it was admitted, among this process's operations: the order a stop waits in.
-    turn: u64,
-    /// Whether this process runs it (else another process's, told as the runner service runs it).
-    here: bool,
-}
-
-/// This process's operations under way, by id, and a signal each time one ends. They are the one
-/// account of what the launcher itself does to a lab: what refuses a second operation on a lab
-/// ([`LocalRunService::admit`]) and what a stop waits for ([`Under::earlier_ended`]). The lab's
-/// run takes no lock of the launcher's: the runner service runs one operation per run and refuses
-/// another (`locked`, the launcher's `AlreadyInProgress`).
-#[derive(Default)]
-struct Under {
-    ops: Mutex<HashMap<OperationId, Running>>,
-    ended: tokio::sync::Notify,
-}
-
-impl Under {
-    fn ops(&self) -> std::sync::MutexGuard<'_, HashMap<OperationId, Running>> {
-        self.ops.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Records `operation`, `op` on `lab_id`, as under way, run `here` or not.
-    fn insert(ops: &mut HashMap<OperationId, Running>, operation: &OperationId, lab_id: &str, op: Operation, here: bool) {
-        static TURNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let turn = TURNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        ops.insert(operation.clone(), Running { lab_id: lab_id.to_owned(), op, turn, here });
-    }
-
-    /// Takes operation `id` out, once it ended: what waited for it goes on.
-    fn remove(&self, id: &OperationId) -> Option<Running> {
-        let removed = self.ops().remove(id);
-        self.ended.notify_waiters();
-        removed
-    }
-
-    /// Returns once no operation of this process admitted before `operation` acts on its lab:
-    /// a stop runs after what the player asked before it, never alongside (a launch still
-    /// downloading would otherwise start the lab once the stop is done).
-    async fn earlier_ended(&self, operation: &OperationId) {
-        self.until(|ops| ops.get(operation).is_none_or(|mine| !ops.values().any(|r| r.here && r.lab_id == mine.lab_id && r.turn < mine.turn))).await;
-    }
-
-    /// Returns once `done` holds of the operations under way, read again each time one ends.
-    async fn until(&self, done: impl Fn(&HashMap<OperationId, Running>) -> bool) {
-        loop {
-            let ended = self.ended.notified();
-            tokio::pin!(ended);
-            ended.as_mut().enable();
-            if done(&self.ops()) {
-                return;
-            }
-            ended.await;
-        }
-    }
-}
 
 /// The launcher's own run service (see the module).
 pub(crate) struct LocalRunService {
@@ -173,7 +114,7 @@ impl LocalRunService {
     #[cfg(test)]
     pub(crate) fn hold(self: &Arc<Self>, id: &str, op: Operation) -> Hold {
         let operation = OperationId::new();
-        Under::insert(&mut self.running.ops(), &operation, id, op, true);
+        drop(Under::insert(&mut self.running.ops(), &operation, id, op, true));
         Hold(Arc::clone(self), operation)
     }
 
@@ -186,20 +127,19 @@ impl LocalRunService {
     /// [`Code::AlreadyInProgress`] while an operation acts on the lab.
     pub(crate) fn claim(self: &Arc<Self>, id: &str) -> Result<Hold> {
         let operation = OperationId::new();
-        self.admit(&operation, id, Operation::Stop, true)?;
+        drop(self.admit(&operation, id, Operation::Stop, true)?);
         Ok(Hold(Arc::clone(self), operation))
     }
 
     /// Admits operation `operation`, `op` on `lab_id`, as under way: refused when `exclusive`
     /// and another acts on the lab. Checked and recorded as one step: two starts racing each
-    /// other (a double click) never both pass.
-    fn admit(&self, operation: &OperationId, lab_id: &str, op: Operation, exclusive: bool) -> Result<()> {
+    /// other (a double click) never both pass. Returns what says when a stop cuts it short.
+    fn admit(&self, operation: &OperationId, lab_id: &str, op: Operation, exclusive: bool) -> Result<tokio::sync::watch::Receiver<bool>> {
         let mut running = self.running.ops();
         if exclusive && running.values().any(|r| r.lab_id == lab_id) {
             return Err(Error::coded(Code::AlreadyInProgress));
         }
-        Under::insert(&mut running, operation, lab_id, op, true);
-        Ok(())
+        Ok(Under::insert(&mut running, operation, lab_id, op, true))
     }
 
     /// The log of operation `operation` on `lab_id`: each line an event.
@@ -222,10 +162,10 @@ impl LocalRunService {
     pub(super) fn begin(&self, started: RunEvent, exclusive: bool, work: impl FnOnce(Log) -> BoxFuture<'static, Result<()>>) -> Result<()> {
         let RunEvent::Started { operation, lab_id, op, .. } = &started else { return Ok(()) };
         let (operation, lab_id, op) = (operation.clone(), lab_id.clone(), *op);
-        self.admit(&operation, &lab_id, op, exclusive)?;
+        let cut = self.admit(&operation, &lab_id, op, exclusive)?;
         log::info!("operation {operation}: {op:?} of lab {lab_id} started");
         self.events.emit(started);
-        let work = self.telling_steps(&operation, &lab_id, work(self.log_of(&operation, &lab_id)));
+        let work = cut_short(self.telling_steps(&operation, &lab_id, work(self.log_of(&operation, &lab_id))), cut);
         let (events, running) = (Arc::clone(&self.events), Arc::clone(&self.running));
         crate::spawn(async move {
             let error = unpanicked(work).await.err().map(|e| e.to_wire());
@@ -247,7 +187,7 @@ impl LocalRunService {
         F: Future<Output = Result<T>>,
     {
         let operation = OperationId::new();
-        self.admit(&operation, id, op, false)?;
+        drop(self.admit(&operation, id, op, false)?);
         log::info!("operation {operation}: {op:?} of lab {id} started");
         let deploying = op.deploying();
         self.events.emit(RunEvent::Started { operation: operation.clone(), lab_id: id.to_owned(), op, machine: None, runtime, deploying, at: now_ms() });
@@ -322,6 +262,9 @@ impl RunService for LocalRunService {
         let exclusive = !matches!(request, Request::Stop { .. });
         let (dirs, ctx, account, running, id) = (self.dirs.clone(), self.context.clone(), self.account.clone(), Arc::clone(&self.running), operation.clone());
         self.begin(started, exclusive, move |log| {
+            if !exclusive {
+                running.cut_earlier(&id);
+            }
             Box::pin(async move { execute(Env { dirs: &dirs, ctx: &ctx, account: &account }, request, running.earlier_ended(&id), log).await })
         })?;
         Ok(operation)
@@ -385,7 +328,7 @@ fn tell(events: &EventLog, running: &Under, told: &mut HashMap<i64, (OperationId
         Others::Began { operation, run, op } => {
             let Some(op) = ui_op(op) else { return };
             let (id, lab_id) = (OperationId(format!("runner-{operation}")), lab_of(&run));
-            Under::insert(&mut running.ops(), &id, &lab_id, op, false);
+            drop(Under::insert(&mut running.ops(), &id, &lab_id, op, false));
             let deploying = op.deploying();
             events.emit(RunEvent::Started { operation: id.clone(), lab_id: lab_id.clone(), op, machine: None, runtime: None, deploying, at: now_ms() });
             told.insert(operation, (id, lab_id));
@@ -468,9 +411,18 @@ async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Outp
             Box::pin(crate::runtime::provision_lab(dirs, &lab_id, runtime, machine.as_deref(), move |l| log(l))).await
         }
         Request::Stop { lab_id, runtime } => {
+            // What this process ran on the lab is cut short at its next step; what it began in the
+            // runner service is cancelled there, again until it has ended (a launch may begin its
+            // next run operation, the attack box's, before it is cut).
             let ended = async {
-                crate::runtime::isothrum::end_operations(dirs, &lab_id).await;
-                earlier_ended.await;
+                tokio::pin!(earlier_ended);
+                loop {
+                    crate::runtime::isothrum::end_operations(dirs, &lab_id).await;
+                    tokio::select! {
+                        () = &mut earlier_ended => break,
+                        () = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+                    }
+                }
             };
             crate::labs::stop_lab_retiring_colocation(dirs, &lab_id, runtime, ended, move |l| log(l)).await
         }
