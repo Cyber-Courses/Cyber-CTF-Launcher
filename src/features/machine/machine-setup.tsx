@@ -53,6 +53,14 @@ export function MachineSetup({
   // One flow for both views: a "Fix" or "Add a provider" arriving while an install runs swaps
   // the view, never the install's log, its consent or its failures (nor lets a second start).
   const setup = useMachineSetup(report, onRefresh, { prefetch: !adding });
+  // A row's Fix sets up that hypervisor (picked for this flow, not made the default): the steps,
+  // their "done" and the test then read it, not whichever another rule would pick. Picked here,
+  // where the flow's state lives: a step view setting it while rendering is React's error.
+  const [targeted, setTargeted] = useState<number | null>(null);
+  if (!adding && startAt?.provider && startAt.nonce !== targeted) {
+    setTargeted(startAt.nonce);
+    setup.pickHypervisor(startAt.provider);
+  }
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
       <WindowTitleBar />
@@ -84,13 +92,6 @@ function SetupWizard({ report, setup, startAt, onClose }: { report: SystemReport
   const t = useT();
   const last = { docker: getLastTest("docker"), vm: getLastTest("vm") };
   const { steps, path, at, key, next, back, start } = useWindowSteps(report, startAt, last, setup.hypervisor);
-  // A row's Fix sets up that hypervisor (picked for this flow, not made the default): the steps,
-  // their "done" and the test then read it, not whichever another rule would pick.
-  const [targeted, setTargeted] = useState<number | null>(null);
-  if (startAt?.provider && startAt.nonce !== targeted) {
-    setTargeted(startAt.nonce);
-    setup.pickHypervisor(startAt.provider);
-  }
   // The path's steps and the summary (the chooser, first in the list, counts for neither).
   const walk = steps.slice(1);
   return (
