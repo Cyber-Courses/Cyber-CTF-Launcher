@@ -35,9 +35,11 @@
     "src-tauri/src/machine/system.rs": {
       "#[expect(dead_code, reason = \"a type only: never built, its variants are the webview's names\")]": 2
     },
-    "src-tauri/src/machine/system/wsl.rs": {
-      "#![cfg_attr(not(windows), allow(dead_code, reason = \"off Windows only the UI's types and the tests use most of this\"))]": 1,
+    "src-tauri/src/machine/system/restart.rs": {
       "#[cfg_attr(not(windows), allow(clippy::unused_async, reason = \"it awaits the restart on Windows\"))]": 1
+    },
+    "src-tauri/src/machine/system/wsl.rs": {
+      "#![cfg_attr(not(windows), allow(dead_code, reason = \"off Windows only the UI's types and the tests use most of this\"))]": 1
     },
     "src-tauri/src/platform/env_path.rs": {
       "#[allow(unsafe_code, reason = \"this test runs alone, so it is the only thread\")]": 1
@@ -107,9 +109,6 @@
     },
     "src/features/servers/server-self-test.tsx": {
       "eslint-disable-next-line react-hooks/set-state-in-effect -- the start lives in the module's run, which only this effect starts or finds": 1
-    },
-    "src/lib/appearance.ts": {
-      "eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during a server render, so the saved choice can only arrive after mount": 1
     }
   }
 }
