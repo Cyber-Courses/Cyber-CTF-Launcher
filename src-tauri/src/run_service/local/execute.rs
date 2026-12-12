@@ -66,7 +66,8 @@ pub(super) async fn execute(env: Env<'_>, request: Request, earlier_ended: impl 
                     }
                 }
             };
-            crate::account::colocation::stop_retiring(dirs, &lab_id, runtime, ended, move |l| log(l)).await
+            let end_first = env.account.agent.colocations.retired_after(&lab_id, ended);
+            crate::runtime::stop_lab(dirs, &lab_id, runtime, end_first, move |l| log(l)).await
         }
         Request::AttachBox { lab_id, runtime, pick } => Box::pin(attach_box(env, &lab_id, runtime, pick, log)).await,
         Request::DetachBox { lab_id, runtime } => Box::pin(detach_box(dirs, &lab_id, runtime, log)).await,

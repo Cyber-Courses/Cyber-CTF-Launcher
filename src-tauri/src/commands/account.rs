@@ -75,13 +75,13 @@ pub async fn api_query(app: AppHandle, operation: ApiOperation, variables: Optio
 /// This launcher as the website's agent sees it.
 #[tauri::command]
 pub fn agent_info(app: AppHandle) -> Result<AgentInfo> {
-    agent::agent_info(&AppDirs::from(&app))
+    agent::agent_info(&AppDirs::from(&app), &account(&app))
 }
 
 /// The player's answer to a launch the website asked for; whether the launch still waited for it.
 #[tauri::command]
-pub fn confirm_launch(session_id: &str, approve: bool) -> bool {
-    agent::confirm_launch(session_id, approve)
+pub fn confirm_launch(app: AppHandle, session_id: &str, approve: bool) -> bool {
+    agent::confirm_launch(&account(&app), session_id, approve)
 }
 
 #[cfg(test)]
@@ -188,7 +188,7 @@ mod tests {
         let data = super::api_query(t.handle().clone(), crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
         assert!(data["challenges"].is_array());
         assert_eq!(serde_json::to_value(super::agent_info(t.handle().clone()).unwrap()).unwrap()["state"], "registering");
-        assert!(!super::confirm_launch("no-such-session", true), "no launch waited for it");
+        assert!(!super::confirm_launch(t.handle().clone(), "no-such-session", true), "no launch waited for it");
         super::auth_logout(t.handle().clone()).await.unwrap();
     }
 }

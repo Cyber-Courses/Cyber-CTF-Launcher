@@ -56,7 +56,7 @@ async fn heartbeat(dirs: &AppDirs, account: &Context, agent_id: &str) -> Result<
 
 /// The agent this machine is registered as, and the account it was registered for.
 #[derive(Clone, Debug, PartialEq)]
-struct Registration {
+pub(super) struct Registration {
     user: String,
     agent_id: String,
 }
@@ -80,10 +80,6 @@ fn next_step(current: Option<&Registration>, user: Option<&str>) -> Next {
         _ => Next::Register,
     }
 }
-
-/// The agent this machine is registered as now, for the signed-in account: none while signed
-/// out, and while it registers (again, for another account). What `agent_info` says of it.
-static REGISTRATION: Mutex<Option<Registration>> = Mutex::new(None);
 
 /// The registration in `current`, poisoned or not (it is only ever replaced whole).
 fn registration(current: &Mutex<Option<Registration>>) -> MutexGuard<'_, Option<Registration>> {
@@ -110,10 +106,10 @@ const AFTER_PANIC: Duration = Duration::from_secs(30);
 /// and the machine must keep reporting that it's online for the whole launch, not drop offline
 /// while busy. It lives as long as what it returns is kept: the agent loop keeps it, so it ends
 /// (and is cancelled) with the loop.
-fn spawn_heartbeat(dirs: AppDirs, account: Context, current: &'static Mutex<Option<Registration>>) -> OwnedTask {
+fn spawn_heartbeat(dirs: AppDirs, account: Context) -> OwnedTask {
     OwnedTask::spawn(every_pass(Duration::from_secs(30), move || {
         let (dirs, account) = (dirs.clone(), account.clone());
-        async move { beat(&dirs, &account, current).await }
+        async move { beat(&dirs, &account, &account.agent.registration).await }
     }))
 }
 
@@ -140,12 +136,11 @@ pub async fn run(deps: Deps) {
         log::info!("the website agent is off (policy {}): this machine takes no launches from the website", Key::DisableWebsiteAgent.name());
         return;
     }
-    let current = &REGISTRATION;
-    let _heartbeat = spawn_heartbeat(deps.dirs().clone(), deps.account().clone(), current);
+    let _heartbeat = spawn_heartbeat(deps.dirs().clone(), deps.account().clone());
     let deps = std::sync::Arc::new(deps);
     paced(AFTER_PANIC, move || {
         let deps = std::sync::Arc::clone(&deps);
-        async move { cycle(&deps, current).await }
+        async move { cycle(&deps, &deps.account().agent.registration).await }
     })
     .await;
 }
@@ -248,9 +243,11 @@ fn agent_state(off: bool, registered: bool) -> AgentState {
     }
 }
 
-/// This machine's identity, for the UI ("running as ..."), and whether the website sees it.
-pub fn agent_info(dirs: &AppDirs) -> Result<AgentInfo> {
-    let state = agent_state(policy::current().is_on(Key::DisableWebsiteAgent), registration(&REGISTRATION).is_some());
+/// This machine's identity, for the UI ("running as ..."), and whether the website sees it (the
+/// agent of `account`: the one registered now, for the signed-in account; none while signed out,
+/// and while it registers again for another account).
+pub fn agent_info(dirs: &AppDirs, account: &Context) -> Result<AgentInfo> {
+    let state = agent_state(policy::current().is_on(Key::DisableWebsiteAgent), registration(&account.agent.registration).is_some());
     Ok(AgentInfo { install_id: install_id(dirs)?, name: machine_name(), arch: arch(), capabilities: capabilities(), state })
 }
 
@@ -291,13 +288,13 @@ mod tests {
         assert_eq!(agent_state(false, true), AgentState::Online);
         let t = crate::testing::test_app::TestApp::new();
         let _policy = policy::Override::with(&[Key::DisableWebsiteAgent]);
-        assert_eq!(serde_json::to_value(agent_info(&t.dirs()).unwrap()).unwrap()["state"], "offByPolicy");
+        assert_eq!(serde_json::to_value(agent_info(&t.dirs(), &crate::testing::account()).unwrap()).unwrap()["state"], "offByPolicy");
     }
 
     #[test]
     fn this_machines_identity_is_its_install_id_name_and_arch() {
         let t = crate::testing::test_app::TestApp::new();
-        let info = || serde_json::to_value(agent_info(&t.dirs()).unwrap()).unwrap();
+        let info = || serde_json::to_value(agent_info(&t.dirs(), &crate::testing::account()).unwrap()).unwrap();
         let first = info();
         assert_eq!(first["installId"].as_str().unwrap().len(), 32);
         assert_eq!(info()["installId"], first["installId"], "kept");

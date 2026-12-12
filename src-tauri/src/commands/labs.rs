@@ -78,7 +78,7 @@ pub async fn run_events(app: AppHandle, after: Option<u64>) -> Vec<run_service::
 }
 
 /// Stops lab `id` wherever it runs and removes it, what still runs on it ended first (see
-/// [`labs::stop_lab_retiring_colocation`]): the operation's id.
+/// [`crate::account::colocation::Servers::retired_after`]): the operation's id.
 #[tauri::command]
 pub async fn lab_stop(app: AppHandle, id: String, runtime: Runtime) -> Result<OperationId> {
     start(&app, Request::Stop { lab_id: id, runtime })

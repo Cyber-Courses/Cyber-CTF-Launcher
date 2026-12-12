@@ -183,49 +183,46 @@ async fn accept_until_spent(listener: TcpListener, probe: Arc<Probe>, limits: Li
 /// own (one launch never ends another lab's check); a lab's new launch retires its previous one,
 /// and a server that ended (spent, or past its time, [`SERVED`]) is dropped at the next launch, so
 /// listeners (and their ports/tokens) don't accumulate for the life of the app.
-static SERVERS: Mutex<BTreeMap<String, tokio::task::JoinHandle<()>>> = Mutex::new(BTreeMap::new());
+/// Held by the agent's live state (`agent::Live`).
+#[derive(Default)]
+pub(crate) struct Servers(Mutex<BTreeMap<String, tokio::task::JoinHandle<()>>>);
 
-fn servers() -> std::sync::MutexGuard<'static, BTreeMap<String, tokio::task::JoinHandle<()>>> {
-    SERVERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Starts the control server for lab `lab` on a free loopback port and returns the port. That
-/// lab's previous launch's server is aborted; other labs' are left running.
-pub async fn serve(lab: &str, token: String, nonce: String) -> Result<u16> {
-    let listener = TcpListener::bind("127.0.0.1:0").await.map_err(Error::Io)?;
-    let port = listener.local_addr().map_err(Error::Io)?.port();
-    let probe = Arc::new(Probe::new(token, nonce, port));
-    let handle = tokio::spawn(accept_until_spent(listener, probe, SERVED));
-    let mut servers = servers();
-    servers.retain(|_, server| !server.is_finished());
-    if let Some(old) = servers.insert(lab.to_string(), handle) {
-        old.abort();
-    }
-    Ok(port)
-}
-
-/// Ends lab `lab`'s co-location server, if it still runs: the lab is stopping.
-pub fn retire(lab: &str) {
-    if let Some(server) = servers().remove(lab) {
-        server.abort();
+impl Servers {
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, tokio::task::JoinHandle<()>>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
-/// Stops lab `id` wherever it runs ([`crate::runtime::stop_lab`]), first ending what the runner service
-/// still runs on it, if any (`end_operations`, handed in by the app shell), and the website's
-/// co-location check of it.
-pub(crate) async fn stop_retiring(
-    dirs: &crate::platform::AppDirs,
-    id: &str,
-    runtime: crate::runtime::Runtime,
-    end_operations: impl Future<Output = ()>,
-    log: impl FnMut(String),
-) -> Result<()> {
-    let end_first = async {
+impl Servers {
+    /// Starts the control server for lab `lab` on a free loopback port and returns the port.
+    /// That lab's previous launch's server is aborted; other labs' are left running.
+    pub async fn serve(&self, lab: &str, token: String, nonce: String) -> Result<u16> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.map_err(Error::Io)?;
+        let port = listener.local_addr().map_err(Error::Io)?.port();
+        let probe = Arc::new(Probe::new(token, nonce, port));
+        let handle = tokio::spawn(accept_until_spent(listener, probe, SERVED));
+        let mut servers = self.lock();
+        servers.retain(|_, server| !server.is_finished());
+        if let Some(old) = servers.insert(lab.to_string(), handle) {
+            old.abort();
+        }
+        Ok(port)
+    }
+
+    /// Ends lab `lab`'s co-location server, if it still runs: the lab is stopping.
+    pub fn retire(&self, lab: &str) {
+        if let Some(server) = self.lock().remove(lab) {
+            server.abort();
+        }
+    }
+
+    /// What ends before lab `id` is stopped ([`crate::runtime::stop_lab`]'s `end_first`): what
+    /// the runner service still runs on it, if any (`end_operations`, handed in by the app
+    /// shell), then the website's co-location check of it.
+    pub(crate) async fn retired_after(&self, id: &str, end_operations: impl Future<Output = ()>) {
         end_operations.await;
-        retire(id);
-    };
-    crate::runtime::stop_lab(dirs, id, runtime, end_first, log).await
+        self.retire(id);
+    }
 }
 
 #[cfg(test)]

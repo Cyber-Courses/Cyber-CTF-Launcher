@@ -18,13 +18,21 @@ pub(crate) struct Context {
     pub(crate) vault: Vault,
     /// The sign-in waiting now, shared by every clone (`auth::SignIns`).
     pub(crate) sign_ins: std::sync::Arc<SignIns>,
+    /// The website agent's live state, shared by every clone (`agent::Live`).
+    pub(crate) agent: std::sync::Arc<crate::account::agent::Live>,
 }
 
 impl Default for Context {
     /// The player's: the endpoints of the build (`config`), the session where this build keeps
     /// it.
     fn default() -> Self {
-        Context { api: config::api_url(), auth_base: config::auth_base(), vault: Vault::default(), sign_ins: std::sync::Arc::default() }
+        Context {
+            api: config::api_url(),
+            auth_base: config::auth_base(),
+            vault: Vault::default(),
+            sign_ins: std::sync::Arc::default(),
+            agent: std::sync::Arc::default(),
+        }
     }
 }
 

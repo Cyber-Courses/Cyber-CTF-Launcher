@@ -35,11 +35,30 @@ use crate::labs;
 use crate::runtime::placement::{self, Placement};
 use crate::runtime::{self, Runtime, server};
 
+/// The agent's live state, held by the account's context (`account::Context`) so every clone of
+/// it sees the same: the registration (`registration`), the launches waiting for the player's
+/// answer (`confirm`), and each lab's co-location server (`colocation`).
+#[derive(Default)]
+pub(crate) struct Live {
+    /// The agent this machine is registered as now, for the signed-in account.
+    registration: std::sync::Mutex<Option<registration::Registration>>,
+    /// The launches waiting for the player's answer.
+    confirmations: confirm::Waiting,
+    /// Each lab's co-location server.
+    pub(crate) colocations: colocation::Servers,
+}
+
+impl std::fmt::Debug for Live {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("agent::Live")
+    }
+}
+
 /// A system notification for the player (title, body), shown when a website launch starts here.
 pub type Notify = dyn Fn(&str, &str) + Send + Sync;
 
 /// Ends the operations the runner service still runs on lab `id`, if any, before the agent stops
-/// the lab (see `labs::stop_lab_retiring_colocation`).
+/// the lab (see `colocation::Servers::retired_after`).
 pub type EndOperations = dyn Fn(&str) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync;
 
 /// The app the background agent runs inside: its data folder, the two things it reaches the
@@ -164,7 +183,8 @@ async fn tear_down(deps: &Deps, lab_id: &str, runtime: Runtime) -> Result<()> {
     }
     // Boxed: the stop's future is large, and the operation around it adds to it.
     let stop = |log: crate::run_service::local::Log| {
-        Box::pin(crate::account::colocation::stop_retiring(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
+        let end_first = deps.account.agent.colocations.retired_after(lab_id, (deps.end_operations)(lab_id));
+        Box::pin(crate::runtime::stop_lab(dirs, lab_id, runtime, end_first, move |l| log(l)))
     };
     // Told as an operation of the lab, so its page shows it stopping.
     let service = deps.service()?;
@@ -223,7 +243,7 @@ async fn report_running(deps: &Deps, session_id: &str, lab_id: &str, host: Optio
     let running_on = running_message(host.map(|h| server::host_name(dirs, h).ok().flatten().unwrap_or_else(|| h.to_string())));
     let token = random_hex();
     let nonce = random_hex();
-    let control_url = control_url(lab_id, colocation::serve(lab_id, token.clone(), nonce.clone()).await);
+    let control_url = control_url(lab_id, deps.account().agent.colocations.serve(lab_id, token.clone(), nonce.clone()).await);
     let progress = Progress { local_url: url, control_url: control_url.as_deref(), token: Some(&token), nonce: Some(&nonce), message: Some(&running_on) };
     update_state(deps.account(), session_id, "RUNNING", progress).await
 }
