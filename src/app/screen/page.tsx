@@ -25,7 +25,13 @@ function Screen() {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<ScreenState>({ kind: "connecting" });
   const [attempt, setAttempt] = useState(0);
-  useScreen(host, attempt, setState);
+  // The viewer's news never replaces a failure said already: the disconnect that follows the
+  // tunnel closing would put "connection lost" over the tunnel's own reason (#131). The tunnel's
+  // reason, the better one, is said whenever it comes; Retry starts over.
+  const viewerSays = useCallback((s: ScreenState) => {
+    setState((prev) => (prev.kind === "failed" ? prev : s));
+  }, []);
+  useScreen(host, attempt, viewerSays);
   useTunnelClosed(setState);
   const retry = useCallback(() => {
     setState({ kind: "connecting" });

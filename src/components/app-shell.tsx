@@ -48,7 +48,7 @@ export function AppShell() {
   const { setOnboarded } = mount;
   const mainWindow = mount.ready && !mount.settingsWindow;
 
-  useShellListeners({ navigate, findALab, setOnboarded, setPaletteOpen, mainWindow });
+  useShellListeners({ navigate, findALab, setOnboarded, setPaletteOpen, mainWindow, onboarded: mount.onboarded });
 
   // What each busy lab is doing and the step it is at, for a live line under its name. Main
   // window only: Settings runs this shell too, and its view uses none of this, so it must not
@@ -226,7 +226,7 @@ function MainColumn({
             openLab={openLab}
             onRefresh={check}
             onNavigate={onNavigate}
-            onAuthChange={session.setAuth}
+            onAuthChange={session.changed}
             onLabChange={onLabChange}
           />
         </div>

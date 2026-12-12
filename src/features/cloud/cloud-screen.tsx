@@ -16,9 +16,10 @@ import { useCloudPage, type CloudPage } from "@/features/cloud/use-cloud-page";
 import type { CloudProvider, ServerHost } from "@/lib/tauri";
 import { useT } from "@/lib/i18n";
 
-export function CloudScreen() {
+/** The Cloud page; `loggedIn` keys its catalogue as Labs and Home key theirs (see `useLabs`). */
+export function CloudScreen({ loggedIn }: { loggedIn: boolean }) {
   const t = useT();
-  const page = useCloudPage();
+  const page = useCloudPage(loggedIn);
   const { hosts, error, labsError, running } = page;
   const setUp = () => {
     page.openSetup();

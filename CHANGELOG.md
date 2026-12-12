@@ -41,6 +41,19 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   longer says "The installation was cancelled".
 - **Test results stay current.** The Machine page follows a test recorded in the setup window,
   and a server's VM test keeps its result when its view is left before it ends.
+- **Signing in reaches every view.** A sign-in started from a lab page, the Account screen or the
+  Settings window now updates the whole window and the other windows, once.
+- **Settings rows follow changes made elsewhere.** The hypervisor, attack box and launch rows read
+  the setting live instead of the value they opened with.
+- **The lab page keeps what it was doing.** A lab started after signing in asks where to run once
+  per sign-in (not each time its Start button comes back), starts nothing once another lab is
+  open, keeps its deployment panel and its log when the start finishes, and stays open when the
+  catalogue can't be read again after a sign-in or sign-out. The Cloud screen reads the catalogue
+  for the current sign-in.
+- **Keyboard and dialogs.** No app shortcut works behind the onboarding; the arrow keys no longer
+  move the focus into a radio group's Custom field; Tab comes back into an open dialog once the
+  focus fell to the page; each dialog's labels name its own title.
+- **The screen window says why its tunnel closed.** The viewer's own message no longer replaces it.
 
 ## [2.1.0] — 2026-12-10
 

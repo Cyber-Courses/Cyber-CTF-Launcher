@@ -6,6 +6,8 @@ import { useT } from "@/lib/i18n";
 
 /** The free-text field of a "Custom" choice and its Save button (saves only a changed, valid value). */
 export function CustomValueForm(props: {
+  /** Whether the field takes the focus as it opens (the Custom choice was just picked). */
+  focus?: boolean;
   draft: string;
   onDraft: (v: string) => void;
   dirty: boolean;
@@ -25,7 +27,7 @@ export function CustomValueForm(props: {
       <Input
         fieldSize="sm"
         mono
-        autoFocus
+        autoFocus={props.focus}
         value={props.draft}
         onChange={(e) => {
           props.onDraft(e.target.value);

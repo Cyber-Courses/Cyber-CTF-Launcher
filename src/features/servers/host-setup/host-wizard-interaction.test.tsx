@@ -308,7 +308,7 @@ describe("removing a host or account that still runs labs", () => {
       server_remove: failsWith(refused),
     });
     const user = userEvent.setup();
-    render(<CloudScreen />);
+    render(<CloudScreen loggedIn={false} />);
     await flush(50);
     const accountName = must(
       (answer("server_list", undefined) as ServerList).hosts.find((h) => h.provider === "aws"),
