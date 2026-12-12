@@ -10,32 +10,28 @@ import { providerName } from "@/features/machine/hypervisors";
 import { ListSkeleton } from "@/features/machine/machine-parts";
 import { useT } from "@/lib/i18n";
 import { apiQuery, machineWorkloadStop, machineWorkloads, type Workload } from "@/lib/tauri";
-import { ignore, tell, warn } from "@/lib/failure";
+import { ignore, tell } from "@/lib/failure";
 import { describeError } from "@/lib/errors";
 import { formatBytes, prettyLabId } from "@/lib/format";
 import { usePoll } from "@/lib/use-poll";
+import { useKept } from "@/lib/use-read";
 
 /** What's running on this machine (Docker and Vagrant), with a Stop per lab. Polled every 8s,
  *  and again whenever `refreshKey` changes (e.g. after a setup test). A failed read is said, and
  *  the list last read stays: it is never taken for nothing running. */
 export function RunningNowPanel({ refreshKey }: { refreshKey: unknown }) {
   const t = useT();
-  const [workloads, setWorkloads] = useState<Workload[] | null>(null);
-  const [readError, setReadError] = useState<string | null>(null);
+  const { kept, answered, failed } = useKept<Workload[]>("reading what runs on this machine");
+  const workloads = kept.value;
+  const readError = kept.error === undefined ? null : describeError(kept.error);
   const [stopping, setStopping] = useState<string | null>(null);
   // One workloads read at a time: the read shells out to docker/vagrant and can be slow, so the
   // 8s poll must not stack reads on top of one still in flight.
   const load = usePoll(machineWorkloads, 8000, {
     serial: true,
     restartKey: refreshKey,
-    onValue: (w) => {
-      setWorkloads(w);
-      setReadError(null);
-    },
-    onError: (e) => {
-      warn("reading what runs on this machine")(e);
-      setReadError(describeError(e));
-    },
+    onValue: answered,
+    onError: failed,
   });
 
   // Lab titles for the list (the runtime only knows ids).
