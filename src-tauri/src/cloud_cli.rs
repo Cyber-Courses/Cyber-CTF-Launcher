@@ -7,7 +7,7 @@
 //! launcher: Terraform uses the CLI's credential chain. (AWS access keys and the token clouds'
 //! tokens are the keychain's, `runtime::server::secrets`.)
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use isothrum_machine::cloud::{self, aws, azure, gcp, oci};
@@ -52,32 +52,41 @@ pub enum Cloud {
     Gcp,
 }
 
-/// Signs in to Azure or GCP with its CLI, in the browser. Streams the CLI output to the UI,
-/// until it ends, the player cancels it (`cloud_login_cancel`) or [`LOGIN_TIMEOUT`] passes.
-pub async fn cloud_login(provider: Cloud, on_line: impl FnMut(String)) -> Result<()> {
+/// Signs in to Azure or GCP with its CLI, in the browser, as `signing_in`'s sign-in. Streams the
+/// CLI output to the UI, until it ends, the player cancels it (`cloud_login_cancel`) or
+/// [`LOGIN_TIMEOUT`] passes.
+pub async fn cloud_login(signing_in: &CliSignIn, provider: Cloud, on_line: impl FnMut(String)) -> Result<()> {
     let which = match provider {
         Cloud::Azure => cloud::SignIn::Azure,
         Cloud::Gcp => cloud::SignIn::Gcp,
     };
-    sign_in(which.command(), on_line).await
+    sign_in(signing_in, which.command(), on_line).await
 }
 
 /// How long a CLI sign-in waits for the player to finish it in the browser.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
-/// The CLI sign-in in progress: sending on it cancels it.
-static SIGN_IN: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
+/// The CLI sign-in in progress, the app's (in its state) or the command line's: sending on it
+/// cancels it. A cheap handle.
+#[derive(Clone, Default)]
+pub struct CliSignIn(Arc<Mutex<Option<oneshot::Sender<()>>>>);
+
+impl CliSignIn {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<oneshot::Sender<()>>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
 
 /// Cancels the CLI sign-in in progress (its CLI is stopped), if any.
-pub fn cloud_login_cancel() {
-    if let Some(cancel) = SIGN_IN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+pub fn cloud_login_cancel(signing_in: &CliSignIn) {
+    if let Some(cancel) = signing_in.slot().take() {
         let _ = cancel.send(());
     }
 }
 
 /// Runs a CLI sign-in, its lines to `on_line` as they come, until it ends, is cancelled, or
-/// [`LOGIN_TIMEOUT`] passes. A new sign-in cancels the one before it.
-async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<()> {
+/// [`LOGIN_TIMEOUT`] passes. A new sign-in (of `signing_in`) cancels the one before it.
+async fn sign_in(signing_in: &CliSignIn, spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<()> {
     let cx = machine();
     // The CLI's lines come on the runner's side; `on_line` (the command line's output, say) stays
     // on this one.
@@ -86,7 +95,7 @@ async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<(
         let mut each = |line: &str| tx.send(line.to_owned()).ok().unwrap_or_default();
         run_cli(&cx, &spec, &mut each).await
     };
-    let signing_in = async {
+    let signed_in = async {
         let relay = async {
             while let Some(line) = rx.recv().await {
                 on_line(line);
@@ -95,7 +104,7 @@ async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<(
         let (done, ()) = tokio::join!(run, relay);
         done.map_err(|f| tool_error(&f))
     };
-    sign_in_within(LOGIN_TIMEOUT, signing_in, cancellable()).await
+    sign_in_within(LOGIN_TIMEOUT, signed_in, cancellable(signing_in)).await
 }
 
 /// Runs a sign-in's CLI (`spec`) as Isothrum's own `cloud::sign_in` does, which takes no
@@ -120,9 +129,9 @@ async fn run_cli(cx: &isothrum_machine::Context, spec: &ProcessSpec, on_line: &m
 }
 
 /// A cancel for a new sign-in, through `cloud_login_cancel`; the one before it is cancelled.
-fn cancellable() -> oneshot::Receiver<()> {
+fn cancellable(signing_in: &CliSignIn) -> oneshot::Receiver<()> {
     let (tx, cancelled) = oneshot::channel();
-    if let Some(previous) = SIGN_IN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).replace(tx) {
+    if let Some(previous) = signing_in.slot().replace(tx) {
         let _ = previous.send(());
     }
     cancelled
@@ -334,13 +343,13 @@ pub async fn gcp_organizations() -> Vec<GcpOrganization> {
 /// root / IAM / federation, temporary credentials for up to 12 hours, no SSO setup needed.
 /// Streams the CLI output. `region` is passed to it (`--region`): with none configured for the
 /// profile, as on a computer where the CLI was just installed, `aws login` asks for one on its
-/// terminal, which it doesn't have here, and fails.
-pub async fn aws_login(profile: Option<String>, region: Option<String>, on_line: impl FnMut(String)) -> Result<()> {
+/// terminal, which it doesn't have here, and fails. `signing_in`'s sign-in, as [`cloud_login`].
+pub async fn aws_login(signing_in: &CliSignIn, profile: Option<String>, region: Option<String>, on_line: impl FnMut(String)) -> Result<()> {
     let mut spec = cloud::SignIn::Aws { profile }.command();
     if let Some(region) = region.filter(|r| !r.trim().is_empty()) {
         spec.args.extend(["--region".to_owned(), region]);
     }
-    sign_in(spec, on_line).await
+    sign_in(signing_in, spec, on_line).await
 }
 
 #[cfg(test)]

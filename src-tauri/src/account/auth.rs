@@ -16,7 +16,7 @@ mod waiting;
 mod writes;
 
 pub use device::DeviceCode;
-pub use scheme::deliver as deliver_link;
+pub(crate) use waiting::SignIns;
 
 use std::future::Future;
 
@@ -315,8 +315,8 @@ pub(crate) async fn auth_login(account: &Context, show: impl FnOnce(&url::Url)) 
 
 /// Whether a sign-in waits now: a test's cue to cancel it.
 #[cfg(test)]
-pub(crate) fn sign_in_waits() -> bool {
-    waiting::is_waiting()
+pub(crate) fn sign_in_waits(account: &Context) -> bool {
+    waiting::is_waiting(&account.sign_ins)
 }
 
 /// Held by a test that signs in (or cancels a sign-in) for the whole of it: there is one waiting
@@ -327,14 +327,20 @@ pub(crate) async fn one_sign_in_at_a_time() -> tokio::sync::MutexGuard<'static, 
 }
 
 /// Ends the sign-in waiting for the browser, if any: it returns [`Error::Cancelled`].
-pub fn auth_login_cancel() {
-    waiting::cancel();
+pub fn auth_login_cancel(account: &Context) {
+    waiting::cancel(&account.sign_ins);
+}
+
+/// Whether `url` is a sign-in link (`cyberctf://auth/callback?…`); one for `account`'s sign-in
+/// waiting for it is handed to it ([`scheme`]).
+pub fn deliver_link(account: &Context, url: &url::Url) -> bool {
+    scheme::deliver(&account.sign_ins, url)
 }
 
 /// Sign-in that comes back to a loopback server on one of the registered ports.
 async fn login_by_loopback(account: &Context, open: impl FnOnce(&url::Url) -> Result<()>) -> Result<AuthStatus> {
     let (listener, port) = callback::bind_loopback().await?;
-    let wait = waiting::begin();
+    let wait = waiting::begin(&account.sign_ins);
     let disarm = wait.disarm();
     let redirect_uri = format!("http://127.0.0.1:{port}/callback");
     let verifier = random_b64(32);
@@ -355,12 +361,12 @@ async fn login_by_loopback(account: &Context, open: impl FnOnce(&url::Url) -> Re
 /// Sign-in that comes back as a `cyberctf://auth/callback` link (see `scheme`): the browser asks
 /// to open Cyber CTF, which takes the code and exchanges it.
 async fn login_by_link(account: &Context, open: impl FnOnce(&url::Url) -> Result<()>) -> Result<AuthStatus> {
-    let wait = waiting::begin();
+    let wait = waiting::begin(&account.sign_ins);
     let disarm = wait.disarm();
     let verifier = random_b64(32);
     let state = random_b64(16);
     let client_id = config::client_id();
-    let link = scheme::expect(&state);
+    let link = scheme::expect(&account.sign_ins, &state);
     open(&authorize_url(account, &client_id, scheme::REDIRECT_URI, &state, &verifier)?)?;
     wait.run(async {
         let url = link.await.map_err(|_| Error::Cancelled)?;
@@ -404,7 +410,7 @@ where
     F: Future<Output = ()>,
 {
     // Begun before the request, so a browser sign-in still waiting ends now: one sign-in at a time.
-    let wait = waiting::begin();
+    let wait = waiting::begin(&account.sign_ins);
     let disarm = wait.disarm();
     let (base, client_id, api) = (account.auth_base.as_str(), config::client_id(), account.api.as_str());
     let grant = device::request(base, &client_id, api).await?;

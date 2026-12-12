@@ -87,6 +87,12 @@ fn container_command(scripts: &Scripts) -> String {
 /// publish updates (a pull request) once the image passed its smoke test.
 const IMAGE_FILE: &str = scripts::PIN;
 
+/// Refuses an attack box image the core wouldn't accept (`-x`, a name with spaces): said before
+/// a lab starts, not when its run fails.
+pub(crate) fn check_image(image: &str) -> Result<()> {
+    if crate::platform::exec::valid_image(image) { Ok(()) } else { Err(Error::Invalid(format!("invalid attack-box image `{image}`"))) }
+}
+
 /// The attack image a container box runs when the learner picked none: [`IMAGE_FILE`]'s `image`
 /// (its repository unpinned, should the file not read: a test keeps it readable).
 pub(crate) fn default_image() -> &'static str {

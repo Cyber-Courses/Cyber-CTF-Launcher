@@ -269,7 +269,9 @@ describe("appearance", () => {
     });
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(localStorage.getItem("cyberctf.appearance")).toBe("light");
+    // Another window's save: the shared storage holds it when the event comes.
     act(() => {
+      localStorage.setItem("cyberctf.appearance", "black");
       window.dispatchEvent(new StorageEvent("storage", { key: "cyberctf.appearance", newValue: "black" }));
     });
     expect(result.current[0]).toBe("black");

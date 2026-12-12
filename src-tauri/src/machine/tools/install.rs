@@ -186,20 +186,12 @@ pub async fn share_virtualization(mut on: impl FnMut(Progress)) -> Result<isothr
     let mut on_line = |line: String| on(Progress::Line { line });
     crate::platform::remembered::forget_all();
     let cx = crate::runtime::providers::machine_setup().await;
-    // Its lines come through a channel, as an install step's do: the future stays `Send`.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    let run = async move {
-        let mut send = |line: &str| {
-            tx.send(line.to_owned()).ok();
-        };
-        isothrum_machine::setup::share_virtualization(&cx, elevation(), &mut send).await
-    };
-    let shown = async {
-        while let Some(line) = rx.recv().await {
-            on_line(crate::platform::redact::redact(&line).into_owned());
-        }
-    };
-    let (shared, ()) = tokio::join!(run, shown);
+    // Its lines streamed as an install step's are (redacted, the future `Send`).
+    let shared = super::steps::streamed(
+        async move |lines: super::steps::Lines| isothrum_machine::setup::share_virtualization(&cx, elevation(), &mut |l: &str| lines.send(l)).await,
+        &mut on_line,
+    )
+    .await;
     crate::platform::remembered::forget_all();
     let shared = shared.map_err(|failed| match failed {
         ShareFailed::NotHere => Error::Invalid("KVM is only on Linux.".into()),

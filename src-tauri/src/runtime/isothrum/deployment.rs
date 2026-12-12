@@ -193,10 +193,7 @@ impl Deployment {
 
     /// [`Deployment::run`], its failure in the player's words ([`Deployment::said`]).
     pub(super) async fn act(&self, act: remote::Act<'_>, opts: &RunOptions, log: &mut impl FnMut(String)) -> Result<()> {
-        match self.run(act, opts, log).await {
-            Ok(_) => Ok(()),
-            Err(e) => Err(self.said(e)),
-        }
+        self.run(act, opts, log).await.map(drop).map_err(|e| self.said(e))
     }
 
     /// The service's failure `e` of the run in the player's words: on a server, a refused sign-in
@@ -294,10 +291,7 @@ impl Deployment {
 
     /// [`Self::read`], its tools given `opts`' values and secrets.
     pub(super) async fn read_with(&self, opts: &RunOptions) -> Result<isothrum_runner::Status> {
-        match self.served.status(opts).await {
-            Ok(status) => Ok(status),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.status(opts).await.map_err(|e| self.said(e))
     }
 
     /// The run's record, none before it ever ran: no tool runs.
@@ -483,37 +477,25 @@ impl Deployment {
         }
         // On ESXi the shell's `vagrant ssh` asks the host for the VM's address, with its password.
         let opts = if matches!(self.site, Site::Esxi(_)) { self.reading() } else { RunOptions::new() };
-        match self.served.console_command(machine, user, &opts).await {
-            Ok(command) => Ok(command),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.console_command(machine, user, &opts).await.map_err(|e| self.said(e))
     }
 
     /// The service endpoints the module publishes, by name, where this computer reaches each
     /// one (the runner's: through the run's jump host, a local forward it keeps), with `opts`.
     pub(crate) async fn endpoints(&self, opts: &RunOptions) -> Result<Vec<isothrum_runner::ServiceEndpoint>> {
-        match self.served.service_endpoints(opts).await {
-            Ok(endpoints) => Ok(endpoints),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.service_endpoints(opts).await.map_err(|e| self.said(e))
     }
 
     /// `machine`'s graphical console (its screen), as the runner reaches it with the place's
     /// credentials, held with its tunnel until dropped.
     pub(crate) async fn graphical_console(&self, machine: &str) -> Result<isothrum_client::HeldConsole> {
-        match self.served.graphical_console(machine, &self.reaching()).await {
-            Ok(console) => Ok(console),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.graphical_console(machine, &self.reaching()).await.map_err(|e| self.said(e))
     }
 
     /// What opens running VM `machine` in its hypervisor's own app (a server's web console), as
     /// the runner says with the place's credentials.
     pub(crate) async fn native_console(&self, machine: &str) -> Result<isothrum_runner::NativeConsole> {
-        match self.served.native_console(machine, &self.reaching()).await {
-            Ok(console) => Ok(console),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.native_console(machine, &self.reaching()).await.map_err(|e| self.said(e))
     }
 }
 

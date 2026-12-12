@@ -110,30 +110,41 @@ pub(crate) fn step_said(step: &Step) -> String {
 pub async fn run_step(step: &Step, removal: bool, on_line: &mut impl FnMut(String)) -> Result<()> {
     crate::platform::remembered::forget_all();
     let cx = crate::runtime::providers::machine_setup().await;
-    // Its lines come through a channel: the step's future stays `Send` whatever `on_line` is.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    let run = async move {
-        let mut send = |line: &str| {
-            // The receiver lives until the step ends: a line is never sent to no one.
-            tx.send(line.to_owned()).ok();
-        };
-        isothrum_machine::install::run_step(&cx, step, &mut send).await
-    };
     // Homebrew says why it refuses on a line of its own, lines before it exits.
-    let shown = async {
-        let mut clt_too_old = false;
-        while let Some(line) = rx.recv().await {
-            clt_too_old |= line.contains(crate::machine::system::CLT_TOO_OLD);
-            on_line(line);
-        }
-        clt_too_old
-    };
-    let (ran, clt_too_old) = tokio::join!(run, shown);
+    let mut clt_too_old = false;
+    let ran = streamed(async move |lines: Lines| isothrum_machine::install::run_step(&cx, step, &mut |l: &str| lines.send(l)).await, &mut |line: String| {
+        clt_too_old |= line.contains(crate::machine::system::CLT_TOO_OLD);
+        on_line(line);
+    })
+    .await;
     crate::platform::remembered::forget_all();
     if let Some(done) = ran.map_err(|failed| if clt_too_old { Error::Invalid(BREW_CLT_OUTDATED.into()) } else { step_failed(failed, removal) })? {
         on_line(done_said(done, removal).into());
     }
     Ok(())
+}
+
+/// Where a step's lines go while it runs ([`streamed`]).
+pub(super) struct Lines(tokio::sync::mpsc::UnboundedSender<String>);
+
+impl Lines {
+    /// Passes `line` on (the receiver lives until the run ends: a line is never sent to no one).
+    pub(super) fn send(&self, line: &str) {
+        self.0.send(line.to_owned()).ok();
+    }
+}
+
+/// Runs `run`, its lines (`Lines`) passed to `on_line` as they come, each redacted first: through
+/// a channel, so the run's future stays `Send` whatever `on_line` is. What `run` answers.
+pub(super) async fn streamed<T>(run: impl AsyncFnOnce(Lines) -> T, on_line: &mut impl FnMut(String)) -> T {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let ran = run(Lines(tx));
+    let shown = async {
+        while let Some(line) = rx.recv().await {
+            on_line(crate::platform::redact::redact(&line).into_owned());
+        }
+    };
+    tokio::join!(ran, shown).0
 }
 
 /// What a step is, in the player's words, said before it instead of its command line.

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Cloud, Laptop, Server, ShieldAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmLaunch, type LaunchConfirmRequest } from "@/lib/tauri";
-import { useFocusTrap } from "@/lib/use-focus-trap";
+import { ModalFrame } from "@/components/ui/modal-frame";
 import { useTauriEvent } from "@/lib/use-tauri-event";
 import { EVENTS } from "@/lib/tauri/generated/Events";
 import { DROP, channel } from "@/lib/event-channel";
@@ -104,44 +104,35 @@ function useLaunchRequest() {
  */
 export function LaunchConfirm() {
   const t = useT();
-  const ref = useRef<HTMLDivElement>(null);
   const { req, busy, isExpired, answer, dismiss } = useLaunchRequest();
-  // Escape declines (nothing starts, nothing is billed), or closes a request that ran out.
-  useFocusTrap(ref, !!req, () => {
-    if (!req || busy) return;
-    if (isExpired) dismiss();
-    else answer(false);
-  });
 
   if (!req) return null;
+  // Escape declines (nothing starts, nothing is billed), or closes a request that ran out; a stray
+  // click is no answer.
+  const cancel = () => {
+    if (busy) return;
+    if (isExpired) dismiss();
+    else answer(false);
+  };
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4 backdrop-blur-[0.125rem]">
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="alertdialog"
-        aria-modal="true"
-        aria-label={t("app.launchConfirm.label")}
-        className="w-full max-w-[28rem] surface-glass rounded-[1rem] p-5 outline-none"
-      >
-        <RequestSummary req={req} />
-        {isExpired && (
-          <p role="status" className="mt-4 text-[0.8125rem] text-muted-foreground">
-            {t("app.launchConfirm.expired")}
-          </p>
+    <ModalFrame role="alertdialog" top scrimCancels={false} className="max-w-[28rem]" onCancel={cancel} aria-label={t("app.launchConfirm.label")}>
+      <RequestSummary req={req} />
+      {isExpired && (
+        <p role="status" className="mt-4 text-[0.8125rem] text-muted-foreground">
+          {t("app.launchConfirm.expired")}
+        </p>
+      )}
+      <div className="mt-5 flex justify-end gap-2">
+        {isExpired ? (
+          <Button size="sm" onClick={dismiss}>
+            {t("app.launchConfirm.close")}
+          </Button>
+        ) : (
+          <AnswerButtons place={req.place} busy={busy} answer={answer} />
         )}
-        <div className="mt-5 flex justify-end gap-2">
-          {isExpired ? (
-            <Button size="sm" onClick={dismiss}>
-              {t("app.launchConfirm.close")}
-            </Button>
-          ) : (
-            <AnswerButtons place={req.place} busy={busy} answer={answer} />
-          )}
-        </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }
 

@@ -10,15 +10,15 @@ use tauri::Manager;
 
 use crate::AppHandle;
 use crate::app::operations;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::labs::{self, LaunchRequest};
+use crate::platform::AppDirs;
 use crate::platform::config::GitHub;
-use crate::platform::{AppDirs, off_runtime};
-use crate::run_service::{self, AttachPick, OperationId, Request};
+use crate::run_service::{self, AttachPick, OperationId, Request, checked};
 use crate::runtime::attack_box::AttackStatus;
-use crate::runtime::paths::{installed_lab_dir, lab_dir};
+use crate::runtime::paths::installed_lab_dir;
 use crate::runtime::placement::{self, Placement};
-use crate::runtime::{LabStatus, Park, Runtime, attack_box, docker, lab, terminal_launch};
+use crate::runtime::{LabStatus, Park, Runtime, attack_box, docker, lab, reads, terminal_launch};
 
 /// Starts a lab where `placement` says, taken as it is (see [`labs::prepare_launch`]): the
 /// operation's id, its log and end as run events.
@@ -32,34 +32,12 @@ pub async fn lab_launch(app: AppHandle, lab_id: String, placement: Placement, of
 /// [`labs::local_id`]): the operation's id.
 #[tauri::command]
 pub async fn lab_launch_local(app: AppHandle, path: String) -> Result<OperationId> {
-    crate::app::runs::of(&app).start(local_request(PathBuf::from(path))?)
+    crate::app::runs::of(&app).start(checked::local_request(PathBuf::from(path))?)
 }
 
-/// The request that imports and starts the lab in folder `src`, under the id it gets here
-/// ([`labs::local_id`]): refused for a folder that isn't a lab.
-pub(crate) fn local_request(src: PathBuf) -> Result<Request> {
-    let lab_id = labs::local_id(&src)?;
-    Ok(Request::LaunchLocal { lab_id, src })
-}
-
-/// Starts `request` on `service` once it passes the checks every caller of the run service makes
-/// (the app's commands, the command line): an operation on an installed lab needs it installed,
-/// and a machine name or an image that could reach a command line is refused. The operation's id.
-pub(crate) fn start_checked(dirs: &AppDirs, service: &dyn run_service::RunService, request: Request) -> Result<OperationId> {
-    if !matches!(request, Request::Launch(_) | Request::LaunchLocal { .. }) {
-        lab_dir(dirs, request.lab_id())?;
-    }
-    match &request {
-        Request::Provision { machine: Some(m), .. } if !valid_machine_name(m) => return Err(Error::Invalid(format!("invalid machine name `{m}`"))),
-        Request::AttachBox { pick: AttachPick { image: Some(image), .. }, .. } => check_image(image)?,
-        _ => {}
-    }
-    service.start(request)
-}
-
-/// Starts `request` on the app's run service, checked ([`start_checked`]).
+/// Starts `request` on the app's run service, checked ([`checked::start_checked`]).
 fn start(app: &AppHandle, request: Request) -> Result<OperationId> {
-    start_checked(&AppDirs::from(app), &*crate::app::runs::of(app), request)
+    checked::start_checked(&AppDirs::from(app), &*crate::app::runs::of(app), request)
 }
 
 /// The labs imported from a folder installed here, each with what its own `.ctf/` folder says
@@ -80,16 +58,9 @@ pub async fn lab_installed(app: AppHandle, id: String) -> Result<bool> {
 /// runs on it (see [`labs::remove`]). What couldn't be deleted is in the answer.
 #[tauri::command]
 pub async fn lab_remove(app: AppHandle, id: String) -> Result<labs::remove::Removal> {
-    remove_in(&AppDirs::from(&app), &id).await
-}
-
-/// [`lab_remove`], in the app whose folders are `dirs`.
-pub(crate) async fn remove_in(dirs: &AppDirs, id: &str) -> Result<labs::remove::Removal> {
-    // Refused while the runner service runs or holds an operation of the lab's run.
-    if crate::runtime::isothrum::busy_in_service(dirs).await.map_err(Error::Invalid)?.iter().any(|l| l == id) {
-        return Err(Error::coded(crate::error::Code::AlreadyInProgress));
-    }
-    labs::remove::remove(dirs, id).await
+    let dirs = AppDirs::from(&app);
+    let held = crate::run_service::LocalRunService::of(&dirs)?.claim(&id)?;
+    labs::remove::remove_checked(&dirs, &id, held).await
 }
 
 /// The labs with any operation in flight, in this process or the runner service: what an update
@@ -106,20 +77,8 @@ pub async fn run_events(app: AppHandle, after: Option<u64>) -> Vec<run_service::
     crate::app::runs::of(&app).events().since(after)
 }
 
-fn check_image(image: &str) -> Result<()> {
-    if crate::platform::exec::valid_image(image) { Ok(()) } else { Err(Error::Invalid(format!("invalid attack-box image `{image}`"))) }
-}
-
-/// The longest machine name Isoloom accepts (a DNS label's length).
-const MACHINE_NAME_MAX: usize = 64;
-
-/// A machine name as Vagrant and Isoloom spell them: plain characters, dots allowed, not empty.
-fn valid_machine_name(m: &str) -> bool {
-    !m.is_empty() && m.len() <= MACHINE_NAME_MAX && m.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-}
-
 /// Stops lab `id` wherever it runs and removes it, what still runs on it ended first (see
-/// [`labs::stop_lab_retiring_colocation`]): the operation's id.
+/// [`crate::account::colocation::Servers::retired_after`]): the operation's id.
 #[tauri::command]
 pub async fn lab_stop(app: AppHandle, id: String, runtime: Runtime) -> Result<OperationId> {
     start(&app, Request::Stop { lab_id: id, runtime })
@@ -276,13 +235,7 @@ pub async fn lab_run_options(app: AppHandle, id: String, runtime: Runtime, sourc
 /// lab run as one VM per machine included); none beside cloud services.
 #[tauri::command]
 pub async fn lab_tools(app: AppHandle, id: String, runtime: Runtime) -> Result<Vec<lab::Observer>> {
-    tools_in(&AppDirs::from(&app), &id, runtime).await
-}
-
-/// [`lab_tools`], in the app whose folders are `dirs`.
-pub(crate) async fn tools_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<Vec<lab::Observer>> {
-    let dir = lab_dir(dirs, id)?;
-    lab::tools(&dir, crate::runtime::recorded::Recorded::of(dirs, id).await?.form(runtime))
+    reads::tools(&AppDirs::from(&app), &id, runtime).await
 }
 
 /// Runs a lab's exploitability check: does the intended exploit path still work? Lets a
@@ -291,23 +244,7 @@ pub(crate) async fn tools_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Resu
 /// lab), or on an ESXi host (from its controller).
 #[tauri::command]
 pub async fn lab_check(app: AppHandle, id: String, runtime: Runtime) -> Result<docker::Check> {
-    check_in(&AppDirs::from(&app), &id, runtime).await
-}
-
-/// [`lab_check`], in the app whose folders are `dirs`.
-pub(crate) async fn check_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<docker::Check> {
-    let dir = lab_dir(dirs, id)?;
-    match crate::runtime::host::locate(dirs, &dir, id, runtime).await? {
-        Some(host) => host.check().await,
-        None => Ok(docker::Check::default()),
-    }
-}
-
-/// The command the runner builds to open a shell into lab `id`'s attack box (the in-app terminal
-/// and the system terminal both run it).
-pub(crate) async fn box_shell_command(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<isothrum_runner::ShellCommand> {
-    let dir = lab_dir(dirs, id)?;
-    attack_box::reachable(dirs, &dir, id, runtime).await?.shell_command().await
+    reads::check(&AppDirs::from(&app), &id, runtime).await
 }
 
 /// The attack box's status for the lab detail view: the machine the launcher added to the lab,
@@ -317,36 +254,7 @@ pub(crate) async fn box_shell_command(dirs: &AppDirs, id: &str, runtime: Runtime
 /// status future is large, and awaiting it inline would make every caller's future large too.
 #[tauri::command]
 pub async fn attack_box_status(app: AppHandle, id: String, runtime: Runtime) -> Result<AttackStatus> {
-    box_status_in(&AppDirs::from(&app), &id, runtime).await
-}
-
-/// [`attack_box_status`], in the app whose folders are `dirs`.
-pub(crate) async fn box_status_in(dirs: &AppDirs, id: &str, runtime: Runtime) -> Result<AttackStatus> {
-    Box::pin(async move {
-        let dir = lab_dir(dirs, id)?;
-        if let Some(placed) = attack_box::locate(dirs, &dir, id, runtime).await? {
-            return placed.status().await;
-        }
-        // No run to read it from (none yet, or a start that failed): the box the lab would get
-        // where it was last started.
-        let at = dirs.clone();
-        let last = off_runtime(move || crate::settings::settings_get(&at)).await.ok().and_then(|s| s.last_places.get(id).cloned());
-        Ok(AttackStatus { vm: box_is_vm(runtime, last.as_ref()), ..AttackStatus::default() })
-    })
-    .await
-}
-
-/// Whether a lab (declared `runtime`) started at `last` gets a Kali VM as its box rather than a
-/// container: wherever its machines are VMs. A VM lab's always are; a container lab's are on a
-/// local hypervisor, on a server (Proxmox runs every lab's machines as VMs) and in a cloud
-/// account's one-VM-per-machine form.
-fn box_is_vm(runtime: Runtime, last: Option<&Placement>) -> bool {
-    runtime == Runtime::Vm
-        || match last {
-            None | Some(Placement::Docker { .. }) => false,
-            Some(Placement::Vms { .. } | Placement::Server { .. }) => true,
-            Some(Placement::Cloud { per_machine, .. }) => *per_machine,
-        }
+    reads::box_status(&AppDirs::from(&app), &id, runtime).await
 }
 
 /// Adds the attack box to the running lab as a machine of it, on the network the learner picked
@@ -369,12 +277,7 @@ pub async fn attack_box_detach(app: AppHandle, id: String, runtime: Runtime) -> 
 /// has no box, or the launcher keeps no password for it. The lab page's Credentials row.
 #[tauri::command]
 pub async fn attack_box_sign_in(app: AppHandle, id: String) -> Result<Option<attack_box::SignIn>> {
-    sign_in_in(&AppDirs::from(&app), &id)
-}
-
-/// [`attack_box_sign_in`], in the app whose folders are `dirs`.
-pub(crate) fn sign_in_in(dirs: &AppDirs, id: &str) -> Result<Option<attack_box::SignIn>> {
-    attack_box::sign_in(&lab_dir(dirs, id)?, None)
+    reads::box_sign_in(&AppDirs::from(&app), &id)
 }
 
 /// Opens the attack box shell of a running lab in the system terminal, on the command the runner
@@ -382,21 +285,24 @@ pub(crate) fn sign_in_in(dirs: &AppDirs, id: &str) -> Result<Option<attack_box::
 #[tauri::command]
 pub async fn lab_attack_shell(app: AppHandle, id: String, runtime: Runtime) -> Result<()> {
     let dirs = AppDirs::from(&app);
-    let shell = box_shell_command(&dirs, &id, runtime).await?;
+    let shell = reads::box_shell_command(&dirs, &id, runtime).await?;
     terminal_launch::open_terminal_async(shell).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AttachPick, LabSource, box_is_vm, check_image, valid_machine_name};
+    use super::{AttachPick, LabSource};
     use super::{
         attack_box_attach, attack_box_detach, attack_box_sign_in, attack_box_status, imported_labs, lab_attack_shell, lab_check, lab_installed, lab_launch,
         lab_launch_local, lab_park, lab_placement, lab_provision, lab_remove, lab_resume, lab_run_options, lab_status, lab_stop, lab_tools,
     };
     use crate::commands::lines;
+    use crate::run_service::checked::valid_machine_name;
     use crate::run_service::tests::finished;
+    use crate::runtime::attack_box::check_image;
     use crate::runtime::placement::{self, Placement};
     use crate::runtime::providers::testing::no_tools;
+    use crate::runtime::reads::box_is_vm;
     use crate::runtime::{Park, Runtime, providers::Provider};
     use crate::testing::test_app::TestApp;
     use tauri::ipc::{Channel, InvokeResponseBody};
@@ -409,7 +315,7 @@ mod tests {
     /// Starts an installed lab on Docker the way a launch does, minus the backend and its token.
     async fn start_docker(t: &TestApp, id: &str, logs: Channel<String>) -> crate::error::Result<()> {
         let dirs = t.dirs();
-        let dir = super::lab_dir(&dirs, id)?;
+        let dir = crate::runtime::paths::lab_dir(&dirs, id)?;
         let lab = crate::runtime::LabRef { dir: &dir, id, runtime: Runtime::Docker };
         crate::runtime::start(&dirs, lab, crate::runtime::Destination::at(&HERE), &[], crate::commands::lines(logs)).await
     }

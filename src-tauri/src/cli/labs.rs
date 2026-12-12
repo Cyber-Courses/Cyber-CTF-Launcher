@@ -1,6 +1,6 @@
 //! The lab and attack box commands: reads through the functions the lab page's commands call
-//! (`commands::labs`'s `*_in`), operations through the run service, checked as the app checks them
-//! (`commands::labs::start_checked`), their events streamed until the operation ends.
+//! (`runtime::reads`, `runtime::status`), operations through the run service, checked as the app checks them
+//! (`run_service::checked::start_checked`), their events streamed until the operation ends.
 
 use std::path::Path;
 
@@ -11,15 +11,18 @@ use serde_json::{Value, json};
 use super::args::{AttackBox, LabArg, Labs, RuntimeArg, StartArgs};
 use super::output::masked;
 use super::{Answer, Context, Exit, Failure, Output, id_of, to_json};
-use crate::commands::labs::{box_status_in, check_in, local_request, remove_in, sign_in_in, start_checked, status_in, tools_in};
 use crate::labs::LaunchRequest;
+use crate::labs::remove::remove_checked;
 use crate::machine::system::docker::Engine;
+use crate::run_service::checked::{local_request, start_checked};
 use crate::run_service::{AttachPick, LocalRunService, Request, RunEvent, RunService};
 use crate::runtime::attack_box::{AttackStatus, SignIn};
 use crate::runtime::lab::Observer;
 use crate::runtime::paths::{installed_lab_dir, lab_dir, labs_root};
 use crate::runtime::placement;
 use crate::runtime::providers::Provider;
+use crate::runtime::reads::{self, box_sign_in, check, tools};
+use crate::runtime::status::status_in;
 use crate::runtime::{LabStatus, Park, Runtime, docker};
 
 /// Runs a lab command.
@@ -291,8 +294,8 @@ async fn show(ctx: &Context, lab: &LabArg, show_secrets: bool) -> Result<LabShow
     for output in status.outputs.iter_mut().filter(|o| o.sensitive) {
         output.value = masked(&output.value, show_secrets);
     }
-    let tools = tools_in(&ctx.dirs, &lab.id, runtime).await?;
-    let attack_box = sign_in_in(&ctx.dirs, &lab.id)?.map(|s| masked_sign_in(s, show_secrets));
+    let tools = tools(&ctx.dirs, &lab.id, runtime).await?;
+    let attack_box = box_sign_in(&ctx.dirs, &lab.id)?.map(|s| masked_sign_in(s, show_secrets));
     let last_launch_failed = crate::runtime::isothrum::last_run_failed(&ctx.dirs, &lab.id).await;
     Ok(LabShown { id: lab.id.clone(), runtime, status, tools, attack_box, last_launch_failed })
 }
@@ -356,7 +359,7 @@ struct LabState {
 async fn status(ctx: &Context, lab: &LabArg) -> Result<LabState, Failure> {
     let runtime = with_runtime(ctx, lab)?;
     let status = status_in(&ctx.dirs, &lab.id, runtime).await?;
-    let check = if status.running { Some(check_in(&ctx.dirs, &lab.id, runtime).await?) } else { None };
+    let check = if status.running { Some(check(&ctx.dirs, &lab.id, runtime).await?) } else { None };
     Ok(LabState { id: lab.id.clone(), runtime, status, check })
 }
 
@@ -370,7 +373,8 @@ fn status_text(lab: &LabState) -> String {
 async fn remove(ctx: &Context, out: &mut Output<'_>, id: &str) -> Answer {
     crate::runtime::validate_id(id)?;
     ctx.confirm(out, &format!("Remove lab {id} and everything the app keeps for it"))?;
-    to_json(&remove_in(&ctx.dirs, id).await?)
+    let held = crate::run_service::LocalRunService::of(&ctx.dirs)?.claim(id)?;
+    to_json(&remove_checked(&ctx.dirs, id, held).await?)
 }
 
 /// Lab `id`'s run's operations, as the runner service journals them, and with `follow` those
@@ -438,8 +442,8 @@ struct BoxShown {
 /// The attack box of lab `lab`: its state, address, networks and sign-in.
 async fn box_status(ctx: &Context, lab: &LabArg, show_secrets: bool) -> Result<BoxShown, Failure> {
     let runtime = with_runtime(ctx, lab)?;
-    let status = box_status_in(&ctx.dirs, &lab.id, runtime).await?;
-    let sign_in = sign_in_in(&ctx.dirs, &lab.id)?.map(|s| masked_sign_in(s, show_secrets));
+    let status = reads::box_status(&ctx.dirs, &lab.id, runtime).await?;
+    let sign_in = box_sign_in(&ctx.dirs, &lab.id)?.map(|s| masked_sign_in(s, show_secrets));
     Ok(BoxShown { lab: lab.id.clone(), status, sign_in })
 }
 

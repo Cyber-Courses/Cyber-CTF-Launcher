@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Crosshair, Eraser, FlaskConical, Info, Palette, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/class-names";
@@ -16,9 +16,8 @@ import { HypervisorRow } from "@/features/settings/hypervisor-row";
 import { ManagedSection } from "@/features/settings/managed-section";
 import { useManagedSettings } from "@/lib/use-managed";
 import { Section, useSavedFlash } from "@/features/settings/settings-layout";
-import { warn } from "@/lib/failure";
 import { useAgentInfo } from "@/lib/use-agent-info";
-import { useStableCallback } from "@/lib/use-stable-callback";
+import { useRereadable, type Kept } from "@/lib/use-read";
 import { useT, type MessageKey } from "@/lib/i18n";
 
 /* ------------------------------------------------------------------ screen */
@@ -35,33 +34,11 @@ const TABS = [
 ] as const satisfies readonly { id: string; label: MessageKey; icon: LucideIcon }[];
 type SettingsTab = (typeof TABS)[number]["id"];
 
-/** A read the sections show: what it answered, or why it failed (`undefined`: no failure). Both
- *  unset while it runs. */
-type Read<T> = { value: T | null; error?: unknown };
-
-/** One read on mount, and again on demand (`reread`): a failure is kept (and logged) to be said
- *  where its answer would show, never left looking like a read still running. */
-function useRead<T>(read: () => Promise<T>, what: string) {
-  const [state, setState] = useState<Read<T>>({ value: null });
-  const reread = useStableCallback(() => {
-    read()
-      .then((value) => {
-        setState({ value });
-      })
-      .catch((error: unknown) => {
-        warn(what)(error);
-        setState((s) => ({ value: s.value, error }));
-      });
-  });
-  useEffect(reread, [reread]);
-  return [state, reread] as const;
-}
-
 /** What the sections show about this app and machine: its version, the system check (checked
  *  again on demand) and, while signed in, this machine's agent, read again as it registers. */
 function useAboutThisMachine(loggedIn: boolean) {
-  const [version] = useRead(getVersion, "reading the app's version");
-  const [report, recheck] = useRead(systemCheck, "system check");
+  const [version] = useRereadable(getVersion, "reading the app's version");
+  const [report, recheck] = useRereadable(systemCheck, "system check");
   const agent = useAgentInfo(loggedIn);
   return { agent, report, version, recheck };
 }
@@ -97,7 +74,7 @@ function SettingsTabs({ tab, onPick }: { tab: SettingsTab; onPick: (tab: Setting
 
 /** The Labs tab: how labs start, then what is for container labs, then for VM labs. Each says
  *  "Saved" beside its own title, where the change was made. */
-function LabsSections({ report, onNavigate, onRefresh }: { report: Read<SystemReport>; onNavigate: (tab: "machine") => void; onRefresh: () => void }) {
+function LabsSections({ report, onNavigate, onRefresh }: { report: Kept<SystemReport>; onNavigate: (tab: "machine") => void; onRefresh: () => void }) {
   const t = useT();
   const [labsSaved, flashLabs] = useSavedFlash();
   const [containersSaved, flashContainers] = useSavedFlash();

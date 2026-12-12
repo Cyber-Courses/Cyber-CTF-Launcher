@@ -98,7 +98,7 @@ fn export_types(cfg: &Config) -> Foreign {
         crate::commands::app::ManagedSettings,
         runtime::server::capacity::HostCapacity,
         runtime::server::HostInput,
-        crate::commands::server::HostList,
+        crate::runtime::server::hosts::HostList,
         runtime::server::HostProfile,
         runtime::server::budget::MonthSpend,
         runtime::server::TestResult,

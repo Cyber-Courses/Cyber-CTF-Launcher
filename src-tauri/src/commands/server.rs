@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 
-use serde::Serialize;
 use tauri::ipc::Channel;
 
 use crate::AppHandle;
@@ -15,42 +14,20 @@ use crate::error::Result;
 use crate::platform::AppDirs;
 use crate::runtime::proxmox::{placement, ssh_key};
 use crate::runtime::selftest_report::Event;
-use crate::runtime::server::budget::{MonthSpend, account_month_spend, budget_limit};
+use crate::runtime::server::budget::{MonthSpend, account_month_spend};
 use crate::runtime::server::capacity::{HostCapacity, capacity};
 use crate::runtime::server::checks::TestResult;
 use crate::runtime::server::connection_test::test_connection;
-use crate::runtime::server::hosts::{running_by_host, set_default_host};
+use crate::runtime::server::hosts::{HostList, host_list, running_by_host, save_default};
 use crate::runtime::server::input::HostInput;
 use crate::runtime::server::profile::HostProfile;
-use crate::runtime::server::store::{load, update};
 use crate::runtime::server::{node_keys, setup};
 use crate::runtime::ssh::known_hosts;
-
-/// The saved servers and cloud accounts, and which one is the default.
-#[derive(Serialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(rename = "ServerList")]
-pub struct HostList {
-    /// The default host's id, when one is set.
-    pub(crate) default: Option<String>,
-    /// Every saved server and cloud account.
-    pub(crate) hosts: Vec<HostProfile>,
-    /// Each account's monthly budget in USD, by id: the ones a cloud launch is checked against
-    /// (AWS accounts with a positive limit), whose spend the Cloud page reads.
-    pub(crate) budgets: std::collections::BTreeMap<String, f64>,
-}
 
 /// The saved servers and cloud accounts, with the default's id.
 #[tauri::command]
 pub fn server_list(app: AppHandle) -> Result<HostList> {
     host_list(&AppDirs::from(&app))
-}
-
-/// [`server_list`], in the app whose folders are `dirs`.
-pub(crate) fn host_list(dirs: &AppDirs) -> Result<HostList> {
-    let store = load(dirs)?;
-    let budgets = store.hosts.iter().filter_map(|h| Some((h.id.clone(), budget_limit(h)?))).collect();
-    Ok(HostList { default: store.default, hosts: store.hosts, budgets })
 }
 
 /// Creates or updates a host from the setup form (see `server::setup::save`).
@@ -117,12 +94,7 @@ pub async fn server_remove(app: AppHandle, id: String) -> Result<()> {
 /// Sets (or clears, with None) the host VM labs run on by default.
 #[tauri::command]
 pub fn server_set_default(app: AppHandle, id: Option<String>) -> Result<()> {
-    set_default_in(&AppDirs::from(&app), id)
-}
-
-/// [`server_set_default`], in the app whose folders are `dirs`.
-pub(crate) fn set_default_in(dirs: &AppDirs, id: Option<String>) -> Result<()> {
-    update(dirs, |store| set_default_host(store, id))
+    save_default(&AppDirs::from(&app), id)
 }
 
 /// "Test connection" of a saved host (see `server::connection_test`).
@@ -136,12 +108,7 @@ pub async fn server_test(app: AppHandle, id: String) -> Result<TestResult> {
 /// over SSH; the setup form shows it for those hosts.
 #[tauri::command]
 pub async fn server_public_key(app: AppHandle) -> Result<String> {
-    public_key_in(&AppDirs::from(&app)).await
-}
-
-/// [`server_public_key`], in the app whose folders are `dirs`.
-pub(crate) async fn public_key_in(dirs: &AppDirs) -> Result<String> {
-    Ok(crate::runtime::ssh::ensure_key(dirs).await?.1)
+    crate::runtime::ssh::public_key(&AppDirs::from(&app)).await
 }
 
 /// How many installed labs are currently running on each host, keyed by host id (as the

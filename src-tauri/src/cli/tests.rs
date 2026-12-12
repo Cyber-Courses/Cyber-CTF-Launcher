@@ -119,7 +119,7 @@ async fn a_labs_details_mask_its_passwords_unless_asked() {
     let _tools = no_tools();
     let dir = t.lab("web", &[("isoloom.yml", SPEC)]);
     attack_box::add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, None);
-    let password = crate::commands::labs::sign_in_in(&t.dirs(), "web").unwrap().unwrap().password;
+    let password = crate::runtime::reads::box_sign_in(&t.dirs(), "web").unwrap().unwrap().password;
     let ran = cyberctf(&t, &["labs", "show", "web", "--json"]).await;
     assert_eq!(ran.exit, Exit::Ok, "{}", ran.text);
     let data = &ran.last()["data"];
@@ -520,11 +520,12 @@ async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
     assert!(ran.text.starts_with("Go to https://auth.example/device and enter the code WDJB-MJHT"), "{}", ran.text);
     assert_eq!(ran.exit, Exit::Ok, "{} {}", ran.text, ran.stderr);
     // The browser's sign-in: its link said, then (nobody signs in here) cancelled.
-    let cancel = tokio::spawn(async {
-        while !crate::account::auth::sign_in_waits() {
+    let account = tauri::Manager::state::<crate::account::Context>(t.handle()).inner().clone();
+    let cancel = tokio::spawn(async move {
+        while !crate::account::auth::sign_in_waits(&account) {
             tokio::task::yield_now().await;
         }
-        crate::account::auth::auth_login_cancel();
+        crate::account::auth::auth_login_cancel(&account);
     });
     let browser = cyberctf(&t, &["account", "signin", "--browser", "--json"]).await;
     cancel.await.unwrap();

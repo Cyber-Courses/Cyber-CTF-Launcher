@@ -8,7 +8,7 @@ use super::args::{Account, Cloud, CloudArg, Servers};
 use super::{Answer, Context, Exit, Failure, Output, id_of, to_json};
 use crate::account::auth::AuthStatus;
 use crate::cloud_cli::{self, AzureSubscription, OciConfig};
-use crate::commands::server::{HostList, host_list, public_key_in, set_default_in};
+use crate::runtime::server::hosts::{HostList, host_list, save_default};
 use crate::runtime::server::{connection_test, setup};
 
 /// Runs a servers command.
@@ -37,12 +37,12 @@ pub(super) async fn servers(command: Servers, ctx: &Context, out: &mut Output<'_
             let answer = if id.is_none() && !none {
                 Err(Failure::usage("name the server, or --none"))
             } else {
-                set_default_in(&ctx.dirs, id.clone()).map(|()| json!({ "default": id })).map_err(Failure::from)
+                save_default(&ctx.dirs, id.clone()).map(|()| json!({ "default": id })).map_err(Failure::from)
             };
             out.finish(answer, |_| "Done.".to_owned())
         }
         Servers::PublicKey => {
-            let answer = public_key_in(&ctx.dirs).await.map(|k| json!({ "publicKey": k })).map_err(Failure::from);
+            let answer = crate::runtime::ssh::public_key(&ctx.dirs).await.map(|k| json!({ "publicKey": k })).map_err(Failure::from);
             out.finish(answer, |k| k["publicKey"].as_str().unwrap_or_default().to_owned())
         }
     }
@@ -80,10 +80,12 @@ pub(super) async fn cloud(command: Cloud, out: &mut Output<'_>) -> Exit {
         }
         Cloud::Signin { cloud, profile } => {
             let mut on_line = |line: String| out.event(&json!({ "event": "line", "line": line }), Some(&line));
+            // The command line's one sign-in, which nothing else cancels.
+            let signing_in = cloud_cli::CliSignIn::default();
             let done = match cloud {
-                CloudArg::Aws => cloud_cli::aws_login(profile, None, &mut on_line).await,
-                CloudArg::Azure => cloud_cli::cloud_login(cloud_cli::Cloud::Azure, &mut on_line).await,
-                CloudArg::Gcp => cloud_cli::cloud_login(cloud_cli::Cloud::Gcp, &mut on_line).await,
+                CloudArg::Aws => cloud_cli::aws_login(&signing_in, profile, None, &mut on_line).await,
+                CloudArg::Azure => cloud_cli::cloud_login(&signing_in, cloud_cli::Cloud::Azure, &mut on_line).await,
+                CloudArg::Gcp => cloud_cli::cloud_login(&signing_in, cloud_cli::Cloud::Gcp, &mut on_line).await,
             };
             out.finish(done.map(|()| json!({ "signedIn": true })).map_err(Failure::from), |_| "Signed in.".to_owned())
         }

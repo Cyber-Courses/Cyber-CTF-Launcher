@@ -1577,9 +1577,9 @@ areas:
         host: false
         tests:
           unit:
-            - src-tauri/src/run_service/local.rs > a_start_with_the_setting_on_adds_the_box_as_the_settings_say
-            - src-tauri/src/run_service/local.rs > a_box_that_cant_be_added_leaves_the_lab_up_and_says_so
-            - src-tauri/src/run_service/local.rs > no_box_is_added_with_the_setting_off_where_none_is_reached_or_one_runs
+            - src-tauri/src/run_service/local/execute.rs > a_start_with_the_setting_on_adds_the_box_as_the_settings_say
+            - src-tauri/src/run_service/local/execute.rs > a_box_that_cant_be_added_leaves_the_lab_up_and_says_so
+            - src-tauri/src/run_service/local/execute.rs > no_box_is_added_with_the_setting_off_where_none_is_reached_or_one_runs
             - src/lib/lib.test.ts > starts the attack box automatically unless turned off
             - src/features/settings/settings-rows.test.tsx > turns the auto-start off and on
           desktop:

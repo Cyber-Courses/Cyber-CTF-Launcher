@@ -1,8 +1,6 @@
 //! This machine's commands: its report and metrics, the setup self-tests, the engines, the
 //! workloads and storage the Machine page shows, and the tools Cyber CTF installs.
 
-use std::future::Future;
-
 use tauri::ipc::Channel;
 
 use crate::AppHandle;
@@ -14,14 +12,13 @@ use crate::machine::setup::WindowsFeature;
 use crate::machine::storage::{self, Storage};
 use crate::machine::system::metrics::{self, MachineMetrics};
 use crate::machine::system::reopen;
-use crate::machine::system::{self, SystemReport, docker, wsl};
+use crate::machine::system::{self, SystemReport, docker, restart};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::ovftool;
 use crate::machine::tools::steps::Progress;
 use crate::machine::tools::uninstall::{self, Installed};
 use crate::machine::workloads::{self, Workload};
 use crate::platform::AppDirs;
-use crate::runtime::Runtime;
 use crate::runtime::providers::Provider;
 use crate::runtime::selftest_report::Event;
 
@@ -49,7 +46,7 @@ pub async fn machine_open_setup(app: AppHandle, step: Option<String>, provider: 
 /// Restarts the computer, for `reason`: turning `feature` on finishes (WSL 2, Hyper-V).
 #[tauri::command]
 pub async fn machine_restart(app: AppHandle, reason: String, feature: WindowsFeature) -> Result<()> {
-    wsl::machine_restart(AppDirs::from(&app), reason, feature).await
+    restart::machine_restart(AppDirs::from(&app), tauri::Manager::state::<restart::Restart>(&app).inner(), reason, feature).await
 }
 
 /// Restarts this Linux computer now, for a group joined since the session started (kvm).
@@ -112,21 +109,6 @@ pub async fn machine_workload_stop(app: AppHandle, kind: workloads::WorkloadKind
     workloads::machine_workload_stop(&app, kind, id).await
 }
 
-/// The runtime's labs, for the Machine page.
-impl workloads::LabRuntime for AppHandle {
-    fn runtime_here(&self, id: &str, in_vm: bool) -> impl Future<Output = Option<Runtime>> + Send {
-        let dirs = AppDirs::from(self);
-        let id = id.to_owned();
-        async move { crate::runtime::runtime_here(&dirs, &id, in_vm).await }
-    }
-
-    fn stop_lab(&self, id: &str, runtime: Runtime) -> impl Future<Output = Result<()>> + Send {
-        let app = self.clone();
-        let request = crate::run_service::Request::Stop { lab_id: id.to_owned(), runtime };
-        async move { crate::app::runs::run(&app, request).await }
-    }
-}
-
 /// What Cyber CTF's labs and images take on disk.
 #[tauri::command]
 pub async fn machine_storage(app: AppHandle, extra_images: Vec<String>) -> Result<Storage> {
@@ -136,12 +118,7 @@ pub async fn machine_storage(app: AppHandle, extra_images: Vec<String>) -> Resul
 /// Removes what Cyber CTF stored that no lab needs now; the bytes freed.
 #[tauri::command]
 pub async fn machine_storage_clean(app: AppHandle, extra_images: Vec<String>) -> Result<u64> {
-    storage_clean_in(AppDirs::from(&app), extra_images).await
-}
-
-/// [`machine_storage_clean`], in the app whose folders are `dirs`.
-pub(crate) async fn storage_clean_in(dirs: AppDirs, extra_images: Vec<String>) -> Result<u64> {
-    storage::machine_storage_clean(dirs, extra_images).await
+    storage::machine_storage_clean(AppDirs::from(&app), extra_images).await
 }
 
 /// Installs `dependency`, each command, its output and what each step asks of the player sent on
