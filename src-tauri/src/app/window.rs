@@ -247,7 +247,7 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
 /// (whoever asked for the window: a relaunch, a sign-in link, a launch awaiting approval).
 pub fn reveal_main(app: &AppHandle) {
     if focus_existing(app, MAIN) {
-        super::quit::stop_lingering();
+        super::quit::stop_lingering(app);
     }
 }
 

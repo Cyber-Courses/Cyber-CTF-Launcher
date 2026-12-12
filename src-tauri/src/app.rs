@@ -112,7 +112,7 @@ fn start(only: platform::sys::SingleThreaded) -> Started {
 /// test's app (`testing::test_app`) are put together alike, each with its runtime's `context` and
 /// its account's (the player's, or a test's fakes).
 pub(crate) fn services(builder: tauri::Builder<AppRuntime>, context: crate::runtime::Context, account: account::Context) -> tauri::Builder<AppRuntime> {
-    builder.manage(terminal::Terminals::default()).manage(crate::screen::Screens::default()).manage(context).manage(account)
+    builder.manage(terminal::Terminals::default()).manage(crate::screen::Screens::default()).manage(quit::Quit::default()).manage(context).manage(account)
 }
 
 /// The app: its plugins, window and menu events, and setup (`proxy_note`: what startup found of
