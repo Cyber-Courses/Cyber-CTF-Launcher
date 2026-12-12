@@ -168,24 +168,35 @@ pub(crate) async fn stop(dirs: &AppDirs, lab: LabRef<'_>, log: impl FnMut(String
     // was applied with and the connection that works now. A cloud-services lab on no account has
     // nothing anywhere: its marks are cleared.
     let mut log = log;
-    if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
-        host.down(dirs, &mut log).await?;
-    }
-    forget_run(dir)
+    take_down(dir, async {
+        if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
+            host.down(dirs, &mut log).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Destroys a lab's run on this machine (`run`, of the lab in `dir`) and, once it is gone, clears
 /// what marked it as running. Takes no app handle, so the integration tests run exactly this.
 #[cfg(test)]
 pub(crate) async fn stop_run(run: isothrum::Deployment, dir: &Path, mut log: impl FnMut(String)) -> Result<()> {
-    run.down(&mut log).await?;
+    take_down(dir, run.down(&mut log)).await
+}
+
+/// Takes a lab's run down (`down`) and, once it is gone, what marked the lab in `dir` as running
+/// ([`forget_run`]): every way a run ends (a Stop, a parked copy replaced, a run found gone) goes
+/// through here, so none leaves the attack box behind.
+pub(super) async fn take_down(dir: &Path, down: impl Future<Output = Result<()>>) -> Result<()> {
+    down.await?;
     forget_run(dir)
 }
 
 /// What a stopped lab leaves behind of its run in its folder: the attack box the launcher added
 /// to it (the next start is the lab as published). Where it ran, on which engine, in what form and
-/// parked or not, the runner's record says (absent now).
-fn forget_run(dir: &Path) -> Result<()> {
+/// parked or not, the runner's record says (absent now). The auto-stop, which destroys a run
+/// without its deployment, calls it once the run is destroyed.
+pub(super) fn forget_run(dir: &Path) -> Result<()> {
     super::attack_box::remove(dir)
 }
 
@@ -199,10 +210,13 @@ pub async fn clear_parked(dirs: &AppDirs, lab: LabRef<'_>, log: &mut impl FnMut(
         return Ok(());
     }
     log("A parked copy of an older version of this lab is here: removing it…".into());
-    if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
-        host.down(dirs, log).await?;
-    }
-    forget_run(dir)
+    take_down(dir, async {
+        if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
+            host.down(dirs, log).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 // The bodies of the lab operations the run service runs in the app (`run_service::local`), by lab id.

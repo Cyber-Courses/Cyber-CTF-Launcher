@@ -127,7 +127,7 @@ fn forget_destroyed(name: &str, dir: Option<&Path>) {
         log::warn!("auto-stop: {name} is destroyed, but the values it was launched with stay in the keychain: {e}");
     }
     if let Some(dir) = dir
-        && let Err(e) = super::attack_box::remove(dir)
+        && let Err(e) = super::lifecycle::forget_run(dir)
     {
         log::warn!("auto-stop: {name} is destroyed, but its attack box stays in the lab: {e}");
     }
