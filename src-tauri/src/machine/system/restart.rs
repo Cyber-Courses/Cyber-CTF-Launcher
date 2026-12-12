@@ -79,27 +79,40 @@ pub(super) async fn schedule_restart(dirs: &AppDirs, restart: &Restart, reason: 
 /// Restarts Windows in a few seconds (`shutdown /r`), to finish turning WSL 2 (or Hyper-V) on. Before that,
 /// asks Windows to open Cyber CTF once when the player signs back in (`RunOnce`). Once per
 /// countdown of the app's `restart`. Windows only.
-#[cfg_attr(not(windows), allow(clippy::unused_async, reason = "it awaits the restart on Windows"))]
 pub async fn machine_restart(dirs: AppDirs, restart: &Restart, reason: String, feature: WindowsFeature) -> Result<()> {
     let reason = self::reason(&reason)?;
-    #[cfg(windows)]
-    {
-        // A unit test never restarts the machine it runs on: its isothrum-machine tools are the
-        // test's own, or missing (`runtime::providers::machine`).
-        let machines = crate::platform::exec::tools_in_use().are_the_machines();
-        let reopen = windows::UserRunOnce(if machines { windows::reopen_command() } else { None });
-        schedule_restart(&dirs, restart, &reason, &reopen, feature).await
+    if !cfg!(windows) {
+        return Err(Error::Invalid("Restarting from Cyber CTF is only available on Windows.".into()));
     }
-    #[cfg(not(windows))]
-    {
-        let _ = (dirs, restart, reason, feature);
-        Err(Error::Invalid("Restarting from Cyber CTF is only available on Windows.".into()))
+    schedule_restart(&dirs, restart, &reason, &*reopen_here(), feature).await
+}
+
+/// How the app opens again once Windows restarted: the player's `RunOnce`. A unit test never
+/// restarts the machine it runs on (its isothrum-machine tools are the test's own, or missing:
+/// `runtime::providers::machine`), nor writes its `RunOnce`.
+#[cfg(windows)]
+fn reopen_here() -> Box<dyn Reopen + Send + Sync> {
+    let machines = crate::platform::exec::tools_in_use().are_the_machines();
+    Box::new(windows::UserRunOnce(if machines { windows::reopen_command() } else { None }))
+}
+
+/// Anywhere but Windows, nothing reopens the app (nothing restarts it either).
+#[cfg(not(windows))]
+fn reopen_here() -> Box<dyn Reopen + Send + Sync> {
+    struct Nowhere;
+    impl Reopen for Nowhere {
+        fn register(&self) -> bool {
+            false
+        }
+        fn unregister(&self) {}
     }
+    Box::new(Nowhere)
 }
 
 /// The command that opens this app again, for `RunOnce`: the executable itself, or for the
 /// Store (MSIX) build, whose executable can't be started by path, its app through the shell.
 /// (The Store build writes the real `RunOnce`: its manifest turns registry virtualization off.)
+#[cfg(any(windows, test))]
 pub(super) fn reopen_line(exe: &str) -> Option<String> {
     if exe.is_empty() || exe.contains('"') {
         return None;

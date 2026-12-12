@@ -35,9 +35,6 @@
     "src-tauri/src/machine/system.rs": {
       "#[expect(dead_code, reason = \"a type only: never built, its variants are the webview's names\")]": 2
     },
-    "src-tauri/src/machine/system/restart.rs": {
-      "#[cfg_attr(not(windows), allow(clippy::unused_async, reason = \"it awaits the restart on Windows\"))]": 1
-    },
     "src-tauri/src/machine/system/wsl.rs": {
       "#![cfg_attr(not(windows), allow(dead_code, reason = \"off Windows only the UI's types and the tests use most of this\"))]": 1
     },
