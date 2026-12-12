@@ -187,6 +187,37 @@ describe("HomeScreen", () => {
     expect(asked?.args?.choice).toEqual({ here: true, host: null, provider: "qemu", perMachineVm: true, engine: null, defaultPorts: null });
     expect(commands(calls)).toContain("lab_launch");
   });
+
+  it("starts nothing from Jump back in while an operation on the lab runs, another window's too", async () => {
+    // Regression: Jump back in read only this window's runs, so a lab another window was starting
+    // offered Resume, a colliding second start.
+    seedSettings({ lastRuns: { "lab-kube": Date.now() - 3_600_000 } });
+    const down = {
+      running: false,
+      parked: null,
+      url: null,
+      host: null,
+      expiresAt: null,
+      place: null,
+      provider: null,
+      networks: [],
+      machines: [],
+      outputs: [],
+      message: null,
+    };
+    const op = { labId: "lab-kube", op: "launch", machine: null, deploying: true, step: null };
+    installTauri({ active_operations: () => [op], lab_status: () => down, running_labs: () => [] });
+    await renderHome();
+    await flush(50);
+    const panel = must(must(screen.getByText(/jump back in/i).closest("section, div"), "the Jump back in panel").parentElement, "its parent");
+    // Busy: its button spins, disabled, and offers no Resume.
+    expect(within(panel).queryByRole("button", { name: /resume/i })).toBeNull();
+    expect(
+      within(panel)
+        .getAllByRole("button")
+        .some((b) => (b as HTMLButtonElement).disabled),
+    ).toBe(true);
+  });
 });
 
 describe("DeployPanel", () => {

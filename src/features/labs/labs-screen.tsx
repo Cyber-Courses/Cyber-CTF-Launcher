@@ -10,6 +10,7 @@ import { preferredFirst } from "@/features/machine/hypervisors";
 import { filterLabs, NO_FILTERS, type LabFilters } from "@/features/labs/lab-filters";
 import { LabsFilterBar } from "@/features/labs/labs-filter-bar";
 import { LabListSkeleton, LabsCatalogue, LabsHeader, SignInBanner, UnlistedRunning, type RowContext } from "@/features/labs/labs-list";
+import { useRowContext } from "@/features/labs/row-context";
 import { runningUnlisted } from "@/features/labs/lab-row-state";
 import { mayRun, type RunningOf } from "@/features/labs/lab-running";
 import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
@@ -19,10 +20,9 @@ import { OpenLab, OpenLabLoading, useDetailTitle, useOpenLab } from "@/features/
 import { useLabs, type Lab } from "@/features/labs/use-labs";
 import { useLabActions } from "@/features/labs/use-lab-actions";
 import { useActiveOperations } from "@/features/labs/runs/operations";
-import type { LabStatus, Park, SystemReport } from "@/lib/tauri";
+import type { LabStatus, SystemReport } from "@/lib/tauri";
 import { useSavedHosts } from "@/features/servers/use-server-list";
 import { useVmProvider } from "@/lib/use-vm-provider";
-import { useStableCallback } from "@/lib/use-stable-callback";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/class-names";
 
@@ -121,41 +121,22 @@ function useOpenDetail(openable: Lab[] | null, slug: string | null, reloading: b
   return found ?? (reloading && slug && last?.slug === slug ? last : undefined);
 }
 
-/** The rows' context: the screen's state and its stable handlers (the rows are memoized). */
-function useRowContext(v: ReturnType<typeof useLabsScreen>, { loggedIn, onLogin, hostArch, report }: ViewProps): RowContext {
-  const { actions, setDetailSlug } = v;
-  const onOpen = useStableCallback((lab: Lab) => {
-    setDetailSlug(lab.slug);
-  });
-  const onStop = useStableCallback((lab: Lab) => void actions.remove(lab));
-  const onResume = useStableCallback((lab: Lab) => void actions.resume(lab));
-  const onPark = useStableCallback((lab: Lab, mode: Park) => void actions.park(lab, mode));
-  const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
-  return {
-    statuses: v.statuses,
-    runningOf: v.runningOf,
-    runs: actions.runs,
-    completed: v.completed,
-    operations: v.operations,
-    report,
-    servers: v.servers,
-    loggedIn,
-    // Signed out, the banner above the list signs in: no Sign in button on every row.
-    onLogin: loggedIn && onLogin ? login : undefined,
-    hostArch,
-    emulates: emulatorReady(v.readyVms),
-    onOpen,
-    onStop,
-    onPark,
-    onResume,
-  };
-}
-
 function LabsView(props: ViewProps) {
   const { loggedIn, authReady = true, onLogin, hostArch, report, onRetry } = props;
   const v = useLabsScreen(props);
   const { labs, statuses, actions, detail, setDetailSlug } = v;
-  const ctx = useRowContext(v, props);
+  // Signed out, the banner above the list signs in: no Sign in button on every row.
+  const ctx = useRowContext(v, {
+    report,
+    loggedIn,
+    onLogin,
+    rowsSignIn: loggedIn,
+    hostArch,
+    emulates: emulatorReady(v.readyVms),
+    open: (lab) => {
+      setDetailSlug(lab.slug);
+    },
+  });
 
   // An imported lab's page needs no catalogue: it opens while the catalogue can't be read too. A
   // lab page already open stays open when a reload (a sign-in or a sign-out) fails: replaced by
