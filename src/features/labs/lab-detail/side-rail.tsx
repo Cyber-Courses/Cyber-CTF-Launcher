@@ -6,7 +6,8 @@ import { ScreensPanel } from "@/features/labs/screens-panel";
 import { DetailsPanel } from "@/features/labs/lab-detail/details-panel";
 import { removing } from "@/features/labs/lab-detail/lab-state";
 import { Dimmed, ObjectivePanel } from "@/features/labs/lab-detail/page-parts";
-import type { LabDetailProps, LabPage } from "@/features/labs/lab-detail/use-lab-detail";
+import type { LabPage } from "@/features/labs/lab-detail/use-lab-detail";
+import { useLabPage } from "@/features/labs/lab-detail/lab-page-context";
 import { startingPlaceKey } from "@/features/labs/place";
 import { WhereItRunsPanel } from "@/features/labs/lab-detail/where-it-runs-panel";
 import { useT } from "@/lib/i18n";
@@ -55,7 +56,8 @@ function boxWays({ box, screen }: LabPage): { onScreen?: () => void; native: Nat
 
 /** The side rail: the plain question, the attack box, where it runs (stopped) or its details
  *  (running), and the sign-in note. */
-export function LabSideRail({ page, props: p, meta, cost }: { page: LabPage; props: LabDetailProps; meta: string; cost: string | null }) {
+export function LabSideRail({ meta, cost }: { meta: string; cost: string | null }) {
+  const { page, props: p } = useLabPage();
   const t = useT();
   const { s, box, shell, screen, busy } = page;
   const ways = boxWays(page);
