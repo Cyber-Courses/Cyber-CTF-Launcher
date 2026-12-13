@@ -50,7 +50,10 @@ try {
   }, id);
   await b.$("[data-wdio-attack]").waitForExist({ timeout: 25000 });
   await forceVisible(b);
-  await waitAwake(b, async () => /Stop attack box/.test(await panel(b)), { timeout: LAB_START_MS, interval: 3000 }).catch(async () => {
+  // Up means its container too: Stop shows once the box is added to the lab, before its container
+  // runs, and Docker read then listed none (the 2.2.0 release check).
+  const boxed = () => containerNames(id).some((n) => /-attackbox-\d+$/.test(n));
+  await waitAwake(b, async () => /Stop attack box/.test(await panel(b)) && boxed(), { timeout: LAB_START_MS, interval: 3000 }).catch(async () => {
     // Say what was there: the panel's words and the lab's containers (a box slow to pull or start
     // on a loaded or nested-virtualized machine reads differently from one that failed).
     // With what the app knows of it: the box's status, the runner's last operation and its log.
@@ -58,10 +61,8 @@ try {
       `the box never came up; the panel says ${JSON.stringify(await panel(b))}; the lab's containers: ${JSON.stringify(labContainers(id))}; ${await boxDiagnosis(b, id)}`,
     );
   });
-  const withBox = containerNames(id);
   // The box is a machine of the lab: its `attackbox` service in the lab's own project.
-  if (!withBox.some((n) => /-attackbox-\d+$/.test(n))) throw new Error(`no attack box container among ${JSON.stringify(withBox)}`);
-  console.log("box attached; containers:", JSON.stringify(withBox));
+  console.log("box attached; containers:", JSON.stringify(containerNames(id)));
 
   // Stop the lab as the lab page does: the `lab_stop` command, its log on a Tauri channel.
   await invokeCmd(b, "lab_stop", { id, runtime: "DOCKER" }, { streaming: true, timeoutMs: 150000 });

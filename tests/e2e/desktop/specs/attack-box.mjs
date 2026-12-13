@@ -56,10 +56,11 @@ try {
   await b.$("[data-wdio-attack]").waitForExist({ timeout: 25000 });
   await forceVisible(b);
 
-  // 4. The panel auto-attaches the box; wait until it reports it up. The "Stop attack box" control
-  //    shows only when the runner reports the box running, so it is the definitive up signal.
+  // 4. The panel auto-attaches the box; wait until it reports it up. "Stop attack box" shows once
+  //    the box is added to the lab, before it runs; "Open attacker shell" only once the runner
+  //    reports it running (on a loaded machine, more than 20 s apart: the 2.2.0 release check).
   try {
-    await waitAwake(b, async () => /Stop attack box/.test(await text(b)), {
+    await waitAwake(b, async () => /Stop attack box/.test(await text(b)) && /Open attacker shell/.test(await text(b)), {
       timeout: LAB_START_MS,
       interval: 3000,
       timeoutMsg: "the panel never showed the box running",
@@ -93,7 +94,7 @@ try {
       (ip === "(no ip shown)" ? ` | panel=${JSON.stringify(pt.replace(/\s+/g, " ").slice(0, 220))}` : ""),
   );
 
-  // 5. The "Open attacker shell" button appears once the box is up; click it. A `*=` partial-text
+  // 5. The "Open attacker shell" button, there since the box came up; click it. A `*=` partial-text
   //    selector has to be scoped by chaining off the panel element, not written as one CSS string.
   const shellBtn = await b.$("[data-wdio-attack]").$("button*=Open attacker shell");
   await shellBtn.waitForClickable({ timeout: 20000 });
