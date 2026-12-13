@@ -205,14 +205,15 @@ fn github(app: &AppHandle) -> GitHub {
 /// with, as it is.
 #[tauri::command]
 pub async fn lab_placement(app: AppHandle, id: String, runtime: Runtime, source: Option<LabSource>, choice: placement::Choice) -> Result<Placement> {
+    let rt = super::runtime_of(&app);
     let (dirs, github) = (AppDirs::from(&app), github(&app));
     let Some(source) = source else {
         // A lab whose source the window doesn't know: the catalogue's.
         let account = app.state::<crate::account::Context>().inner().clone();
         let listed = labs::catalogue_source(&dirs, &account, &id, false).await?;
-        return placement::for_lab(&dirs, &id, runtime, listed.source(&github), &choice).await;
+        return placement::for_lab((&rt, &dirs), &id, runtime, listed.source(&github), &choice).await;
     };
-    placement::for_lab(&dirs, &id, runtime, source.checked(&github), &choice).await
+    placement::for_lab((&rt, &dirs), &id, runtime, source.checked(&github), &choice).await
 }
 
 /// Every way lab `id`, declared `runtime`, can start ([`lab::run_options`]): per form, the
@@ -284,9 +285,10 @@ pub async fn attack_box_sign_in(app: AppHandle, id: String) -> Result<Option<att
 /// builds (it alone knows the Compose project and files, the Vagrant define).
 #[tauri::command]
 pub async fn lab_attack_shell(app: AppHandle, id: String, runtime: Runtime) -> Result<()> {
+    let rt = super::runtime_of(&app);
     let dirs = AppDirs::from(&app);
     let shell = reads::box_shell_command(&dirs, &id, runtime).await?;
-    terminal_launch::open_terminal_async(shell).await
+    terminal_launch::open_terminal_async(&rt, shell).await
 }
 
 #[cfg(test)]
@@ -313,11 +315,11 @@ mod tests {
     const SPEC: &str = "version: 1\nname: t\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
 
     /// Starts an installed lab on Docker the way a launch does, minus the backend and its token.
-    async fn start_docker(t: &TestApp, id: &str, logs: Channel<String>) -> crate::error::Result<()> {
+    async fn start_docker(rt: &crate::runtime::Context, t: &TestApp, id: &str, logs: Channel<String>) -> crate::error::Result<()> {
         let dirs = t.dirs();
         let dir = crate::runtime::paths::lab_dir(&dirs, id)?;
         let lab = crate::runtime::LabRef { dir: &dir, id, runtime: Runtime::Docker };
-        crate::runtime::start(&dirs, lab, crate::runtime::Destination::at(&HERE), &[], crate::commands::lines(logs)).await
+        crate::runtime::start((rt, &dirs), lab, crate::runtime::Destination::at(&HERE), &[], crate::commands::lines(logs)).await
     }
 
     fn sink() -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
@@ -507,7 +509,7 @@ mod tests {
         let tools = no_tools();
         let s = sink();
         let missing = "lab `gone` is not installed";
-        assert_eq!(start_docker(&t, "gone", channel(s.clone())).await.unwrap_err().to_string(), missing);
+        assert_eq!(start_docker(tools.context(), &t, "gone", channel(s.clone())).await.unwrap_err().to_string(), missing);
         assert_eq!(lab_stop(app(), "gone".into(), Runtime::Docker).await.unwrap_err().to_string(), missing);
         assert_eq!(lab_park(app(), "gone".into(), Runtime::Docker, Park::Pause).await.unwrap_err().to_string(), missing);
         assert_eq!(lab_resume(app(), "gone".into(), Runtime::Vm).await.unwrap_err().to_string(), missing);

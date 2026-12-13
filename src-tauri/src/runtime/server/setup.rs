@@ -34,14 +34,14 @@ pub(crate) async fn save(dirs: &AppDirs, mut input: HostInput) -> Result<HostPro
 /// launcher's API token there and lets the launcher's key in (`proxmox::ssh_key`), then saves the
 /// host as a token setup (the token's secret in the keychain) that remembers which key it used.
 /// Nothing is saved when any of that fails.
-pub(crate) async fn save_with_ssh_key(dirs: &AppDirs, mut input: HostInput) -> Result<HostProfile> {
+pub(crate) async fn save_with_ssh_key(rt: &crate::runtime::Context, dirs: &AppDirs, mut input: HostInput) -> Result<HostProfile> {
     let key = input.ssh_key()?;
     // The address and the rest are checked before anything happens on the node.
     input.sign_in_as(format!("{}@pam", key.user), None);
     let checked = input.check()?;
-    let (launcher, public) = crate::runtime::ssh::ensure_key(dirs).await?;
+    let (launcher, public) = crate::runtime::ssh::ensure_key(rt, dirs).await?;
     let known_hosts = crate::runtime::ssh::node_known_hosts(&launcher);
-    let made = ssh_key::bootstrap(&checked.host, &key, &known_hosts, &public).await.map_err(|f| Error::Invalid(f.to_string()))?;
+    let made = ssh_key::bootstrap(rt, &checked.host, &key, &known_hosts, &public).await.map_err(|f| Error::Invalid(f.to_string()))?;
     input.sign_in_as(made.token_id.clone(), Some(made.secret));
     let profile = put(dirs, input).await?;
     let added = if made.key_added { "added to" } else { "already in" };
@@ -103,7 +103,7 @@ pub struct Identity {
 
 /// What the form's server offers to be confirmed ([`Identity`]): nothing is sent to it but a TLS
 /// handshake and an SSH key exchange.
-pub(crate) async fn identity(dirs: &AppDirs, input: &HostInput) -> Result<Identity> {
+pub(crate) async fn identity(rt: &crate::runtime::Context, dirs: &AppDirs, input: &HostInput) -> Result<Identity> {
     if !super::input::pins_tls(input.provider) {
         return Err(Error::Invalid("only Proxmox, ESXi and XCP-ng servers are confirmed by their fingerprints".into()));
     }
@@ -115,8 +115,8 @@ pub(crate) async fn identity(dirs: &AppDirs, input: &HostInput) -> Result<Identi
     if input.provider == Provider::VmwareEsxi {
         return Ok(Identity { tls, ssh: None, ssh_error: None });
     }
-    let (launcher, _) = crate::runtime::ssh::ensure_key(dirs).await?;
-    let (ssh, ssh_error) = match known_hosts::offered(&host, input.ssh_port(), &crate::runtime::ssh::node_known_hosts(&launcher)).await {
+    let (launcher, _) = crate::runtime::ssh::ensure_key(rt, dirs).await?;
+    let (ssh, ssh_error) = match known_hosts::offered(rt, &host, input.ssh_port(), &crate::runtime::ssh::node_known_hosts(&launcher)).await {
         Ok(offered) => (Some(offered), None),
         Err(e) => (None, Some(e.to_string())),
     };
@@ -131,10 +131,10 @@ const IDENTITY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Confirms the SSH host keys of the form's server node, which the learner was shown as
 /// `fingerprints`, for every SSH the launcher makes to it.
-pub(crate) async fn trust_ssh_keys(dirs: &AppDirs, input: &HostInput, fingerprints: &[String]) -> Result<()> {
+pub(crate) async fn trust_ssh_keys(rt: &crate::runtime::Context, dirs: &AppDirs, input: &HostInput, fingerprints: &[String]) -> Result<()> {
     let host = input.address()?;
-    let (launcher, _) = crate::runtime::ssh::ensure_key(dirs).await?;
-    known_hosts::confirm(&host, input.ssh_port(), fingerprints, &[crate::runtime::ssh::node_known_hosts(&launcher)]).await
+    let (launcher, _) = crate::runtime::ssh::ensure_key(rt, dirs).await?;
+    known_hosts::confirm(rt, &host, input.ssh_port(), fingerprints, &[crate::runtime::ssh::node_known_hosts(&launcher)]).await
 }
 
 /// Removes host `id`, unless labs still run on it: this host holds the credentials and state

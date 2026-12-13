@@ -17,15 +17,15 @@ use crate::runtime::providers::Provider;
 use crate::runtime::proxmox::ssh_key;
 
 /// Tests the saved host `id`.
-pub(crate) async fn test_connection(dirs: &AppDirs, id: &str) -> Result<TestResult> {
+pub(crate) async fn test_connection(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str) -> Result<TestResult> {
     let host = load_host(dirs, id)?;
     // CLI-credential hosts keep no secret; the CLI resolves its own credentials.
     let password = host_secret(&host)?;
-    let mut result = test_host(dirs, &host, &password).await;
+    let mut result = test_host(rt, dirs, &host, &password).await;
     if !result.reachable && cfg!(target_os = "macos") {
         for secs in retry_delays(launched_recently()) {
             tokio::time::sleep(Duration::from_secs(*secs)).await;
-            result = test_host(dirs, &host, &password).await;
+            result = test_host(rt, dirs, &host, &password).await;
             if result.reachable {
                 break;
             }
@@ -33,11 +33,11 @@ pub(crate) async fn test_connection(dirs: &AppDirs, id: &str) -> Result<TestResu
     }
     // Set up with an SSH key: each part of that setup, then the API's answer with the token.
     if let Some(key) = host.ssh_key.clone().filter(|_| host.provider == Provider::Proxmox) {
-        result = result.with_sign_in_checks(ssh_key_checks(dirs, &host, &key).await);
+        result = result.with_sign_in_checks(ssh_key_checks(rt, dirs, &host, &key).await);
     }
     // GCP: the labs project (created on the first test), which needs a free billing slot.
     if host.provider == Provider::Gcp && result.ok {
-        let project = match super::gcp::labs_project(dirs, id).await {
+        let project = match super::gcp::labs_project(rt, dirs, id).await {
             Ok(p) => Check::ok("Labs project", format!("Labs run in the project {p}.")),
             Err(e) => Check::fail("Labs project", e.to_string()),
         };
@@ -71,11 +71,11 @@ fn launched_recently() -> bool {
 /// "Test connection" of a host set up with an SSH key: each part of the setup, checked again
 /// (SSH with the player's key, the launcher's key in `authorized_keys` — added back if it went),
 /// before the API's own answer with the token.
-async fn ssh_key_checks(dirs: &AppDirs, host: &HostProfile, key: &SshKeySignIn) -> Vec<Check> {
+async fn ssh_key_checks(rt: &crate::runtime::Context, dirs: &AppDirs, host: &HostProfile, key: &SshKeySignIn) -> Vec<Check> {
     let mut checks = Vec::new();
     let login = format!("{}@{}:{}", key.user, host.host, key.port);
-    let authorized = match crate::runtime::ssh::ensure_key(dirs).await {
-        Ok((launcher, public)) => ssh_key::authorize(&host.host, key, &crate::runtime::ssh::node_known_hosts(&launcher), &public).await,
+    let authorized = match crate::runtime::ssh::ensure_key(rt, dirs).await {
+        Ok((launcher, public)) => ssh_key::authorize(rt, &host.host, key, &crate::runtime::ssh::node_known_hosts(&launcher), &public).await,
         Err(e) => Err(ssh_key::Failure { part: ssh_key::Part::Key, detail: format!("the launcher's own key isn't ready: {e}") }),
     };
     match &authorized {
@@ -114,10 +114,10 @@ mod tests {
         let t = crate::testing::test_app::TestApp::new();
         let az = t.host("az1", "azure", serde_json::json!({}));
         let tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::azure_signed_in());
-        let result = test_connection(&t.dirs(), &az).await.unwrap();
+        let result = test_connection(tools.context(), &t.dirs(), &az).await.unwrap();
         assert!(!tools.made("az account show").is_empty(), "{:?}", tools.lines());
         assert!(!result.checks.is_empty());
-        assert!(test_connection(&t.dirs(), "nope").await.is_err());
+        assert!(test_connection(tools.context(), &t.dirs(), "nope").await.is_err());
     }
 
     #[tokio::test]
@@ -138,14 +138,14 @@ mod tests {
         }
         let t = crate::testing::test_app::TestApp::new();
         let id = t.host("gcp1", "gcp", serde_json::json!({ "username": "0X0X0X-0X0X0X-0X0X0X", "gcpProject": "cyberctf-labs-aaaaaa" }));
-        let _tools = gcp(Reply::fail(1, "ERROR: (gcloud.projects.describe) network unreachable"));
-        let result = test_connection(&t.dirs(), &id).await.unwrap();
+        let tools = gcp(Reply::fail(1, "ERROR: (gcloud.projects.describe) network unreachable"));
+        let result = test_connection(tools.context(), &t.dirs(), &id).await.unwrap();
         assert!(!result.ok);
         assert_eq!(result.checks.last().map(|c| c.name.as_str()), Some("Labs project"));
         assert!(result.message.starts_with("couldn't check the Cyber CTF labs project"), "{}", result.message);
         // Every check passing, it says so, and passes.
-        let _tools = gcp(Reply::ok("ACTIVE\n"));
-        let result = test_connection(&t.dirs(), &id).await.unwrap();
+        let tools = gcp(Reply::ok("ACTIVE\n"));
+        let result = test_connection(tools.context(), &t.dirs(), &id).await.unwrap();
         assert!(result.ok, "{:?}", result.checks);
         assert!(!result.message.is_empty() && !result.message.contains("labs project"), "{}", result.message);
     }
@@ -166,7 +166,7 @@ mod tests {
         let host = load_host(&t.dirs(), &id).unwrap();
         // The key already there: only the authorization is run, and every part passes.
         let tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::node_over_ssh(vec![("authorized_keys", Reply::ok("present"))]));
-        let checks = ssh_key_checks(&t.dirs(), &host, host.ssh_key.as_ref().unwrap()).await;
+        let checks = ssh_key_checks(tools.context(), &t.dirs(), &host, host.ssh_key.as_ref().unwrap()).await;
         let names: Vec<&str> = checks.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["SSH with your key", "API token", "Launcher key"]);
         assert!(checks.iter().all(|c| c.state == super::super::checks::CheckState::Ok), "{checks:?}");

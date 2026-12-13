@@ -19,7 +19,8 @@ pub async fn tutorial_start(app: AppHandle) -> Result<OperationId> {
 /// point at and the player to open.
 #[tauri::command]
 pub async fn tutorial_prepare(app: AppHandle) -> Result<()> {
-    tutorial::install(&AppDirs::from(&app)).await
+    let rt = super::runtime_of(&app);
+    tutorial::install(&rt, &AppDirs::from(&app)).await
 }
 
 /// Whether `answer` is the first lab's flag.

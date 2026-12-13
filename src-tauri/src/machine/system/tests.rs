@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use isothrum_runner::fake::{FakeProcesses, Reply};
 
-use crate::runtime::providers::testing::{Machine, host};
+use crate::runtime::providers::testing::host;
 
 /// The check never runs the OVF Tool, even with a copy there to find: Fusion's is built for Intel
 /// Macs, and running it on Apple silicon has macOS warn about Cyber CTF. The ESXi server setup
@@ -21,12 +21,12 @@ async fn the_machine_check_leaves_the_ovf_tool_alone() {
             Reply::missing()
         }
     }));
-    let _machine = Machine::set(Arc::<FakeProcesses>::clone(&tools), host(&root));
+    let machine = crate::runtime::providers::testing::context_on(Arc::<FakeProcesses>::clone(&tools), host(&root));
     let t = crate::testing::test_app::TestApp::new();
     let exe = isothrum_machine::tools::ovftool::exe(isothrum_runner::this_host());
     std::fs::create_dir_all(managed_dir(t.data())).unwrap();
     std::fs::write(managed_dir(t.data()).join(exe), "").unwrap();
-    let report = super::system_check(t.dirs()).await;
+    let report = super::system_check(&machine, t.dirs()).await;
     let json = serde_json::to_value(&report).unwrap();
     assert!(json.get("ovftool").is_none() && json.get("ovftoolLocation").is_none(), "{json}");
     let ran: Vec<String> = tools.calls().into_iter().map(|c| c.program).collect();
@@ -36,9 +36,9 @@ async fn the_machine_check_leaves_the_ovf_tool_alone() {
 /// The machine check's report with `tools` as this machine's.
 async fn checked(tools: FakeProcesses) -> super::SystemReport {
     let root = crate::testing::temp_dir("system");
-    let _machine = Machine::set(Arc::new(tools), host(&root));
+    let machine = crate::runtime::providers::testing::context_on(Arc::new(tools), host(&root));
     let t = crate::testing::test_app::TestApp::new();
-    super::system_check(t.dirs()).await
+    super::system_check(&machine, t.dirs()).await
 }
 
 /// Docker down and Vagrant missing: the report says so for them, and is made all the same.
@@ -93,19 +93,19 @@ async fn the_check_says_when_homebrew_finds_the_command_line_tools_too_old() {
     let root = crate::testing::temp_dir("system-clt");
     let answering = |reply: fn() -> Reply| {
         let tools = FakeProcesses::model(move |call| if call.args.first().is_some_and(|a| a == "doctor") { reply() } else { Reply::missing() });
-        Machine::set(Arc::new(tools), host(&root))
+        crate::runtime::providers::testing::context_on(Arc::new(tools), host(&root))
     };
     let too_old = || Reply::fail(1, "Warning: Your Command Line Tools are too outdated.\nUpdate them from Software Update in System Settings.");
     {
-        let _machine = answering(too_old);
-        assert!(super::command_line_tools_outdated(brew).await);
-        assert!(!super::command_line_tools_outdated(None).await, "no Homebrew: nothing asked");
-        assert!(!super::command_line_tools_outdated(Some(Packages::Winget)).await);
+        let machine = answering(too_old);
+        assert!(super::command_line_tools_outdated(&machine, brew).await);
+        assert!(!super::command_line_tools_outdated(&machine, None).await, "no Homebrew: nothing asked");
+        assert!(!super::command_line_tools_outdated(&machine, Some(Packages::Winget)).await);
     }
     {
-        let _machine = answering(|| Reply::ok("Your system is ready to brew."));
-        assert!(!super::command_line_tools_outdated(brew).await);
+        let machine = answering(|| Reply::ok("Your system is ready to brew."));
+        assert!(!super::command_line_tools_outdated(&machine, brew).await);
     }
-    let _machine = answering(|| Reply::fail(1, "Error: Unknown diagnostic check"));
-    assert!(!super::command_line_tools_outdated(brew).await, "another failure isn't this one");
+    let machine = answering(|| Reply::fail(1, "Error: Unknown diagnostic check"));
+    assert!(!super::command_line_tools_outdated(&machine, brew).await, "another failure isn't this one");
 }

@@ -94,30 +94,27 @@ pub(crate) fn parse_launch(launch_json: serde_json::Value) -> Result<Launch> {
     serde_json::from_value(launch_json).map_err(|e| Error::Invalid(format!("invalid launch spec: {e}")))
 }
 
-/// Installs and starts a lab from a launch spec (the `startLab`/`claimLaunch` answer). Shared by
-/// the manual launch command and the agent's claim loop (bring your own compute).
-/// It runs where `to` says, downloaded from `github`.
-pub(crate) async fn run(dirs: &AppDirs, github: &GitHub, launch: Launch, to: runtime::Destination<'_>, log: impl Fn(String)) -> Result<Option<String>> {
-    let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
-    let dir = start(dirs, github, launch, to, log).await?;
-    // Where the lab's target is reachable on this machine, for the website to open.
-    Ok(runtime::primary_url(dirs, &dir, &id, runtime).await)
-}
-
-/// Installs and starts a lab from a launch spec, as [`run`] does, without reading where it is
-/// reachable (a read of the run: a minute and more on Hyper-V), which only the website asks for:
-/// the folder it is installed in.
-pub(crate) async fn start(dirs: &AppDirs, github: &GitHub, launch: Launch, to: runtime::Destination<'_>, log: impl Fn(String)) -> Result<std::path::PathBuf> {
+/// Installs and starts a lab from a launch spec (the `startLab`/`claimLaunch` answer), where `to`
+/// says, downloaded from `github`: the folder it is installed in. Shared by the manual launch
+/// command and the agent's claim loop (bring your own compute), which then reads where it is
+/// reachable (a read of the run: a minute and more on Hyper-V) for the website.
+pub(crate) async fn start(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    github: &GitHub,
+    launch: Launch,
+    to: runtime::Destination<'_>,
+    log: impl Fn(String),
+) -> Result<std::path::PathBuf> {
     runtime::validate_id(&launch.lab_id)?;
     // Nowhere to start it, or a start the policy turns off: said before the download.
     runtime::check_destination(dirs, launch.runtime, &to)?;
     let release = Release { lab_id: &launch.lab_id, repository: &launch.repository, commit: &launch.commit, runtime: launch.runtime };
-    let dir = install(dirs, github, release, &log).await?;
+    let dir = install(rt, dirs, github, release, &log).await?;
     // Fixed names for every lab; the evidence itself is never in the environment. Which of them
     // are sensitive (masked in the logs, given as secrets) the lab's spec says, at the start.
     let env = launch_env(launch.env);
     let lab = runtime::LabRef { dir: &dir, id: &launch.lab_id, runtime: launch.runtime };
-    runtime::start(dirs, lab, to, &env, log).await?;
+    runtime::start((rt, dirs), lab, to, &env, log).await?;
     Ok(dir)
 }
 
@@ -146,12 +143,12 @@ pub(crate) struct PreparedLaunch {
 /// launch is registered ([`runtime::preflight`]: a refusal spends no launch token), then resolves
 /// the `startLab` spec (the backend's, kept for a later offline start, or the installed lab's when
 /// the backend can't be reached and the player asked) and the Docker context of the engine it
-/// runs on. The deploy itself runs next ([`run`]), its run's operations in the runner service (so
+/// runs on. The deploy itself runs next ([`start`]), its run's operations in the runner service (so
 /// quitting the app never cuts them short); `log` carries the one "starting offline" line the
 /// preparation may emit. The spec is read from `github`, the catalogue and `startLab` from
 /// `account`'s backend.
 pub(crate) async fn prepare_launch(
-    dirs: &AppDirs,
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
     github: &GitHub,
     account: &account::Context,
     request: LaunchRequest,
@@ -162,9 +159,9 @@ pub(crate) async fn prepare_launch(
     // Boxed: the preflight reads the spec and asks this machine's tools, which makes its future large.
     let check = |at: CatalogueSource| {
         let (lab_id, placement) = (&lab_id, &placement);
-        async move { Box::pin(runtime::preflight::check(dirs, lab_id, at.runtime, at.source(github), placement)).await }
+        async move { Box::pin(runtime::preflight::check((rt, dirs), lab_id, at.runtime, at.source(github), placement)).await }
     };
-    prepare_checked(request, listed, check, async |request: &LaunchRequest| launch_spec(dirs, account, &request.lab_id, request.offline, log).await).await
+    prepare_checked(rt, request, listed, check, async |request: &LaunchRequest| launch_spec(dirs, account, &request.lab_id, request.offline, log).await).await
 }
 
 /// [`prepare_launch`] once the catalogue was read (`listed`): `check` (the preflight) of the spec
@@ -173,6 +170,7 @@ pub(crate) async fn prepare_launch(
 /// the two reads; then the spec at that commit is checked too, before anything is installed (the
 /// launch is registered by then, but a start that can't run here never begins).
 async fn prepare_checked<F: Future<Output = Result<()>>>(
+    rt: &crate::runtime::Context,
     request: LaunchRequest,
     listed: CatalogueSource,
     check: impl Fn(CatalogueSource) -> F,
@@ -184,7 +182,7 @@ async fn prepare_checked<F: Future<Output = Result<()>>>(
     if runs != listed {
         check(runs).await?;
     }
-    let docker_context = pinned_context(&request.placement).await?;
+    let docker_context = pinned_context(rt, &request.placement).await?;
     Ok(PreparedLaunch { launch, place: runtime::Placed { placement: request.placement, docker_context } })
 }
 
@@ -192,9 +190,9 @@ async fn prepare_checked<F: Future<Output = Result<()>>>(
 /// Docker answers) from the engine its placement names; none without one, or elsewhere than on
 /// Docker here. An engine with no context here is an error: starting on the current context would
 /// run the lab on another engine than the one picked.
-pub(crate) async fn pinned_context(placement: &runtime::placement::Placement) -> Result<Option<String>> {
+pub(crate) async fn pinned_context(rt: &crate::runtime::Context, placement: &runtime::placement::Placement) -> Result<Option<String>> {
     match placement {
-        runtime::placement::Placement::Docker { engine: Some(engine), .. } => crate::machine::system::docker::engine_context(engine.id()).await.map(Some),
+        runtime::placement::Placement::Docker { engine: Some(engine), .. } => crate::machine::system::docker::engine_context(rt, engine.id()).await.map(Some),
         _ => Ok(None),
     }
 }
@@ -218,7 +216,7 @@ pub(crate) fn local_id(src: &Path) -> Result<String> {
 /// ordinary install ([`install_into`]: its own instance room, any parked copy cleared first), so
 /// the lifecycle commands then drive it like any installed lab. A lab of the same name imported
 /// from another folder is refused ([`imported::refuse_another_folder`]).
-async fn install_local(dirs: &AppDirs, lab_id: &str, src: &Path, log: &impl Fn(String)) -> Result<PathBuf> {
+async fn install_local(rt: &crate::runtime::Context, dirs: &AppDirs, lab_id: &str, src: &Path, log: &impl Fn(String)) -> Result<PathBuf> {
     runtime::validate_id(lab_id)?;
     // The folder is read again here: the operation that runs this may start well after the import
     // was asked for (`local_id`), and the folder may have changed since.
@@ -227,7 +225,7 @@ async fn install_local(dirs: &AppDirs, lab_id: &str, src: &Path, log: &impl Fn(S
     let slot = Slot::of(dirs, lab_id).await?;
     // Another folder's lab of the same name is installed under this id: refused, not replaced.
     imported::refuse_another_folder(&slot.dir, lab_id, &source)?;
-    install_into(dirs, &slot, (lab_id, Runtime::Docker), log, async move || {
+    install_into((rt, dirs), &slot, (lab_id, Runtime::Docker), log, async move || {
         log(runtime::deploy_log::importing(lab_id, src));
         let from = src.to_path_buf();
         Ok(move |staging: &Path| {
@@ -244,13 +242,13 @@ async fn install_local(dirs: &AppDirs, lab_id: &str, src: &Path, log: &impl Fn(S
 /// Installs and starts the lab in the local directory `src` as a Docker lab with development
 /// inputs (no backend, no flags): an imported custom lab, for running one not published yet.
 /// Returns its local URL.
-pub(crate) async fn run_local(dirs: &AppDirs, lab_id: &str, src: &Path, log: impl Fn(String)) -> Result<Option<String>> {
+pub(crate) async fn run_local(rt: &crate::runtime::Context, dirs: &AppDirs, lab_id: &str, src: &Path, log: impl Fn(String)) -> Result<Option<String>> {
     runtime::validate_id(lab_id)?;
-    let dir = install_local(dirs, lab_id, src, &log).await?;
+    let dir = install_local(rt, dirs, lab_id, src, &log).await?;
     let lab = runtime::LabRef { dir: &dir, id: lab_id, runtime: Runtime::Docker };
     // An imported lab runs here: a container lab on the current context, on free ports.
     let here = runtime::placement::Placement::Docker { engine: None, default_ports: false };
-    runtime::start(dirs, lab, runtime::Destination::at(&here), &[], log).await?;
+    runtime::start((rt, dirs), lab, runtime::Destination::at(&here), &[], log).await?;
     Ok(runtime::primary_url(dirs, &dir, lab_id, Runtime::Docker).await)
 }
 
@@ -264,14 +262,20 @@ pub(crate) mod for_tests {
     use crate::runtime::Runtime;
 
     /// Lab `lab_id`, declared `runtime`, updated to `commit`, whose GitHub tarball is `tarball`.
-    pub(crate) async fn update(dirs: &AppDirs, lab_id: &str, runtime: Runtime, commit: &str, tarball: Vec<u8>) -> Result<PathBuf> {
+    pub(crate) async fn update(
+        (rt, dirs): (&crate::runtime::Context, &AppDirs),
+        lab_id: &str,
+        runtime: Runtime,
+        commit: &str,
+        tarball: Vec<u8>,
+    ) -> Result<PathBuf> {
         let release = super::Release { lab_id, repository: "CyberCTF/integration-test", commit, runtime };
-        super::install::install_with(dirs, release, &|_| {}, async move || Ok(tarball)).await
+        super::install::install_with(rt, dirs, release, &|_| {}, async move || Ok(tarball)).await
     }
 
     /// Lab `lab_id` imported again from the folder `src`.
-    pub(crate) async fn reimport(dirs: &AppDirs, lab_id: &str, src: &Path) -> Result<PathBuf> {
-        super::install_local(dirs, lab_id, src, &|_| {}).await
+    pub(crate) async fn reimport(rt: &crate::runtime::Context, dirs: &AppDirs, lab_id: &str, src: &Path) -> Result<PathBuf> {
+        super::install_local(rt, dirs, lab_id, src, &|_| {}).await
     }
 }
 
@@ -454,13 +458,14 @@ mod tests {
         let tools = no_tools();
         let lines = std::sync::Mutex::new(Vec::<String>::new());
         let log = |l: String| lines.lock().unwrap().push(l);
-        let dir = install_with(&t.dirs(), invoice("invoice", SHA), &log, async || Ok(gz.clone())).await.unwrap();
+        let dir = install_with(tools.context(), &t.dirs(), invoice("invoice", SHA), &log, async || Ok(gz.clone())).await.unwrap();
         assert_eq!(dir, t.data().join("labs").join("invoice"));
         assert!(runtime::lab::installed_at(&dir, SHA) && dir.join("isoloom.yml").is_file());
         assert_eq!(lines.lock().unwrap().as_slice(), ["Downloading CyberCTF/invoice@0123456789ab", "Lab installed"]);
         // The same commit again: nothing downloaded.
-        install_with(&t.dirs(), invoice("invoice", SHA), &log, async || panic!("no download")).await.unwrap();
+        install_with(tools.context(), &t.dirs(), invoice("invoice", SHA), &log, async || panic!("no download")).await.unwrap();
         drop(tools);
+        let rt = crate::testing::context();
         // A newer commit while the old one is up, wherever the runner runs it: refused, the
         // running copy left alone. Regression: only this machine's Docker and the lab folder's
         // Vagrant record were asked, where the runner keeps nothing, so a VM,
@@ -468,7 +473,7 @@ mod tests {
         let newer = "1123456789abcdef0123456789abcdef01234567";
         for (host, target) in [(None, "docker"), (None, "vagrant"), (Some("esx1"), "vagrant"), (Some("pve1"), "proxmox"), (Some("aws1"), "cloud-vm")] {
             crate::runtime::test_support::record_run(t.data(), "invoice", host, target, "ready");
-            let err = install_with(&t.dirs(), invoice("invoice", newer), &log, async || panic!("no download")).await.unwrap_err();
+            let err = install_with(&rt, &t.dirs(), invoice("invoice", newer), &log, async || panic!("no download")).await.unwrap_err();
             assert!(err.is_refusal(), "{target}: {err}");
             let expected = host.map_or_else(|| "This lab is still running on this machine".to_owned(), |h| format!("This lab is still running on {h}."));
             assert!(err.to_string().starts_with(&expected), "{target}: {err}");
@@ -476,12 +481,12 @@ mod tests {
         }
         // Stopped (the run taken down): the new version goes in.
         crate::runtime::test_support::record_run(t.data(), "invoice", None, "docker", "absent");
-        install_with(&t.dirs(), invoice("invoice", newer), &log, async || Ok(gz.clone())).await.unwrap();
+        install_with(&rt, &t.dirs(), invoice("invoice", newer), &log, async || Ok(gz.clone())).await.unwrap();
         assert!(runtime::lab::installed_at(&dir, newer));
         // Ids and sources are checked before anything else.
-        assert!(matches!(install_with(&t.dirs(), invoice("../x", SHA), &log, async || panic!()).await.unwrap_err(), crate::error::Error::Invalid(_)));
+        assert!(matches!(install_with(&rt, &t.dirs(), invoice("../x", SHA), &log, async || panic!()).await.unwrap_err(), crate::error::Error::Invalid(_)));
         assert!(
-            install_with(&t.dirs(), Release { lab_id: "invoice", repository: "evil/lab", commit: SHA, runtime: Runtime::Docker }, &log, async || panic!())
+            install_with(&rt, &t.dirs(), Release { lab_id: "invoice", repository: "evil/lab", commit: SHA, runtime: Runtime::Docker }, &log, async || panic!())
                 .await
                 .is_err()
         );
@@ -501,14 +506,14 @@ mod tests {
         }));
         crate::testing::service::serve_home(runner);
         let gz = tarball(&[("lab-abc/isoloom.yml", SPEC.as_bytes())]);
-        let _tools = crate::runtime::providers::testing::no_tools();
-        let dir = install_with(&t.dirs(), invoice("invoice", SHA), &|_| {}, async || Ok(gz.clone())).await.unwrap();
+        let tools = crate::runtime::providers::testing::no_tools();
+        let dir = install_with(tools.context(), &t.dirs(), invoice("invoice", SHA), &|_| {}, async || Ok(gz.clone())).await.unwrap();
         crate::runtime::test_support::record_parked(t.data(), "invoice", "docker", "shutdown");
         let compose = runtime::lab::compose_file(&dir);
         std::fs::create_dir_all(compose.parent().unwrap()).unwrap();
         std::fs::write(&compose, "not a compose file").unwrap();
         let newer = "1123456789abcdef0123456789abcdef01234567";
-        let err = install_with(&t.dirs(), invoice("invoice", newer), &|_| {}, async || Ok(gz.clone())).await.unwrap_err();
+        let err = install_with(tools.context(), &t.dirs(), invoice("invoice", newer), &|_| {}, async || Ok(gz.clone())).await.unwrap_err();
         assert!(matches!(err, Error::Refused(_)), "{err:?}");
         assert!(err.to_string().starts_with("A parked copy of this lab is here and couldn't be removed"), "{err}");
         assert!(runtime::lab::installed_at(&dir, SHA), "the parked copy's folder was replaced");
@@ -524,13 +529,13 @@ mod tests {
         use isothrum_runner::fake::{FakeProcesses, Reply};
         let contexts = FakeProcesses::script().allow("docker context ls", Reply::ok("default *\ncolima-dev\n")).build();
         let host = crate::runtime::providers::testing::host(std::path::Path::new("/nonexistent/cyberctf-test-machine"));
-        let _machine = crate::runtime::providers::testing::Machine::set(std::sync::Arc::new(contexts), host);
+        let machine = crate::runtime::providers::testing::context_on(std::sync::Arc::new(contexts), host);
         let docker = |engine| Placement::Docker { engine, default_ports: false };
-        assert_eq!(pinned_context(&docker(Some(Engine::Colima))).await.unwrap().as_deref(), Some("colima-dev"));
-        assert_eq!(pinned_context(&docker(Some(Engine::Orbstack))).await.unwrap_err().to_string(), "no Docker context for orbstack");
+        assert_eq!(pinned_context(&machine, &docker(Some(Engine::Colima))).await.unwrap().as_deref(), Some("colima-dev"));
+        assert_eq!(pinned_context(&machine, &docker(Some(Engine::Orbstack))).await.unwrap_err().to_string(), "no Docker context for orbstack");
         // Elsewhere than on Docker here, or with no engine chosen, nothing is pinned.
-        assert_eq!(pinned_context(&Placement::Server { host: "pve".into() }).await.unwrap(), None);
-        assert_eq!(pinned_context(&docker(None)).await.unwrap(), None);
+        assert_eq!(pinned_context(&machine, &Placement::Server { host: "pve".into() }).await.unwrap(), None);
+        assert_eq!(pinned_context(&machine, &docker(None)).await.unwrap(), None);
     }
 
     #[tokio::test]
@@ -544,7 +549,9 @@ mod tests {
         };
         let listed = CatalogueSource { runtime: Runtime::Docker, repository: "CyberCTF/web".into(), commit: SHA.into() };
         // The preflight refuses: `startLab` is never asked, no launch token spent.
-        let refused = prepare_checked(request(), listed.clone(), |_| async { Err(Error::coded(crate::error::Code::NoHypervisor)) }, register).await;
+        let refused =
+            prepare_checked(&crate::testing::context(), request(), listed.clone(), |_| async { Err(Error::coded(crate::error::Code::NoHypervisor)) }, register)
+                .await;
         assert_eq!(refused.err().map(|e| e.code()), Some(crate::error::Code::NoHypervisor));
         assert_eq!(registered.load(std::sync::atomic::Ordering::SeqCst), 0);
         // It passes: registered once, its spec checked once (`startLab` installs the commit checked).
@@ -553,7 +560,7 @@ mod tests {
             checks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             async { Ok(()) }
         };
-        let prepared = prepare_checked(request(), listed, check, register).await.unwrap();
+        let prepared = prepare_checked(&crate::testing::context(), request(), listed, check, register).await.unwrap();
         assert_eq!((prepared.launch.lab_id.as_str(), registered.load(std::sync::atomic::Ordering::SeqCst)), ("web", 1));
         assert_eq!(checks.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
@@ -573,7 +580,7 @@ mod tests {
             async move { if at.commit == SHA { Err(Error::coded(crate::error::Code::NoHypervisor)) } else { Ok(()) } }
         };
         // The spec at the commit `startLab` installs is checked too, and its refusal stops the start.
-        let refused = prepare_checked(request(), listed, check, register).await;
+        let refused = prepare_checked(&crate::testing::context(), request(), listed, check, register).await;
         assert_eq!(refused.err().map(|e| e.code()), Some(crate::error::Code::NoHypervisor));
         assert_eq!(*checked.lock().unwrap(), ["1".repeat(40), SHA.to_owned()]);
     }
@@ -599,24 +606,24 @@ mod tests {
         // Removed when the test ends, a failed assertion included (it was left after one).
         let src = crate::testing::temp_dir("import-src");
         std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
-        let _tools = no_tools();
+        let tools = no_tools();
         let log = |_: String| {};
-        let dir = install_local(&t.dirs(), "local-invoice", &src, &log).await.unwrap();
+        let dir = install_local(tools.context(), &t.dirs(), "local-invoice", &src, &log).await.unwrap();
         std::fs::write(dir.join("mine"), "kept").unwrap();
         // Up here, as the runner records it (a failed start that left its VM counts too).
         record_run(t.data(), "local-invoice", None, "vagrant", "failed");
-        let err = install_local(&t.dirs(), "local-invoice", &src, &log).await.unwrap_err();
+        let err = install_local(tools.context(), &t.dirs(), "local-invoice", &src, &log).await.unwrap_err();
         assert_eq!(err.code(), crate::error::Code::LabRunningHere, "{err:?}");
         assert!(err.to_string().contains("its machines are still there"), "{err}");
         // On a server host: the host is named.
         record_run(t.data(), "local-invoice", Some("esxi1"), "vagrant", "ready");
-        let err = install_local(&t.dirs(), "local-invoice", &src, &log).await.unwrap_err();
+        let err = install_local(tools.context(), &t.dirs(), "local-invoice", &src, &log).await.unwrap_err();
         assert!(err.is_refusal() && err.to_string().contains("still running on esxi1"), "{err}");
         // Refused before anything was staged: the installed copy is untouched.
         assert!(dir.join("mine").is_file() && !dir.with_file_name(".local-invoice.staging").exists());
         // Stopped: imported again.
         record_run(t.data(), "local-invoice", Some("esxi1"), "vagrant", "absent");
-        install_local(&t.dirs(), "local-invoice", &src, &log).await.unwrap();
+        install_local(tools.context(), &t.dirs(), "local-invoice", &src, &log).await.unwrap();
         assert!(!dir.join("mine").exists());
     }
 
@@ -632,22 +639,22 @@ mod tests {
             std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
         }
         assert_eq!(local_id(&a).unwrap(), local_id(&b).unwrap());
-        let _tools = no_tools();
+        let tools = no_tools();
         let log = |_: String| {};
-        let dir = install_local(&t.dirs(), "local-invoice", &a, &log).await.unwrap();
+        let dir = install_local(tools.context(), &t.dirs(), "local-invoice", &a, &log).await.unwrap();
         std::fs::write(dir.join("mine"), "kept").unwrap();
 
-        let err = install_local(&t.dirs(), "local-invoice", &b, &log).await.unwrap_err();
+        let err = install_local(tools.context(), &t.dirs(), "local-invoice", &b, &log).await.unwrap_err();
         let from = imported::source(&a).unwrap();
         assert_eq!(err.code(), crate::error::Code::LabImportedFromAnotherFolder { lab: "local-invoice".into(), folder: from.clone() });
         assert!(err.is_refusal() && err.to_string().contains(&from), "{err}");
         assert!(dir.join("mine").is_file(), "the first folder's copy is untouched");
         // The same folder again, by another spelling of its path: imported again, as before.
-        install_local(&t.dirs(), "local-invoice", &a.join("."), &log).await.unwrap();
+        install_local(tools.context(), &t.dirs(), "local-invoice", &a.join("."), &log).await.unwrap();
         assert!(!dir.join("mine").exists());
         // A copy imported before the launcher kept its folder: replaced, now marked with the new one.
         std::fs::remove_file(dir.join(imported::SOURCE_MARKER)).unwrap();
-        install_local(&t.dirs(), "local-invoice", &b, &log).await.unwrap();
+        install_local(tools.context(), &t.dirs(), "local-invoice", &b, &log).await.unwrap();
         assert_eq!(std::fs::read_to_string(dir.join(imported::SOURCE_MARKER)).unwrap(), imported::source(&b).unwrap());
     }
 
@@ -666,8 +673,8 @@ mod tests {
         std::fs::write(locked.join("key"), "x").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
         let readable = std::fs::read_dir(&locked).is_ok();
-        let _tools = crate::runtime::providers::testing::no_tools();
-        let result = install_local(&t.dirs(), "local-invoice", &src, &|_| {}).await;
+        let tools = crate::runtime::providers::testing::no_tools();
+        let result = install_local(tools.context(), &t.dirs(), "local-invoice", &src, &|_| {}).await;
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         if readable {
             return; // Run as root: nothing is unreadable, so the copy can't fail.
@@ -738,19 +745,20 @@ mod tests {
         use crate::runtime::providers::testing::no_tools;
         let t = crate::testing::test_app::TestApp::new();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
-        let _tools = no_tools();
+        let tools = no_tools();
         let log = |_: String| {};
         let max = "A".repeat(63) + "_";
         let gz = tarball(&[("lab-abc/isoloom.yml", SPEC.as_bytes())]);
-        let dir = install_with(&t.dirs(), invoice(&max, SHA), &log, async || Ok(gz.clone())).await.unwrap();
+        let dir = install_with(tools.context(), &t.dirs(), invoice(&max, SHA), &log, async || Ok(gz.clone())).await.unwrap();
         assert_eq!(dir.file_name().unwrap().to_str().unwrap(), max);
         for bad in ["", &"a".repeat(65), "é", "a b", "a/b", ".", "a.b", "..", "a\u{0}b"] {
             let bad = bad.to_string();
-            let err = install_with(&t.dirs(), invoice(&bad, SHA), &log, async || panic!("no download for {bad:?}")).await.unwrap_err().to_string();
+            let err =
+                install_with(tools.context(), &t.dirs(), invoice(&bad, SHA), &log, async || panic!("no download for {bad:?}")).await.unwrap_err().to_string();
             assert!(err.starts_with("invalid lab id"), "{bad:?}: {err}");
         }
         // "-" and "_" alone pass the rule (a folder of that name is harmless).
-        let dir = install_with(&t.dirs(), invoice("-", SHA), &log, async || Ok(gz.clone())).await.unwrap();
+        let dir = install_with(tools.context(), &t.dirs(), invoice("-", SHA), &log, async || Ok(gz.clone())).await.unwrap();
         assert_eq!(dir, t.data().join("labs").join("-"));
     }
 }

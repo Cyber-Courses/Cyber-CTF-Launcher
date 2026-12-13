@@ -161,7 +161,7 @@ fn provision_target(status: &super::LabStatus, machine: Option<&str>) -> Result<
 }
 
 /// Stops a lab wherever it runs, destroying remote VMs so the next start is clean.
-pub(crate) async fn stop(dirs: &AppDirs, lab: LabRef<'_>, log: impl FnMut(String)) -> Result<()> {
+pub(crate) async fn stop(rt: &crate::runtime::Context, dirs: &AppDirs, lab: LabRef<'_>, log: impl FnMut(String)) -> Result<()> {
     let LabRef { dir, id, runtime } = lab;
     // Wherever it runs, through the runner (its attack box, a machine of it, goes with it): on
     // this machine, or on a server host or cloud account, destroyed there with the parameters it
@@ -170,7 +170,7 @@ pub(crate) async fn stop(dirs: &AppDirs, lab: LabRef<'_>, log: impl FnMut(String
     let mut log = log;
     take_down(dir, async {
         if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
-            host.down(dirs, &mut log).await?;
+            host.down(rt, dirs, &mut log).await?;
         }
         Ok(())
     })
@@ -204,7 +204,7 @@ pub(super) fn forget_run(dir: &Path) -> Result<()> {
 /// machines would otherwise be orphaned (its generated files go with the folder). Through the
 /// runner, in the form it was parked in ([`host::locate`]); nothing to do when its run isn't
 /// recorded parked.
-pub async fn clear_parked(dirs: &AppDirs, lab: LabRef<'_>, log: &mut impl FnMut(String)) -> Result<()> {
+pub async fn clear_parked(rt: &crate::runtime::Context, dirs: &AppDirs, lab: LabRef<'_>, log: &mut impl FnMut(String)) -> Result<()> {
     let LabRef { dir, id, runtime } = lab;
     if Recorded::of(dirs, id).await?.parked().is_none() {
         return Ok(());
@@ -212,7 +212,7 @@ pub async fn clear_parked(dirs: &AppDirs, lab: LabRef<'_>, log: &mut impl FnMut(
     log("A parked copy of an older version of this lab is here: removing it…".into());
     take_down(dir, async {
         if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
-            host.down(dirs, log).await?;
+            host.down(rt, dirs, log).await?;
         }
         Ok(())
     })
@@ -263,10 +263,16 @@ pub async fn runtime_here(dirs: &AppDirs, id: &str, in_vm: bool) -> Option<Runti
 /// the page and the quit guard see a stop and no attack box may be added, so the teardown never
 /// races a `vagrant up` or `compose up` that would recreate what it removes; then the lab is torn
 /// down.
-pub async fn stop_lab(dirs: &AppDirs, id: &str, runtime: Runtime, end_first: impl Future<Output = ()>, log: impl FnMut(String)) -> Result<()> {
+pub async fn stop_lab(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    id: &str,
+    runtime: Runtime,
+    end_first: impl Future<Output = ()>,
+    log: impl FnMut(String),
+) -> Result<()> {
     let dir = lab_dir(dirs, id)?;
     end_first.await;
-    stop(dirs, LabRef { dir: &dir, id, runtime }, log).await
+    stop(rt, dirs, LabRef { dir: &dir, id, runtime }, log).await
 }
 
 #[cfg(test)]

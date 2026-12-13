@@ -84,20 +84,20 @@ pub(crate) fn install_copy(src: &Path, id: &str) -> PathBuf {
     dir
 }
 
-async fn docker_lines(args: &[&str]) -> Vec<String> {
-    run("docker", args, None).await.unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
+async fn docker_lines(rt: &crate::runtime::Context, args: &[&str]) -> Vec<String> {
+    run(&*rt.machine.runner, "docker", args, None).await.unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
 }
 
 /// Everything of the lab Docker still holds: the project's containers (one-off `run` containers
 /// and the attack box included: they carry the project label too) and networks.
-pub(crate) async fn leftovers(id: &str) -> Vec<String> {
+pub(crate) async fn leftovers(rt: &crate::runtime::Context, id: &str) -> Vec<String> {
     let label = format!("label=com.docker.compose.project={}", docker::project(id));
     let mut left = Vec::new();
     for (what, args) in [
         ("container", vec!["ps", "-a", "--filter", label.as_str(), "--format", "{{.Names}}"]),
         ("network", vec!["network", "ls", "--filter", label.as_str(), "--format", "{{.Name}}"]),
     ] {
-        left.extend(docker_lines(&args).await.into_iter().map(|n| format!("{what} {n}")));
+        left.extend(docker_lines(rt, &args).await.into_iter().map(|n| format!("{what} {n}")));
     }
     left
 }

@@ -61,11 +61,15 @@ async fn a_launch_runs_on_its_picked_host_else_as_the_saved_preference_says() {
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     let on_aws = Claim { target: Some(aws), ..claim_of("web") };
     assert_eq!(
-        launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
+        launch_place(&crate::testing::context(), &t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
         Placement::Cloud { account: "aws1".into(), per_machine: false }
     );
     let here = Placement::Docker { engine: None, default_ports: false };
-    assert_eq!(launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(), here, "here, on free ports");
+    assert_eq!(
+        launch_place(&crate::testing::context(), &t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(),
+        here,
+        "here, on free ports"
+    );
 }
 
 #[tokio::test]

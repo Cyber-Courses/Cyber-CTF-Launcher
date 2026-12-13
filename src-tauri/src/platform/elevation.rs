@@ -57,12 +57,12 @@ const CANT_ELEVATE: &str = "Nothing can be installed unattended here: no prompt 
 /// # Errors
 ///
 /// Why it can't, with what to do.
-pub async fn check_unattended() -> Result<()> {
+pub async fn check_unattended(runner: &dyn isothrum_runner::ProcessRunner) -> Result<()> {
     if is_root() {
         return Ok(());
     }
     if cfg!(unix) {
-        if crate::platform::exec::run("sudo", &["-n", "true"], None).await.is_ok() {
+        if crate::platform::exec::run(runner, "sudo", &["-n", "true"], None).await.is_ok() {
             return Ok(());
         }
         return Err(Error::Refused(format!("{CANT_ELEVATE} Run it as root, or where sudo needs no password, or on a terminal without --yes to be asked.")));

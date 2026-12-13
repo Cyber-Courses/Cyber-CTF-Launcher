@@ -49,11 +49,11 @@ pub(crate) fn place(dirs: &AppDirs) -> Result<PathBuf> {
 /// # Errors
 ///
 /// The data folder is unknown, or the files can't be written or copied.
-pub(crate) async fn install(dirs: &AppDirs) -> Result<()> {
+pub(crate) async fn install(rt: &crate::runtime::Context, dirs: &AppDirs) -> Result<()> {
     if crate::runtime::paths::labs_root(dirs)?.join(LAB_ID).is_dir() {
         return Ok(());
     }
-    super::install_local(dirs, LAB_ID, &place(dirs)?, &|_| {}).await.map(drop)
+    super::install_local(rt, dirs, LAB_ID, &place(dirs)?, &|_| {}).await.map(drop)
 }
 
 /// The attack box lab `id` gets for `pick`: the pick itself, but for this lab, whose box is always
@@ -92,15 +92,15 @@ mod tests {
         let dirs = t.dirs();
         // Off the real machine: its tools and networks aren't this test's (a runner's own
         // networks took every room the lab could have).
-        let _tools = crate::runtime::providers::testing::no_tools();
+        let tools = crate::runtime::providers::testing::no_tools();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&dirs).unwrap());
-        install(&dirs).await.unwrap();
+        install(tools.context(), &dirs).await.unwrap();
         let listed = crate::labs::imported::list(&dirs).unwrap();
         assert_eq!(listed.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), [LAB_ID]);
         // A copy already there (it may be running) is left alone.
         let marker = crate::runtime::paths::labs_root(&dirs).unwrap().join(LAB_ID).join("kept");
         std::fs::write(&marker, "").unwrap();
-        install(&dirs).await.unwrap();
+        install(tools.context(), &dirs).await.unwrap();
         assert!(marker.exists());
     }
 

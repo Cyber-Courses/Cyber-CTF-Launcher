@@ -24,7 +24,7 @@ async fn a_lab_on_a_cloud_account_is_neither_parked_nor_provisioned_there() {
     // Stopping it destroys it with Terraform there. Its module is gone and can't be made again
     // (the lab has no spec): what its start made may still bill, so the Stop fails saying where,
     // never "nothing to remove" (#128); the record stays, as nothing was removed.
-    let err = stop_lab(&t.dirs(), "web", Runtime::Docker, std::future::ready(()), |_| {}).await.unwrap_err().to_string();
+    let err = stop_lab((tools.context(), &t.dirs()), "web", Runtime::Docker, std::future::ready(()), |_| {}).await.unwrap_err().to_string();
     assert!(err.starts_with("This lab's files are gone") && err.contains("in the cloud account Host az1"), "{err}");
     assert_eq!(Recorded::of(&t.dirs(), "web").await.unwrap().host(), Some("az1"));
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
@@ -55,7 +55,7 @@ async fn a_parked_lab_whose_files_cant_be_made_again_is_left_recorded_and_says_w
     let tools = no_tools();
     let mut lines = Vec::<String>::new();
     let lab = LabRef { dir: &dir, id: "web", runtime: Runtime::Docker };
-    let err = clear_parked(&t.dirs(), lab, &mut |l| lines.push(l)).await.unwrap_err().to_string();
+    let err = clear_parked(tools.context(), &t.dirs(), lab, &mut |l| lines.push(l)).await.unwrap_err().to_string();
     assert!(err.starts_with("This lab's files are gone"), "{err}");
     assert!(lines[0].starts_with("A parked copy of an older version"), "{lines:?}");
     assert_eq!(Recorded::of(&t.dirs(), "web").await.unwrap().parked(), Some(Park::Shutdown));
@@ -71,9 +71,9 @@ async fn a_parked_lab_that_couldnt_be_taken_down_stays_parked_and_says_why() {
     let compose = crate::runtime::lab::compose_file(&dir);
     std::fs::create_dir_all(compose.parent().unwrap()).unwrap();
     std::fs::write(&compose, "not a compose file").unwrap();
-    let _tools = no_tools();
+    let tools = no_tools();
     let lab = LabRef { dir: &dir, id: "web", runtime: Runtime::Docker };
-    assert!(clear_parked(&t.dirs(), lab, &mut |_| {}).await.is_err());
+    assert!(clear_parked(tools.context(), &t.dirs(), lab, &mut |_| {}).await.is_err());
     assert!(Recorded::of(&t.dirs(), "web").await.unwrap().record().is_some(), "still recorded: its machines may still be there");
 }
 
@@ -131,7 +131,7 @@ async fn stopping_a_cloud_lab_that_runs_nowhere_runs_nothing() {
     let t = TestApp::new();
     t.lab("goat", &[]);
     let tools = no_tools();
-    stop_lab(&t.dirs(), "goat", Runtime::Cloud, std::future::ready(()), |_| {}).await.unwrap();
+    stop_lab((tools.context(), &t.dirs()), "goat", Runtime::Cloud, std::future::ready(()), |_| {}).await.unwrap();
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
     // Parking or resuming it is refused on the runtime alone.
     let err = park_lab(&t.dirs(), "goat", Runtime::Cloud, Park::Pause, |_| {}).await.unwrap_err().to_string();
@@ -147,7 +147,7 @@ async fn clearing_a_lab_that_is_not_parked_does_nothing() {
     let dir = t.lab("web-1", &[]);
     let tools = no_tools();
     let mut lines = Vec::<String>::new();
-    clear_parked(&t.dirs(), LabRef { dir: &dir, id: "web-1", runtime: Runtime::Vm }, &mut |l| lines.push(l)).await.unwrap();
+    clear_parked(tools.context(), &t.dirs(), LabRef { dir: &dir, id: "web-1", runtime: Runtime::Vm }, &mut |l| lines.push(l)).await.unwrap();
     assert_eq!(lines, [] as [String; 0]);
     assert_eq!(tools.lines(), [] as [String; 0]);
 }

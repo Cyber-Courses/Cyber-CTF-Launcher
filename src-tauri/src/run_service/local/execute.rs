@@ -22,7 +22,7 @@ pub(super) struct Env<'a> {
 /// runs on its lab was ended: the run's operations cancelled in the runner service, then
 /// `earlier_ended`, this process's own operations on it.
 pub(super) async fn execute(env: Env<'_>, request: Request, earlier_ended: impl Future<Output = ()>, log: Log) -> Result<()> {
-    let dirs = env.dirs;
+    let (dirs, rt) = (env.dirs, env.ctx);
     // Another process's operation on the lab's run (the command line, the app beside it):
     // refused before the launcher's own steps (a download, the attack box's spec), as the
     // runner service would refuse the run's.
@@ -32,15 +32,16 @@ pub(super) async fn execute(env: Env<'_>, request: Request, earlier_ended: impl 
     match request {
         Request::Launch(launch) => {
             let line = |l: String| log(l);
-            let crate::labs::PreparedLaunch { launch, place, .. } = crate::labs::prepare_launch(dirs, &env.ctx.github, env.account, launch, &line).await?;
+            let crate::labs::PreparedLaunch { launch, place, .. } =
+                crate::labs::prepare_launch((rt, dirs), &env.ctx.github, env.account, launch, &line).await?;
             let (id, runtime) = (launch.lab_id.clone(), launch.runtime);
             // Not where the lab is reachable (a read of the run the website alone asks for).
-            let up = crate::labs::start(dirs, &env.ctx.github, launch, place.destination(), line);
+            let up = crate::labs::start((rt, dirs), &env.ctx.github, launch, place.destination(), line);
             Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
         }
         Request::LaunchLocal { lab_id, src } => {
             let line = Arc::clone(&log);
-            let up = crate::labs::run_local(dirs, &lab_id, &src, move |l| line(l));
+            let up = crate::labs::run_local(rt, dirs, &lab_id, &src, move |l| line(l));
             Box::pin(up_with_box(env, &lab_id, Runtime::Docker, up, log)).await
         }
         Request::Resume { lab_id, runtime } => {
@@ -67,10 +68,10 @@ pub(super) async fn execute(env: Env<'_>, request: Request, earlier_ended: impl 
                 }
             };
             let end_first = env.account.agent.colocations.retired_after(&lab_id, ended);
-            crate::runtime::stop_lab(dirs, &lab_id, runtime, end_first, move |l| log(l)).await
+            crate::runtime::stop_lab((rt, dirs), &lab_id, runtime, end_first, move |l| log(l)).await
         }
         Request::AttachBox { lab_id, runtime, pick } => Box::pin(attach_box(env, &lab_id, runtime, pick, log)).await,
-        Request::DetachBox { lab_id, runtime } => Box::pin(detach_box(dirs, &lab_id, runtime, log)).await,
+        Request::DetachBox { lab_id, runtime } => Box::pin(detach_box(rt, dirs, &lab_id, runtime, log)).await,
     }
 }
 
@@ -157,11 +158,11 @@ pub(super) async fn attach_box(env: Env<'_>, id: &str, runtime: Runtime, pick: A
 }
 
 /// Takes the attack box back out of running lab `id`, leaving the rest of the lab up.
-pub(super) async fn detach_box(dirs: &AppDirs, id: &str, runtime: Runtime, log: Log) -> Result<()> {
+pub(super) async fn detach_box(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str, runtime: Runtime, log: Log) -> Result<()> {
     let dir = lab_dir(dirs, id)?;
     let run = crate::runtime::attack_box::reachable(dirs, &dir, id, runtime).await?;
     let mut line = move |l: String| log(l);
-    Box::pin(run.remove(dirs, &mut line)).await
+    Box::pin(run.remove(rt, dirs, &mut line)).await
 }
 
 #[cfg(test)]

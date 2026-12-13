@@ -105,26 +105,26 @@ impl Host {
 
     /// The run placed as a change or a console takes it, where that differs from how it is read:
     /// on a Proxmox server, its node and its SSH jump, found first.
-    async fn placed(&self, dirs: &AppDirs) -> Result<Option<isothrum::Deployment>> {
+    async fn placed(&self, rt: &crate::runtime::Context, dirs: &AppDirs) -> Result<Option<isothrum::Deployment>> {
         let (Some(conn), isothrum::Site::Server(_)) = (&self.conn, self.run.site()) else { return Ok(None) };
-        let place = super::launch::server_place(dirs, &conn.id, conn).await?;
+        let place = super::launch::server_place(rt, dirs, &conn.id, conn).await?;
         Ok(Some(self.run.at(isothrum::Site::Server(place))))
     }
 
     /// Brings the run up to date with the lab's regenerated files (a machine added or taken out).
-    pub(crate) async fn update(&self, dirs: &AppDirs, log: &mut impl FnMut(String)) -> std::result::Result<(), Failed> {
-        let placed = self.placed(dirs).await.map_err(|error| Failed { error, run_changed: false })?;
+    pub(crate) async fn update(&self, rt: &crate::runtime::Context, dirs: &AppDirs, log: &mut impl FnMut(String)) -> std::result::Result<(), Failed> {
+        let placed = self.placed(rt, dirs).await.map_err(|error| Failed { error, run_changed: false })?;
         placed.as_ref().unwrap_or(&self.run).update(log).await
     }
 
     /// Takes `machine` out of the run ahead of its removal from the lab's files.
-    pub(crate) async fn retire(&self, dirs: &AppDirs, machine: &str, log: &mut impl FnMut(String)) -> Result<()> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).retire(machine, log).await
+    pub(crate) async fn retire(&self, rt: &crate::runtime::Context, dirs: &AppDirs, machine: &str, log: &mut impl FnMut(String)) -> Result<()> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).retire(machine, log).await
     }
 
     /// Removes everything the run created, wherever it runs.
-    pub(crate) async fn down(&self, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<()> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).down(log).await
+    pub(crate) async fn down(&self, rt: &crate::runtime::Context, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<()> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).down(log).await
     }
 
     /// The run's status as the runner reports it; None before the lab's files exist.
@@ -138,14 +138,14 @@ impl Host {
     }
 
     /// `machine`'s graphical console (its screen), wherever the lab runs.
-    pub(crate) async fn graphical_console(&self, dirs: &AppDirs, machine: &str) -> Result<isothrum_client::HeldConsole> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).graphical_console(machine).await
+    pub(crate) async fn graphical_console(&self, rt: &crate::runtime::Context, dirs: &AppDirs, machine: &str) -> Result<isothrum_client::HeldConsole> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).graphical_console(machine).await
     }
 
     /// What opens running VM `machine` in its hypervisor's own app, wherever the lab runs (a
     /// cloud's VMs have none).
-    pub(crate) async fn native_console(&self, dirs: &AppDirs, machine: &str) -> Result<isothrum_runner::NativeConsole> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).native_console(machine).await
+    pub(crate) async fn native_console(&self, rt: &crate::runtime::Context, dirs: &AppDirs, machine: &str) -> Result<isothrum_runner::NativeConsole> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).native_console(machine).await
     }
 
     /// Runs the lab's checks where it runs (a server's over SSH, an ESXi host's from its

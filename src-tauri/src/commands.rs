@@ -31,6 +31,12 @@ fn lines(logs: Channel<String>) -> impl Fn(String) + Send + Sync + 'static {
     }
 }
 
+/// The app's runtime context (`runtime::Context`): what a command's tools run on, its downloads
+/// come from. A cheap clone, so a command keeps it across its awaits.
+fn runtime_of<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> crate::runtime::Context {
+    app.state::<crate::runtime::Context>().inner().clone()
+}
+
 /// Registers every command the webview invokes.
 #[allow(clippy::too_many_lines, reason = "one line per command: a list, not logic")]
 pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntime> {

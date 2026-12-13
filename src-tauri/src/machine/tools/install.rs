@@ -98,17 +98,17 @@ pub(super) fn plan_on(dep: Dependency, host: &Host, user: Option<&str>) -> Resul
 
 /// The ordered install steps for a dependency on this computer. One that doesn't run here is
 /// refused before the package manager is looked up.
-async fn plan(dep: Dependency) -> Result<Plan> {
+async fn plan(rt: &crate::runtime::Context, dep: Dependency) -> Result<Plan> {
     let os = isothrum_runner::this_host();
     if !runs_on(dep, os) {
         return Err(not_here(dep, os));
     }
-    plan_on(dep, &crate::runtime::providers::host().await, crate::platform::exec::login_name().as_deref())
+    plan_on(dep, &rt.host().await, crate::platform::exec::login_name().as_deref())
 }
 
 /// What installing `dep` on this computer asks of the player ([`isothrum_machine::install::interactions`]).
-pub async fn asks(dep: Dependency) -> Vec<Interaction> {
-    let host = crate::runtime::providers::host().await;
+pub async fn asks(rt: &crate::runtime::Context, dep: Dependency) -> Vec<Interaction> {
+    let host = rt.host().await;
     isothrum_machine::install::interactions(dep, &host, elevation(), crate::platform::exec::login_name().as_deref())
 }
 
@@ -127,21 +127,26 @@ pub(super) fn installs_allowed(on_line: &mut impl FnMut(String)) -> Result<()> {
 /// asks of the player before it runs. Nothing it runs accepts a licence, an agreement or terms
 /// for the player: a vendor that asks for one shows it in its own window (Docker Desktop at its
 /// first start), and the player accepts it there.
-pub async fn install_dependency(dirs: crate::platform::AppDirs, dependency: Dependency, mut on: impl FnMut(Progress)) -> Result<()> {
+pub async fn install_dependency(
+    rt: &crate::runtime::Context,
+    dirs: crate::platform::AppDirs,
+    dependency: Dependency,
+    mut on: impl FnMut(Progress),
+) -> Result<()> {
     let mut on_line = |line: String| on(Progress::Line { line });
     installs_allowed(&mut on_line)?;
-    let steps = plan(dependency).await.inspect_err(|e| on_line(e.to_string()))?;
+    let steps = plan(rt, dependency).await.inspect_err(|e| on_line(e.to_string()))?;
     // What of the tool is here before its plan runs (its packages, or the tool itself), so what
     // the install added is known after it: isothrum-machine's.
-    let before = isothrum_machine::install::before(&crate::runtime::providers::machine_setup().await, dependency).await;
-    let ran = run_plan(&steps, false, &mut on).await;
+    let before = isothrum_machine::install::before(&rt.machine_setup().await, dependency).await;
+    let ran = run_plan(rt, &steps, false, &mut on).await;
     // Windows: the installer wrote its folder to the registry PATH; pick it up before looking.
-    crate::platform::env_path::refresh(&crate::runtime::providers::machine()).await;
+    crate::platform::env_path::refresh(&rt.machine()).await;
     // Remembered so Cleanup can offer to remove what Cyber CTF installed, and only that: what was
     // already there (a tool, or a package of it: a QEMU installed by hand whose helpers this
     // install added) is never recorded, and a tool whose installer was only opened (macOS casks)
     // or isn't found yet counts once a later check finds it.
-    let installed = before.installed(&crate::runtime::providers::machine_setup().await).await;
+    let installed = before.installed(&rt.machine_setup().await).await;
     // A plan that failed part-way (a later step refused, a second password prompt cancelled)
     // still added what its earlier steps installed: recorded too, or Cleanup would never offer
     // it. Nothing is left waiting for it: what shows up later wasn't this install's.
@@ -175,7 +180,7 @@ pub(crate) fn share_asks() -> Vec<Interaction> {
 /// [`share_virtualization`](isothrum_machine::setup::share_virtualization), its root step
 /// elevated as an install's are ([`elevation`]), streaming its output. Refused, as installs are,
 /// when this computer's policy turns them off.
-pub async fn share_virtualization(mut on: impl FnMut(Progress)) -> Result<isothrum_machine::setup::Shared> {
+pub async fn share_virtualization(rt: &crate::runtime::Context, mut on: impl FnMut(Progress)) -> Result<isothrum_machine::setup::Shared> {
     use isothrum_machine::setup::{ShareFailed, Shared};
     let mut on_line = |line: String| on(Progress::Line { line });
     installs_allowed(&mut on_line)?;
@@ -185,7 +190,7 @@ pub async fn share_virtualization(mut on: impl FnMut(Progress)) -> Result<isothr
     }
     let mut on_line = |line: String| on(Progress::Line { line });
     crate::platform::remembered::forget_all();
-    let cx = crate::runtime::providers::machine_setup().await;
+    let cx = rt.machine_setup().await;
     // Its lines streamed as an install step's are (redacted, the future `Send`).
     let shared = super::steps::streamed(
         async move |lines: super::steps::Lines| isothrum_machine::setup::share_virtualization(&cx, elevation(), &mut |l: &str| lines.send(l)).await,
@@ -209,13 +214,13 @@ pub async fn share_virtualization(mut on: impl FnMut(Progress)) -> Result<isothr
 
 /// Installs a Vagrant plugin (userland, no admin), streaming the output. isothrum-machine refuses
 /// a name that isn't a `vagrant-*` / `vagrant_*` identifier.
-pub async fn install_vagrant_plugin(plugin: String, mut on_line: impl FnMut(String)) -> Result<()> {
+pub async fn install_vagrant_plugin(rt: &crate::runtime::Context, plugin: String, mut on_line: impl FnMut(String)) -> Result<()> {
     installs_allowed(&mut on_line)?;
     let Some(step) = isothrum_machine::install::vagrant_plugin(&plugin) else {
         return Err(Error::Invalid(format!("invalid plugin name `{plugin}`")));
     };
     on_line(isothrum_machine::install::command_line(&step));
-    run_step(&step, false, &mut on_line).await?;
+    run_step(rt, &step, false, &mut on_line).await?;
     on_line("Done. Re-checking this machine…".into());
     Ok(())
 }

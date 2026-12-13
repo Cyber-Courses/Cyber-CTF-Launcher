@@ -4,7 +4,7 @@
 use isothrum_machine::cloud::aws;
 use isothrum_machine::{Failure, Refusal};
 
-use crate::cloud_cli::{machine, tool_error};
+use crate::cloud_cli::tool_error;
 use crate::platform::AppDirs;
 
 use super::cloud_checks::{aws_account, last_line, reason};
@@ -16,8 +16,8 @@ use crate::runtime::providers::Provider;
 
 /// This month's AWS spend as the AWS CLI's `profile` (or its default) sees it: the setup form's,
 /// before an account in CLI mode is saved.
-pub async fn cli_month_to_date_cost(profile: Option<String>) -> std::result::Result<f64, Failure> {
-    month_to_date_cost(&cli_account(profile), "").await
+pub async fn cli_month_to_date_cost(rt: &crate::runtime::Context, profile: Option<String>) -> std::result::Result<f64, Failure> {
+    month_to_date_cost(rt, &cli_account(profile), "").await
 }
 
 /// An AWS account signed in through the CLI's `profile`. Cost Explorer answers in us-east-1
@@ -61,18 +61,18 @@ pub struct MonthSpend {
 /// keys, or its CLI profile), against its budget: the figure the Cloud screen shows is the one
 /// the launch budget gate checks, never another account's (the CLI's default profile's). Only an
 /// account with a budget ([`budget_limit`]) is asked: Cost Explorer bills each call.
-pub(crate) async fn account_month_spend(dirs: &AppDirs, id: &str) -> Result<MonthSpend> {
+pub(crate) async fn account_month_spend(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str) -> Result<MonthSpend> {
     let host = load_host(dirs, id)?;
     let Some(limit) = budget_limit(&host) else {
         return Err(Error::Invalid("only an AWS account with a monthly budget reports its spend".into()));
     };
-    let spent = month_to_date_cost(&host, &host_secret(&host)?).await.map_err(|e| tool_error(&e))?;
+    let spent = month_to_date_cost(rt, &host, &host_secret(&host)?).await.map_err(|e| tool_error(&e))?;
     Ok(MonthSpend { spent, over: reached(limit, spent) })
 }
 
 /// This month's AWS spend so far (USD) for a host, via Cost Explorer, with its own credentials.
-pub(super) async fn month_to_date_cost(h: &HostProfile, password: &str) -> std::result::Result<f64, Failure> {
-    aws::month_to_date_cost(&machine(), &aws_account(h, password)).await
+pub(super) async fn month_to_date_cost(rt: &crate::runtime::Context, h: &HostProfile, password: &str) -> std::result::Result<f64, Failure> {
+    aws::month_to_date_cost(&rt.machine(), &aws_account(h, password)).await
 }
 
 /// The budget check for a launch. Blocks only when the spend is readable and over the limit;
@@ -89,7 +89,7 @@ pub enum BudgetCheck {
 
 /// Checks an account against its monthly budget before a launch. An account that can't be read,
 /// or whose stored keys can't be, is `Unverifiable` (saying why), never under budget.
-pub async fn check_budget(dirs: &AppDirs, id: &str) -> BudgetCheck {
+pub async fn check_budget(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str) -> BudgetCheck {
     let host = match load_host(dirs, id) {
         Ok(host) => host,
         Err(e) => return BudgetCheck::Unverifiable(format!("couldn't read this account ({e}).")),
@@ -99,7 +99,7 @@ pub async fn check_budget(dirs: &AppDirs, id: &str) -> BudgetCheck {
         Ok(password) => password,
         Err(e) => return BudgetCheck::Unverifiable(keys_unreadable_message(&e)),
     };
-    verdict(limit, month_to_date_cost(&host, &password).await)
+    verdict(limit, month_to_date_cost(rt, &host, &password).await)
 }
 
 /// Why an account's stored keys couldn't be read for the budget check: none stored, or the
@@ -162,22 +162,25 @@ mod tests {
         let t = crate::testing::test_app::TestApp::new();
         let cli = t.host("aws-cli", "aws", serde_json::json!({ "useCliCreds": true, "awsProfile": "labs", "monthlyLimit": 10.0 }));
         let tools = fake(FakeProcesses::script().expect("aws ce get-cost-and-usage", Reply::ok("7.25\n")).build());
-        assert_eq!(account_month_spend(&t.dirs(), &cli).await.unwrap(), MonthSpend { spent: 7.25, over: false });
+        assert_eq!(account_month_spend(tools.context(), &t.dirs(), &cli).await.unwrap(), MonthSpend { spent: 7.25, over: false });
         assert_eq!(tools.last("ce get-cost-and-usage").as_ref().and_then(|c| c.env("AWS_PROFILE")), Some("labs"));
         // At the budget, the verdict the launch gate gives: over.
         let tight = t.host("aws-tight", "aws", serde_json::json!({ "useCliCreds": true, "monthlyLimit": 7.25 }));
-        assert_eq!(account_month_spend(&t.dirs(), &tight).await.unwrap(), MonthSpend { spent: 7.25, over: true });
+        assert_eq!(account_month_spend(tools.context(), &t.dirs(), &tight).await.unwrap(), MonthSpend { spent: 7.25, over: true });
         // No budget (none set, or not an AWS account), or not saved: no figure, Cost Explorer not asked.
         let asked = tools.calls().len();
         let free = t.host("aws-free", "aws", serde_json::json!({ "useCliCreds": true }));
         let az = t.host("az1", "azure", serde_json::json!({ "monthlyLimit": 10.0 }));
         for id in [&free, &az] {
-            assert_eq!(account_month_spend(&t.dirs(), id).await.unwrap_err().to_string(), "only an AWS account with a monthly budget reports its spend");
+            assert_eq!(
+                account_month_spend(tools.context(), &t.dirs(), id).await.unwrap_err().to_string(),
+                "only an AWS account with a monthly budget reports its spend"
+            );
         }
-        assert!(account_month_spend(&t.dirs(), "nope").await.is_err());
+        assert!(account_month_spend(tools.context(), &t.dirs(), "nope").await.is_err());
         assert_eq!(tools.calls().len(), asked);
         // The setup form's figure, for a profile not saved yet.
-        crate::testing::assert_close(cli_month_to_date_cost(None).await.unwrap(), 7.25);
+        crate::testing::assert_close(cli_month_to_date_cost(tools.context(), None).await.unwrap(), 7.25);
     }
 
     #[tokio::test]
@@ -185,13 +188,13 @@ mod tests {
         // Regression: an account missing from (or unreadable in) the saved hosts read as under
         // budget, and its launch went ahead unchecked and unsaid.
         let t = crate::testing::test_app::TestApp::new();
-        match check_budget(&t.dirs(), "gone").await {
+        match check_budget(&crate::testing::context(), &t.dirs(), "gone").await {
             BudgetCheck::Unverifiable(why) => assert!(why.starts_with("couldn't read this account ("), "{why}"),
             _ => panic!("should be unverifiable"),
         }
         // An account without a limit is never checked.
         let free = t.host("aws-free", "aws", serde_json::json!({ "useCliCreds": true }));
-        assert!(matches!(check_budget(&t.dirs(), &free).await, BudgetCheck::Ok));
+        assert!(matches!(check_budget(&crate::testing::context(), &t.dirs(), &free).await, BudgetCheck::Ok));
     }
 
     #[test]
@@ -217,8 +220,8 @@ mod tests {
         use crate::runtime::providers::testing::fake;
         use isothrum_runner::fake::{FakeProcesses, Reply};
         for answer in ["None", "NaN", "12,5"] {
-            let _tools = fake(FakeProcesses::script().expect("aws ce get-cost-and-usage", Reply::ok(answer)).build());
-            assert!(matches!(verdict(40.0, cli_month_to_date_cost(None).await), BudgetCheck::Unverifiable(_)), "{answer}");
+            let tools = fake(FakeProcesses::script().expect("aws ce get-cost-and-usage", Reply::ok(answer)).build());
+            assert!(matches!(verdict(40.0, cli_month_to_date_cost(tools.context(), None).await), BudgetCheck::Unverifiable(_)), "{answer}");
         }
         // An infinite spend is over any limit.
         assert!(matches!(verdict(40.0, Ok(f64::INFINITY)), BudgetCheck::Over(..)));

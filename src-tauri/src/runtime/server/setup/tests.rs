@@ -77,7 +77,7 @@ async fn an_ssh_key_setup_saves_the_token_it_made_like_a_token_setup() {
 
     // The node refuses the key: nothing is saved, and the message says which part failed.
     let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::fail(1, "root@10.0.0.50: Permission denied (publickey)."))]));
-    let err = save_with_ssh_key(&t.dirs(), ssh_key_input(&mine)).await.unwrap_err().to_string();
+    let err = save_with_ssh_key(tools.context(), &t.dirs(), ssh_key_input(&mine)).await.unwrap_err().to_string();
     assert!(err.starts_with("Couldn't sign in to the node over SSH with your key"), "{err}");
     assert!(!tools.lines().iter().any(|l| l.contains("pveum")), "no token is made when SSH fails");
     assert_eq!(load(&t.dirs()).unwrap().hosts, [] as [HostProfile; 0]);
@@ -86,7 +86,7 @@ async fn an_ssh_key_setup_saves_the_token_it_made_like_a_token_setup() {
     let name = ssh_key::token_name("ssh-ed25519 AAAA cyberctf-launcher");
     let answer = format!(r#"{{"full-tokenid":"root@pam!{name}","info":{{"privsep":"0"}},"value":"6f1d2c3b-aaaa-bbbb-cccc-0123456789ab"}}"#);
     let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::ok("added")), ("pveum user token", Reply::ok(&answer))]));
-    let saved = save_with_ssh_key(&t.dirs(), ssh_key_input(&mine)).await.unwrap();
+    let saved = save_with_ssh_key(tools.context(), &t.dirs(), ssh_key_input(&mine)).await.unwrap();
     assert_eq!(saved.username, format!("root@pam!{name}"), "a token setup from here on");
     assert!(crate::runtime::proxmox::is_token(&saved.username));
     assert_eq!(saved.ssh_key.as_ref().map(|k| k.path.clone()), Some(mine.display().to_string()));

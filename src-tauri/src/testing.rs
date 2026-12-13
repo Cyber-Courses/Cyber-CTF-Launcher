@@ -1,9 +1,9 @@
 //! What the unit tests share: an app on Tauri's mock runtime, a local HTTP server ([`http`]) and
 //! the scripted CyberBackend and GitHub made of it, the property tests' strategies, the scans over
 //! the crate's own source, the warnings the code logs, and the TypeScript types written from the
-//! command structs, the way the app's tools reach a test's machine ([`machine_runner`],
-//! [`tool_set`]: Isothrum's `FakeProcesses`, set with `runtime::providers::testing::fake`), and a
-//! [`Switch`] a test shares with the model of its fake tools.
+//! command structs, and a [`Switch`] a test shares with the model of its fake tools. A test's
+//! machine is its runtime context's (`runtime::providers::testing::fake`: Isothrum's
+//! `FakeProcesses`, handed to the code under test, or to [`test_app::TestApp::on`]).
 
 pub mod backend;
 pub mod github;
@@ -23,9 +23,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// A unit test's [`Context`](crate::runtime::Context): the attack box set up with the stand-in
 /// scripts (`attack_box::test_scripts`), nothing downloaded; the labs from GitHub, unless the test
-/// serves its own ([`github::Github::context`]).
+/// serves its own ([`github::Github::context`]); a machine with no tool, unless the test scripts
+/// its own (`runtime::providers::testing::fake`).
 pub fn context() -> crate::runtime::Context {
-    crate::runtime::Context { scripts: Arc::new(GivenScripts(crate::runtime::attack_box::test_scripts())), github: crate::platform::config::GitHub::REAL }
+    crate::runtime::Context {
+        scripts: Arc::new(GivenScripts(crate::runtime::attack_box::test_scripts())),
+        github: crate::platform::config::GitHub::REAL,
+        machine: crate::runtime::providers::testing::nothing(),
+    }
 }
 
 /// A unit test's account's [`Context`](crate::account::Context): the session in this test
@@ -47,18 +52,6 @@ impl crate::runtime::attack_box::ScriptsSource for GivenScripts {
     fn scripts<'a>(&'a self, _: &'a crate::platform::AppDirs, _: &'a mut (dyn FnMut(String) + Send)) -> crate::runtime::attack_box::Fetching<'a> {
         Box::pin(std::future::ready(Ok(self.0.clone())))
     }
-}
-
-/// The runner the app's tools start through in a unit test: the test's machine's
-/// (`runtime::providers::testing::fake`), never this one's. For the platform layer, which names
-/// no layer above it.
-pub fn machine_runner() -> Arc<dyn isothrum_runner::ProcessRunner> {
-    crate::runtime::providers::machine().runner
-}
-
-/// The tool set of the machine this thread's test set, if it set one (`platform::exec::ToolSet`).
-pub fn tool_set() -> Option<u64> {
-    crate::runtime::providers::testing::tool_set()
 }
 
 /// A fresh folder under the temp dir for one test, named after `tag` (`cyberctf-<tag>-XXXXXX`),

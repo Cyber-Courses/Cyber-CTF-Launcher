@@ -22,6 +22,7 @@ pub async fn screen_window(app: AppHandle, id: String, runtime: Runtime, machine
 /// runner's futures are large.
 #[tauri::command]
 pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection> {
+    let rt = super::runtime_of(&window);
     Box::pin(async move {
         let label = window.label().to_owned();
         let screens = crate::app::window::screens(&window);
@@ -39,7 +40,7 @@ pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection>
             _ => crate::runtime::server::tls_pin::Trust::System,
         };
         let esxi = matches!(located.run.site(), crate::runtime::isothrum::Site::Esxi(_));
-        let console = located.graphical_console(&dirs, &which.machine).await.map_err(|e| unconfirmed_esxi(e, esxi))?;
+        let console = located.graphical_console(&rt, &dirs, &which.machine).await.map_err(|e| unconfirmed_esxi(e, esxi))?;
         let (mut reached, tunnel) = Reached::of(console, trust)?;
         if let Some(tunnel) = tunnel {
             reached.hold(watch_tunnel(window.app_handle().clone(), label.clone(), tunnel));
@@ -88,16 +89,17 @@ pub async fn screen_open_native(
     machine: String,
     confirmed: Option<bool>,
 ) -> Result<Option<screen::BrowserWarns>> {
+    let rt = super::runtime_of(&app);
     Box::pin(async move {
         let dirs = AppDirs::from(&app);
         let dir = paths::lab_dir(&dirs, &id)?;
         let located = host::locate(&dirs, &dir, &id, runtime).await?.ok_or_else(|| Error::Invalid("this lab doesn't run anywhere".into()))?;
-        let console = located.native_console(&dirs, &machine).await?;
+        let console = located.native_console(&rt, &dirs, &machine).await?;
         let home = crate::platform::home_dir();
         let launch = native::pick(&console.ways, isothrum_runner::this_host(), home.as_deref(), std::path::Path::exists, native::on_path)
             .ok_or_else(|| Error::Invalid(format!("{} isn't installed on this computer", console.app)))?;
         match launch {
-            native::Launch::Program { program, args } => native::run(&program, &args).await.map(|()| None),
+            native::Launch::Program { program, args } => native::run(&rt, &program, &args).await.map(|()| None),
             native::Launch::Url(url) => {
                 let pinned = match &located.conn {
                     Some(conn) => crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust(),

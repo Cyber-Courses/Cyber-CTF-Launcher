@@ -83,10 +83,9 @@ impl Checks for Vec<String> {
 /// and the teardown still runs. A lab a scenario leaves behind fails the ones after it (a UTM VM
 /// still registered made every later VM import fail). A panic in the teardown is a failed
 /// check too. Each part's failures go to `state`. The launcher's checks of this machine (its
-/// hypervisors, the virtiofsd a shared folder needs) read this machine, not a unit test's empty
-/// one ([`read_this_machine`](crate::runtime::providers::testing::read_this_machine)).
+/// hypervisors, the virtiofsd a shared folder needs) read this machine: a scenario's runtime is
+/// `runtime::Context::default()`, never a unit test's empty one.
 pub(crate) async fn scenario<S: Checks>(state: &mut S, body: impl AsyncFnOnce(&mut S), teardown: impl AsyncFnOnce(&mut S)) {
-    crate::runtime::providers::testing::read_this_machine();
     body_then_teardown(state, body, teardown).await;
 }
 

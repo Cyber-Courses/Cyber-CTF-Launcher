@@ -37,8 +37,8 @@ pub(crate) fn arch_of(name: &str) -> Arch {
 
 /// The computer the machine `r` reports: this one, as the report names its OS, CPU and package
 /// manager.
-pub(crate) fn host_of(r: &SystemReport) -> isothrum_machine::Host {
-    let mut host = providers::machine().host;
+pub(crate) fn host_of(rt: &crate::runtime::Context, r: &SystemReport) -> isothrum_machine::Host {
+    let mut host = rt.machine().host;
     host.os = r.os;
     // The CPU and the package manager the report says, which decide what an install asks (an
     // Intel Mac's long builds, Fedora's VirtualBox group).
@@ -54,9 +54,9 @@ pub(crate) fn host_of(r: &SystemReport) -> isothrum_machine::Host {
 }
 
 /// What the setup reads of the machine `r` reports.
-fn machine(r: &SystemReport) -> Machine {
+fn machine(rt: &crate::runtime::Context, r: &SystemReport) -> Machine {
     Machine {
-        host: host_of(r),
+        host: host_of(rt, r),
         packages_installed: r.pkg_manager.installed,
         docker: DockerFound {
             installed: r.docker.installed,
@@ -100,13 +100,13 @@ pub(crate) fn installable(provider: Provider, os: HostOs) -> Option<Dependency> 
 
 /// What each choice takes on the machine `r` reports; `hyperv_restart`: the setup turned Hyper-V
 /// on in this boot, so it waits for a restart.
-pub fn options(r: &SystemReport, hyperv_restart: bool) -> Options {
-    isothrum_machine::setup::options(&machine(r), hyperv_restart)
+pub fn options(rt: &crate::runtime::Context, r: &SystemReport, hyperv_restart: bool) -> Options {
+    isothrum_machine::setup::options(&machine(rt, r), hyperv_restart)
 }
 
 /// The whole setup `wanted` on the machine `r` reports, with its `options` (the report's `setup`).
-pub fn plan(r: &SystemReport, options: &Options, wanted: &Wanted) -> Plan {
-    isothrum_machine::setup::plan(&machine(r), options, wanted)
+pub fn plan(rt: &crate::runtime::Context, r: &SystemReport, options: &Options, wanted: &Wanted) -> Plan {
+    isothrum_machine::setup::plan(&machine(rt, r), options, wanted)
 }
 
 /// Why a wanted hypervisor isn't the one the setup sets up, as the command line and the test rig

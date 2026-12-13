@@ -198,10 +198,10 @@ fn default_of(store: Store) -> Option<(String, Provider)> {
 /// bridge is internal to it), the launcher's key (`identity`, `public`) authorized there first
 /// unless the host signs in with an API token. None for another kind of host, or a bridge the
 /// launcher reaches directly.
-pub async fn proxmox_jump_for_host(dirs: &AppDirs, id: &str, identity: &Path, public: &str) -> Result<Option<String>> {
+pub async fn proxmox_jump_for_host(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str, identity: &Path, public: &str) -> Result<Option<String>> {
     let Some((host, secret)) = behind_node(dirs, id).await? else { return Ok(None) };
     if !proxmox::is_token(&host.username) {
-        proxmox::authorize_launcher_key(&host, &secret, identity, public).await?;
+        proxmox::authorize_launcher_key(rt, &host, &secret, identity, public).await?;
     }
     Ok(Some(proxmox::node_login(&host)))
 }

@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use isothrum_machine::place::proxmox::bootstrap::{self, BootstrapError};
 use isothrum_machine::place::ssh::Target;
 
-use super::ssh;
 use crate::runtime::server::SshKeySignIn;
 
 /// The keys tried, in order, when the player hasn't picked one (under `~/.ssh`).
@@ -87,8 +86,8 @@ pub fn target(host: &str, key: &SshKeySignIn, known_hosts: &Path) -> Target {
 /// SSH with the player's key; `true` when it was added, `false` when it was there already. The
 /// node's host key must be one the learner confirmed in the launcher's node `known_hosts`
 /// (`known_hosts`).
-pub async fn authorize(host: &str, key: &SshKeySignIn, known_hosts: &Path, public: &str) -> Result<bool, Failure> {
-    bootstrap::authorize(&ssh::machine(), &target(host, key, known_hosts), public).await.map_err(Failure::from)
+pub async fn authorize(rt: &crate::runtime::Context, host: &str, key: &SshKeySignIn, known_hosts: &Path, public: &str) -> Result<bool, Failure> {
+    bootstrap::authorize(&rt.machine(), &target(host, key, known_hosts), public).await.map_err(Failure::from)
 }
 
 /// The token made on the node, and whether the launcher's key was added (or there already). Its
@@ -111,8 +110,8 @@ impl std::fmt::Debug for Made {
 
 /// Sets the node up with the player's key: lets the launcher's key in (first: it also proves SSH
 /// works before anything is changed), then (re)makes the launcher's token.
-pub async fn bootstrap(host: &str, key: &SshKeySignIn, known_hosts: &Path, public: &str) -> Result<Made, Failure> {
-    let made = bootstrap::bootstrap(&ssh::machine(), &target(host, key, known_hosts), public, &token_name(public)).await?;
+pub async fn bootstrap(rt: &crate::runtime::Context, host: &str, key: &SshKeySignIn, known_hosts: &Path, public: &str) -> Result<Made, Failure> {
+    let made = bootstrap::bootstrap(&rt.machine(), &target(host, key, known_hosts), public, &token_name(public)).await?;
     Ok(Made { token_id: made.token.id, secret: made.token.secret, key_added: made.key_added })
 }
 
@@ -157,7 +156,7 @@ mod tests {
     #[tokio::test]
     async fn bootstrap_authorizes_the_launcher_key_then_makes_the_token() {
         let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::ok("added\n")), ("pveum user token", Reply::ok(ANSWER))]));
-        let made = bootstrap("10.0.0.50", &sign_in(), Path::new("/data/ssh/nodes_known_hosts"), PUBLIC).await.unwrap();
+        let made = bootstrap(tools.context(), "10.0.0.50", &sign_in(), Path::new("/data/ssh/nodes_known_hosts"), PUBLIC).await.unwrap();
         assert_eq!(made, Made { token_id: "root@pam!cyberctf-0a1b2c3d".into(), secret: "6f1d2c3b-aaaa-bbbb-cccc-0123456789ab".into(), key_added: true });
         // Its Debug, which a log or a failed assertion would print, leaves the secret out.
         assert_eq!(format!("{made:?}"), r#"Made { token_id: "root@pam!cyberctf-0a1b2c3d", secret: "<redacted>", key_added: true }"#);
@@ -181,25 +180,25 @@ mod tests {
 
     #[tokio::test]
     async fn a_key_already_authorized_is_not_added_twice() {
-        let _tools = fake(node_over_ssh(vec![("authorized_keys", Reply::ok("present\n")), ("pveum user token", Reply::ok(ANSWER))]));
-        let made = bootstrap("10.0.0.50", &sign_in(), Path::new("/kh"), PUBLIC).await.unwrap();
+        let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::ok("present\n")), ("pveum user token", Reply::ok(ANSWER))]));
+        let made = bootstrap(tools.context(), "10.0.0.50", &sign_in(), Path::new("/kh"), PUBLIC).await.unwrap();
         assert!(!made.key_added);
     }
 
     #[tokio::test]
     async fn each_failure_names_its_part() {
         async fn authorize_failing(stderr: &str) -> Failure {
-            let _tools = fake(node_over_ssh(vec![("authorized_keys", Reply::fail(1, stderr))]));
-            bootstrap("10.0.0.50", &sign_in(), Path::new("/kh"), PUBLIC).await.unwrap_err()
+            let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::fail(1, stderr))]));
+            bootstrap(tools.context(), "10.0.0.50", &sign_in(), Path::new("/kh"), PUBLIC).await.unwrap_err()
         }
         let refused = authorize_failing("root@10.0.0.50: Permission denied (publickey,password).").await;
         assert_eq!(refused.part, Part::Ssh);
         assert!(refused.to_string().starts_with("Couldn't sign in to the node over SSH with your key: root@10.0.0.50: Permission denied"));
         assert_eq!(authorize_failing("bash: /root/.ssh/authorized_keys: Read-only file system").await.part, Part::Key);
 
-        let _tools =
+        let tools =
             fake(node_over_ssh(vec![("authorized_keys", Reply::ok("present")), ("pveum user token", Reply::fail(1, "user 'root@pam' does not exist"))]));
-        let token = bootstrap("10.0.0.50", &sign_in(), Path::new("/kh"), PUBLIC).await.unwrap_err();
+        let token = bootstrap(tools.context(), "10.0.0.50", &sign_in(), Path::new("/kh"), PUBLIC).await.unwrap_err();
         assert_eq!(token, Failure { part: Part::Token, detail: "user 'root@pam' does not exist".into() });
     }
 }

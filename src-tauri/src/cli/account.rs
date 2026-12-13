@@ -13,6 +13,7 @@ use crate::runtime::server::{connection_test, setup};
 
 /// Runs a servers command.
 pub(super) async fn servers(command: Servers, ctx: &Context, out: &mut Output<'_>) -> Exit {
+    let rt = &ctx.runtime;
     match command {
         Servers::List => {
             let answer = host_list(&ctx.dirs).map_err(Failure::from);
@@ -23,7 +24,7 @@ pub(super) async fn servers(command: Servers, ctx: &Context, out: &mut Output<'_
             out.finish(answer, |h| serde_json::to_string_pretty(h).unwrap_or_default())
         }
         Servers::Test { id } => {
-            let answer = connection_test::test_connection(&ctx.dirs, &id).await.map_err(Failure::from);
+            let answer = connection_test::test_connection(rt, &ctx.dirs, &id).await.map_err(Failure::from);
             out.show(answer, |r| format!("{}: {}", if r.ok { "ok" } else { "FAILED" }, r.message))
         }
         Servers::Remove { id } => {
@@ -42,7 +43,7 @@ pub(super) async fn servers(command: Servers, ctx: &Context, out: &mut Output<'_
             out.finish(answer, |_| "Done.".to_owned())
         }
         Servers::PublicKey => {
-            let answer = crate::runtime::ssh::public_key(&ctx.dirs).await.map(|k| json!({ "publicKey": k })).map_err(Failure::from);
+            let answer = crate::runtime::ssh::public_key(rt, &ctx.dirs).await.map(|k| json!({ "publicKey": k })).map_err(Failure::from);
             out.finish(answer, |k| k["publicKey"].as_str().unwrap_or_default().to_owned())
         }
     }
@@ -72,10 +73,10 @@ fn servers_text(l: &HostList) -> String {
 }
 
 /// Runs a cloud command.
-pub(super) async fn cloud(command: Cloud, out: &mut Output<'_>) -> Exit {
+pub(super) async fn cloud(rt: &crate::runtime::Context, command: Cloud, out: &mut Output<'_>) -> Exit {
     match command {
         Cloud::Status => {
-            let answer = cloud_status().await;
+            let answer = cloud_status(rt).await;
             out.show(Ok(answer), cloud_text)
         }
         Cloud::Signin { cloud, profile } => {
@@ -83,9 +84,9 @@ pub(super) async fn cloud(command: Cloud, out: &mut Output<'_>) -> Exit {
             // The command line's one sign-in, which nothing else cancels.
             let signing_in = cloud_cli::CliSignIn::default();
             let done = match cloud {
-                CloudArg::Aws => cloud_cli::aws_login(&signing_in, profile, None, &mut on_line).await,
-                CloudArg::Azure => cloud_cli::cloud_login(&signing_in, cloud_cli::Cloud::Azure, &mut on_line).await,
-                CloudArg::Gcp => cloud_cli::cloud_login(&signing_in, cloud_cli::Cloud::Gcp, &mut on_line).await,
+                CloudArg::Aws => cloud_cli::aws_login(rt, &signing_in, profile, None, &mut on_line).await,
+                CloudArg::Azure => cloud_cli::cloud_login(rt, &signing_in, cloud_cli::Cloud::Azure, &mut on_line).await,
+                CloudArg::Gcp => cloud_cli::cloud_login(rt, &signing_in, cloud_cli::Cloud::Gcp, &mut on_line).await,
             };
             out.finish(done.map(|()| json!({ "signedIn": true })).map_err(Failure::from), |_| "Signed in.".to_owned())
         }
@@ -129,11 +130,11 @@ struct GcpStatus {
 }
 
 /// What each cloud CLI is signed in as: the Cloud page's accounts.
-async fn cloud_status() -> CloudStatus {
+async fn cloud_status(rt: &crate::runtime::Context) -> CloudStatus {
     CloudStatus {
-        aws: AwsStatus { identity: cloud_cli::aws_cli_identity(None).await, profiles: cloud_cli::aws_profiles().await },
-        azure: AzureStatus { subscriptions: cloud_cli::azure_subscriptions().await },
-        gcp: GcpStatus { account: cloud_cli::gcp_account().await },
+        aws: AwsStatus { identity: cloud_cli::aws_cli_identity(rt, None).await, profiles: cloud_cli::aws_profiles(rt).await },
+        azure: AzureStatus { subscriptions: cloud_cli::azure_subscriptions(rt).await },
+        gcp: GcpStatus { account: cloud_cli::gcp_account(rt).await },
         oci: cloud_cli::oci_config(),
     }
 }

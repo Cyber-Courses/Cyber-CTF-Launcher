@@ -17,7 +17,6 @@ use isothrum_machine::cloud::azure::{self, InRegion, Size};
 
 use super::checks::Check;
 use super::profile::HostProfile;
-use crate::cloud_cli::machine;
 
 /// The size labs use when the account sets none: Isoloom's default for a small lab.
 const DEFAULT_SIZE: &str = "Standard_D2als_v6";
@@ -77,24 +76,24 @@ static READ: Mutex<Option<HashMap<String, Arc<Vec<Size>>>>> = Mutex::new(None);
 /// [`azure::sizes`] for `subscription`, of `region` or (None) of every region, narrowed to `size`
 /// when given; kept for the session once read. A failure (signed out, throttled, no network, an
 /// answer that isn't the list) is an error, never an empty list, and isn't kept.
-async fn list_sizes(subscription: &str, region: Option<&str>, size: Option<&str>) -> Result<Arc<Vec<Size>>, Failure> {
+async fn list_sizes(rt: &crate::runtime::Context, subscription: &str, region: Option<&str>, size: Option<&str>) -> Result<Arc<Vec<Size>>, Failure> {
     let key = format!("{subscription}|{}|{}", region.unwrap_or("*"), size.unwrap_or("*"));
     if let Some(hit) = READ.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().get(&key) {
         return Ok(hit.clone());
     }
-    let read = Arc::new(azure::sizes(&machine(), subscription, region, size).await?);
+    let read = Arc::new(azure::sizes(&rt.machine(), subscription, region, size).await?);
     READ.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().insert(key, read.clone());
     Ok(read)
 }
 
 /// Azure: whether this subscription can create the lab VM size in the account's region, with its
 /// quota; when it can't, why (not offered there, or not to this subscription) and what to try.
-pub(super) async fn capacity_check(h: &HostProfile) -> Check {
+pub(super) async fn capacity_check(rt: &crate::runtime::Context, h: &HostProfile) -> Check {
     // The size labs use: the one set on the account, else Isoloom's default for a small lab.
     let size = h.size().unwrap_or(DEFAULT_SIZE);
     let (region, subscription) = (h.region().unwrap_or_default().to_lowercase(), h.cloud_account().unwrap_or_default());
-    let cx = machine();
-    let (region_sizes, quotas) = tokio::join!(list_sizes(subscription, Some(&region), None), azure::quotas(&cx, subscription, &region));
+    let cx = rt.machine();
+    let (region_sizes, quotas) = tokio::join!(list_sizes(rt, subscription, Some(&region), None), azure::quotas(&cx, subscription, &region));
     let region_sizes = match region_sizes {
         Ok(sizes) => sizes,
         Err(why) => return Check::warn("VM size", format!("Couldn't ask Azure whether {size} is offered in {region}: {why}")),
@@ -106,7 +105,7 @@ pub(super) async fn capacity_check(h: &HostProfile) -> Check {
         // Not offered there.
         _ => format!("{size} isn't offered in {region}."),
     };
-    let everywhere = list_sizes(subscription, None, Some(size)).await.ok();
+    let everywhere = list_sizes(rt, subscription, None, Some(size)).await.ok();
     Check::fail("VM size", fault + &suggestion(size, &region, everywhere.as_deref().map(Vec::as_slice), &region_sizes))
 }
 

@@ -75,8 +75,8 @@ fn turn(p: isothrum_runner::Provider, bx: &'static str) -> Turn {
 
 /// The local provider the VM test uses ([`providers::pick`] of the hypervisors ready here, Vagrant
 /// included): the preferred one (Settings) when it's ready, else the first ready one.
-pub(super) async fn test_provider(preferred: Option<Provider>) -> Option<Provider> {
-    providers::pick(preferred, &providers::ready_here().await)
+pub(super) async fn test_provider(rt: &crate::runtime::Context, preferred: Option<Provider>) -> Option<Provider> {
+    providers::pick(preferred, &providers::ready_here(rt).await)
 }
 
 /// Why no local hypervisor can run the test VM, of `statuses` ([`providers::detect`]'s): what keeps
@@ -99,8 +99,14 @@ fn none_ready(preferred: Option<Provider>, statuses: &[providers::ProviderStatus
 /// Makes sure box `bx` is here for `p`: added once (the app's runner records it, for Storage),
 /// or waited for while another download of it runs, its progress said to `on_line` either way and
 /// its failure returned. Whether it was there without being added by this call.
-pub(super) async fn ensure_box(dirs: &AppDirs, p: isothrum_runner::Provider, bx: &'static str, on_line: &(dyn Fn(String) + Send + Sync)) -> Result<bool> {
-    let cx = providers::machine_selftest();
+pub(super) async fn ensure_box(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    p: isothrum_runner::Provider,
+    bx: &'static str,
+    on_line: &(dyn Fn(String) + Send + Sync),
+) -> Result<bool> {
+    let cx = rt.machine();
     let mut waited = false;
     loop {
         if hypervisor::box_for(&cx, p).await == Some((bx, true)) {
@@ -181,6 +187,7 @@ async fn add_box_patiently(
 /// What the test asks of the app: the hypervisor (Settings' preference, else the first ready),
 /// and the box (fetched once, for Storage to clean up).
 struct Picks<'a> {
+    rt: &'a crate::runtime::Context,
     dirs: &'a AppDirs,
     preferred: Option<Provider>,
 }
@@ -188,9 +195,9 @@ struct Picks<'a> {
 impl Choices for Picks<'_> {
     fn provider(&self) -> BoxFuture<'_, std::result::Result<isothrum_runner::Provider, String>> {
         Box::pin(async move {
-            match test_provider(self.preferred).await.and_then(Provider::vagrant) {
+            match test_provider(self.rt, self.preferred).await.and_then(Provider::vagrant) {
                 Some(p) => Ok(p),
-                None => Err(none_ready(self.preferred, &providers::detect(true).await)),
+                None => Err(none_ready(self.preferred, &providers::detect(self.rt, true).await)),
             }
         })
     }
@@ -201,7 +208,7 @@ impl Choices for Picks<'_> {
         name: &'static str,
         line: &'a (dyn Fn(String) + Send + Sync),
     ) -> BoxFuture<'a, std::result::Result<bool, String>> {
-        Box::pin(async move { ensure_box(self.dirs, p, name, line).await.map_err(|e| e.to_string()) })
+        Box::pin(async move { ensure_box(self.rt, self.dirs, p, name, line).await.map_err(|e| e.to_string()) })
     }
 }
 
@@ -272,11 +279,11 @@ fn say(r: &Reporter, networks: &Mutex<Option<StepProgress>>, progress: StepProgr
 
 /// The test on `preferred` (else the first hypervisor ready), its VM and runner in `dir`. What it
 /// downloads goes to the app's runner record (Storage cleans it).
-pub(super) async fn run_test(dirs: &AppDirs, dir: &Path, preferred: Option<Provider>, r: &Reporter) -> Result<()> {
-    let cx = providers::machine_selftest();
+pub(super) async fn run_test(rt: &crate::runtime::Context, dirs: &AppDirs, dir: &Path, preferred: Option<Provider>, r: &Reporter) -> Result<()> {
+    let cx = rt.machine();
     let vm = TestVm::new(VM_NAME, HOSTNAME);
     let networks = Mutex::new(None);
-    let ran = hypervisor::run(&cx, dir, &vm, &Picks { dirs, preferred }, &|p| say(r, &networks, p)).await;
+    let ran = hypervisor::run(&cx, dir, &vm, &Picks { rt, dirs, preferred }, &|p| say(r, &networks, p)).await;
     let passed = ran.passed.map_err(error);
     // The box stays cached for the next test.
     if let Some(down) = ran.cleaned_up {

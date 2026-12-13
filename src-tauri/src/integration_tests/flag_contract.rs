@@ -92,8 +92,8 @@ fn container(id: &str, service: &str) -> String {
 }
 
 /// The text of file `path` inside `container`; None when it isn't there.
-async fn read_in(container: &str, path: &str) -> Option<String> {
-    run("docker", &["exec", container, "cat", path], None).await.ok()
+async fn read_in(rt: &crate::runtime::Context, container: &str, path: &str) -> Option<String> {
+    run(&*rt.machine.runner, "docker", &["exec", container, "cat", path], None).await.ok()
 }
 
 /// Lowercase hex digits.
@@ -119,11 +119,11 @@ fn given<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
 
 /// What the player finds in the flag lab: each file's text, by objective (an input the backend
 /// didn't issue for this lab leaves no file).
-async fn found_in_flag_lab(id: &str) -> Vec<(&'static str, Option<String>)> {
+async fn found_in_flag_lab(rt: &crate::runtime::Context, id: &str) -> Vec<(&'static str, Option<String>)> {
     let target = container(id, "target");
     let mut found = Vec::new();
     for (key, _, path) in FILES {
-        found.push((key, read_in(&target, path).await));
+        found.push((key, read_in(rt, &target, path).await));
     }
     found
 }
@@ -180,9 +180,9 @@ async fn found_in_invoice_lab(r: &Run) -> Option<String> {
 }
 
 /// What the player finds in lab `kind` (`flags` or `invoice`), as (objective, answer) pairs.
-async fn found(r: &Run, kind: Kind) -> Vec<(&'static str, Option<String>)> {
+async fn found(rt: &crate::runtime::Context, r: &Run, kind: Kind) -> Vec<(&'static str, Option<String>)> {
     match kind {
-        Kind::Flags => found_in_flag_lab(&r.id).await,
+        Kind::Flags => found_in_flag_lab(rt, &r.id).await,
         Kind::Invoice => vec![("main", found_in_invoice_lab(r).await)],
     }
 }
@@ -213,7 +213,7 @@ fn install(kind: Kind, id: &str) -> PathBuf {
 
 /// Launches backend lab `lab` for player `player` through the runner, finds what the lab holds,
 /// parks and resumes it (everything still there, unchanged), checks no value leaked, and stops it.
-async fn play(backend: &Backend, player: &str, (lab, kind): (&str, Kind)) -> Played {
+async fn play(rt: &crate::runtime::Context, backend: &Backend, player: &str, (lab, kind): (&str, Kind)) -> Played {
     let mut p = Played::default();
     let lab_id = backend.lab(lab).to_owned();
     let env = crate::labs::launch_values_at(backend.url(), backend.token(player), &lab_id)
@@ -226,14 +226,14 @@ async fn play(backend: &Backend, player: &str, (lab, kind): (&str, Kind)) -> Pla
     scenario(
         &mut p,
         async |p: &mut Played| match r.start(&launch.env, &mut |l| p.log.push(l)).await {
-            Ok(()) => exercise(&r, kind, &launch, p).await,
+            Ok(()) => exercise(rt, &r, kind, &launch, p).await,
             Err(e) => check(false, format!("{lab} starts through the runner: {e}"), &mut p.failures),
         },
         async |p: &mut Played| {
             let stopped = r.stop(|l| p.log.push(l)).await;
             check(stopped.is_ok(), format!("{lab} stops ({:?})", stopped.err()), &mut p.failures);
-            check(leftovers(&r.id).await.is_empty(), format!("nothing of {lab} is left"), &mut p.failures);
-            let leaked = leaks::places_holding(&p.secrets, &p.log, &[&r.dir, &r.home], &docker::project(&r.id)).await;
+            check(leftovers(rt, &r.id).await.is_empty(), format!("nothing of {lab} is left"), &mut p.failures);
+            let leaked = leaks::places_holding(rt, &p.secrets, &p.log, &[&r.dir, &r.home], &docker::project(&r.id)).await;
             check(leaked.is_empty(), format!("no value of {lab}'s launch shows anywhere after the stop: {leaked:?}"), &mut p.failures);
         },
     )
@@ -244,8 +244,8 @@ async fn play(backend: &Backend, player: &str, (lab, kind): (&str, Kind)) -> Pla
 
 /// The lab while it is up: what the player finds, the same after a park and resume, and no value
 /// in a log, a file or a container's description.
-async fn exercise(r: &Run, kind: Kind, launch: &Launch, p: &mut Played) {
-    let before = found(r, kind).await;
+async fn exercise(rt: &crate::runtime::Context, r: &Run, kind: Kind, launch: &Launch, p: &mut Played) {
+    let before = found(rt, r, kind).await;
     let lab_id = launch.lab_id.as_str();
     match kind {
         Kind::Flags => {
@@ -261,27 +261,27 @@ async fn exercise(r: &Run, kind: Kind, launch: &Launch, p: &mut Played) {
             }
         }
     }
-    let leaked = leaks::places_holding(&p.secrets, &p.log, &[&r.dir, &r.home], &docker::project(&r.id)).await;
+    let leaked = leaks::places_holding(rt, &p.secrets, &p.log, &[&r.dir, &r.home], &docker::project(&r.id)).await;
     check(leaked.is_empty(), format!("no value of the launch shows while the lab runs: {leaked:?}"), &mut p.failures);
     let parked = r.park(crate::runtime::Park::Shutdown, &mut |l| p.log.push(l)).await;
     check(parked.is_ok(), format!("the lab parks ({:?})", parked.err()), &mut p.failures);
     let resumed = r.resume(&mut |l| p.log.push(l)).await;
     check(resumed.is_ok(), format!("the lab resumes ({:?})", resumed.err()), &mut p.failures);
-    let after = found(r, kind).await;
+    let after = found(rt, r, kind).await;
     check(after == before, "after a park and resume, the lab holds the same values".into(), &mut p.failures);
 }
 
 /// Every case for player `player` through `via`: the flag lab against a lab with objectives and
 /// one without (its implicit `main` alone), then the invoice lab when given; then the player's
 /// answers, from the lab page.
-async fn contract(backend: &Backend, web: &Path, player: &str) -> Vec<String> {
+async fn contract(rt: &crate::runtime::Context, backend: &Backend, web: &Path, player: &str) -> Vec<String> {
     let mut cases = vec![("flags", Kind::Flags), ("flags-main", Kind::Flags)];
     if std::env::var_os("CYBERCTF_TEST_INVOICE_LAB").is_some() {
         cases.push(("invoice", Kind::Invoice));
     }
     let mut all = Played::default();
     for case in cases {
-        let p = play(backend, player, case).await;
+        let p = play(rt, backend, player, case).await;
         all.submissions.extend(p.submissions);
         all.secrets.extend(p.secrets);
         all.failures.extend(p.failures);
@@ -304,7 +304,7 @@ async fn contract(backend: &Backend, web: &Path, player: &str) -> Vec<String> {
 async fn real_flag_labs_the_flag_contract_holds_on_the_runner() {
     let var = |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
     let (backend, web) = (Backend::start(&var("CYBERCTF_TEST_FLAG_BACKEND")), var("CYBERCTF_TEST_FLAG_WEB"));
-    let failures = contract(&backend, &web, "ada").await;
+    let failures = contract(&crate::runtime::Context::default(), &backend, &web, "ada").await;
     drop(backend);
     assert!(failures.is_empty(), "the flag contract failed:\n{}", failures.join("\n"));
 }

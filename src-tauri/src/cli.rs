@@ -58,6 +58,15 @@ impl Context {
     pub fn unattended(&self) -> bool {
         self.yes && !self.tty
     }
+
+    /// Refused when nobody can answer a prompt ([`Self::unattended`]) and an elevation would ask
+    /// one (`platform::elevation::check_unattended`).
+    pub async fn check_unattended(&self) -> crate::error::Result<()> {
+        if !self.unattended() {
+            return Ok(());
+        }
+        crate::platform::elevation::check_unattended(&*self.runtime.machine.runner).await
+    }
 }
 
 /// The person's answer to a prompt: a line of stdin.
@@ -218,6 +227,7 @@ fn log_line(record: &log::Record<'_>) -> String {
 
 /// Runs `command`.
 async fn dispatch(command: Command, ctx: &Context, out: &mut Output<'_>) -> Exit {
+    let rt = &ctx.runtime;
     match command {
         Command::Labs(c) => labs::labs(c, ctx, out).await,
         Command::AttackBox(c) => labs::attack_box(c, ctx, out).await,
@@ -225,7 +235,7 @@ async fn dispatch(command: Command, ctx: &Context, out: &mut Output<'_>) -> Exit
         Command::Storage(c) => machine::storage(c, ctx, out).await,
         Command::Doctor => machine::doctor(ctx, out).await,
         Command::Servers(c) => account::servers(c, ctx, out).await,
-        Command::Cloud(c) => account::cloud(c, out).await,
+        Command::Cloud(c) => account::cloud(rt, c, out).await,
         Command::Account(c) => account::account(c, ctx, out).await,
         Command::Version => out.finish(Ok(version()), |v| format!("cyberctf {}", v["version"].as_str().unwrap_or_default())),
         Command::Completions { shell } => {

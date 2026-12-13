@@ -67,7 +67,7 @@ async fn park_and_resume(r: &Run, f: &mut Vec<String>) {
 
 /// One lab through the runner, start to teardown; every failure is collected so the lab is always
 /// stopped after. Launched with no inputs: each slot takes its manifest default.
-async fn run_corpus_lab(dir: &Path, f: &mut Vec<String>) {
+async fn run_corpus_lab(rt: &crate::runtime::Context, dir: &Path, f: &mut Vec<String>) {
     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("lab");
     let r = Run::install(dir, format!("ci-corpus-{}", rand::random::<u32>()));
     let started = std::time::Instant::now();
@@ -81,7 +81,7 @@ async fn run_corpus_lab(dir: &Path, f: &mut Vec<String>) {
             }
             Err(e) => check(false, format!("{name}: it starts: {e}"), f),
         },
-        async |f: &mut Vec<String>| teardown(&r, name, f).await,
+        async |f: &mut Vec<String>| teardown(rt, &r, name, f).await,
     )
     .await;
     println!("{name}: {:.0?}", started.elapsed());
@@ -89,14 +89,14 @@ async fn run_corpus_lab(dir: &Path, f: &mut Vec<String>) {
 }
 
 /// Stop the lab and assert nothing of it is left, and that the runner records the run gone.
-async fn teardown(r: &Run, name: &str, f: &mut Vec<String>) {
+async fn teardown(rt: &crate::runtime::Context, r: &Run, name: &str, f: &mut Vec<String>) {
     if !f.is_empty() {
-        let logs = run("docker", &["compose", "-p", &docker::project(&r.id), "logs", "--no-color", "--tail", "120"], None).await;
+        let logs = run(&*rt.machine.runner, "docker", &["compose", "-p", &docker::project(&r.id), "logs", "--no-color", "--tail", "120"], None).await;
         println!("compose logs ({name}):\n{}", logs.unwrap_or_else(|e| e.to_string()));
     }
     let stopped = r.stop(log(&r.id)).await;
     check(stopped.is_ok(), format!("{name}: it stops ({:?})", stopped.err()), f);
-    let left = leftovers(&r.id).await;
+    let left = leftovers(rt, &r.id).await;
     check(left.is_empty(), format!("{name}: nothing of it is left ({left:?})"), f);
     // Gone means either recorded absent, or never recorded at all (a start that failed before
     // generation wrote no record).
@@ -112,7 +112,7 @@ async fn corpus_docker_labs_run_end_to_end_on_the_runner() {
     let dirs: Vec<&str> = labs.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
     let mut failures = Vec::new();
     for dir in dirs {
-        run_corpus_lab(Path::new(dir), &mut failures).await;
+        run_corpus_lab(&crate::runtime::Context::default(), Path::new(dir), &mut failures).await;
     }
     assert!(failures.is_empty(), "corpus labs failed:\n{}", failures.join("\n"));
 }
