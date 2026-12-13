@@ -150,8 +150,9 @@ async fn a_ping_is_answered_whole_while_the_screen_streams() {
 #[tokio::test]
 async fn a_screen_that_doesnt_answer_closes_the_viewers_connection_saying_why() {
     let bridge = Bridge::bind().await.unwrap();
-    // A port nothing listens on: bound, then freed.
-    let free = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    // A port nothing listens on: port 0, which no connection reaches (a port picked then let go
+    // can be taken by a test beside it).
+    let free = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
     let token = bridge.arm(Target::Tcp(free));
     let (mut viewer, head) = connect(bridge.port(), &token, "tauri://localhost").await;
     assert!(head.starts_with("HTTP/1.1 101"), "{head}");
