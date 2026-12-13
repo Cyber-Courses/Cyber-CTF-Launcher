@@ -40,6 +40,13 @@ updates:
       # bound with .nvmrc.
       - dependency-name: "@types/node"
         versions: [">=23"]
+      # Tauri's JS packages stay on the Rust crate's minor (pnpm check:tauri). The crate can't
+      # reach 2.13 yet: it needs gtk 0.19, and tauri-plugin-wdio-webdriver 1.x pins gtk 0.18
+      # (only its 2.0 prereleases move on). Lift these with the crate.
+      - dependency-name: "@tauri-apps/api"
+        versions: [">=2.13"]
+      - dependency-name: "@tauri-apps/cli"
+        versions: [">=2.13"]
     groups:
       tauri:
         patterns: ["@tauri-apps/*"]
