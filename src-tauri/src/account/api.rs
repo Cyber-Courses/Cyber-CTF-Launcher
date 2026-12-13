@@ -210,7 +210,9 @@ mod tests {
         let base = serve_once(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndown".to_vec()).await;
         let err = super::send(base.trim_end_matches('/'), None, "{ x }", serde_json::Value::Null).await.unwrap_err().to_string();
         assert_eq!(err, "API error (HTTP 502 Bad Gateway): down");
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+        // Port 0, which no connection reaches: a port picked then let go was once taken by the test
+        // beside this one, which answered in its place (the 2.2.0 release check).
+        let closed = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
         let err = super::send(&format!("http://{closed}"), None, "{ x }", serde_json::Value::Null).await.unwrap_err().to_string();
         assert!(err.starts_with("API unreachable: "), "{err}");
         let err = super::send(&format!("http://{closed}"), None, "{ x }", serde_json::Value::Null).await.unwrap_err();

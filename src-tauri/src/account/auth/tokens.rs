@@ -146,7 +146,8 @@ mod tests {
         let base = serve_once(format!("HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).into_bytes()).await;
         let err = token_request_at(base.trim_end_matches('/'), &[]).await.err().unwrap();
         assert!(matches!(err, Error::Invalid(_)) && err.to_string().contains("invalid_grant"), "{err}");
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+        // Port 0, which no connection reaches (a port picked then let go can be taken by a test beside it).
+        let closed = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
         assert!(matches!(token_request_at(&format!("http://{closed}"), &[]).await.err().unwrap(), Error::Unreachable(_)));
     }
 
