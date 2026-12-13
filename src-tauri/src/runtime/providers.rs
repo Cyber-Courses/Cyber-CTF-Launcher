@@ -49,10 +49,11 @@ impl super::Context {
     }
 
     /// The `PATH` a tool is looked up on by hand (the OVF Tool, which the machine check finds by
-    /// its file: [`crate::machine::tools::ovftool::probe`]): this process's on this machine, a
-    /// test's none, so a unit test never finds a tool the computer running it has.
+    /// its file: [`crate::machine::tools::ovftool::probe`]): this process's on this machine, read
+    /// now (it changes when the setup refreshes it after an install), a test's none, so a unit
+    /// test never finds a tool the computer running it has.
     pub(crate) fn search_path(&self) -> Option<std::ffi::OsString> {
-        self.machine.search_path.clone()
+        self.machine.search_path.read()
     }
 }
 
@@ -152,11 +153,11 @@ pub(crate) mod testing {
     use isothrum_runner::fake::{FakeProcesses, Reply};
 
     use crate::platform::exec::ToolSet;
-    use crate::runtime::context::Machine;
+    use crate::runtime::context::{Machine, SearchPath};
 
     /// A test's machine: `runner` runs its tools, `host` is the computer (its devices a test's own).
     pub(crate) fn machine(runner: Arc<dyn ProcessRunner>, host: isothrum_machine::Host) -> Machine {
-        Machine { runner, host, tools: ToolSet::fresh(), search_path: None }
+        Machine { runner, host, tools: ToolSet::fresh(), search_path: SearchPath::Nowhere }
     }
 
     /// A unit test's runtime context ([`crate::testing::context`]) on `machine`.

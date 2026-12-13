@@ -292,6 +292,24 @@ describe("appearance", () => {
     expect(result.current[0]).toBe("dark");
   });
 
+  it("keeps the chosen look for the session where storage refuses to save it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    const { result } = renderHook(() => useAppearance());
+    act(() => {
+      result.current[1]("light");
+    });
+    expect(result.current[0]).toBe("light");
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    expect(localStorage.getItem("cyberctf.appearance")).toBeNull();
+    vi.restoreAllMocks();
+    act(() => {
+      result.current[1]("dark");
+    });
+    expect(result.current[0]).toBe("dark");
+  });
+
   it("reads the saved look, and sets the window frame's theme inside the app", async () => {
     const calls = installTauri();
     localStorage.setItem("cyberctf.appearance", "light");
