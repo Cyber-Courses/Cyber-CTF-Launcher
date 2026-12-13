@@ -49,31 +49,42 @@ export function oneOf<T extends string>(value: string | null, allowed: readonly 
   return value !== null && (allowed as readonly string[]).includes(value) ? (value as T) : null;
 }
 
-/** Saves `value` under `key`; null removes it. Storage that refuses is logged: the choice then
- *  isn't kept for the next start. */
-export function writeStored(key: string, value: string | null) {
+/** Saves `value` under `key`; null removes it. Whether it was saved: storage that refuses is
+ *  logged, and the choice then isn't kept for the next start. */
+export function writeStored(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch (e) {
     warn(`saving ${key}`)(e);
+    return false;
   }
 }
 
 /** What `useSyncExternalStore` needs to follow the value saved under `key`: `subscribe`, told
- *  when another window saves it (the `storage` event) and when this one does (`changed`, called
- *  after a write here: a window gets no `storage` event for its own writes). One `storage`
- *  listener however many subscribe, while any does; `onStored` (applying the new value) runs once
- *  per other window's save, before the subscribers are told. */
+ *  when another window saves it (the `storage` event) and when this one does (`save`, or
+ *  `changed` after a write of the caller's own: a window gets no `storage` event for its own
+ *  writes), and `read`, the value. One `storage` listener however many subscribe, while any does;
+ *  `onStored` (applying the new value) runs once per other window's save, before the subscribers
+ *  are told. A value storage refused to save is kept in memory and read until the next save or
+ *  another window's: without storage, a choice lasts the page's session. */
 export function storedValueWatch(key: string, onStored?: (value: string | null) => void) {
   const listeners = new Set<() => void>();
+  let unsaved: { value: string | null } | null = null;
   const changed = () => {
     listeners.forEach((l) => {
       l();
     });
   };
+  const read = (): string | null => (unsaved ? unsaved.value : readStored(key));
+  const save = (value: string | null) => {
+    unsaved = writeStored(key, value) ? null : { value };
+    changed();
+  };
   const onStorage = (e: StorageEvent) => {
     if (e.key !== key) return;
+    unsaved = null;
     onStored?.(e.newValue);
     changed();
   };
@@ -85,5 +96,5 @@ export function storedValueWatch(key: string, onStored?: (value: string | null) 
       if (listeners.size === 0) window.removeEventListener("storage", onStorage);
     };
   };
-  return { subscribe, changed };
+  return { subscribe, changed, read, save };
 }

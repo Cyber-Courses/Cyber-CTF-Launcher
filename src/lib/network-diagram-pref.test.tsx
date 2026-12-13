@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useShowNetworkDiagram } from "@/lib/network-diagram-pref";
 
 const KEY = "cyberctf.networkDiagram";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -32,5 +33,22 @@ describe("the network diagram preference", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: "hidden" }));
     });
     expect(result.current[0]).toBe(false);
+  });
+
+  it("keeps the choice for the session where storage refuses to save it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    const { result } = renderHook(() => useShowNetworkDiagram());
+    act(() => {
+      result.current[1](false);
+    });
+    expect(result.current[0]).toBe(false);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    // Another window's save replaces it.
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: null }));
+    });
+    expect(result.current[0]).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { ignore } from "@/lib/failure";
-import { readStored, storedValueWatch, writeStored } from "@/lib/local-store";
+import { storedValueWatch } from "@/lib/local-store";
 
 /**
  * The launcher's appearance: Dark (default), Black (true #000, for OLED), Light (Paper), or
@@ -33,8 +33,6 @@ function drawn(mode: Appearance): Exclude<Appearance, "system"> {
   return typeof matchMedia === "function" && matchMedia(SYSTEM_LIGHT).matches ? "light" : "dark";
 }
 
-const getAppearance = (): Appearance => parse(readStored(KEY));
-
 function applyAppearance(mode: Appearance) {
   const root = document.documentElement;
   const theme = drawn(mode);
@@ -59,11 +57,13 @@ const watch = storedValueWatch(KEY, (value) => {
   applyAppearance(parse(value));
 });
 
+/** The appearance saved, or chosen this session where storage refuses to save it. */
+const getAppearance = (): Appearance => parse(watch.read());
+
 /** Saves the appearance (without storage, for this session only) and applies it. */
 function setAppearance(mode: Appearance) {
-  writeStored(KEY, mode);
   applyAppearance(mode);
-  watch.changed();
+  watch.save(mode);
 }
 
 /** The current appearance, following changes made here or in another window. */
