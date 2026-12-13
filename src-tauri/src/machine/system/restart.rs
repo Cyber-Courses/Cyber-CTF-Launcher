@@ -46,7 +46,13 @@ pub(super) const RESTART_LAPSES: std::time::Duration = std::time::Duration::from
 /// has it scheduled; an ask while the first is still asking waits for its outcome. A restart for
 /// WSL is marked as one even when it joins one asked for Hyper-V. `RunOnce` is removed again only
 /// if this call wrote it and the restart couldn't be scheduled.
-pub(super) async fn schedule_restart(dirs: &AppDirs, restart: &Restart, reason: &str, reopen: &(dyn Reopen + Sync), feature: WindowsFeature) -> Result<()> {
+pub(super) async fn schedule_restart(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    restart: &Restart,
+    reason: &str,
+    reopen: &(dyn Reopen + Sync),
+    feature: WindowsFeature,
+) -> Result<()> {
     let mut scheduled = restart.0.lock().await;
     // WSL's own mark: Hyper-V's restart alone is no restart for WSL (its turned-on mark expires
     // with this boot by itself), but one WSL asks for too is.
@@ -58,7 +64,7 @@ pub(super) async fn schedule_restart(dirs: &AppDirs, restart: &Restart, reason: 
         return Ok(());
     }
     let registered = reopen.register();
-    match isothrum_machine::setup::schedule_restart(&crate::runtime::providers::machine(), RESTART_AFTER, reason).await {
+    match isothrum_machine::setup::schedule_restart(&rt.machine(), RESTART_AFTER, reason).await {
         Ok(_) => {
             *scheduled = Some(std::time::Instant::now());
             Ok(())
@@ -79,26 +85,26 @@ pub(super) async fn schedule_restart(dirs: &AppDirs, restart: &Restart, reason: 
 /// Restarts Windows in a few seconds (`shutdown /r`), to finish turning WSL 2 (or Hyper-V) on. Before that,
 /// asks Windows to open Cyber CTF once when the player signs back in (`RunOnce`). Once per
 /// countdown of the app's `restart`. Windows only.
-pub async fn machine_restart(dirs: AppDirs, restart: &Restart, reason: String, feature: WindowsFeature) -> Result<()> {
+pub async fn machine_restart(rt: &crate::runtime::Context, dirs: AppDirs, restart: &Restart, reason: String, feature: WindowsFeature) -> Result<()> {
     let reason = self::reason(&reason)?;
     if !cfg!(windows) {
         return Err(Error::Invalid("Restarting from Cyber CTF is only available on Windows.".into()));
     }
-    schedule_restart(&dirs, restart, &reason, &*reopen_here(), feature).await
+    schedule_restart((rt, &dirs), restart, &reason, &*reopen_here(rt), feature).await
 }
 
-/// How the app opens again once Windows restarted: the player's `RunOnce`. A unit test never
-/// restarts the machine it runs on (its isothrum-machine tools are the test's own, or missing:
-/// `runtime::providers::machine`), nor writes its `RunOnce`.
+/// How the app opens again once Windows restarted: the player's `RunOnce`, on `rt`'s machine when
+/// it is this one. A unit test's machine is its own: it never restarts the computer it runs on,
+/// nor writes its `RunOnce`.
 #[cfg(windows)]
-fn reopen_here() -> Box<dyn Reopen + Send + Sync> {
-    let machines = crate::platform::exec::tools_in_use().are_the_machines();
+fn reopen_here(rt: &crate::runtime::Context) -> Box<dyn Reopen + Send + Sync> {
+    let machines = rt.machine.tools.are_the_machines();
     Box::new(windows::UserRunOnce(if machines { windows::reopen_command() } else { None }))
 }
 
 /// Anywhere but Windows, nothing reopens the app (nothing restarts it either).
 #[cfg(not(windows))]
-fn reopen_here() -> Box<dyn Reopen + Send + Sync> {
+fn reopen_here(_: &crate::runtime::Context) -> Box<dyn Reopen + Send + Sync> {
     struct Nowhere;
     impl Reopen for Nowhere {
         fn register(&self) -> bool {

@@ -51,8 +51,8 @@ fn say(r: &Reporter, progress: StepProgress) {
 
 /// The test, on the engine behind `context` (the CLI's current one when none is named), its
 /// deployment in `dir`. What it pulled goes to the app's runner record (Storage cleans it).
-pub(super) async fn run_test(dirs: &crate::platform::AppDirs, dir: &Path, context: Option<&str>, r: &Reporter) -> Result<()> {
-    let cx = crate::runtime::providers::machine_selftest();
+pub(super) async fn run_test(rt: &crate::runtime::Context, dirs: &crate::platform::AppDirs, dir: &Path, context: Option<&str>, r: &Reporter) -> Result<()> {
+    let cx = rt.machine();
     let ran = engine::run(&cx, dir, context, &|p| say(r, p)).await;
     super::keep(dirs, ran.pulled).await;
     let passed = ran.passed.map_err(error);
@@ -63,8 +63,8 @@ pub(super) async fn run_test(dirs: &crate::platform::AppDirs, dir: &Path, contex
 /// Pulls the test image ahead of the test, unless it is here, on the engine behind `context` the
 /// test will run on (the CLI's current one when none is named): pulled on another, it would be
 /// downloaded twice.
-pub(super) async fn prefetch(dirs: &crate::platform::AppDirs, context: Option<&str>) -> Result<()> {
-    let cx = crate::runtime::providers::machine_selftest();
+pub(super) async fn prefetch(rt: &crate::runtime::Context, dirs: &crate::platform::AppDirs, context: Option<&str>) -> Result<()> {
+    let cx = rt.machine();
     let (_, pulled) = engine::pull(&cx, context).await.map_err(Error::Invalid)?;
     super::keep(dirs, pulled).await;
     Ok(())

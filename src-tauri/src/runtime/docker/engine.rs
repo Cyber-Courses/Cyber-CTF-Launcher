@@ -33,7 +33,7 @@ pub(crate) fn context_error(engine: &str, e: ContextError) -> Error {
 
 /// The Docker context behind `engine` on this machine, for pinning a lab to it (`DOCKER_CONTEXT` /
 /// `docker --context <name>`); an error when no context on this machine names that engine.
-pub async fn engine_context(engine: &str) -> Result<String> {
-    let cx = crate::runtime::providers::machine_check();
+pub async fn engine_context(rt: &crate::runtime::Context, engine: &str) -> Result<String> {
+    let cx = rt.machine_check();
     isothrum_machine::docker::engine_context(&cx, engine_of(engine)?).await.map_err(|e| context_error(engine, e))
 }

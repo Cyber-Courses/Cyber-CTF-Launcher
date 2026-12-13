@@ -29,12 +29,18 @@ pub(super) async fn fetch_archive(url: &str, max: u64) -> Result<Vec<u8>> {
 /// Downloads the lab from `github` into `<app data>/labs/<lab id>/` unless that exact commit is
 /// already installed. Extracts next to it, then swaps, so a failed download
 /// never leaves a half-installed lab.
-pub(super) async fn install(dirs: &AppDirs, github: &GitHub, release: Release<'_>, log: &impl Fn(String)) -> Result<PathBuf> {
-    install_with(dirs, release, log, || download(github, release.repository, release.commit)).await
+pub(super) async fn install(rt: &crate::runtime::Context, dirs: &AppDirs, github: &GitHub, release: Release<'_>, log: &impl Fn(String)) -> Result<PathBuf> {
+    install_with(rt, dirs, release, log, || download(github, release.repository, release.commit)).await
 }
 
 /// [`install`], the archive fetched by `fetch` (when the commit isn't installed yet).
-pub(super) async fn install_with(dirs: &AppDirs, release: Release<'_>, log: &impl Fn(String), fetch: impl AsyncFnOnce() -> Result<Vec<u8>>) -> Result<PathBuf> {
+pub(super) async fn install_with(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    release: Release<'_>,
+    log: &impl Fn(String),
+    fetch: impl AsyncFnOnce() -> Result<Vec<u8>>,
+) -> Result<PathBuf> {
     let Release { lab_id, repository, commit, runtime: declared } = release;
     // The lab id comes from the backend and is used to build paths (join, remove_dir_all, rename).
     // Validate it like every other id so a hostile/buggy response can't escape the labs dir with
@@ -47,7 +53,7 @@ pub(super) async fn install_with(dirs: &AppDirs, release: Release<'_>, log: &imp
         return Ok(slot.dir);
     }
     let (into, sha) = (slot.dir.clone(), commit.to_owned());
-    install_into(dirs, &slot, (lab_id, declared), log, async move || {
+    install_into((rt, dirs), &slot, (lab_id, declared), log, async move || {
         log(runtime::deploy_log::downloading(repository, &commit[..12]));
         let bytes = fetch().await?;
         Ok(move |staging: &Path| fill_staging(staging, &into, &bytes, &sha))
@@ -84,7 +90,7 @@ impl Slot {
 /// and the lab given its own room on this machine (networks, names), so it runs beside the other
 /// labs. A staging folder that isn't swapped in goes with the failure.
 pub(super) async fn install_into<F>(
-    dirs: &AppDirs,
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
     slot: &Slot,
     (id, runtime): (&str, Runtime),
     log: &impl Fn(String),
@@ -98,7 +104,7 @@ where
     let fill = prepare().await?;
     // A parked copy of the previous version would be orphaned once its folder (and the runner's
     // record of it) is gone: take it down first, before its markers are carried over.
-    clear_parked(dirs, runtime::LabRef { dir: &slot.dir, id, runtime }, log).await?;
+    clear_parked(rt, dirs, runtime::LabRef { dir: &slot.dir, id, runtime }, log).await?;
     let (labs, into, id) = (slot.labs.clone(), slot.dir.clone(), id.to_owned());
     blocking(move || {
         let staging = stage(&labs, &id, fill)?;
@@ -111,8 +117,8 @@ where
 
 /// Takes down a parked copy of `lab` before its folder is replaced ([`runtime::clear_parked`]);
 /// when that fails the replacement is refused, the parked copy left as it was.
-pub(super) async fn clear_parked(dirs: &AppDirs, lab: runtime::LabRef<'_>, log: &impl Fn(String)) -> Result<()> {
-    runtime::clear_parked(dirs, lab, &mut |l| log(l)).await.map_err(|e| {
+pub(super) async fn clear_parked(rt: &crate::runtime::Context, dirs: &AppDirs, lab: runtime::LabRef<'_>, log: &impl Fn(String)) -> Result<()> {
+    runtime::clear_parked(rt, dirs, lab, &mut |l| log(l)).await.map_err(|e| {
         Error::Refused(format!("A parked copy of this lab is here and couldn't be removed ({e}). Resume it and stop it, then start the lab again."))
     })
 }

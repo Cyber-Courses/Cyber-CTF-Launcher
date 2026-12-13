@@ -34,7 +34,7 @@ async fn a_local_lab_launches_and_tears_down_through_the_commands() {
         async |f: &mut Vec<String>| {
             // The operation's log, which the lab page's deploy log shows: counted as it streams.
             let lines = std::cell::Cell::new(0_usize);
-            let started = run_local(&dirs, &id, &src, |l: String| {
+            let started = run_local(&crate::runtime::Context::default(), &dirs, &id, &src, |l: String| {
                 lines.set(lines.get() + 1);
                 println!("[{id}] {l}");
             })
@@ -67,9 +67,9 @@ async fn a_local_lab_launches_and_tears_down_through_the_commands() {
             );
         },
         async |f: &mut Vec<String>| {
-            let stopped = stop_lab(&dirs, &id, Runtime::Docker, std::future::ready(()), log(&id)).await;
+            let stopped = stop_lab((&crate::runtime::Context::default(), &dirs), &id, Runtime::Docker, std::future::ready(()), log(&id)).await;
             check(stopped.is_ok(), format!("{id}: it stops ({:?})", stopped.err()), f);
-            let left = leftovers(&id).await;
+            let left = leftovers(&crate::runtime::Context::default(), &id).await;
             check(left.is_empty(), format!("{id}: nothing of it is left ({left:?})"), f);
         },
     )

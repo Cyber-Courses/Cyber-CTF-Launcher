@@ -205,14 +205,15 @@ fn github(app: &AppHandle) -> GitHub {
 /// with, as it is.
 #[tauri::command]
 pub async fn lab_placement(app: AppHandle, id: String, runtime: Runtime, source: Option<LabSource>, choice: placement::Choice) -> Result<Placement> {
+    let rt = super::runtime_of(&app);
     let (dirs, github) = (AppDirs::from(&app), github(&app));
     let Some(source) = source else {
         // A lab whose source the window doesn't know: the catalogue's.
         let account = app.state::<crate::account::Context>().inner().clone();
         let listed = labs::catalogue_source(&dirs, &account, &id, false).await?;
-        return placement::for_lab(&dirs, &id, runtime, listed.source(&github), &choice).await;
+        return placement::for_lab((&rt, &dirs), &id, runtime, listed.source(&github), &choice).await;
     };
-    placement::for_lab(&dirs, &id, runtime, source.checked(&github), &choice).await
+    placement::for_lab((&rt, &dirs), &id, runtime, source.checked(&github), &choice).await
 }
 
 /// Every way lab `id`, declared `runtime`, can start ([`lab::run_options`]): per form, the
@@ -284,9 +285,10 @@ pub async fn attack_box_sign_in(app: AppHandle, id: String) -> Result<Option<att
 /// builds (it alone knows the Compose project and files, the Vagrant define).
 #[tauri::command]
 pub async fn lab_attack_shell(app: AppHandle, id: String, runtime: Runtime) -> Result<()> {
+    let rt = super::runtime_of(&app);
     let dirs = AppDirs::from(&app);
     let shell = reads::box_shell_command(&dirs, &id, runtime).await?;
-    terminal_launch::open_terminal_async(shell).await
+    terminal_launch::open_terminal_async(&rt, shell).await
 }
 
 #[cfg(test)]
@@ -301,7 +303,6 @@ mod tests {
     use crate::run_service::tests::finished;
     use crate::runtime::attack_box::check_image;
     use crate::runtime::placement::{self, Placement};
-    use crate::runtime::providers::testing::no_tools;
     use crate::runtime::reads::box_is_vm;
     use crate::runtime::{Park, Runtime, providers::Provider};
     use crate::testing::test_app::TestApp;
@@ -313,11 +314,11 @@ mod tests {
     const SPEC: &str = "version: 1\nname: t\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
 
     /// Starts an installed lab on Docker the way a launch does, minus the backend and its token.
-    async fn start_docker(t: &TestApp, id: &str, logs: Channel<String>) -> crate::error::Result<()> {
+    async fn start_docker(rt: &crate::runtime::Context, t: &TestApp, id: &str, logs: Channel<String>) -> crate::error::Result<()> {
         let dirs = t.dirs();
         let dir = crate::runtime::paths::lab_dir(&dirs, id)?;
         let lab = crate::runtime::LabRef { dir: &dir, id, runtime: Runtime::Docker };
-        crate::runtime::start(&dirs, lab, crate::runtime::Destination::at(&HERE), &[], crate::commands::lines(logs)).await
+        crate::runtime::start((rt, &dirs), lab, crate::runtime::Destination::at(&HERE), &[], crate::commands::lines(logs)).await
     }
 
     fn sink() -> std::sync::Arc<std::sync::Mutex<Vec<String>>> {
@@ -443,10 +444,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_lab_on_a_server_host_has_no_local_check() {
-        let t = TestApp::new();
+        let (t, _tools) = TestApp::running_nothing();
         t.lab("web", &[]);
         crate::runtime::test_support::record_run(t.data(), "web", Some(&t.host("az1", "azure", serde_json::json!({}))), "cloud-docker/azure", "ready");
-        let _tools = no_tools();
         let check = lab_check(t.handle().clone(), "web".into(), Runtime::Docker).await.unwrap();
         assert!(!check.available);
         let vm = lab_check(t.handle().clone(), "web".into(), Runtime::Vm).await.unwrap();
@@ -456,8 +456,7 @@ mod tests {
     #[tokio::test]
     async fn a_lab_on_a_cloud_account_or_esxi_host_has_its_attack_box_with_its_place() {
         use crate::runtime::test_support::record_run;
-        let t = TestApp::new();
-        let _tools = no_tools();
+        let (t, _tools) = TestApp::running_nothing();
         let dir = t.lab("srv", &[("isoloom.yml", SPEC)]);
         let aws1 = t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
         record_run(t.data(), "srv", Some(&aws1), "cloud-docker/aws", "ready");
@@ -490,8 +489,7 @@ mod tests {
         // Regression (Windows): a launch that died in its download left the lab not
         // installed, and the attack box started with each lab, reading its status when the launch
         // ended, told "The attack box couldn't be added with the lab: lab … is not installed".
-        let t = TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = TestApp::running_nothing();
         let status = lab_status(t.handle().clone(), "gone".into(), Runtime::Docker).await.unwrap();
         assert!(!status.running && status.machines.is_empty() && status.parked.is_none());
         // Not a way around the id's check.
@@ -502,12 +500,11 @@ mod tests {
 
     #[tokio::test]
     async fn lab_commands_refuse_labs_that_are_not_installed_and_bad_input() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         let app = || t.handle().clone();
-        let tools = no_tools();
         let s = sink();
         let missing = "lab `gone` is not installed";
-        assert_eq!(start_docker(&t, "gone", channel(s.clone())).await.unwrap_err().to_string(), missing);
+        assert_eq!(start_docker(tools.context(), &t, "gone", channel(s.clone())).await.unwrap_err().to_string(), missing);
         assert_eq!(lab_stop(app(), "gone".into(), Runtime::Docker).await.unwrap_err().to_string(), missing);
         assert_eq!(lab_park(app(), "gone".into(), Runtime::Docker, Park::Pause).await.unwrap_err().to_string(), missing);
         assert_eq!(lab_resume(app(), "gone".into(), Runtime::Vm).await.unwrap_err().to_string(), missing);
@@ -535,8 +532,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_attack_box_is_read_and_changed_only_through_the_runner() {
-        let t = TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = TestApp::running_nothing();
         // Installed but never started: the run has no manifest, so the box reads as down, with no
         // runtime touched (everything goes through the runner, which has nothing to report yet).
         t.lab("web", &[("isoloom.yml", SPEC)]);
@@ -629,9 +625,8 @@ mod tests {
 
     #[tokio::test]
     async fn machine_names_outside_plain_ascii_are_refused_before_an_operation_starts() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         t.lab("ad", &[]);
-        let tools = no_tools();
         let s = sink();
         for bad in ["", "dc01é", "dc01 ", "dc01\n", "ws01/x"] {
             let err = lab_provision(t.handle().clone(), "ad".into(), Runtime::Vm, Some(bad.into())).await.unwrap_err().to_string();

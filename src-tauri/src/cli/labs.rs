@@ -129,9 +129,10 @@ async fn start_lab(ctx: &Context, out: &mut Output<'_>, start: StartArgs) -> Exi
 /// lab's spec at the catalogue's commit allows and what is ready here. Sent explicit, as the
 /// window sends it.
 async fn launch_request(ctx: &Context, s: StartArgs) -> Result<Request, Failure> {
+    let rt = &ctx.runtime;
     let choice = choice_of(&s)?;
     let listed = crate::labs::catalogue_source(&ctx.dirs, &ctx.account, &s.id, s.offline).await?;
-    let placement = placement::for_lab(&ctx.dirs, &s.id, listed.runtime, listed.source(&ctx.runtime.github), &choice).await?;
+    let placement = placement::for_lab((rt, &ctx.dirs), &s.id, listed.runtime, listed.source(&ctx.runtime.github), &choice).await?;
     Ok(Request::Launch(LaunchRequest { lab_id: s.id, placement, offline: s.offline }))
 }
 

@@ -64,9 +64,11 @@ async fn an_xcpng_host_passes_the_connection_test() {
     })
     .unwrap();
     crate::runtime::server::secrets::set_secret(&h.id, &password).unwrap();
-    let (key, public) = crate::runtime::ssh::ensure_key(&app.dirs()).await.unwrap_or_else(|e| panic!("the launcher's SSH key is made: {e}"));
-    super::server_lab::trust_on_first_use(&address, &[key.as_path()]).await;
-    match xcpng::prepare(&app.dirs(), &h.id, &key, &public).await {
+    let (key, public) = crate::runtime::ssh::ensure_key(&crate::runtime::Context::default(), &app.dirs())
+        .await
+        .unwrap_or_else(|e| panic!("the launcher's SSH key is made: {e}"));
+    super::server_lab::trust_on_first_use(&crate::runtime::Context::default(), &address, &[key.as_path()]).await;
+    match xcpng::prepare(&crate::runtime::Context::default(), &app.dirs(), &h.id, &key, &public).await {
         Ok(Some((name, path))) => {
             let pem = std::fs::read_to_string(&path).unwrap_or_default();
             check(

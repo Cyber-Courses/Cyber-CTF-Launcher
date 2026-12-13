@@ -81,13 +81,13 @@ pub fn asks_said(interaction: &Interaction) -> String {
 /// Runs `plan`'s steps in order, each announced as `$ program args` (redacted) unless it says what
 /// it is ([`said`]), and, first, what it asks of the player when it asks something
 /// ([`Progress::Asks`]). `removal` says the plan removes its tool, for the words of its outcome.
-pub async fn run_plan(plan: &[Step], removal: bool, on: &mut impl FnMut(Progress)) -> Result<()> {
+pub async fn run_plan(rt: &crate::runtime::Context, plan: &[Step], removal: bool, on: &mut impl FnMut(Progress)) -> Result<()> {
     for step in plan {
         if !step.interactions.is_empty() {
             on(Progress::Asks { interactions: step.interactions.clone() });
         }
         on(Progress::Line { line: step_said(step) });
-        run_step(step, removal, &mut |line| on(Progress::Line { line })).await?;
+        run_step(rt, step, removal, &mut |line| on(Progress::Line { line })).await?;
     }
     Ok(())
 }
@@ -107,9 +107,9 @@ pub(crate) fn step_said(step: &Step) -> String {
 /// otherwise keep what it read then, the plugin not installed yet, for minutes after the install.
 /// `removal` says the step removes its tool (its caller knows; the step's spelling doesn't), for
 /// the words of its outcome: a cancelled removal never reads as a cancelled installation.
-pub async fn run_step(step: &Step, removal: bool, on_line: &mut impl FnMut(String)) -> Result<()> {
+pub async fn run_step(rt: &crate::runtime::Context, step: &Step, removal: bool, on_line: &mut impl FnMut(String)) -> Result<()> {
     crate::platform::remembered::forget_all();
-    let cx = crate::runtime::providers::machine_setup().await;
+    let cx = rt.machine_setup().await;
     // Homebrew says why it refuses on a line of its own, lines before it exits.
     let mut clt_too_old = false;
     let ran = streamed(async move |lines: Lines| isothrum_machine::install::run_step(&cx, step, &mut |l: &str| lines.send(l)).await, &mut |line: String| {

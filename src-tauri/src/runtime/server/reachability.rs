@@ -12,15 +12,15 @@ use crate::runtime::providers::Provider;
 
 /// "Test connection" of host `h`, signing in with `password`; a Proxmox node is checked over SSH
 /// with the launcher's key in the app's folders `dirs` (made when there is none).
-pub(crate) async fn test_host(dirs: &AppDirs, h: &HostProfile, password: &str) -> TestResult {
+pub(crate) async fn test_host(rt: &crate::runtime::Context, dirs: &AppDirs, h: &HostProfile, password: &str) -> TestResult {
     match h.provider {
-        Provider::Aws => test_aws(h, password).await,
-        Provider::Azure => test_azure(h).await,
-        Provider::Gcp => test_gcp(h).await,
-        Provider::DigitalOcean => test_digitalocean(password).await,
-        Provider::Linode => test_linode(password).await,
-        Provider::Oci => test_oci(h).await,
-        _ => test_server(dirs, h, password).await,
+        Provider::Aws => test_aws(rt, h, password).await,
+        Provider::Azure => test_azure(rt, h).await,
+        Provider::Gcp => test_gcp(rt, h).await,
+        Provider::DigitalOcean => test_digitalocean(rt, password).await,
+        Provider::Linode => test_linode(rt, password).await,
+        Provider::Oci => test_oci(rt, h).await,
+        _ => test_server(rt, dirs, h, password).await,
     }
 }
 
@@ -40,7 +40,7 @@ fn ms(latency: std::time::Duration) -> u64 {
 
 /// A server host: it must accept a TCP connection on its port (isothrum-machine's
 /// [`place::reach`]), then answer as what labs use.
-async fn test_server(dirs: &AppDirs, h: &HostProfile, password: &str) -> TestResult {
+async fn test_server(rt: &crate::runtime::Context, dirs: &AppDirs, h: &HostProfile, password: &str) -> TestResult {
     // vagrant-vmware-esxi drives ESXi over SSH: check the port actually speaks SSH.
     if h.provider == Provider::VmwareEsxi {
         return match esxi::ssh(&h.host, h.port, REACH_TIMEOUT).await {
@@ -65,11 +65,11 @@ async fn test_server(dirs: &AppDirs, h: &HostProfile, password: &str) -> TestRes
         // Proxmox: sign in to the API (token or user + password), then check what a lab
         // launch needs (node, storage content, bridge, SSH key for token setups).
         Provider::Proxmox => {
-            let key = match crate::runtime::ssh::ensure_key(dirs).await {
+            let key = match crate::runtime::ssh::ensure_key(rt, dirs).await {
                 Ok((key, _)) => key,
                 Err(e) => return TestResult::reached(false, None, latency_ms, format!("The launcher's SSH key couldn't be made ({e}).")),
             };
-            let r = crate::runtime::proxmox::test(h, password, &key).await;
+            let r = crate::runtime::proxmox::test(rt, h, password, &key).await;
             TestResult::reached(r.ok, r.authenticated, latency_ms, r.message)
         }
         // XCP-ng: sign in to its API on the confirmed certificate, then check the placement.
@@ -92,7 +92,7 @@ mod tests {
         // taken by a parallel test).
         let t = crate::testing::test_app::TestApp::new();
         let h = HostProfile { host: "127.0.0.1".into(), port: 0, ..profile(Provider::VmwareEsxi) };
-        let r = test_host(&t.dirs(), &h, "").await;
+        let r = test_host(&crate::testing::context(), &t.dirs(), &h, "").await;
         assert!(!r.ok && !r.reachable);
         assert!(r.message.starts_with("Can't reach 127.0.0.1:0"), "{}", r.message);
     }
@@ -110,9 +110,9 @@ mod tests {
         });
         let t = crate::testing::test_app::TestApp::new();
         let h = HostProfile { host: "127.0.0.1".into(), port, ..profile(Provider::VmwareEsxi) };
-        let ssh = test_host(&t.dirs(), &h, "").await;
+        let ssh = test_host(&crate::testing::context(), &t.dirs(), &h, "").await;
         assert!(ssh.ok && ssh.reachable && ssh.latency_ms.is_some());
-        let http = test_host(&t.dirs(), &h, "").await;
+        let http = test_host(&crate::testing::context(), &t.dirs(), &h, "").await;
         assert!(!http.ok && http.reachable);
         assert!(http.message.contains("doesn't answer as SSH"));
     }
@@ -125,11 +125,11 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let t = crate::testing::test_app::TestApp::new();
         let h = HostProfile { host: "127.0.0.1".into(), port, ..profile(Provider::Libvirt) };
-        let open = test_host(&t.dirs(), &h, "").await;
+        let open = test_host(&crate::testing::context(), &t.dirs(), &h, "").await;
         assert!(open.ok && open.reachable && open.latency_ms.is_some(), "{}", open.message);
         assert_eq!(open.message, "Reachable");
         drop(listener);
-        let closed = test_host(&t.dirs(), &HostProfile { port: 0, ..h }, "").await;
+        let closed = test_host(&crate::testing::context(), &t.dirs(), &HostProfile { port: 0, ..h }, "").await;
         assert!(!closed.ok && !closed.reachable);
         assert!(closed.message.starts_with("Can't reach 127.0.0.1:0"), "{}", closed.message);
     }

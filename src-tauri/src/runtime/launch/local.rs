@@ -43,8 +43,8 @@ pub(super) fn check_provider(lab: &lab::Lab, target: lab::Target, provider: supe
 /// A lab on QEMU: a machine built for another CPU needs that CPU's emulator
 /// (`qemu-system-x86_64` for an x86 lab on an Apple Silicon Mac), as isothrum-machine asks it
 /// ([`ready::emulators`]). Its networks' fit (QEMU's two-VM links) is [`check_provider`]'s.
-pub(super) async fn check_qemu(prepared: &lab::Prepared, log: &mut impl FnMut(String)) -> Result<()> {
-    let cx = crate::runtime::providers::machine();
+pub(super) async fn check_qemu(rt: &crate::runtime::Context, prepared: &lab::Prepared, log: &mut impl FnMut(String)) -> Result<()> {
+    let cx = rt.machine();
     let host = cx.host.arch;
     match ready::emulators(&cx, lab::emulated_arches(&prepared.spec, host)).await {
         Ok(emulated) => {
@@ -72,8 +72,8 @@ pub(super) const UTM_NOT_ALLOWED: &str =
 /// isn't running (-600)", "Not authorized to send Apple events (-1743)"). UTM is opened first,
 /// hidden and in the background, and waited for until it answers ([`ready::utm`]); the
 /// automation refusal is named with its way out.
-pub(crate) async fn check_utm(log: &mut impl FnMut(String)) -> Result<()> {
-    let cx = crate::runtime::providers::machine();
+pub(crate) async fn check_utm(rt: &crate::runtime::Context, log: &mut impl FnMut(String)) -> Result<()> {
+    let cx = rt.machine();
     // UTM opening is said as the wait starts: the readiness check tells it through a channel,
     // `log` being this caller's alone.
     let (opening, mut said) = tokio::sync::mpsc::unbounded_channel();

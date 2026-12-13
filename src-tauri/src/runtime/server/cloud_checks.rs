@@ -9,7 +9,7 @@ use isothrum_machine::{Failure, Refusal};
 use super::budget::{budget_unverifiable_message, month_to_date_cost};
 use super::checks::{Check, TestResult};
 use super::profile::HostProfile;
-use crate::cloud_cli::{machine, tool_error};
+use crate::cloud_cli::tool_error;
 use crate::error::Error;
 
 /// The AWS account a host is: the host CLI's credentials (its profile), or its stored access key
@@ -106,8 +106,8 @@ fn terraform_outcome(r: std::result::Result<String, Failure>) -> Check {
 
 /// Checks a `terraform` binary is on PATH. Every cloud lab is provisioned with it, so a missing
 /// Terraform fails every launch; this catches it before the user tries. Shared by all clouds.
-async fn terraform_check() -> Check {
-    terraform_outcome(isothrum_machine::failure::ask(&machine(), isothrum_machine::tools::probes::TERRAFORM).await)
+async fn terraform_check(rt: &crate::runtime::Context) -> Check {
+    terraform_outcome(isothrum_machine::failure::ask(&rt.machine(), isothrum_machine::tools::probes::TERRAFORM).await)
 }
 
 /// AWS's identity: the identity's ARN, or why there is none.
@@ -154,9 +154,9 @@ fn budget_outcome(limit: f64, spent: std::result::Result<f64, Failure>) -> Check
 /// AWS: a checklist run before launch. Verifies the credentials (who they are, the question a
 /// launch asks), that the identity can launch EC2 (a dry run against the region's latest Amazon
 /// Linux image, which creates nothing), Terraform, and the monthly budget when one is set.
-pub(super) async fn test_aws(h: &HostProfile, password: &str) -> TestResult {
+pub(super) async fn test_aws(rt: &crate::runtime::Context, h: &HostProfile, password: &str) -> TestResult {
     let started = Instant::now();
-    let (cx, account) = (machine(), aws_account(h, password));
+    let (cx, account) = (rt.machine(), aws_account(h, password));
     let mut checks: Vec<Check> = Vec::new();
 
     // 1) Credentials.
@@ -169,11 +169,11 @@ pub(super) async fn test_aws(h: &HostProfile, password: &str) -> TestResult {
     checks.push(launch_permission(&aws::launch_permission(&cx, &account).await, &arn));
 
     // 3) Terraform.
-    checks.push(terraform_check().await);
+    checks.push(terraform_check(rt).await);
 
     // 4) Budget, only when one is set.
     if let Some(limit) = h.monthly_limit.filter(|v| *v > 0.0) {
-        checks.push(budget_outcome(limit, month_to_date_cost(h, password).await));
+        checks.push(budget_outcome(limit, month_to_date_cost(rt, h, password).await));
     }
 
     TestResult::timed(checks, started)
@@ -196,15 +196,15 @@ fn azure_subscription(r: std::result::Result<String, Failure>) -> First<()> {
 /// Azure: the subscription's name confirms the CLI is signed in and the subscription is reachable
 /// (az has no cheap VM-create dry-run like AWS); then whether the region has room for the lab's
 /// VM size, and Terraform.
-pub(super) async fn test_azure(h: &HostProfile) -> TestResult {
+pub(super) async fn test_azure(rt: &crate::runtime::Context, h: &HostProfile) -> TestResult {
     let started = Instant::now();
     let mut checks: Vec<Check> = Vec::new();
-    let name = azure::subscription_name(&machine(), h.cloud_account().unwrap_or_default()).await;
+    let name = azure::subscription_name(&rt.machine(), h.cloud_account().unwrap_or_default()).await;
     if let Err(done) = azure_subscription(name).settle(&mut checks, started) {
         return done;
     }
-    checks.push(super::azure_size::capacity_check(h).await);
-    checks.push(terraform_check().await);
+    checks.push(super::azure_size::capacity_check(rt, h).await);
+    checks.push(terraform_check(rt).await);
     TestResult::timed(checks, started)
 }
 
@@ -244,9 +244,9 @@ fn gcp_sign_in(r: std::result::Result<(), Failure>) -> First<()> {
 /// GCP: the sign-in a launch asks for first, then the billing account's name confirms gcloud is
 /// signed in and can see the billing account the labs project is linked to. (No cheap VM-create
 /// dry-run like AWS.)
-pub(super) async fn test_gcp(h: &HostProfile) -> TestResult {
+pub(super) async fn test_gcp(rt: &crate::runtime::Context, h: &HostProfile) -> TestResult {
     let started = Instant::now();
-    let cx = machine();
+    let cx = rt.machine();
     let mut checks: Vec<Check> = Vec::new();
     if let Err(done) = gcp_sign_in(gcp::signed_in(&cx).await).settle(&mut checks, started) {
         return done;
@@ -255,7 +255,7 @@ pub(super) async fn test_gcp(h: &HostProfile) -> TestResult {
     if let Err(done) = gcp_billing(name).settle(&mut checks, started) {
         return done;
     }
-    checks.push(terraform_check().await);
+    checks.push(terraform_check(rt).await);
     TestResult::timed(checks, started)
 }
 
@@ -275,22 +275,22 @@ fn token_outcome(cloud: &str, instances: &str, answer: std::result::Result<(), T
 
 /// A token-authenticated cloud (`DigitalOcean`, Linode): `answer` is isothrum-machine's check of
 /// the token against the provider's `account` endpoint. `instances` is what labs run as there.
-async fn test_token_api(cloud: &str, instances: &str, answer: std::result::Result<(), TokenError>) -> TestResult {
+async fn test_token_api(rt: &crate::runtime::Context, cloud: &str, instances: &str, answer: std::result::Result<(), TokenError>) -> TestResult {
     let started = Instant::now();
     let mut checks: Vec<Check> = Vec::new();
     if let Err(done) = token_outcome(cloud, instances, answer).settle(&mut checks, started) {
         return done;
     }
-    checks.push(terraform_check().await);
+    checks.push(terraform_check(rt).await);
     TestResult::timed(checks, started)
 }
 
-pub(super) async fn test_digitalocean(token: &str) -> TestResult {
-    test_token_api("DigitalOcean", "droplets", digitalocean::check_token(token).await).await
+pub(super) async fn test_digitalocean(rt: &crate::runtime::Context, token: &str) -> TestResult {
+    test_token_api(rt, "DigitalOcean", "droplets", digitalocean::check_token(token).await).await
 }
 
-pub(super) async fn test_linode(token: &str) -> TestResult {
-    test_token_api("Linode", "Linodes", linode::check_token(token).await).await
+pub(super) async fn test_linode(rt: &crate::runtime::Context, token: &str) -> TestResult {
+    test_token_api(rt, "Linode", "Linodes", linode::check_token(token).await).await
 }
 
 /// OCI's compartment: its name, or why it couldn't be read. A missing CLI isn't fatal
@@ -315,14 +315,14 @@ fn oci_compartment(r: std::result::Result<String, Failure>) -> First<()> {
 
 /// OCI: if the OCI CLI is installed, the compartment's name confirms ~/.oci/config and the
 /// compartment. Terraform itself only needs ~/.oci/config, so a missing CLI isn't fatal.
-pub(super) async fn test_oci(h: &HostProfile) -> TestResult {
+pub(super) async fn test_oci(rt: &crate::runtime::Context, h: &HostProfile) -> TestResult {
     let started = Instant::now();
     let mut checks: Vec<Check> = Vec::new();
-    let answer = oci::compartment_name(&machine(), h.cloud_account().unwrap_or_default()).await;
+    let answer = oci::compartment_name(&rt.machine(), h.cloud_account().unwrap_or_default()).await;
     if let Err(done) = oci_compartment(answer).settle(&mut checks, started) {
         return done;
     }
-    checks.push(terraform_check().await);
+    checks.push(terraform_check(rt).await);
     TestResult::timed(checks, started)
 }
 

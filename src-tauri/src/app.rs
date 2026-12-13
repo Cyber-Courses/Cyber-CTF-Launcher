@@ -265,7 +265,10 @@ fn wdio_seed(handle: &crate::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let src = std::path::PathBuf::from(path);
         let started = match crate::labs::local_id(&src) {
-            Ok(id) => crate::labs::run_local(&platform::AppDirs::from(&handle), &id, &src, |_| {}).await.map(|_| ()),
+            Ok(id) => {
+                let rt = handle.state::<runtime::Context>().inner().clone();
+                crate::labs::run_local(&rt, &platform::AppDirs::from(&handle), &id, &src, |_| {}).await.map(|_| ())
+            }
             Err(e) => Err(e),
         };
         if let Err(e) = started {

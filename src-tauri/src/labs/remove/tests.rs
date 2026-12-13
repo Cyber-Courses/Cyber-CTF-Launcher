@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::error::Code;
 use crate::runtime::paths::runner_home_in;
-use crate::runtime::providers::testing::no_tools;
 use crate::runtime::test_support::record_run;
 use crate::testing::runner::is_recorded;
 use crate::testing::test_app::TestApp;
@@ -72,11 +71,10 @@ fn leftovers(base: &Path, id: &str) -> [PathBuf; 2] {
 
 #[tokio::test]
 async fn a_removal_deletes_the_apps_copy_and_records_and_never_the_folder_it_was_imported_from() {
-    let t = TestApp::new();
-    let _tools = no_tools();
+    let (t, tools) = TestApp::running_nothing();
     crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
     let src = source();
-    let dir = super::super::for_tests::reimport(&t.dirs(), "local-copy", &src).await.unwrap();
+    let dir = super::super::for_tests::reimport(tools.context(), &t.dirs(), "local-copy", &src).await.unwrap();
     // A link in the copy pointing at the source (never one the import makes: planted, the worst
     // case): the removal deletes the link, not what it points at.
     #[cfg(unix)]

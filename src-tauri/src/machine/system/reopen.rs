@@ -12,14 +12,11 @@ const NAME: &str = "CyberCTF";
 #[cfg(any(target_os = "macos", test))]
 const LABEL: &str = "org.cyberctf.desktop.reopen";
 
-/// Asks the system to open this app once at the next sign-in; whether it was written. A unit
-/// test never reaches the machine's sign-in, its tools scripted or not.
-pub fn register() -> bool {
-    #[cfg(test)]
-    if crate::testing::tool_set().is_none() {
-        return false;
-    }
-    if !crate::platform::exec::tools_in_use().are_the_machines() {
+/// Asks the system to open this app once at the next sign-in, on `rt`'s machine when it is this
+/// one; whether it was written. A unit test's machine is its own: it never reaches this one's
+/// sign-in.
+pub fn register(rt: &crate::runtime::Context) -> bool {
+    if !rt.machine.tools.are_the_machines() {
         return false;
     }
     let Some(exe) = launch_path() else { return false };
@@ -179,10 +176,10 @@ mod tests {
 
     #[test]
     fn a_unit_test_never_registers_a_reopen() {
-        assert!(!register());
+        assert!(!register(&crate::testing::context()));
         let tools = std::sync::Arc::new(isothrum_runner::fake::FakeProcesses::model(|_| isothrum_runner::fake::Reply::ok("")));
-        let _machine = crate::runtime::providers::testing::Machine::set(tools, crate::runtime::providers::testing::host(Path::new("/nonexistent")));
-        assert!(!register());
+        let machine = crate::runtime::providers::testing::context_on(tools, crate::runtime::providers::testing::host(Path::new("/nonexistent")));
+        assert!(!register(&machine));
         assert_eq!(NAME, "CyberCTF");
     }
 }

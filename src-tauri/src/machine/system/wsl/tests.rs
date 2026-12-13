@@ -152,7 +152,7 @@ async fn a_restart_is_scheduled_once_whoever_asks() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
     assert!(reopen.written());
     // This boot's, as the check reads it (`same_boot`): Windows works the boot time out from
@@ -161,7 +161,7 @@ async fn a_restart_is_scheduled_once_whoever_asks() {
     assert!(marked.is_some_and(|m| same_boot(m, sysinfo::System::boot_time())), "{marked:?}");
     // The other window, or the remounted step, asks again during the countdown: the same
     // restart, no second shutdown, RunOnce left as it is.
-    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines().len(), 1);
     assert_eq!(reopen.writes.load(Ordering::SeqCst), 1);
     assert!(reopen.written());
@@ -172,7 +172,7 @@ async fn a_restart_for_hyper_v_leaves_wsls_restart_mark_alone() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Hyperv).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Hyperv).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
     assert!(reopen.written());
     // WSL never reads it as a restart made for it.
@@ -186,11 +186,11 @@ async fn a_restart_called_off_is_scheduled_again_once_its_countdown_has_lapsed()
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
     // The app still runs well past the countdown: the restart was called off.
     let past = RESTART_AFTER + RESTART_LAPSES + std::time::Duration::from_secs(1);
     *state.0.lock().await = std::time::Instant::now().checked_sub(past);
-    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN, SHUTDOWN]);
 }
 
@@ -201,8 +201,8 @@ async fn wsl_asking_during_hyper_vs_restart_is_marked_as_restarted_for() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Hyperv).await.unwrap();
-    schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "x", &reopen, WindowsFeature::Hyperv).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "x", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines().len(), 1, "the same restart");
     assert!(marked_boot(&t.dirs(), RESTART_MARK).is_some());
 }
@@ -216,8 +216,10 @@ async fn an_ask_while_the_first_is_asking_hears_whether_it_failed() {
     let tools = shutdown(Reply::fail(1, "Access is denied.(5)").after(std::time::Duration::from_millis(200)));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
     let dirs = t.dirs();
-    let (first, second) =
-        tokio::join!(schedule_restart(&dirs, &state, "x", &reopen, WindowsFeature::Wsl), schedule_restart(&dirs, &state, "x", &reopen, WindowsFeature::Wsl));
+    let (first, second) = tokio::join!(
+        schedule_restart((tools.context(), &dirs), &state, "x", &reopen, WindowsFeature::Wsl),
+        schedule_restart((tools.context(), &dirs), &state, "x", &reopen, WindowsFeature::Wsl)
+    );
     assert!(first.is_err() && second.is_err(), "{first:?} {second:?}");
     assert_eq!(tools.lines().len(), 2);
 }
@@ -227,18 +229,18 @@ fn the_restart_can_run_as_a_tauri_command() {
     // Tauri runs a command's future on its thread pool: it must be `Send` on every OS, though
     // only Windows awaits it from the command.
     fn send<T: Send>(_: &T) {}
-    let t = TestApp::new();
+    let (t, rt) = (TestApp::new(), crate::testing::context());
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    send(&schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Wsl));
-    send(&machine_restart(t.dirs(), &Restart::default(), String::new(), WindowsFeature::Wsl));
+    send(&schedule_restart((&rt, &t.dirs()), &state, "x", &reopen, WindowsFeature::Wsl));
+    send(&machine_restart(&rt, t.dirs(), &Restart::default(), String::new(), WindowsFeature::Wsl));
 }
 
 #[tokio::test]
 async fn a_restart_already_scheduled_by_windows_counts_as_this_one() {
     let t = TestApp::new();
-    let _tools = shutdown(Reply::fail(1, "A system shutdown has already been scheduled.(1190)"));
+    let tools = shutdown(Reply::fail(1, "A system shutdown has already been scheduled.(1190)"));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    schedule_restart(&t.dirs(), &state, "x", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "x", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert!(reopen.written(), "the app still reopens after that restart");
     assert!(state.0.lock().await.is_some(), "scheduled");
     assert!(marked_boot(&t.dirs(), RESTART_MARK).is_some());
@@ -249,13 +251,13 @@ async fn a_failed_restart_takes_back_what_it_wrote_and_can_be_tried_again() {
     let t = TestApp::new();
     let tools = shutdown(Reply::fail(1, "Access is denied.(5)"));
     let (state, reopen) = (Restart::default(), FakeReopen::default());
-    let err = schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap_err();
+    let err = schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap_err();
     assert!(err.to_string().contains("Access is denied"), "{err}");
     assert!(!reopen.written(), "RunOnce removed");
     assert!(marked_boot(&t.dirs(), RESTART_MARK).is_none());
     drop(tools);
     let tools = shutdown(Reply::ok(""));
-    schedule_restart(&t.dirs(), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
+    schedule_restart((tools.context(), &t.dirs()), &state, "Cyber CTF: finishing WSL 2", &reopen, WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
     assert!(reopen.written());
 }
@@ -273,11 +275,11 @@ async fn a_failed_restart_leaves_a_runonce_it_didnt_write() {
         }
     }
     let t = TestApp::new();
-    let _tools = shutdown(Reply::fail(1, "Access is denied.(5)"));
-    assert!(schedule_restart(&t.dirs(), &Restart::default(), "x", &Untouchable, WindowsFeature::Wsl).await.is_err());
+    let tools = shutdown(Reply::fail(1, "Access is denied.(5)"));
+    assert!(schedule_restart((tools.context(), &t.dirs()), &Restart::default(), "x", &Untouchable, WindowsFeature::Wsl).await.is_err());
     let refused = FakeReopen { refuses: true, ..FakeReopen::default() };
-    let _tools = shutdown(Reply::ok(""));
-    schedule_restart(&t.dirs(), &Restart::default(), "x", &refused, WindowsFeature::Wsl).await.unwrap();
+    let tools = shutdown(Reply::ok(""));
+    schedule_restart((tools.context(), &t.dirs()), &Restart::default(), "x", &refused, WindowsFeature::Wsl).await.unwrap();
     assert!(!refused.written());
 }
 
@@ -286,7 +288,7 @@ async fn a_failed_restart_leaves_a_runonce_it_didnt_write() {
 async fn restarting_is_refused_off_windows() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
-    let err = machine_restart(t.dirs(), &Restart::default(), String::new(), WindowsFeature::Wsl).await.unwrap_err();
+    let err = machine_restart(tools.context(), t.dirs(), &Restart::default(), String::new(), WindowsFeature::Wsl).await.unwrap_err();
     assert_eq!(err.to_string(), "Restarting from Cyber CTF is only available on Windows.");
     assert_eq!(tools.lines(), [] as [String; 0]);
 }
@@ -294,7 +296,7 @@ async fn restarting_is_refused_off_windows() {
 #[tokio::test]
 async fn a_bad_restart_note_is_refused_whatever_the_os() {
     let t = TestApp::new();
-    let err = machine_restart(t.dirs(), &Restart::default(), "a\nb".into(), WindowsFeature::Wsl).await.unwrap_err();
+    let err = machine_restart(&t.context(), t.dirs(), &Restart::default(), "a\nb".into(), WindowsFeature::Wsl).await.unwrap_err();
     assert_eq!(err.to_string(), "The restart note must be one line of at most 200 characters.");
 }
 
@@ -303,7 +305,7 @@ async fn a_bad_restart_note_is_refused_whatever_the_os() {
 async fn the_restart_command_runs_shutdown_with_the_note() {
     let t = TestApp::new();
     let tools = shutdown(Reply::ok(""));
-    machine_restart(t.dirs(), &Restart::default(), "Cyber CTF: finishing WSL 2".into(), WindowsFeature::Wsl).await.unwrap();
+    machine_restart(tools.context(), t.dirs(), &Restart::default(), "Cyber CTF: finishing WSL 2".into(), WindowsFeature::Wsl).await.unwrap();
     assert_eq!(tools.lines(), [SHUTDOWN]);
 }
 
@@ -311,7 +313,7 @@ async fn the_restart_command_runs_shutdown_with_the_note() {
 #[tokio::test]
 async fn a_test_never_restarts_for_real() {
     let t = TestApp::new();
-    assert!(machine_restart(t.dirs(), &Restart::default(), String::new(), WindowsFeature::Wsl).await.is_err());
+    assert!(machine_restart(&t.context(), t.dirs(), &Restart::default(), String::new(), WindowsFeature::Wsl).await.is_err());
 }
 
 /// isothrum-machine's real probes on this Windows: they finish in time, read the registry, and

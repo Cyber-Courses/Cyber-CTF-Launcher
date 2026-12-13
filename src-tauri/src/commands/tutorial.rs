@@ -19,7 +19,8 @@ pub async fn tutorial_start(app: AppHandle) -> Result<OperationId> {
 /// point at and the player to open.
 #[tauri::command]
 pub async fn tutorial_prepare(app: AppHandle) -> Result<()> {
-    tutorial::install(&AppDirs::from(&app)).await
+    let rt = super::runtime_of(&app);
+    tutorial::install(&rt, &AppDirs::from(&app)).await
 }
 
 /// Whether `answer` is the first lab's flag.
@@ -44,8 +45,7 @@ mod tests {
 
     #[tokio::test]
     async fn tutorial_prepare_lists_the_first_lab_without_starting_it() {
-        let t = TestApp::new();
-        let _tools = crate::runtime::providers::testing::no_tools();
+        let (t, _tools) = TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&AppDirs::from(t.handle())).unwrap());
         tutorial_prepare(t.handle().clone()).await.unwrap();
         let listed = crate::labs::imported::list(&AppDirs::from(t.handle())).unwrap();

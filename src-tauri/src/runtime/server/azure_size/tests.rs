@@ -57,14 +57,14 @@ fn suggested(c: &Check) -> &str {
 #[tokio::test]
 async fn a_size_this_subscription_can_use_passes_on_its_quota_and_its_region_is_read_once() {
     let tools = azure(&[entry(SIZE, "swedencentral", None, 2, 4), entry("Standard_B2s", "swedencentral", None, 2, 4)], &[]);
-    let c = capacity_check(&account("sub-ok", "swedencentral")).await;
+    let c = capacity_check(tools.context(), &account("sub-ok", "swedencentral")).await;
     assert_eq!((c.state, c.detail.as_str()), (CheckState::Ok, "Standard_D2als_v6 is available in swedencentral (6 cores of quota free)."));
     // `--all`: without it az leaves out the sizes refused to the subscription, which then read as
     // not offered. Narrowed to the region, the one filter Azure applies itself.
     assert!(tools.last("vm list-skus --subscription sub-ok --resource-type virtualMachines --all -o json -l swedencentral").is_some(), "{:?}", tools.lines());
     assert!(!tools.lines().iter().any(|c| c.contains("list-skus") && !c.contains("-l")), "the size everywhere isn't read when it can be had here");
     // Tested again this session: the region's sizes aren't read again (a minute each).
-    capacity_check(&account("sub-ok", "swedencentral")).await;
+    capacity_check(tools.context(), &account("sub-ok", "swedencentral")).await;
     assert_eq!(tools.made("az vm list-skus").len(), 1, "{:?}", tools.lines());
 }
 
@@ -78,7 +78,7 @@ async fn a_size_not_offered_in_the_region_names_regions_that_offer_it_never_the_
         entry(SIZE, "uksouth", None, 2, 4),
     ];
     let tools = azure(&[entry("Standard_B2s", "swedencentral", None, 2, 4)], &everywhere);
-    let c = capacity_check(&account("sub-not-offered", "swedencentral")).await;
+    let c = capacity_check(tools.context(), &account("sub-not-offered", "swedencentral")).await;
     assert_eq!(c.state, CheckState::Fail);
     assert_eq!(c.detail, "Standard_D2als_v6 isn't offered in swedencentral. This subscription can use it in francecentral, northeurope or uksouth.");
     assert!(tools.last("--size Standard_D2als_v6").is_some(), "{:?}", tools.lines());
@@ -92,8 +92,8 @@ async fn a_size_refused_to_the_subscription_says_so_and_where_it_isnt() {
         entry(SIZE, "westeurope", None, 2, 4),
         entry(SIZE, "northeurope", None, 2, 4),
     ];
-    let _tools = azure(&region, &everywhere);
-    let c = capacity_check(&account("sub-refused", "swedencentral")).await;
+    let tools = azure(&region, &everywhere);
+    let c = capacity_check(tools.context(), &account("sub-refused", "swedencentral")).await;
     assert_eq!(c.state, CheckState::Fail);
     assert_eq!(
         c.detail,
@@ -118,8 +118,8 @@ async fn a_size_refused_almost_everywhere_names_sizes_the_subscription_can_use_i
         entry("Standard_D4s_v5", "swedencentral", None, 4, 16),
         entry("Standard_E2s_v5", "swedencentral", None, 2, 16),
     ];
-    let _tools = azure(&region, &everywhere);
-    let c = capacity_check(&account("sub-student", "swedencentral")).await;
+    let tools = azure(&region, &everywhere);
+    let c = capacity_check(tools.context(), &account("sub-student", "swedencentral")).await;
     assert_eq!(c.state, CheckState::Fail);
     assert_eq!(
         suggested(&c),
@@ -129,16 +129,16 @@ async fn a_size_refused_almost_everywhere_names_sizes_the_subscription_can_use_i
 
 #[tokio::test]
 async fn a_size_refused_to_this_kind_of_subscription_says_so() {
-    let _tools = azure(&[entry(SIZE, "westeurope", Some("QuotaId"), 2, 4)], &[entry(SIZE, "westeurope", Some("QuotaId"), 2, 4)]);
-    let c = capacity_check(&account("sub-quota-id", "westeurope")).await;
+    let tools = azure(&[entry(SIZE, "westeurope", Some("QuotaId"), 2, 4)], &[entry(SIZE, "westeurope", Some("QuotaId"), 2, 4)]);
+    let c = capacity_check(tools.context(), &account("sub-quota-id", "westeurope")).await;
     assert!(c.detail.starts_with("Standard_D2als_v6 is offered in westeurope, but not to this kind of subscription (Azure: QuotaId)."), "{}", c.detail);
     assert!(!suggested(&c).contains("westeurope"), "{}", c.detail);
 }
 
 #[tokio::test]
 async fn a_size_not_offered_anywhere_says_so_with_the_regions_sizes_and_never_the_region_checked() {
-    let _tools = azure(&[entry("Standard_B2s", "westeurope", None, 2, 4)], &[]);
-    let c = capacity_check(&account("sub-nowhere", "westeurope")).await;
+    let tools = azure(&[entry("Standard_B2s", "westeurope", None, 2, 4)], &[]);
+    let c = capacity_check(tools.context(), &account("sub-nowhere", "westeurope")).await;
     assert_eq!(
         c.detail,
         "Standard_D2als_v6 isn't offered in westeurope. No other region offers it to this subscription. Sizes it can use in westeurope: Standard_B2s."
@@ -147,13 +147,13 @@ async fn a_size_not_offered_anywhere_says_so_with_the_regions_sizes_and_never_th
 
 #[tokio::test]
 async fn a_size_list_across_regions_that_cant_be_read_still_names_the_regions_sizes() {
-    let _tools = fake(FakeProcesses::model(|call| match az(call).as_slice() {
+    let tools = fake(FakeProcesses::model(|call| match az(call).as_slice() {
         ["vm", "list-skus", rest @ ..] if rest.contains(&"-l") => Reply::ok(&json!([entry("Standard_B2s", "westeurope", None, 2, 4)]).to_string()),
         ["vm", "list-skus", ..] => Reply::fail(1, "throttled"),
         ["vm", "list-usage", ..] => Reply::ok(USAGE),
         _ => Reply::missing(),
     }));
-    let c = capacity_check(&account("sub-throttled", "westeurope")).await;
+    let c = capacity_check(tools.context(), &account("sub-throttled", "westeurope")).await;
     assert_eq!(c.detail, "Standard_D2als_v6 isn't offered in westeurope. Sizes this subscription can use in westeurope: Standard_B2s.");
 }
 
@@ -161,25 +161,25 @@ async fn a_size_list_across_regions_that_cant_be_read_still_names_the_regions_si
 async fn an_azure_cli_that_fails_says_it_couldnt_ask_never_that_the_size_isnt_offered() {
     // Regression: a failed `az vm list-skus` (signed out, throttled, a bad region) read as an
     // empty list, and the check said the size isn't offered there.
-    let _tools = fake(
+    let tools = fake(
         FakeProcesses::script()
             .expect("az vm list-skus", Reply::fail(1, "ERROR: Please run 'az login' to setup account."))
             .allow("az vm list-usage", Reply::ok(USAGE))
             .build(),
     );
-    let c = capacity_check(&account("sub-signed-out", "westeurope")).await;
+    let c = capacity_check(tools.context(), &account("sub-signed-out", "westeurope")).await;
     assert_eq!(c.state, CheckState::Warn);
     assert!(c.detail.starts_with("Couldn't ask Azure whether Standard_D2als_v6 is offered in westeurope: "), "{}", c.detail);
     assert!(c.detail.contains("az login"), "{}", c.detail);
     // Not kept: the next test asks again.
-    let _tools = azure(&[entry(SIZE, "westeurope", None, 2, 4)], &[]);
-    assert_eq!(capacity_check(&account("sub-signed-out", "westeurope")).await.state, CheckState::Ok);
+    let tools = azure(&[entry(SIZE, "westeurope", None, 2, 4)], &[]);
+    assert_eq!(capacity_check(tools.context(), &account("sub-signed-out", "westeurope")).await.state, CheckState::Ok);
 }
 
 /// `subscription`'s quotas in a region, as `az vm list-usage` lists them.
 async fn quotas_of(usage: &str) -> Result<Vec<azure::Quota>, Failure> {
-    let _tools = fake(FakeProcesses::script().expect("az vm list-usage", Reply::ok(usage)).build());
-    azure::quotas(&machine(), "sub", "westeurope").await
+    let tools = fake(FakeProcesses::script().expect("az vm list-usage", Reply::ok(usage)).build());
+    azure::quotas(&tools.context().machine_check(), "sub", "westeurope").await
 }
 
 #[tokio::test]

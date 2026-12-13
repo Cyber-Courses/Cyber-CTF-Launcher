@@ -61,19 +61,22 @@ async fn a_launch_runs_on_its_picked_host_else_as_the_saved_preference_says() {
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     let on_aws = Claim { target: Some(aws), ..claim_of("web") };
     assert_eq!(
-        launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
+        launch_place(&crate::testing::context(), &t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
         Placement::Cloud { account: "aws1".into(), per_machine: false }
     );
     let here = Placement::Docker { engine: None, default_ports: false };
-    assert_eq!(launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(), here, "here, on free ports");
+    assert_eq!(
+        launch_place(&crate::testing::context(), &t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(),
+        here,
+        "here, on free ports"
+    );
 }
 
 #[tokio::test]
 async fn a_lab_that_was_never_installed_has_nothing_to_tear_down() {
     // A lab whose download failed: the failure isn't said to have left anything up.
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let deps = test_deps(&t, Arc::default());
-    let tools = crate::runtime::providers::testing::no_tools();
     tear_down(&deps, "gone", Runtime::Docker).await.unwrap();
     tear_down(&deps, "gone", Runtime::Vm).await.unwrap();
     let err = undo_start(&deps, "gone", Runtime::Docker, false, Error::Invalid("download failed: HTTP 404".into())).await;
@@ -99,13 +102,12 @@ async fn a_refused_website_launch_leaves_the_lab_running_on_the_players_account(
     // account and launched again from the website after a new version was published, the
     // refusal ("still running on <host>. Stop it, then start it again") was followed by a
     // teardown that ran `terraform destroy` on their lab.
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let dirs = t.dirs();
     let id = "agent-refused";
     t.lab(id, &[(crate::runtime::lab::COMMIT_MARKER, "ffffffffffffffffffffffffffffffffffffffff"), (".isoloom/cloud-docker/aws/main.tf", "")]);
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     crate::runtime::test_support::record_run(t.data(), id, Some(&aws), "cloud-docker", "ready");
-    let tools = crate::runtime::providers::testing::no_tools();
     crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&dirs).unwrap());
     assert!(crate::runtime::lab_present(&dirs, id).await);
     let err =
@@ -119,11 +121,10 @@ async fn a_refused_website_launch_leaves_the_lab_running_on_the_players_account(
 async fn a_failed_start_of_a_lab_that_was_already_there_is_not_torn_down() {
     // A start that fails on a lab something of which was there before (here, a lab up on a
     // Proxmox host whose start this time failed for another reason) stops nothing.
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let id = "agent-present";
     t.lab(id, &[]);
     crate::runtime::test_support::record_run(t.data(), id, Some("pve1"), "proxmox", "ready");
-    let tools = crate::runtime::providers::testing::no_tools();
     let failure = Error::Invalid("the lab host didn't answer".into());
     let err = undo_start(&test_deps(&t, Arc::default()), id, Runtime::Docker, crate::runtime::lab_present(&t.dirs(), id).await, failure).await;
     assert_eq!(err.to_string(), "the lab host didn't answer");

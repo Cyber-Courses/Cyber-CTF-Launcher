@@ -39,21 +39,27 @@ use crate::runtime::{isothrum, lab, lifecycle};
 /// The box added to the running lab, reaching `target` from a shell in it, its player account
 /// signing in with the password the launcher keeps, then taken out; with the shared folder on
 /// (Settings, as [`shared_folder`] turns it on), that folder seen both ways from inside the box.
-pub(super) async fn exercise(placed: &Placed, dirs: &AppDirs, target: &str, l: &mut (impl FnMut(String) + Send), f: &mut Vec<String>) {
+pub(super) async fn exercise(
+    (rt, placed): (&crate::runtime::Context, &Placed),
+    dirs: &AppDirs,
+    target: &str,
+    l: &mut (impl FnMut(String) + Send),
+    f: &mut Vec<String>,
+) {
     add_box(placed, dirs, attack_box::default_image(), l, f).await;
-    box_reaches(placed, target, "once added", f).await;
+    box_reaches(rt, placed, target, "once added", f).await;
     password_works(placed, "once added", f).await;
     match crate::shared_folder::current(dirs) {
-        Ok(Some(folder)) => shared_both_ways(placed, &folder, f).await,
+        Ok(Some(folder)) => shared_both_ways(rt, placed, &folder, f).await,
         Ok(None) => {}
         Err(e) => check(false, format!("the shared folder's setting reads: {e}"), f),
     }
-    remove_box(placed, dirs, l, f).await;
+    remove_box(rt, placed, dirs, l, f).await;
     check(!attack_box::added(&placed.dir).unwrap_or(true), "the lab is as published".into(), f);
 }
 
 /// The shared folder `folder` seen both ways from inside the box `placed`.
-async fn shared_both_ways(placed: &Placed, folder: &Path, f: &mut Vec<String>) {
+async fn shared_both_ways(rt: &crate::runtime::Context, placed: &Placed, folder: &Path, f: &mut Vec<String>) {
     let console = match placed.shell_command().await {
         Ok(console) => console,
         Err(e) => return check(false, format!("a console into the box opens: {e}"), f),
@@ -69,7 +75,7 @@ async fn shared_both_ways(placed: &Placed, folder: &Path, f: &mut Vec<String>) {
         return check(false, format!("an earlier run's file is taken out of the shared folder: {e}"), f);
     }
     let mount = crate::shared_folder::MOUNT_POINT;
-    let seen = in_box(&console, &format!("cat {mount}/to-box && echo loot out > {mount}/from-box")).await;
+    let seen = in_box(rt, &console, &format!("cat {mount}/to-box && echo loot out > {mount}/from-box")).await;
     check(seen.as_deref().is_ok_and(|o| o.contains("tools in")), format!("the box sees the shared folder at {mount} ({seen:?})"), f);
     let back = std::fs::read_to_string(folder.join("from-box")).unwrap_or_default();
     check(back.contains("loot out"), format!("what the box writes there lands on this computer ({back:?})"), f);
@@ -117,7 +123,7 @@ async fn the_attack_box_is_a_machine_of_the_lab_on_every_local_form() {
             let mut l = log(&id);
             let started = match form.as_str() {
                 "docker" => start_containers(&home, &dir, &id, Inputs::default(), &mut l).await,
-                _ => start_vms(&home, &dir, &id, VmStart { provider, inputs: Inputs::default() }, &mut l).await,
+                _ => start_vms((&crate::runtime::Context::default(), &home), &dir, &id, VmStart { provider, inputs: Inputs::default() }, &mut l).await,
             };
             check(started.is_ok(), format!("the lab starts ({:?})", started.as_ref().err()), f);
             let placed = match run() {
@@ -126,7 +132,7 @@ async fn the_attack_box_is_a_machine_of_the_lab_on_every_local_form() {
             };
             if started.is_ok() {
                 shared_folder(&dirs, f);
-                exercise(&placed, &dirs, &target, &mut l, f).await;
+                exercise((&crate::runtime::Context::default(), &placed), &dirs, &target, &mut l, f).await;
             }
         },
         async |f: &mut Vec<String>| {
@@ -135,7 +141,7 @@ async fn the_attack_box_is_a_machine_of_the_lab_on_every_local_form() {
                 Err(e) => Err(e),
             };
             check(stopped.is_ok(), format!("the lab stops ({:?})", stopped.err()), f);
-            check(leftovers(&id).await.is_empty(), "nothing of it is left on this machine's Docker".into(), f);
+            check(leftovers(&crate::runtime::Context::default(), &id).await.is_empty(), "nothing of it is left on this machine's Docker".into(), f);
         },
     )
     .await;
@@ -145,7 +151,7 @@ async fn the_attack_box_is_a_machine_of_the_lab_on_every_local_form() {
 
 /// What of lab `name` AWS still holds in `region`: its instances not terminated, its networks, its
 /// key pairs (Isoloom's names start `isoloom-<lab>-`).
-async fn left_in_aws(region: &str, name: &str) -> String {
+async fn left_in_aws(rt: &crate::runtime::Context, region: &str, name: &str) -> String {
     let prefix = format!("isoloom-{name}-*");
     let queries: [&[&str]; 3] = [
         &[
@@ -165,7 +171,10 @@ async fn left_in_aws(region: &str, name: &str) -> String {
         let mut args = query.to_vec();
         args.extend(["--region", region, "--output", "text"]);
         left.push_str(
-            crate::platform::exec::run_env_timed("aws", &args, None, &[], std::time::Duration::from_secs(60)).await.unwrap_or_else(|e| format!("({e})")).trim(),
+            crate::platform::exec::run_env_timed(&*rt.machine.runner, ("aws", &args), None, &[], std::time::Duration::from_secs(60))
+                .await
+                .unwrap_or_else(|e| format!("({e})"))
+                .trim(),
         );
     }
     left
@@ -203,21 +212,27 @@ async fn the_attack_box_is_a_machine_of_an_aws_lab() {
                 inputs: crate::runtime::launch::Inputs::default(),
                 per_machine,
             };
-            let started = start_cloud_run(&dirs, start, &mut l).await;
+            let started = start_cloud_run(&crate::runtime::Context::default(), &dirs, start, &mut l).await;
             check(started.is_ok(), format!("the lab starts ({:?})", started.as_ref().err()), f);
             if started.is_err() {
                 return;
             }
             // The box's place, as the lab page's commands find it.
             match attack_box::locate(&dirs, &dir, &id, crate::runtime::Runtime::Docker).await {
-                Ok(Some(placed)) => exercise(&placed, &dirs, &target, &mut l, f).await,
+                Ok(Some(placed)) => exercise((&crate::runtime::Context::default(), &placed), &dirs, &target, &mut l, f).await,
                 found => check(false, format!("the box's place in the account is found ({:?})", found.err()), f),
             }
         },
         async |f: &mut Vec<String>| {
-            let stopped = lifecycle::stop(&dirs, crate::runtime::LabRef { dir: &dir, id: &id, runtime: crate::runtime::Runtime::Docker }, log(&id)).await;
+            let stopped = lifecycle::stop(
+                &crate::runtime::Context::default(),
+                &dirs,
+                crate::runtime::LabRef { dir: &dir, id: &id, runtime: crate::runtime::Runtime::Docker },
+                log(&id),
+            )
+            .await;
             check(stopped.is_ok(), format!("the lab stops ({:?})", stopped.err()), f);
-            let left = left_in_aws(&region, &name).await;
+            let left = left_in_aws(&crate::runtime::Context::default(), &region, &name).await;
             check(left.is_empty(), format!("nothing of it is left in AWS ({left})"), f);
         },
     )
