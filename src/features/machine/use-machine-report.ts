@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { systemCheck, type SystemReport } from "@/lib/tauri";
 import { usePoll } from "@/lib/use-poll";
 import { machineCheckInterval } from "@/features/machine/check-cadence";
 import { describeError } from "@/lib/errors";
-import { ignore, warn } from "@/lib/failure";
+import { ignore } from "@/lib/failure";
 import { useLatest } from "@/lib/use-latest";
 import { useRereadOnFocus } from "@/lib/focus-reread";
+import { useKept } from "@/lib/use-read";
 
 /** At most one re-check per this long when the app shell's window comes back. */
 const FOCUS_RECHECK_MS = 15_000;
@@ -20,20 +21,8 @@ const FOCUS_RECHECK_MS = 15_000;
  * answers again.
  */
 function useReportState() {
-  const [report, setReport] = useState<SystemReport | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
-  const failing = useRef(false);
-  const answered = useCallback((r: SystemReport) => {
-    failing.current = false;
-    setReport(r);
-    setCheckError(null);
-  }, []);
-  const failed = useCallback((e: unknown) => {
-    if (!failing.current) warn("system check")(e);
-    failing.current = true;
-    setCheckError(describeError(e));
-  }, []);
-  return { report, checkError, answered, failed };
+  const { kept, answered, failed } = useKept<SystemReport>("system check");
+  return { report: kept.value, checkError: kept.error === undefined ? null : describeError(kept.error), answered, failed };
 }
 
 /**

@@ -55,8 +55,10 @@ export function deadDockerEnv() {
   return { DOCKER_HOST: "unix:///nonexistent/docker.sock", DOCKER_CONFIG: dir };
 }
 
-/** A lab shows as running on the Overview. */
-export const LAB_RUNNING = /\blab[s]? running on this machine\b/i;
+/** A lab shows as up on the Overview: its count line, "1 lab active on this machine." (home.json
+ *  `running`, "active" since the lists became "Active now"; not the Labs header's "0 running on
+ *  this machine", which has no "lab"). */
+export const LAB_RUNNING = /\blabs? active on this machine\b/i;
 
 /** Every app this process launched, killed when a spec skips mid-way (`results().skipAll`). */
 const launched = new Set();
@@ -1039,8 +1041,18 @@ export async function labPageRunning(b) {
 }
 
 /** Waits until the lab page shows the lab running. */
-export function waitLabPageRunning(b, timeout) {
-  return waitAwake(b, () => labPageRunning(b), { timeout, interval: 5000, timeoutMsg: "the lab never showed as running on its page" });
+export async function waitLabPageRunning(b, timeout) {
+  try {
+    return await waitAwake(b, () => labPageRunning(b), { timeout, interval: 5000, timeoutMsg: "the lab never showed as running on its page" });
+  } catch (e) {
+    // What the page offered instead, so a header that never offers an enabled Delete says why.
+    const buttons = [];
+    for (const x of await b.$$("//main//button").catch(() => [])) {
+      const label = (await x.getText().catch(() => "")).trim();
+      if (label) buttons.push((await x.isEnabled().catch(() => true)) ? label : `${label} (disabled)`);
+    }
+    throw new Error(`${e.message} (buttons: ${JSON.stringify(buttons)}; page: ${JSON.stringify((await mainText(b)).slice(0, 800))})`);
+  }
 }
 
 /**
@@ -1062,6 +1074,12 @@ export async function stopLeftover(b, r) {
  * `answerOf`: what a panel read, as it read it (its arguments are the page's own).
  */
 export async function recordAnswers(b, cmd) {
+  // A page mid-load (Next's dev server reloads it on a route's first compile) has no Tauri
+  // internals yet: wait for them, or the hook would throw (2026-12-12, the cleanup spec).
+  await b.waitUntil(() => b.execute(() => typeof window.__TAURI_INTERNALS__?.invoke === "function"), {
+    timeout: 30000,
+    timeoutMsg: "the page never had Tauri's internals to record answers from",
+  });
   await b.execute((c) => {
     const internals = window.__TAURI_INTERNALS__;
     internals.__recorded = { ...internals.__recorded, [c]: true };

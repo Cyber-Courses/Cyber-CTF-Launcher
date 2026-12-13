@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Change, PortMode, Settings, TestRecord, TestResult, VmForm } from "@/lib/tauri/generated";
+import type { BoxSize, Change, PortMode, Settings, TestRecord, TestResult, VmForm } from "@/lib/tauri/generated";
 
-export type { Change, PortMode, Settings, TestRecord, TestResult, VmForm };
+export type { BoxSize, Change, PortMode, Settings, TestRecord, TestResult, VmForm };
 
 /** Every setting, as the core keeps them (`crate::settings`). */
 export const settingsGet = () => invoke<Settings>("settings_get");

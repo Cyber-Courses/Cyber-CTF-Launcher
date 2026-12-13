@@ -75,27 +75,26 @@ fn copy_lab(knob: &str, name: &str, target: lab::Target) -> PathBuf {
 
 /// Confirms the SSH host keys `address` offers, as the player does in Servers on first use, in the
 /// node key file beside each of `identities` (`ssh::node_known_hosts`).
-async fn trust_on_first_use(address: &str, identities: &[&Path]) {
+pub(super) async fn trust_on_first_use(rt: &crate::runtime::Context, address: &str, identities: &[&Path]) {
     use crate::runtime::ssh::{known_hosts, node_known_hosts};
     // The real ssh-keyscan and ssh-keygen: a unit test's machine has no tools.
-    crate::runtime::providers::testing::read_this_machine();
     let files: Vec<PathBuf> = identities.iter().map(|k| node_known_hosts(k)).collect();
-    let offered = known_hosts::offered(address, 22, &files[0]).await.unwrap_or_else(|e| panic!("{address} offers its SSH host keys: {e}"));
+    let offered = known_hosts::offered(rt, address, 22, &files[0]).await.unwrap_or_else(|e| panic!("{address} offers its SSH host keys: {e}"));
     let shown: Vec<String> = offered.keys.into_iter().map(|k| k.fingerprint).collect();
-    known_hosts::confirm(address, 22, &shown, &files).await.unwrap_or_else(|e| panic!("{address}'s SSH host keys are confirmed: {e}"));
+    known_hosts::confirm(rt, address, 22, &shown, &files).await.unwrap_or_else(|e| panic!("{address}'s SSH host keys are confirmed: {e}"));
 }
 
 /// The node's SSH host keys, as a start through `node` reads them (`server::node_keys`): when none
 /// were confirmed in `file` (a server set up before they were), the player is shown them and
 /// confirms them; when they are, nothing is asked. Said either way, for the run's log.
-async fn confirm_node_as_a_start_does(node: &str, file: &Path) {
+async fn confirm_node_as_a_start_does(rt: &crate::runtime::Context, node: &str, file: &Path) {
     use crate::runtime::server::node_keys;
-    match node_keys::unconfirmed_at(node, file).await.unwrap_or_else(|e| panic!("{node}'s SSH host keys read: {e}")) {
+    match node_keys::unconfirmed_at(rt, node, file).await.unwrap_or_else(|e| panic!("{node}'s SSH host keys read: {e}")) {
         None => println!("{node}: its SSH host keys are the confirmed ones, nothing asked"),
         Some(shown) => {
             let fingerprints: Vec<String> = shown.keys.into_iter().map(|k| k.fingerprint).collect();
             println!("{node}: its SSH host keys were never confirmed: shown {fingerprints:?}, confirmed");
-            node_keys::confirm_at(node, &fingerprints, file).await.unwrap_or_else(|e| panic!("{node}'s SSH host keys are confirmed: {e}"));
+            node_keys::confirm_at(rt, node, &fingerprints, file).await.unwrap_or_else(|e| panic!("{node}'s SSH host keys are confirmed: {e}"));
         }
     }
 }
@@ -136,25 +135,26 @@ async fn a_proxmox_host_passes_the_connection_test() {
         return;
     };
     // The real ssh, ssh-keygen and ssh-keyscan: a unit test's machine has no tools.
-    crate::runtime::providers::testing::read_this_machine();
     let opt = super::support::var;
     let profile = |username: &str, bridge: &str| proxmox_profile(&address, 8006, username, bridge);
     let bridge = opt("CYBERCTF_TEST_PVE_BRIDGE").unwrap_or_else(|| "vmbr1".into());
     // The launcher's key in the scenario's app folder: a password setup keeps its askpass beside it.
     let app = crate::testing::test_app::TestApp::scenario();
-    let (key, _) = crate::runtime::ssh::ensure_key(&app.dirs()).await.unwrap_or_else(|e| panic!("the launcher's SSH key is made: {e}"));
+    let (key, _) = crate::runtime::ssh::ensure_key(&crate::runtime::Context::default(), &app.dirs())
+        .await
+        .unwrap_or_else(|e| panic!("the launcher's SSH key is made: {e}"));
     let ssh_key = opt("CYBERCTF_TEST_PVE_SSH_KEY").map(PathBuf::from);
     // The node's SSH host keys, confirmed as the player confirms them on first use, beside each
     // key the test signs in with.
     let keys: Vec<&Path> = std::iter::once(key.as_path()).chain(ssh_key.as_deref()).collect();
-    trust_on_first_use(&address, &keys).await;
+    trust_on_first_use(&crate::runtime::Context::default(), &address, &keys).await;
     let mut f = Vec::new();
 
-    let r = test(&profile("root@pam", &bridge), &password, &key).await;
+    let r = test(&crate::runtime::Context::default(), &profile("root@pam", &bridge), &password, &key).await;
     check(r.ok, format!("root's password passes ({})", r.message), &mut f);
-    let r = test(&profile("root@pam", &bridge), "wrong", &key).await;
+    let r = test(&crate::runtime::Context::default(), &profile("root@pam", &bridge), "wrong", &key).await;
     check(r.authenticated == Some(false), format!("a wrong password is refused ({})", r.message), &mut f);
-    let r = test(&profile("root@pam", "vmbr-nope"), &password, &key).await;
+    let r = test(&crate::runtime::Context::default(), &profile("root@pam", "vmbr-nope"), &password, &key).await;
     // The message is the contract here: it is what the Servers page's Test shows the player, and
     // the result has no field of its own for the bridge.
     check(!r.ok && r.message.contains("vmbr-nope"), format!("a bridge that isn't there is named ({})", r.message), &mut f);
@@ -167,9 +167,9 @@ async fn a_proxmox_host_passes_the_connection_test() {
     }
 
     if let (Some(token), Some(secret), Some(ssh_key)) = (opt("CYBERCTF_TEST_PVE_TOKEN_ID"), opt("CYBERCTF_TEST_PVE_TOKEN_SECRET"), ssh_key) {
-        let r = test(&profile(&token, &bridge), &secret, &ssh_key).await;
+        let r = test(&crate::runtime::Context::default(), &profile(&token, &bridge), &secret, &ssh_key).await;
         check(r.ok, format!("the API token passes ({})", r.message), &mut f);
-        let r = test(&profile(&token, &bridge), "00000000-0000-0000-0000-000000000000", &ssh_key).await;
+        let r = test(&crate::runtime::Context::default(), &profile(&token, &bridge), "00000000-0000-0000-0000-000000000000", &ssh_key).await;
         check(r.authenticated == Some(false), format!("a wrong token secret is refused ({})", r.message), &mut f);
     } else {
         println!("the token checks left out: CYBERCTF_TEST_PVE_TOKEN_ID, _TOKEN_SECRET and _SSH_KEY aren't all set");
@@ -202,14 +202,15 @@ async fn a_proxmox_server_is_set_up_three_ways() {
         var("CYBERCTF_TEST_PVE_TOKEN_SECRET"),
         var("CYBERCTF_TEST_PVE_SSH_KEY"),
     );
-    crate::runtime::providers::testing::read_this_machine();
     let app = crate::testing::test_app::TestApp::scenario();
     crate::runtime::server::secrets::use_test_file(app.data().join("secrets.json"));
     let form = |username: &str, secret: Option<&str>, ssh_key: Option<&str>, fingerprint: &str| setup_form(&address, username, secret, ssh_key, fingerprint);
     let mut f = Vec::new();
 
     // First use: the server's identity, confirmed as the player confirms it.
-    let shown = setup::identity(&app.dirs(), &form("root", None, None, "")).await.unwrap_or_else(|e| panic!("the server's identity is read: {e}"));
+    let shown = setup::identity(&crate::runtime::Context::default(), &app.dirs(), &form("root", None, None, ""))
+        .await
+        .unwrap_or_else(|e| panic!("the server's identity is read: {e}"));
     let fingerprint = shown.tls.clone().unwrap_or_default();
     check(
         Some(fingerprint.clone()) == super::support::var("CYBERCTF_TEST_PVE_FINGERPRINT"),
@@ -218,17 +219,17 @@ async fn a_proxmox_server_is_set_up_three_ways() {
     );
     let ssh = shown.ssh.unwrap_or_else(|| panic!("the node's SSH host keys are shown ({:?})", shown.ssh_error));
     let keys: Vec<String> = ssh.keys.iter().map(|k| k.fingerprint.clone()).collect();
-    setup::trust_ssh_keys(&app.dirs(), &form("root", None, None, &fingerprint), &keys)
+    setup::trust_ssh_keys(&crate::runtime::Context::default(), &app.dirs(), &form("root", None, None, &fingerprint), &keys)
         .await
         .unwrap_or_else(|e| panic!("the node's SSH host keys are confirmed: {e}"));
-    let again = setup::identity(&app.dirs(), &form("root", None, None, "")).await.unwrap();
+    let again = setup::identity(&crate::runtime::Context::default(), &app.dirs(), &form("root", None, None, "")).await.unwrap();
     check(again.ssh.is_some_and(|s| s.state == crate::runtime::ssh::known_hosts::State::Confirmed), "the node's host keys read as confirmed".into(), &mut f);
 
     // Each way, saved, then its Test connection.
     let ways = [
         ("by password", setup::save(&app.dirs(), form("root", Some(&password), None, &fingerprint)).await),
         ("by API token", setup::save(&app.dirs(), form(&token, Some(&secret), None, &fingerprint)).await),
-        ("by SSH key", setup::save_with_ssh_key(&app.dirs(), form("", None, Some(&key), &fingerprint)).await),
+        ("by SSH key", setup::save_with_ssh_key(&crate::runtime::Context::default(), &app.dirs(), form("", None, Some(&key), &fingerprint)).await),
     ];
     let mut made_token = None;
     for (way, saved) in ways {
@@ -242,13 +243,13 @@ async fn a_proxmox_server_is_set_up_three_ways() {
         if saved.ssh_key.is_some() {
             made_token = Some(saved.username.clone());
         }
-        match connection_test::test_connection(&app.dirs(), &saved.id).await {
+        match connection_test::test_connection(&crate::runtime::Context::default(), &app.dirs(), &saved.id).await {
             Ok(r) => check(r.ok, format!("set up {way}, Test connection passes ({})", serde_json::to_string(&r).unwrap_or_default()), &mut f),
             Err(e) => check(false, format!("set up {way}, Test connection ({e})"), &mut f),
         }
     }
 
-    let undone = undo_key_setup(&app, &address, &key, made_token.as_deref()).await;
+    let undone = undo_key_setup(&crate::runtime::Context::default(), &app, &address, &key, made_token.as_deref()).await;
     check(undone.is_ok(), format!("what the key setup made is taken off the node ({undone:?})"), &mut f);
     assert!(f.is_empty(), "{f:#?}");
 }
@@ -272,12 +273,13 @@ fn setup_form(address: &str, username: &str, secret: Option<&str>, ssh_key: Opti
 /// the launcher's key from root's `authorized_keys`, and its token `made_token`.
 #[cfg(debug_assertions)]
 async fn undo_key_setup(
+    rt: &crate::runtime::Context,
     app: &crate::testing::test_app::TestApp,
     address: &str,
     key: &str,
     made_token: Option<&str>,
 ) -> Result<String, isothrum_machine::place::ssh::SshError> {
-    let (launcher, public) = crate::runtime::ssh::ensure_key(&app.dirs()).await.unwrap();
+    let (launcher, public) = crate::runtime::ssh::ensure_key(rt, &app.dirs()).await.unwrap();
     let node = isothrum_machine::place::ssh::Target::new(address, "root", PathBuf::from(key), crate::runtime::ssh::node_known_hosts(&launcher));
     let mut undo = format!(
         "grep -vxF {} ~/.ssh/authorized_keys > ~/.ssh/ak.tmp; cat ~/.ssh/ak.tmp > ~/.ssh/authorized_keys; rm -f ~/.ssh/ak.tmp",
@@ -286,14 +288,14 @@ async fn undo_key_setup(
     if let Some(name) = made_token.and_then(|t| t.split_once('!')).map(|(_, n)| n.to_owned()) {
         undo = format!("pveum user token remove root@pam {name}; {undo}");
     }
-    node.exec(&crate::runtime::ssh::machine(), &undo, std::time::Duration::from_secs(60)).await
+    node.exec(&crate::runtime::Context::default().machine_check(), &undo, std::time::Duration::from_secs(60)).await
 }
 
 #[tokio::test]
 #[ignore = "needs a Proxmox server; see the module docs"]
 async fn a_vm_lab_runs_on_proxmox_through_the_runner() {
     let dir = copy_lab("CYBERCTF_TEST_PVE_LAB", "cyberctf-pve-runner-lab", lab::Target::Proxmox);
-    let (place, home) = proxmox_place().await;
+    let (place, home) = proxmox_place(&crate::runtime::Context::default()).await;
     let run = Deployment::on_server(&home, &dir, "pve-runner-lab", Runtime::Vm, place).unwrap_or_else(|e| panic!("the lab's run on the server opens: {e}"));
     let mut f = Vec::new();
     scenario(
@@ -334,8 +336,7 @@ async fn the_vm_test_passes_on_proxmox() {
     use crate::runtime::selftest_report::{Event, Reporter};
     use crate::runtime::server_selftest;
     // The test runs in this process, as in the app, on this machine's tools (Terraform).
-    crate::runtime::providers::testing::read_this_machine();
-    let (place, _) = proxmox_place().await;
+    let (place, _) = proxmox_place(&crate::runtime::Context::default()).await;
     let target =
         server_selftest::proxmox_target(&place.name, &place, "cyberctf-server-selftest-integration").unwrap_or_else(|e| panic!("the test's server: {e}"));
     let work = std::env::temp_dir().join("cyberctf-pve-vm-test");
@@ -345,7 +346,7 @@ async fn the_vm_test_passes_on_proxmox() {
         println!("{} {}: {}", e.step, e.state, e.detail.as_deref().unwrap_or_default());
         sink.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(e);
     });
-    let result = server_selftest::test(&work, &target, &r).await;
+    let result = server_selftest::test(&crate::runtime::Context::default(), &work, &target, &r).await;
     let mut f = Vec::new();
     check(result.is_ok(), format!("the test passes ({:?})", result.err()), &mut f);
     // Each step's last state, in the order first said: the plan after the connection, all ok.
@@ -367,9 +368,8 @@ async fn the_vm_test_passes_on_proxmox() {
 /// (`lab::host_vars`), the runner's key the lab's VMs let in, the node passed in (as the launcher
 /// discovers it) and the jump through the node when only it reaches the lab; with the runner's
 /// home.
-async fn proxmox_place() -> (ServerPlace, PathBuf) {
+async fn proxmox_place(rt: &crate::runtime::Context) -> (ServerPlace, PathBuf) {
     // This machine's real tools (ssh-keyscan, the node's SSH), not a unit test's empty runner.
-    crate::runtime::providers::testing::read_this_machine();
     // The server's profile as a token setup with the node's key saves it, and its variables as a
     // launch makes them (`lab::host_vars`).
     let endpoint = var("CYBERCTF_TEST_PVE_ENDPOINT");
@@ -394,7 +394,7 @@ async fn proxmox_place() -> (ServerPlace, PathBuf) {
     let key = home.join("ssh").join("id_ed25519");
     if let Some((_, node)) = jump.as_deref().and_then(|j| j.split_once('@')) {
         // The runner checks the node's host key against the ones confirmed beside the key.
-        confirm_node_as_a_start_does(node, &crate::runtime::ssh::node_known_hosts(&key)).await;
+        confirm_node_as_a_start_does(rt, node, &crate::runtime::ssh::node_known_hosts(&key)).await;
     }
     let place = ServerPlace {
         label: "pve-lab".into(),

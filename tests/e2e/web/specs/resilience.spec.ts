@@ -42,7 +42,7 @@ for (const size of [
         ["Labs", "Labs", (p) => p.getByRole("textbox", { name: "Search labs and skills" })],
         ["Machine", "Machine", (p) => p.locator("main").getByRole("button", { name: "Add a provider" })],
         ["Servers", "Servers", (p) => p.getByRole("button", { name: "Add server" })],
-        ["Cloud", "Cloud", (p) => p.getByRole("button", { name: "Set up cloud provider" })],
+        ["Cloud", "Cloud", (p) => p.locator("main").getByRole("button", { name: "Other provider…" })],
       ];
       for (const [tab, heading, primary] of screens) {
         await app.nav(tab).click();

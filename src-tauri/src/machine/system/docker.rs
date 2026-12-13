@@ -14,23 +14,18 @@ use crate::runtime::docker::{context_error, engine_of};
 // below this layer; the machine page says them the same way.
 pub(crate) use crate::runtime::docker::{engine_context, no_answer};
 
-/// What isothrum-machine runs Docker with ([`crate::runtime::providers::machine_check`]).
-fn machine() -> isothrum_machine::Context {
-    crate::runtime::providers::machine_check()
-}
-
 /// Points the Docker CLI at another running engine (`docker context use`), as the player
 /// would in a terminal. Labs then run on it.
-pub async fn docker_use_engine(engine: String) -> Result<()> {
-    isothrum_machine::docker::use_engine(&machine(), engine_of(&engine)?).await.map_err(|e| context_error(&engine, e))
+pub async fn docker_use_engine(rt: &crate::runtime::Context, engine: String) -> Result<()> {
+    isothrum_machine::docker::use_engine(&rt.machine_check(), engine_of(&engine)?).await.map_err(|e| context_error(&engine, e))
 }
 
 /// Starts an installed engine that isn't running, the way the player would (open the app or run
 /// its CLI), points Docker at it and waits until it answers ([`isothrum_machine::docker::start_engine`]).
 /// Docker Desktop and OrbStack take a while on first start, hence the generous wait.
-pub async fn docker_start_engine(engine: String) -> Result<()> {
+pub async fn docker_start_engine(rt: &crate::runtime::Context, engine: String) -> Result<()> {
     let Some(id) = Engine::from_id(&engine) else { return Err(cant_start(&engine)) };
-    let cx = machine();
+    let cx = rt.machine_check();
     // isothrum-machine starts Docker Desktop on macOS and Windows only: on Linux it is its user's
     // systemd service, started here.
     if cx.host.os == HostOs::Linux && id == Engine::DockerDesktop {

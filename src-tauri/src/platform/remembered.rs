@@ -11,7 +11,7 @@ use std::future::Future;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::platform::exec::{ToolSet, tools_in_use};
+use crate::platform::exec::ToolSet;
 
 /// How long a kept answer stands: a tool changed outside the app shows up after this at most.
 pub const KEPT_FOR: Duration = Duration::from_secs(600);
@@ -30,13 +30,13 @@ fn kept() -> MutexGuard<'static, Kept> {
 /// # Errors
 ///
 /// `ask`'s, which isn't kept: the next call asks again.
-pub async fn remembered<E>(key: &str, ask: impl Future<Output = Result<String, E>>) -> Result<String, E> {
-    remembered_at(key, Instant::now(), ask).await
+pub async fn remembered<E>(tools: ToolSet, key: &str, ask: impl Future<Output = Result<String, E>>) -> Result<String, E> {
+    remembered_at(tools, key, Instant::now(), ask).await
 }
 
 /// [`remembered`] at time `now`.
-async fn remembered_at<E>(key: &str, now: Instant, ask: impl Future<Output = Result<String, E>>) -> Result<String, E> {
-    let key = (tools_in_use(), key.to_string());
+async fn remembered_at<E>(tools: ToolSet, key: &str, now: Instant, ask: impl Future<Output = Result<String, E>>) -> Result<String, E> {
+    let key = (tools, key.to_string());
     if let Some((at, answer)) = kept().get(&key)
         && now.saturating_duration_since(*at) < KEPT_FOR
     {
@@ -62,12 +62,13 @@ fn version_kept(program: &str) -> bool {
 /// keeps them (one that failed is asked again next time); every other call goes to `inner`.
 pub struct Remembering {
     inner: std::sync::Arc<dyn isothrum_runner::ProcessRunner>,
+    tools: ToolSet,
 }
 
 impl Remembering {
-    /// `inner`, its version answers kept.
-    pub fn new(inner: std::sync::Arc<dyn isothrum_runner::ProcessRunner>) -> Remembering {
-        Remembering { inner }
+    /// `inner`, the tools of `tools`, its version answers kept.
+    pub fn new(inner: std::sync::Arc<dyn isothrum_runner::ProcessRunner>, tools: ToolSet) -> Remembering {
+        Remembering { inner, tools }
     }
 }
 
@@ -100,7 +101,7 @@ impl isothrum_runner::ProcessRunner for Remembering {
                     .map_err(NotKept::Failed)?;
                 if exit.success() { Ok(stdout.join("\n")) } else { Err(NotKept::Exited(exit)) }
             };
-            match remembered(&spec.line(), ask).await {
+            match remembered(self.tools, &spec.line(), ask).await {
                 Ok(out) => {
                     for line in out.lines() {
                         on_line(isothrum_runner::Stream::Stdout, line);
@@ -121,14 +122,14 @@ pub fn forget_all() {
 
 /// Keeps `answer` for `key` now, as a machine check would: for a test of who forgets it.
 #[cfg(test)]
-pub fn keep(key: &str, answer: &str) {
-    kept().insert((tools_in_use(), key.to_string()), (Instant::now(), answer.to_string()));
+pub fn keep(tools: ToolSet, key: &str, answer: &str) {
+    kept().insert((tools, key.to_string()), (Instant::now(), answer.to_string()));
 }
 
 /// Whether an answer is kept for `key`.
 #[cfg(test)]
-pub fn is_kept(key: &str) -> bool {
-    kept().contains_key(&(tools_in_use(), key.to_string()))
+pub fn is_kept(tools: ToolSet, key: &str) -> bool {
+    kept().contains_key(&(tools, key.to_string()))
 }
 
 #[cfg(test)]
@@ -153,7 +154,7 @@ mod tests {
                 .build(),
         );
         let inner: Arc<dyn ProcessRunner> = Arc::<FakeProcesses>::clone(&fake);
-        let runner = Remembering::new(inner);
+        let runner = Remembering::new(inner, ToolSet::fresh());
         for _ in 0..2 {
             let gcloud = capture(&runner, &ProcessSpec::new("gcloud", ["--version"])).await.unwrap();
             assert_eq!((gcloud.success(), gcloud.stdout.as_slice()), (true, ["Google Cloud SDK 500.0.0", "bq 2.1"].map(String::from).as_slice()));
@@ -165,7 +166,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_answer_is_kept_a_while_a_failure_never() {
-        let key = format!("test-{}", rand::random::<u32>());
+        let (key, tools) = (format!("test-{}", rand::random::<u32>()), ToolSet::fresh());
         let start = Instant::now();
         let asked = std::cell::Cell::new(0);
         let ask = |answer: Result<&'static str, ()>| {
@@ -175,14 +176,14 @@ mod tests {
                 answer.map(str::to_string)
             }
         };
-        assert_eq!(remembered_at(&key, start, ask(Err(()))).await, Err(()));
-        assert_eq!(remembered_at(&key, start, ask(Ok("Vagrant 2.4.9"))).await.unwrap(), "Vagrant 2.4.9");
+        assert_eq!(remembered_at(tools, &key, start, ask(Err(()))).await, Err(()));
+        assert_eq!(remembered_at(tools, &key, start, ask(Ok("Vagrant 2.4.9"))).await.unwrap(), "Vagrant 2.4.9");
         assert_eq!(asked.get(), 2, "a failure isn't kept: asked again");
         let later = start + KEPT_FOR.saturating_sub(Duration::from_secs(1));
-        assert_eq!(remembered_at(&key, later, ask(Err(()))).await.unwrap(), "Vagrant 2.4.9");
+        assert_eq!(remembered_at(tools, &key, later, ask(Err(()))).await.unwrap(), "Vagrant 2.4.9");
         assert_eq!(asked.get(), 2, "the kept answer stood: not asked");
-        assert_eq!(remembered_at(&key, start + KEPT_FOR, ask(Ok("Vagrant 2.5.0"))).await.unwrap(), "Vagrant 2.5.0", "asked again once old");
+        assert_eq!(remembered_at(tools, &key, start + KEPT_FOR, ask(Ok("Vagrant 2.5.0"))).await.unwrap(), "Vagrant 2.5.0", "asked again once old");
         forget_all();
-        assert_eq!(remembered_at(&key, start + KEPT_FOR, ask(Ok("Vagrant 2.5.1"))).await.unwrap(), "Vagrant 2.5.1", "forgotten after an install");
+        assert_eq!(remembered_at(tools, &key, start + KEPT_FOR, ask(Ok("Vagrant 2.5.1"))).await.unwrap(), "Vagrant 2.5.1", "forgotten after an install");
     }
 }

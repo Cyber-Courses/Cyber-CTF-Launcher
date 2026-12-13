@@ -65,18 +65,18 @@ pub fn would(action: &Action) -> Option<String> {
 
 /// Runs `action` by the function the window's command for it calls, its output into `on_line`.
 /// A restart or a new login is never run: it ends the pass, the caller's to say.
-pub async fn run_step(dirs: &AppDirs, action: &Action, mut on_line: impl FnMut(String)) -> Outcome {
+pub async fn run_step(rt: &crate::runtime::Context, dirs: &AppDirs, action: &Action, mut on_line: impl FnMut(String)) -> Outcome {
     if let Some(left) = left_alone(action) {
         return left;
     }
     let done = match action {
         Action::Install { dependency, .. } => {
-            install::install_dependency(dirs.clone(), *dependency, as_lines(&mut on_line)).await.map(|()| format!("{} installed", name(*dependency)))
+            install::install_dependency(rt, dirs.clone(), *dependency, as_lines(&mut on_line)).await.map(|()| format!("{} installed", name(*dependency)))
         }
-        Action::Plugin { plugin } => install::install_vagrant_plugin(plugin.clone(), &mut on_line).await.map(|()| format!("{plugin} installed")),
-        Action::StartEngine { engine } => docker::docker_start_engine(engine.id().to_owned()).await.map(|()| format!("{} started", engine.id())),
-        Action::UseEngine { engine } => docker::docker_use_engine(engine.id().to_owned()).await.map(|()| format!("Docker uses {}", engine.id())),
-        Action::ShareVirtualization { .. } => install::share_virtualization(as_lines(&mut on_line)).await.map(|shared| match shared {
+        Action::Plugin { plugin } => install::install_vagrant_plugin(rt, plugin.clone(), &mut on_line).await.map(|()| format!("{plugin} installed")),
+        Action::StartEngine { engine } => docker::docker_start_engine(rt, engine.id().to_owned()).await.map(|()| format!("{} started", engine.id())),
+        Action::UseEngine { engine } => docker::docker_use_engine(rt, engine.id().to_owned()).await.map(|()| format!("Docker uses {}", engine.id())),
+        Action::ShareVirtualization { .. } => install::share_virtualization(rt, as_lines(&mut on_line)).await.map(|shared| match shared {
             Shared::Now => "KVM shares the CPU's virtualization with VirtualBox".to_owned(),
             Shared::AfterRestart => "KVM shares the CPU's virtualization with VirtualBox from the next restart".to_owned(),
         }),
@@ -90,18 +90,24 @@ pub async fn run_step(dirs: &AppDirs, action: &Action, mut on_line: impl FnMut(S
 /// Walks the setup `wanted` from the machine `report` describes: each step run by [`run_step`]
 /// and told to `on`, the machine checked again after it, until none is left, or (`on_failure`)
 /// one fails.
-pub async fn walk(dirs: &AppDirs, wanted: &Wanted, report: SystemReport, on_failure: OnFailure, on: impl FnMut(Event)) -> Walked {
-    let first = (super::machine(&report), report.setup);
+pub async fn walk(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    wanted: &Wanted,
+    report: SystemReport,
+    on_failure: OnFailure,
+    on: impl FnMut(Event),
+) -> Walked {
+    let first = (super::machine(rt, &report), report.setup);
     isothrum_machine::setup::walk(
         wanted,
         first,
         on_failure,
         Steps {
-            run: async |step: &isothrum_machine::setup::Step, line: &mut dyn FnMut(String)| run_step(dirs, &step.action, line).await,
+            run: async |step: &isothrum_machine::setup::Step, line: &mut dyn FnMut(String)| run_step(rt, dirs, &step.action, line).await,
             failed: |outcome: &Outcome| matches!(outcome, Outcome::Failed(_)),
             check: async || {
-                let report = system::system_check(dirs.clone()).await;
-                (super::machine(&report), report.setup)
+                let report = system::system_check(rt, dirs.clone()).await;
+                (super::machine(rt, &report), report.setup)
             },
         },
         on,
@@ -154,10 +160,10 @@ mod tests {
 
     #[tokio::test]
     async fn each_step_runs_by_the_windows_command_and_a_restart_is_left_to_say() {
-        let t = crate::testing::test_app::TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let dirs = t.dirs();
         // Every tool refuses: each step the setup runs fails, saying why.
-        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
         let mut lines = Vec::new();
         for action in [
             Action::Install { dependency: Dependency::Vagrant, interactions: Vec::new() },
@@ -165,27 +171,27 @@ mod tests {
             Action::StartEngine { engine: Engine::Colima },
             Action::UseEngine { engine: Engine::Colima },
         ] {
-            let outcome = run_step(&dirs, &action, |l| lines.push(l)).await;
+            let outcome = run_step(tools.context(), &dirs, &action, |l| lines.push(l)).await;
             assert!(matches!(outcome, Outcome::Failed(_)), "{action:?}: {outcome:?}");
         }
         // KVM's sharing is Linux's own (where nothing uses KVM in a test, it is done at once).
-        let shared = run_step(&dirs, &Action::ShareVirtualization { interactions: Vec::new() }, |l| lines.push(l)).await;
+        let shared = run_step(tools.context(), &dirs, &Action::ShareVirtualization { interactions: Vec::new() }, |l| lines.push(l)).await;
         assert_eq!(matches!(shared, Outcome::Done(_)), cfg!(target_os = "linux"), "{shared:?}");
-        assert_eq!(run_step(&dirs, &Action::Relogin, |_| {}).await, Outcome::Skipped("needs to sign out and back in".into()));
-        assert!(matches!(run_step(&dirs, &manual(ManualReason::Vendor, None), |_| {}).await, Outcome::Skipped(_)));
+        assert_eq!(run_step(tools.context(), &dirs, &Action::Relogin, |_| {}).await, Outcome::Skipped("needs to sign out and back in".into()));
+        assert!(matches!(run_step(tools.context(), &dirs, &manual(ManualReason::Vendor, None), |_| {}).await, Outcome::Skipped(_)));
     }
 
     #[tokio::test]
     async fn a_walk_stops_at_the_first_failed_step_when_asked() {
-        let t = crate::testing::test_app::TestApp::new();
-        let _tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
-        let report = system::system_check(t.dirs()).await;
+        let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
+        let report = system::system_check(tools.context(), t.dirs()).await;
         let mut events = Vec::new();
         // Ready for containers on a machine without them: its first step (WSL on Windows, Docker
         // elsewhere) is run, or left to the player where the guided setup doesn't install (an
         // unknown Linux), and ended.
         let wanted = Wanted { paths: vec![isothrum_machine::setup::SetupPath::Docker], ..Wanted::default() };
-        let walked = walk(&t.dirs(), &wanted, report, OnFailure::Stop, |e| events.push(e)).await;
+        let walked = walk((tools.context(), &t.dirs()), &wanted, report, OnFailure::Stop, |e| events.push(e)).await;
         assert!(format!("{events:?}").contains("Ended { item: "), "{walked:?}: {events:?}");
     }
 }

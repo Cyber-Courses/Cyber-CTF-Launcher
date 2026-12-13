@@ -7,6 +7,11 @@ export const SETTINGS_DEFAULTS: Settings = {
   "attackAuto": true,
   "attackDesktop": false,
   "attackShell": "app",
+  "attackSize": {
+    "cpus": null,
+    "memoryMb": null,
+    "diskGb": null
+  },
   "vmProvider": null,
   "vmProviderAsk": false,
   "dockerEngine": null,

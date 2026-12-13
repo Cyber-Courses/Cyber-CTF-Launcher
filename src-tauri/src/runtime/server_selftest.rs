@@ -20,7 +20,7 @@ use isothrum_machine::selftest::server::{self as machine, Esxi, Failure, Found, 
 use isothrum_runner::{ErrorReport, SecretValue};
 
 use super::isothrum::ServerPlace;
-use super::lab::esxi::{DATASTORE, HOSTNAME, HOSTPORT, PASSWORD, USERNAME, VIRTUAL_NETWORK};
+use super::lab::esxi::{DATASTORE, HOSTNAME, HOSTPORT, PASSWORD, TLS_FINGERPRINT, USERNAME, VIRTUAL_NETWORK};
 use super::launch::server_place;
 use super::providers::{self, Provider};
 use super::selftest_report::{Event, Reporter, StepState};
@@ -64,14 +64,20 @@ fn vm_name(id: &str) -> String {
 /// `server_selftest` command wraps the webview's channel in one). `ovftool` checks this computer's
 /// OVF Tool (its version, or why it can't be used), called only for an ESXi host: the machine
 /// layer's check, which the runtime doesn't name.
-pub(crate) async fn run<F>(dirs: &AppDirs, id: &str, ovftool: impl FnOnce() -> F, sink: impl Fn(Event) + Send + Sync + 'static) -> Result<()>
+pub(crate) async fn run<F>(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    id: &str,
+    ovftool: impl FnOnce() -> F,
+    sink: impl Fn(Event) + Send + Sync + 'static,
+) -> Result<()>
 where
     F: Future<Output = std::result::Result<String, String>>,
 {
     let _alone = ONE_AT_A_TIME.lock().await;
     let r = Reporter::new(sink);
     r.send(CONNECT.0, CONNECT.1, StepState::Running, None);
-    let target = match target(dirs, id, ovftool).await {
+    let target = match target(rt, dirs, id, ovftool).await {
         Ok(target) => target,
         Err(e) => {
             r.send(CONNECT.0, CONNECT.1, StepState::Fail, Some(e.to_string()));
@@ -90,7 +96,7 @@ where
             }));
         }
     };
-    test(&work_dir(dirs, id)?, &target, &r).await
+    test(rt, &work_dir(dirs, id)?, &target, &r).await
 }
 
 /// What the test runs on, and how its steps are said.
@@ -121,18 +127,23 @@ enum Kind {
 /// Host `id` as the test runs on it, its secret resolved: on Proxmox, with the node and the jump
 /// a launch would use; on ESXi, once this computer's plugin and OVF Tool (`ovftool`) are found.
 /// The host's connection, for a host the test doesn't run on.
-async fn target<F>(dirs: &AppDirs, id: &str, ovftool: impl FnOnce() -> F) -> Result<std::result::Result<Target, server::Connection>>
+async fn target<F>(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    id: &str,
+    ovftool: impl FnOnce() -> F,
+) -> Result<std::result::Result<Target, server::Connection>>
 where
     F: Future<Output = std::result::Result<String, String>>,
 {
     let c = server::connection(dirs, id)?;
     match c.provider {
         Provider::Proxmox => {
-            let place = Box::pin(server_place(dirs, id, &c)).await?;
+            let place = Box::pin(server_place(rt, dirs, id, &c)).await?;
             proxmox_target(&c.name, &place, &vm_name(id)).map(Ok)
         }
         Provider::VmwareEsxi => {
-            let ovftool = tools_ready(tools_here(ovftool()).await)?;
+            let ovftool = tools_ready(tools_here(rt, ovftool()).await)?;
             esxi_target(&c.env, &ovftool, &vm_name(id)).map(Ok)
         }
         _ => Ok(Err(c)),
@@ -182,6 +193,9 @@ fn esxi_target(env: &[(String, String)], ovftool: &str, vm: &str) -> Result<Targ
     let mut e = Esxi::new(host, setting(USERNAME).unwrap_or_else(|| "root".into()), SecretValue::new(setting(PASSWORD).unwrap_or_default()));
     e.port = setting(HOSTPORT).and_then(|p| p.parse().ok()).unwrap_or(22);
     e.datastore = setting(DATASTORE);
+    // With no datastore named, Isothrum asks the host's API for its roomiest: its certificate
+    // confirmed in Servers is how that API is trusted.
+    e.tls_fingerprint = setting(TLS_FINGERPRINT);
     e.network = setting(VIRTUAL_NETWORK).and_then(|n| n.split(',').next().map(|n| n.trim().to_owned())).filter(|n| !n.is_empty());
     let network = e.network.clone().unwrap_or_else(|| DEFAULT_NETWORK.into());
     let kind = Kind::Esxi { network: network.clone(), datastore: e.datastore.clone() };
@@ -205,10 +219,10 @@ struct Tools {
 
 /// [`Tools`] on this computer: the ESXi provider's status as the machine report finds it, and
 /// `ovftool` (the machine layer's check, handed in).
-async fn tools_here(ovftool: impl Future<Output = std::result::Result<String, String>>) -> Tools {
+async fn tools_here(rt: &crate::runtime::Context, ovftool: impl Future<Output = std::result::Result<String, String>>) -> Tools {
     // A tool installed since the app started is found without a restart.
-    crate::platform::env_path::refresh(&providers::machine()).await;
-    let (status, ovftool) = tokio::join!(providers::status(Provider::VmwareEsxi), ovftool);
+    crate::platform::env_path::refresh(&rt.machine()).await;
+    let (status, ovftool) = tokio::join!(providers::status(rt, Provider::VmwareEsxi), ovftool);
     let plugin = match status {
         Some(s) if s.available => Ok(()),
         Some(s) => Err(s.reason.map_or_else(|| "Vagrant plugin `vagrant-vmware-esxi` isn't ready".into(), |r| providers::said(&r))),
@@ -231,9 +245,9 @@ fn tools_ready(tools: Tools) -> Result<String> {
 }
 
 /// The test on `target`, its folder `work`, each step said through `r`.
-pub(crate) async fn test(work: &Path, target: &Target, r: &Reporter) -> Result<()> {
+pub(crate) async fn test(rt: &crate::runtime::Context, work: &Path, target: &Target, r: &Reporter) -> Result<()> {
     // A tool installed since the app started (Terraform, Vagrant) is found without a restart.
-    let cx = providers::machine_selftest();
+    let cx = rt.machine();
     crate::platform::env_path::refresh(&cx).await;
     let vm = TestVm::new(&target.words.vm, HOSTNAME_INSIDE);
     let ran = Box::pin(machine::run(&cx, work, &target.server, &vm, &|p| say(r, &target.words, work, p))).await;

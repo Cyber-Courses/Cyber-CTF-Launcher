@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useSetting } from "@/lib/use-setting";
 import { Terminal } from "lucide-react";
 import { ATTACK_PRESETS, DEFAULT_ATTACK_IMAGE, getAttackImage, getAutoAttackBox, setAttackImage, setAutoAttackBox } from "@/lib/settings";
 import { type SystemReport } from "@/lib/tauri";
@@ -24,7 +24,7 @@ function presetNote(t: T, p: Preset, size: number | null | undefined): string {
 /** Pick the attack box image (same setting as Settings > Attack box) and whether it starts with each lab. */
 export function AttackStep({ report }: { report: SystemReport }) {
   const t = useT();
-  const [image, setImage] = useState(() => getAttackImage());
+  const image = useSetting(getAttackImage);
   const sizes = useImageSizes(ATTACK_PRESETS.map((p) => p.image));
   const custom = !ATTACK_PRESETS.some((p) => p.image === image);
   return (
@@ -36,7 +36,6 @@ export function AttackStep({ report }: { report: SystemReport }) {
             selected={image === p.image}
             onSelect={() => {
               setAttackImage(p.image);
-              setImage(p.image);
             }}
             mark={
               <TypeIcon>
@@ -72,7 +71,7 @@ export function AttackStep({ report }: { report: SystemReport }) {
 /** Whether the attack box starts with each lab. */
 function AutoStartSwitch() {
   const t = useT();
-  const [auto, setAuto] = useState(() => getAutoAttackBox());
+  const auto = useSetting(getAutoAttackBox);
   return (
     <div className="flex h-full items-center justify-between gap-3 rounded-control bg-glass px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--border)]">
       <label htmlFor="attack-auto-start" className="min-w-0 cursor-pointer">
@@ -84,7 +83,6 @@ function AutoStartSwitch() {
         checked={auto}
         onCheckedChange={(on) => {
           setAutoAttackBox(on);
-          setAuto(on);
         }}
       />
     </div>

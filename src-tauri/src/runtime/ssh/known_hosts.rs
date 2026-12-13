@@ -16,15 +16,15 @@ use crate::error::{Error, Result};
 
 /// The keys `host` offers on `port`, for the learner to confirm, and whether they are the ones
 /// confirmed in `file` already.
-pub async fn offered(host: &str, port: u16, file: &Path) -> Result<Offered> {
-    machine::offered(&super::machine(), host, port, file).await.map_err(|e| said(host, &e))
+pub async fn offered(rt: &crate::runtime::Context, host: &str, port: u16, file: &Path) -> Result<Offered> {
+    machine::offered(&rt.machine(), host, port, file).await.map_err(|e| said(host, &e))
 }
 
 /// Confirms the keys `host` offers on `port`, which the learner was shown as `fingerprints`: read
 /// again, they must be exactly those (a node that changed its keys meanwhile is refused), then
 /// they replace any keys `files` had for it.
-pub async fn confirm(host: &str, port: u16, fingerprints: &[String], files: &[PathBuf]) -> Result<()> {
-    machine::confirm(&super::machine(), host, port, fingerprints, files).await.map_err(|e| said(host, &e))
+pub async fn confirm(rt: &crate::runtime::Context, host: &str, port: u16, fingerprints: &[String], files: &[PathBuf]) -> Result<()> {
+    machine::confirm(&rt.machine(), host, port, fingerprints, files).await.map_err(|e| said(host, &e))
 }
 
 /// A failed read or confirmation, as the learner reads it.

@@ -88,7 +88,7 @@ try {
 
   // Shared folder: on, a folder picked through the picker, read back from the core.
   await b.switchToWindow("settings");
-  await section(b, "Labs");
+  await section(b, "Attack box");
   shared = await invokeCmd(b, "shared_folder_get");
   folder = mkdtempSync(join(tmpdir(), "cyberctf-shared-"));
   await answerPickers(b, folder);

@@ -415,12 +415,12 @@ describe("ServerScreen", () => {
     // The empty state carries the one Add server: the header has none of its own then.
     const empty = screen.getByRole("region", { name: "No server connected" });
     expect(within(empty).getByRole("heading", { level: 3 }).textContent).toBe("No server connected");
-    // The servers it takes, as avatars before Add server: Proxmox's logo, ESXi's initials "ES" (there is
-    // no VMware mark), named for screen readers and in tooltips, never as text.
+    // The servers it takes, as avatars before Add server: Proxmox's logo, ESXi's initials "ES" and
+    // XCP-ng's "XN" (no VMware or Vates mark), named for screen readers and in tooltips, never as text.
     const avatars = within(empty).getAllByRole("img");
     expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(SERVER_PROVIDERS.map((id) => PROVIDER_NAMES[id]));
-    expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(["Proxmox", "VMware ESXi"]);
-    expect(avatars.map((a) => a.textContent)).toEqual(["", "ES"]);
+    expect(avatars.map((a) => a.getAttribute("aria-label"))).toEqual(["Proxmox", "VMware ESXi", "XCP-ng"]);
+    expect(avatars.map((a) => a.textContent)).toEqual(["", "ES", "XN"]);
     expect(must(avatars[0].querySelector("img"), "Proxmox's logo").getAttribute("src")).toBe("/brands/proxmox-icon.svg");
     expect(screen.getAllByRole("button", { name: /add server/i })).toHaveLength(1);
     await user.click(within(empty).getByRole("button", { name: /add server/i }));
@@ -481,6 +481,29 @@ describe("HostRow", () => {
 });
 
 describe("ServerSelfTest", () => {
+  it("keeps a run's result when its view is gone before it ends", async () => {
+    // Regression (#129): the view saved the result, so leaving the test (another host's opened,
+    // the tab left) lost it and the whole test had to be run again.
+    let finish: () => void = () => {};
+    installTauri({
+      server_selftest: () =>
+        new Promise<null>((r) => {
+          finish = () => {
+            r(null);
+          };
+        }),
+    });
+    const { unmount } = render(<ServerSelfTest id="left" provider="vmware_esxi" onDone={vi.fn()} />);
+    await flush();
+    unmount();
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    await flush();
+    expect(loadVmTests().left?.result).toBe("fail");
+  });
+
   it("plans the ESXi steps it runs and reports a failed step, the cleanup still run", async () => {
     installTauri({
       server_selftest: (a) => {

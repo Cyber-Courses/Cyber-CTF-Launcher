@@ -13,6 +13,7 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
   utm: "UTM",
   vmware_esxi: "VMware ESXi",
   proxmox: "Proxmox",
+  xcp_ng: "XCP-ng",
   aws: "AWS",
   azure: "Azure",
   gcp: "Google Cloud",
@@ -36,7 +37,7 @@ export const LOCAL_PROVIDERS: readonly Provider[] = ["virtualbox", "vmware_deskt
 export const EMULATORS: readonly Provider[] = ["qemu"];
 
 /** The player's own servers, as opposed to cloud accounts, in the launcher's order (Rust's `Provider::SERVERS`). */
-export const SERVER_PROVIDERS = ["proxmox", "vmware_esxi"] as const satisfies readonly Provider[];
+export const SERVER_PROVIDERS = ["proxmox", "vmware_esxi", "xcp_ng"] as const satisfies readonly Provider[];
 
 /** The cloud accounts labs run in, in the launcher's order (Rust's `Provider::CLOUDS`). */
 export const CLOUD_PROVIDERS = ["aws", "azure", "gcp", "digitalocean", "linode", "oci"] as const satisfies readonly Provider[];

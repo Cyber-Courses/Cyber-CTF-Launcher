@@ -7,13 +7,15 @@ import { test, expect, openApp } from "../fixtures";
 test.describe("lab page", () => {
   test("a lab's needs are said before it starts: a range over its forms, or one value", async ({ page, app, labs }) => {
     await openApp(page, "&deploying=none");
+    // Three columns under "Needs", each a figure over its name.
+    const needs = app.main.getByText("Needs", { exact: true }).locator("xpath=../..");
     // GOAD Light: its lightest form to its heaviest. The figures are the contract, as formatted.
     await labs.openLab("GOAD Light");
-    const needs = app.main.getByText("Needs", { exact: true }).locator("xpath=..");
-    await expect(needs).toContainText("4–6 vCPU · 2.7–13 GB RAM · 25–120 GB disk");
+    await expect(needs.getByRole("term")).toHaveText(["vCPU", "RAM", "Disk"]);
+    await expect(needs.getByRole("definition")).toHaveText(["4–6", "2.7–13 GB", "25–120 GB"]);
     // Blind orders: one form, one value each.
     await labs.openLab("Blind orders");
-    await expect(app.main.getByText("Needs", { exact: true }).locator("xpath=..")).toContainText("2 vCPU · 1.1 GB RAM · 20 GB disk");
+    await expect(needs.getByRole("definition")).toHaveText(["2", "1.1 GB", "20 GB"]);
   });
 
   test("the observers a running lab puts beside itself are listed at their address", async ({ page, app, labs }) => {

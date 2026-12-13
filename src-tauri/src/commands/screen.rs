@@ -22,27 +22,44 @@ pub async fn screen_window(app: AppHandle, id: String, runtime: Runtime, machine
 /// runner's futures are large.
 #[tauri::command]
 pub async fn screen_connect(window: WebviewWindow) -> Result<screen::Connection> {
+    let rt = super::runtime_of(&window);
     Box::pin(async move {
         let label = window.label().to_owned();
-        let which = screen::which(&label)?;
+        let screens = crate::app::window::screens(&window);
+        let which = screens.which(&label)?;
         let dirs = AppDirs::from(window.app_handle());
         let dir = paths::lab_dir(&dirs, &which.id)?;
         if let Some(desktop) = box_desktop(&dirs, &dir, &which).await? {
-            return screen::connect(&label, Reached::through(desktop), None);
+            return screens.connect(&label, Reached::through(desktop), None);
         }
         let located = host::locate(&dirs, &dir, &which.id, which.runtime).await?.ok_or_else(|| Error::Invalid("this lab doesn't run anywhere".into()))?;
         let trust = match (located.run.site(), &located.conn) {
-            (crate::runtime::isothrum::Site::Server(_), Some(conn)) => crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust(),
+            (crate::runtime::isothrum::Site::Server(_) | crate::runtime::isothrum::Site::Esxi(_), Some(conn)) => {
+                crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust()
+            }
             _ => crate::runtime::server::tls_pin::Trust::System,
         };
-        let (mut reached, tunnel) = Reached::of(located.graphical_console(&dirs, &which.machine).await?, trust)?;
+        let esxi = matches!(located.run.site(), crate::runtime::isothrum::Site::Esxi(_));
+        let console = located.graphical_console(&rt, &dirs, &which.machine).await.map_err(|e| unconfirmed_esxi(e, esxi))?;
+        let (mut reached, tunnel) = Reached::of(console, trust)?;
         if let Some(tunnel) = tunnel {
             reached.hold(watch_tunnel(window.app_handle().clone(), label.clone(), tunnel));
         }
         let client = (reached.protocol == Protocol::Rdp).then(client).flatten();
-        screen::connect(&label, reached, client.as_ref())
+        screens.connect(&label, reached, client.as_ref())
     })
     .await
+}
+
+/// `e`, said in the launcher's terms when it is an ESXi host's certificate the runner wouldn't
+/// trust: the learner confirms it in Servers, never through a run variable.
+fn unconfirmed_esxi(e: Error, esxi: bool) -> Error {
+    if esxi && e.to_string().contains("ESXI_TLS_FINGERPRINT") {
+        return Error::Invalid(
+            "this ESXi host's certificate isn't confirmed: edit the server in Servers, turn on \"Self-signed certificate\", and confirm its fingerprint".into(),
+        );
+    }
+    e
 }
 
 /// The command that carries the screen of window `which`'s machine when it is the lab's attack
@@ -72,16 +89,17 @@ pub async fn screen_open_native(
     machine: String,
     confirmed: Option<bool>,
 ) -> Result<Option<screen::BrowserWarns>> {
+    let rt = super::runtime_of(&app);
     Box::pin(async move {
         let dirs = AppDirs::from(&app);
         let dir = paths::lab_dir(&dirs, &id)?;
         let located = host::locate(&dirs, &dir, &id, runtime).await?.ok_or_else(|| Error::Invalid("this lab doesn't run anywhere".into()))?;
-        let console = located.native_console(&dirs, &machine).await?;
+        let console = located.native_console(&rt, &dirs, &machine).await?;
         let home = crate::platform::home_dir();
         let launch = native::pick(&console.ways, isothrum_runner::this_host(), home.as_deref(), std::path::Path::exists, native::on_path)
             .ok_or_else(|| Error::Invalid(format!("{} isn't installed on this computer", console.app)))?;
         match launch {
-            native::Launch::Program { program, args } => native::run(&program, &args).await.map(|()| None),
+            native::Launch::Program { program, args } => native::run(&rt, &program, &args).await.map(|()| None),
             native::Launch::Url(url) => {
                 let pinned = match &located.conn {
                     Some(conn) => crate::runtime::server::store::load_host(&dirs, &conn.id)?.tls_trust(),
@@ -136,13 +154,13 @@ impl Drop for EndsOnDrop {
 pub fn screen_open_rdp(window: WebviewWindow, clipboard: bool) -> Result<()> {
     let client = client().ok_or_else(|| Error::Invalid(missing_client(isothrum_runner::this_host()).into()))?;
     let dirs = AppDirs::from(window.app_handle());
-    screen::open_rdp(window.label(), &client, &dirs.data()?.join("screen"), clipboard)
+    crate::app::window::screens(&window).open_rdp(window.label(), &client, &dirs.data()?.join("screen"), clipboard)
 }
 
 /// This window's Remote Desktop password, for the learner to paste in the client.
 #[tauri::command]
 pub fn screen_password(window: WebviewWindow) -> Result<String> {
-    screen::password(window.label())
+    crate::app::window::screens(&window).password(window.label())
 }
 
 /// How the player signs in to this window's machine where its screen asks (the screen locker,
@@ -150,7 +168,7 @@ pub fn screen_password(window: WebviewWindow) -> Result<String> {
 /// password the launcher keeps for it. None for any other machine.
 #[tauri::command]
 pub fn screen_sign_in(window: WebviewWindow) -> Result<Option<crate::runtime::attack_box::SignIn>> {
-    let which = screen::which(window.label())?;
+    let which = crate::app::window::screens(&window).which(window.label())?;
     let dir = paths::lab_dir(&AppDirs::from(window.app_handle()), &which.id)?;
     crate::runtime::attack_box::sign_in(&dir, Some(&which.machine))
 }
@@ -196,23 +214,22 @@ mod tests {
 
     #[tokio::test]
     async fn a_window_with_no_session_reaches_no_screen() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         let w = window::builder(t.handle(), "screen-unopened:web", "").unwrap().build().unwrap();
         assert_eq!(screen_connect(w.clone()).await.unwrap_err().to_string(), "this screen window has no session");
         assert!(screen_password(w.clone()).is_err());
         // No Remote Desktop to open: nothing runs (a client this machine lacks says what to install).
-        let tools = crate::runtime::providers::testing::no_tools();
         assert!(screen_open_rdp(w, false).is_err());
         assert_eq!(tools.lines(), Vec::<String>::new());
     }
 
     #[tokio::test]
     async fn the_attack_box_screen_alone_gets_its_sign_in() {
-        use crate::runtime::attack_box::{self, Cpu, Inside, Kind, NAME, PLAYER};
+        use crate::runtime::attack_box::{self, Kind, NAME, PLAYER};
         let t = TestApp::new();
         let spec = "version: 1\nname: t\nnetworks: { lan: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { os: debian@12, networks: { lan: 10 } }\n";
         let dir = t.lab("signin", &[("isoloom.yml", spec)]);
-        attack_box::add(&dir, Kind::Vm { desktop: true }, Cpu::Lab, None, Inside { scripts: &attack_box::test_scripts(), shared: None }).unwrap();
+        attack_box::add_for_test(&dir, Kind::Vm { desktop: true }, None);
         let app = t.handle();
         let sign_in = |machine: &str| {
             let label = format!("screen-signin:{machine}");
@@ -220,7 +237,7 @@ mod tests {
             async move {
                 window::open_screen(app, which, "Sign in").await.unwrap();
                 let got = screen_sign_in(app.get_webview_window(&label).unwrap());
-                crate::screen::close(&label);
+                crate::app::window::screens(app).close(&label);
                 got
             }
         };
@@ -233,8 +250,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_lab_that_is_not_installed_opens_in_no_app() {
-        let t = TestApp::new();
-        let tools = crate::runtime::providers::testing::no_tools();
+        let (t, tools) = TestApp::running_nothing();
         let err = screen_open_native(t.handle().clone(), "gone".into(), Runtime::Vm, "web".into(), None).await.unwrap_err();
         assert_eq!(err.to_string(), "lab `gone` is not installed");
         assert!(tools.lines().is_empty(), "nothing ran: {:?}", tools.lines());
@@ -242,12 +258,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_screen_for_a_lab_that_is_not_installed_reaches_nothing() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         screen_window(t.handle().clone(), "gone".into(), Runtime::Vm, "web".into(), "Gone".into()).await.unwrap();
         let w = t.handle().get_webview_window("screen-gone:web").unwrap();
-        let tools = crate::runtime::providers::testing::no_tools();
         assert!(screen_connect(w).await.is_err());
         assert!(tools.lines().is_empty(), "nothing ran");
-        crate::screen::close("screen-gone:web");
+        crate::app::window::screens(t.handle()).close("screen-gone:web");
     }
 }

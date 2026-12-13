@@ -4,4 +4,4 @@
  * Where a lab's machines can run: a hypervisor here or a server (each a Vagrant provider, its id
  * the value given to `vagrant up --provider`), Proxmox (the runner's Terraform), or a cloud.
  */
-export type Provider = "virtualbox" | "vmware_desktop" | "hyperv" | "parallels" | "libvirt" | "qemu" | "utm" | "vmware_esxi" | "proxmox" | "aws" | "azure" | "gcp" | "digitalocean" | "linode" | "oci";
+export type Provider = "virtualbox" | "vmware_desktop" | "hyperv" | "parallels" | "libvirt" | "qemu" | "utm" | "vmware_esxi" | "proxmox" | "xcp_ng" | "aws" | "azure" | "gcp" | "digitalocean" | "linode" | "oci";

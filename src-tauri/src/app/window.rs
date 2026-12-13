@@ -36,6 +36,17 @@ pub fn focus_existing(app: &AppHandle, label: &str) -> bool {
     true
 }
 
+/// The window `label` brought to the front ([`focus_existing`]) when it is open (None), else
+/// built by `build` (its answer). Every window the app opens once goes through here, so each one
+/// comes back the same way: shown, unminimized and focused, a window hidden by "finish in the
+/// background" too.
+pub fn open_or_focus<T, E>(app: &AppHandle, label: &str, build: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<Option<T>, E> {
+    if focus_existing(app, label) {
+        return Ok(None);
+    }
+    build().map(Some)
+}
+
 /// Whether the system draws the app's windows' frame (title bar and borders): only on macOS,
 /// where the page's own title bar sits under the traffic lights. On Linux the window manager drew
 /// it from its own theme, whatever the window asked (xfwm4: a white frame around the dark app),
@@ -88,13 +99,19 @@ pub fn builder<'a>(app: &'a AppHandle, label: &str, url: impl Into<String>) -> t
     from_config(app, &window_config(label, url.into(), opening_theme(app)))
 }
 
-/// The window `config` describes, its page responses through [`crate::screen::page_csp`]: every
+/// The app's screen sessions ([`crate::screen::Screens`]), from its state.
+pub(crate) fn screens<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> crate::screen::Screens {
+    app.state::<crate::screen::Screens>().inner().clone()
+}
+
+/// The window `config` describes, its page responses through [`crate::screen::Screens::page_csp`]: every
 /// window's, the main one's first, since on Linux the first window's handler serves them all.
 pub fn from_config<'a>(app: &'a AppHandle, config: &WindowConfig) -> tauri::Result<WebviewWindowBuilder<'a, crate::AppRuntime, AppHandle>> {
-    Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(|request, response| {
+    let screens = crate::app::window::screens(app);
+    Ok(WebviewWindowBuilder::from_config(app, config)?.on_web_resource_request(move |request, response| {
         let uri = request.uri();
         let csp = response.headers().get("Content-Security-Policy").and_then(|v| v.to_str().ok());
-        if let Some(value) = csp.and_then(|c| crate::screen::page_csp(uri.path(), uri.query(), c)).and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
+        if let Some(value) = csp.and_then(|c| screens.page_csp(uri.path(), uri.query(), c)).and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
             response.headers_mut().insert("Content-Security-Policy", value);
         }
     }))
@@ -135,14 +152,13 @@ pub fn open_over_main<'a>(app: &'a AppHandle, builder: tauri::Result<WebviewWind
 /// Opens Settings in its own window (label `settings`), focusing it if already open. The window
 /// loads the main entry with `?window=settings` so the frontend renders only the settings screen.
 pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
-    if focus_existing(app, "settings") {
-        return Ok(());
-    }
     // The root page in Settings mode. Not `index.html?...`: in `tauri dev` that resolves against
     // the Next dev server, which has no `/index.html` route (a 404 page), while the root serves
     // in both dev and the static export.
-    let settings = builder(app, "settings", "?window=settings")?.title("Settings").inner_size(760.0, 640.0).min_inner_size(560.0, 480.0).resizable(true);
-    child_of_main(app, settings)?.build()?;
+    open_or_focus(app, "settings", || {
+        let settings = builder(app, "settings", "?window=settings")?.title("Settings").inner_size(760.0, 640.0).min_inner_size(560.0, 480.0).resizable(true);
+        child_of_main(app, settings)?.build()
+    })?;
     Ok(())
 }
 
@@ -151,18 +167,16 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
 pub fn open_shell(app: &AppHandle, id: &str, runtime: Runtime, title: &str) -> Result<()> {
     crate::runtime::validate_id(id)?;
     let (label, page) = terminal::shell_window(id, runtime);
-    if focus_existing(app, &label) {
-        return Ok(());
-    }
     let fail = |e: tauri::Error| Error::Invalid(format!("could not open the shell window: {e}"));
-    let window = builder(app, &label, page)
-        .map_err(fail)?
-        .title(format!("{} · attack box", terminal::window_title(title)))
-        .inner_size(900.0, 560.0)
-        .min_inner_size(480.0, 280.0)
-        .resizable(true)
-        .build()
-        .map_err(fail)?;
+    let built = open_or_focus(app, &label, || {
+        builder(app, &label, page)?
+            .title(format!("{} · attack box", terminal::window_title(title)))
+            .inner_size(900.0, 560.0)
+            .min_inner_size(480.0, 280.0)
+            .resizable(true)
+            .build()
+    });
+    let Some(window) = built.map_err(fail)? else { return Ok(()) };
     let terminals = app.state::<terminal::Terminals>().inner().clone();
     window.on_window_event(move |e| {
         if matches!(e, tauri::WindowEvent::Destroyed) {
@@ -202,8 +216,9 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
         return Ok(());
     }
     let machine = which.machine.clone();
+    let screens = crate::app::window::screens(app);
     // Asked twice at once (a double click): the first open owns the window and its session.
-    if crate::screen::start(&label, which).await?.is_none() {
+    if screens.start(&label, which).await?.is_none() {
         focus_existing(app, &label);
         return Ok(());
     }
@@ -220,13 +235,13 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
     let window = match built.and_then(tauri::WebviewWindowBuilder::build) {
         Ok(w) => w,
         Err(e) => {
-            crate::screen::close(&label);
+            screens.close(&label);
             return Err(fail(e));
         }
     };
     window.on_window_event(move |e| {
         if matches!(e, tauri::WindowEvent::Destroyed) {
-            crate::screen::close(&label);
+            screens.close(&label);
         }
     });
     Ok(())
@@ -237,7 +252,7 @@ pub async fn open_screen(app: &AppHandle, which: crate::screen::Which, title: &s
 /// (whoever asked for the window: a relaunch, a sign-in link, a launch awaiting approval).
 pub fn reveal_main(app: &AppHandle) {
     if focus_existing(app, MAIN) {
-        super::quit::stop_lingering();
+        super::quit::stop_lingering(app);
     }
 }
 
@@ -289,12 +304,12 @@ mod tests {
         open_screen(t.handle(), which("dc01"), "GOAD").await.unwrap();
         let w = t.handle().get_webview_window("screen-winlab:dc01").expect("the screen window");
         assert!(w.url().unwrap().as_str().ends_with("screen?id=winlab&runtime=VM&machine=dc01"), "{}", w.url().unwrap());
-        assert!(crate::screen::has_session("screen-winlab:dc01"), "its bridge is bound");
+        assert!(crate::app::window::screens(t.handle()).has_session("screen-winlab:dc01"), "its bridge is bound");
         open_screen(t.handle(), which("dc01"), "GOAD").await.unwrap();
         assert_eq!(t.handle().webview_windows().len(), 1);
         w.destroy().unwrap();
-        crate::screen::close("screen-winlab:dc01");
-        assert!(!crate::screen::has_session("screen-winlab:dc01"));
+        crate::app::window::screens(t.handle()).close("screen-winlab:dc01");
+        assert!(!crate::app::window::screens(t.handle()).has_session("screen-winlab:dc01"));
     }
 
     #[test]

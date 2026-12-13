@@ -281,12 +281,18 @@ fn refused(options: &RunOptions, provider: Option<Provider>, there: &str) -> Err
 /// Where lab `lab_id`, declared `runtime`, runs for `choice` ([`choose`]): Isoloom's options from
 /// its spec at `source`, what is ready here (probed only when the rule needs it), and the player's
 /// saved settings and default server.
-pub(crate) async fn for_lab(dirs: &AppDirs, lab_id: &str, runtime: Runtime, source: lab::Source<'_>, choice: &Choice) -> Result<Placement> {
+pub(crate) async fn for_lab(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    lab_id: &str,
+    runtime: Runtime,
+    source: lab::Source<'_>,
+    choice: &Choice,
+) -> Result<Placement> {
     let options = options_at(dirs, lab_id, runtime, source).await?;
     let saved = Saved::of(&crate::settings::settings_get(dirs)?, server::default_server(dirs)?);
     let ready = Ready {
-        hypervisors: if picks_a_hypervisor(runtime, choice) { super::providers::ready_here().await } else { Vec::new() },
-        engines: if checks_the_saved_engine(runtime, choice, &saved) { engines_running().await } else { Vec::new() },
+        hypervisors: if picks_a_hypervisor(runtime, choice) { super::providers::ready_here(rt).await } else { Vec::new() },
+        engines: if checks_the_saved_engine(runtime, choice, &saved) { engines_running(rt).await } else { Vec::new() },
     };
     choose((runtime, &options), &ready, choice, &saved, |id| server::host_provider(dirs, id))
 }
@@ -303,8 +309,8 @@ pub(crate) async fn options_at(dirs: &AppDirs, lab_id: &str, runtime: Runtime, s
 }
 
 /// The container engines that answer here.
-async fn engines_running() -> Vec<Engine> {
-    let cx = super::providers::machine();
+async fn engines_running(rt: &crate::runtime::Context) -> Vec<Engine> {
+    let cx = rt.machine();
     isothrum_machine::docker::running_of(&isothrum_machine::docker::engines(&cx).await)
 }
 

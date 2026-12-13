@@ -193,10 +193,7 @@ impl Deployment {
 
     /// [`Deployment::run`], its failure in the player's words ([`Deployment::said`]).
     pub(super) async fn act(&self, act: remote::Act<'_>, opts: &RunOptions, log: &mut impl FnMut(String)) -> Result<()> {
-        match self.run(act, opts, log).await {
-            Ok(_) => Ok(()),
-            Err(e) => Err(self.said(e)),
-        }
+        self.run(act, opts, log).await.map(drop).map_err(|e| self.said(e))
     }
 
     /// The service's failure `e` of the run in the player's words: on a server, a refused sign-in
@@ -294,10 +291,7 @@ impl Deployment {
 
     /// [`Self::read`], its tools given `opts`' values and secrets.
     pub(super) async fn read_with(&self, opts: &RunOptions) -> Result<isothrum_runner::Status> {
-        match self.served.status(opts).await {
-            Ok(status) => Ok(status),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.status(opts).await.map_err(|e| self.said(e))
     }
 
     /// The run's record, none before it ever ran: no tool runs.
@@ -320,10 +314,20 @@ impl Deployment {
         let provider = provider.map(runner_provider).transpose()?;
         // Kept before it goes up, wherever it runs, for its later operations (a resume after a
         // restart, the attack box's update, a provisioning run): the runner service holds them
-        // for this operation only, and runs it to its end whatever becomes of the app.
-        crate::runtime::launch_values::keep(self.served.name.as_str(), inputs.values);
-        let opts = self.changing(Some(Start { inputs, provider })).await?;
-        self.act(remote::Act::Up, &opts, log).await?;
+        // for this operation only, and runs it to its end whatever becomes of the app. An `up`
+        // refused before it acted (another operation holds the run) gives the kept ones back:
+        // the run goes on as it was launched.
+        let name = self.served.name.as_str();
+        let before = crate::runtime::launch_values::kept(name);
+        crate::runtime::launch_values::keep(name, inputs.values);
+        let given_back = || crate::runtime::launch_values::keep(name, &before);
+        let opts = self.changing(Some(Start { inputs, provider })).await.inspect_err(|_| given_back())?;
+        if let Err(e) = self.run(remote::Act::Up, &opts, log).await {
+            if !e.run_changed() {
+                given_back();
+            }
+            return Err(self.said(e));
+        }
         // The ports the run got, which the message names: none read, the spec's.
         let run = self.read().await.ok();
         super::described::log_message(&self.dir, self.target(), run.as_ref(), log);
@@ -466,43 +470,34 @@ impl Deployment {
     /// The command that opens a console into `machine`, any machine of the lab, as account `user`
     /// when given: the runner's (for a module, an SSH along the route its outputs give: through
     /// its router, and through the jump host the run recorded first, `ssh_jump`, as the module's
-    /// user, then a login shell as `user`).
+    /// user, then a login shell as `user`). On ESXi its tool gets the host's password, which the
+    /// runner never keeps.
     pub(crate) async fn console_command(&self, machine: &str, user: Option<&str>) -> Result<isothrum_runner::ShellCommand> {
         if self.served.format == Format::Terraform {
             // Made when there is none: the key the module's machines let in.
             remote::public_key(&self.served.home).await?;
         }
-        match self.served.console_command(machine, user).await {
-            Ok(command) => Ok(command),
-            Err(e) => Err(self.said(e)),
-        }
+        // On ESXi the shell's `vagrant ssh` asks the host for the VM's address, with its password.
+        let opts = if matches!(self.site, Site::Esxi(_)) { self.reading() } else { RunOptions::new() };
+        self.served.console_command(machine, user, &opts).await.map_err(|e| self.said(e))
     }
 
     /// The service endpoints the module publishes, by name, where this computer reaches each
     /// one (the runner's: through the run's jump host, a local forward it keeps), with `opts`.
     pub(crate) async fn endpoints(&self, opts: &RunOptions) -> Result<Vec<isothrum_runner::ServiceEndpoint>> {
-        match self.served.service_endpoints(opts).await {
-            Ok(endpoints) => Ok(endpoints),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.service_endpoints(opts).await.map_err(|e| self.said(e))
     }
 
     /// `machine`'s graphical console (its screen), as the runner reaches it with the place's
     /// credentials, held with its tunnel until dropped.
     pub(crate) async fn graphical_console(&self, machine: &str) -> Result<isothrum_client::HeldConsole> {
-        match self.served.graphical_console(machine, &self.reaching()).await {
-            Ok(console) => Ok(console),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.graphical_console(machine, &self.reaching()).await.map_err(|e| self.said(e))
     }
 
     /// What opens running VM `machine` in its hypervisor's own app (a server's web console), as
     /// the runner says with the place's credentials.
     pub(crate) async fn native_console(&self, machine: &str) -> Result<isothrum_runner::NativeConsole> {
-        match self.served.native_console(machine, &self.reaching()).await {
-            Ok(console) => Ok(console),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.native_console(machine, &self.reaching()).await.map_err(|e| self.said(e))
     }
 }
 
@@ -603,5 +598,39 @@ mod tests {
         }
         crate::runtime::launch_values::forget("cyberctf-web").unwrap();
         assert!(server.changing(None).await.unwrap().secrets.get("CTF_LAUNCH_TOKEN").is_none(), "none kept: the lab's defaults");
+    }
+
+    /// Regression (#128): a second launch of a running lab, refused because another operation
+    /// held the run, had already replaced the values the lab was launched with, so its later
+    /// operations ran with values it wasn't.
+    #[tokio::test]
+    async fn a_launch_refused_before_it_acted_leaves_the_kept_values_as_they_were() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let slow = std::sync::Arc::new(AtomicBool::new(false));
+        let (dir, run, fake, _module) = super::super::test_lab::in_cloud(&slow);
+        let first = [("CTF_LAUNCH_TOKEN".to_owned(), "first".to_owned())];
+        let second = [("CTF_LAUNCH_TOKEN".to_owned(), "second".to_owned())];
+        let launch = |values| Inputs { values, ..Inputs::default() };
+        run.up(launch(&first), None, &mut |_| {}).await.unwrap();
+        // An update holds the run while a second launch is asked.
+        slow.store(true, Ordering::SeqCst);
+        let applied = fake.made("terraform apply").len();
+        let mut quiet = |_| {};
+        let (held, refused) = tokio::join!(run.update(&mut quiet), async {
+            // Asked once the update's apply runs.
+            let applying = async {
+                while fake.made("terraform apply").len() == applied {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(30), applying).await.expect("the update's apply runs");
+            run.up(launch(&second), None, &mut |_| {}).await
+        });
+        held.map_err(|f| f.error).unwrap();
+        assert_eq!(refused.unwrap_err().code(), crate::error::Code::AlreadyInProgress);
+        crate::runtime::launch_values::restart();
+        assert_eq!(crate::runtime::launch_values::kept("cyberctf-t"), first, "the values the run was launched with");
+        crate::runtime::launch_values::forget("cyberctf-t").unwrap();
+        super::super::stop_service(&super::super::test_lab::cloud_runner_home(&dir)).await;
     }
 }

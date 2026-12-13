@@ -1,7 +1,7 @@
 import type { T } from "@/lib/i18n";
 import { deriveSteps, type Step, type Timed } from "@/features/labs/deploy-log";
 import type { SaidStep } from "@/lib/tauri/run-events";
-import type { StepState } from "@/features/labs/deploy-step-parts";
+import type { StepState } from "@/components/ui/step-mark";
 
 /** An operation's words (busy, its one step, done). */
 export type OperationText = { busy: string; step: string; done: string };

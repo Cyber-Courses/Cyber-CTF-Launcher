@@ -262,7 +262,7 @@ fn proxmox_console(port: u16) -> Target {
     use crate::runtime::server::tls_pin::{Fingerprint, Trust, tests::FINGERPRINT_A};
     Target::WebSocket {
         url: format!("wss://127.0.0.1:{port}/api2/json/nodes/pve/qemu/100/vncwebsocket?port=5900&vncticket=t"),
-        header: ("Authorization".into(), "PVEAPIToken=root@pam!t=s".into()),
+        header: Some(("Authorization".into(), "PVEAPIToken=root@pam!t=s".into())),
         trust: Trust::Pinned(Some(Fingerprint::parse(FINGERPRINT_A).unwrap())),
     }
 }
@@ -398,4 +398,26 @@ async fn a_desktop_that_says_nothing_closes_the_viewers_connection_once_its_time
     let (_bridge, mut viewer) = viewing(carried_by("exec sleep 30")).await;
     tokio::time::pause();
     assert_eq!(close_reason(&mut viewer).await, "the attack box's desktop didn't answer within 90 s");
+}
+
+/// Regression (#128): dropping the bridge (its window closed, its lab stopped) ended only its
+/// listener; a viewer already relayed kept a live console until one side closed.
+#[tokio::test]
+async fn a_bridge_that_goes_ends_the_connections_it_relays() {
+    // A screen that says its version, then keeps the connection open for good.
+    let at = vnc_server(|mut s| {
+        tokio::spawn(async move {
+            s.write_all(b"RFB 003.008\n").await.unwrap();
+            let mut sink = [0u8; 64];
+            while s.read(&mut sink).await.is_ok_and(|n| n > 0) {}
+        })
+    })
+    .await;
+    let (bridge, mut viewer) = viewing(Target::Tcp(at)).await;
+    let mut frame = [0u8; 14];
+    viewer.read_exact(&mut frame).await.unwrap();
+    drop(bridge);
+    let mut rest = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), viewer.read_to_end(&mut rest)).await;
+    assert!(read.is_ok(), "the viewer's connection ends with the bridge");
 }

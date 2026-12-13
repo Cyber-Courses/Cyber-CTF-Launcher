@@ -131,7 +131,7 @@ async fn an_unreachable_host_fails_to_sign_in() {
     h.port = 1;
     assert!(matches!(sign_in(&h, "pw").await, Err(SignInError::Failed(_))));
     // Fails at sign-in, before the key is ever used.
-    let r = test(&h, "pw", std::path::Path::new("/nonexistent/id_ed25519")).await;
+    let r = test(&crate::testing::context(), &h, "pw", std::path::Path::new("/nonexistent/id_ed25519")).await;
     assert!(!r.ok && r.authenticated.is_none(), "{}", r.message);
     // Not knowing whether the bridge is internal fails the launch: guessing "no" hung Terraform.
     let err = bridge_is_internal(&h, "pw").await.unwrap_err().to_string();
@@ -167,7 +167,7 @@ async fn the_sdn_check_runs_over_ssh_in_both_sign_in_modes() {
     let token = HostProfile { username: "root@pam!cyberctf-0a1b2c3d".into(), ..host("10.0.0.50", None) };
     let interfaces = |reply: Reply| fake(node_over_ssh(vec![("/etc/network/interfaces", reply)]));
     let tools = interfaces(Reply::fail(1, ""));
-    assert_eq!(sdn_problem(&token, "secret", &key).await.as_deref(), Some(SDN_MISSING));
+    assert_eq!(sdn_problem(tools.context(), &token, "secret", &key).await.as_deref(), Some(SDN_MISSING));
     let call = tools.calls().pop().unwrap();
     assert!(
         call.args.first().map(String::as_str) == Some("-i")
@@ -178,11 +178,11 @@ async fn the_sdn_check_runs_over_ssh_in_both_sign_in_modes() {
     );
     drop(tools);
     let tools = interfaces(Reply::ok(""));
-    assert_eq!(sdn_problem(&token, "secret", &key).await, None);
+    assert_eq!(sdn_problem(tools.context(), &token, "secret", &key).await, None);
     drop(tools);
     // A password setup: the password, through the askpass helper.
     let tools = interfaces(Reply::fail(1, ""));
-    assert_eq!(sdn_problem(&host("10.0.0.50", None), "pw", &key).await.as_deref(), Some(SDN_MISSING));
+    assert_eq!(sdn_problem(tools.context(), &host("10.0.0.50", None), "pw", &key).await.as_deref(), Some(SDN_MISSING));
     let call = tools.calls().pop().unwrap();
     assert_eq!(call.env("ISOTHRUM_SSH_PASSWORD"), Some("pw"));
     assert!(call.args.iter().any(|a| a.starts_with("PreferredAuthentications=password")), "{}", call.line());
@@ -196,11 +196,11 @@ async fn the_sdn_check_runs_over_ssh_in_both_sign_in_modes() {
 async fn the_sdn_check_writes_its_askpass_in_the_given_apps_folder_only() {
     use isothrum_runner::fake::Reply;
     let (first, second) = (crate::testing::test_app::TestApp::new(), crate::testing::test_app::TestApp::new());
-    let _tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::node_over_ssh(vec![("/etc/network/interfaces", Reply::fail(1, ""))]));
+    let tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::node_over_ssh(vec![("/etc/network/interfaces", Reply::fail(1, ""))]));
     for app in [&first, &second] {
         let key = app.data().join("ssh").join("id_ed25519");
         std::fs::create_dir_all(key.parent().unwrap()).unwrap();
-        sdn_problem(&host("10.0.0.50", None), "pw", &key).await;
+        sdn_problem(tools.context(), &host("10.0.0.50", None), "pw", &key).await;
     }
     let askpass = if cfg!(windows) { "askpass.cmd" } else { "askpass.sh" };
     for app in [&first, &second] {
@@ -209,7 +209,7 @@ async fn the_sdn_check_writes_its_askpass_in_the_given_apps_folder_only() {
     // The first app gone, a check for the second leaves nothing where the first one was.
     let gone = first.data().to_path_buf();
     drop(first);
-    sdn_problem(&host("10.0.0.50", None), "pw", &second.data().join("ssh").join("id_ed25519")).await;
+    sdn_problem(tools.context(), &host("10.0.0.50", None), "pw", &second.data().join("ssh").join("id_ed25519")).await;
     assert!(!gone.exists(), "{} came back", gone.display());
 }
 
@@ -228,7 +228,7 @@ async fn a_self_signed_host_gets_no_credential_until_its_certificate_is_confirme
         other => panic!("{:?}", other.err()),
     }
     // Test connection says it, with its fingerprint, and a launch's error keeps its code.
-    let r = test(&h, "pw", std::path::Path::new("/nonexistent/id_ed25519")).await;
+    let r = test(&crate::testing::context(), &h, "pw", std::path::Path::new("/nonexistent/id_ed25519")).await;
     assert!(!r.ok && r.message.contains(FINGERPRINT_A), "{}", r.message);
     let e = bridge_is_internal(&h, "pw").await.unwrap_err();
     assert!(matches!(e.code(), crate::error::Code::TlsUnconfirmed { .. }), "{e}");

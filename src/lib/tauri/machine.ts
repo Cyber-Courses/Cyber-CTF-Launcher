@@ -119,8 +119,10 @@ export const shareVirtualization = (onProgress: (p: InstallProgress) => void) =>
 export const machineSelftest = (kind: SelfTestKind, provider: Provider | null, onEvent: (e: SelfTestEvent) => void, context: string | null = null) =>
   invokeStreaming("machine_selftest", { kind, provider, context }, onEvent, "events");
 
-/** Starts a self-test's download (test image / VM box) in the background, so the test itself is quick. */
-export const machineSelftestPrefetch = (kind: SelfTestKind, provider: Provider | null) => invokeUnit("machine_selftest_prefetch", { kind, provider });
+/** Starts a self-test's download (test image / VM box) in the background, so the test itself is
+ *  quick: the image on the Docker CLI `context` the test will run on (null for the current one). */
+export const machineSelftestPrefetch = (kind: SelfTestKind, provider: Provider | null, context: string | null = null) =>
+  invokeUnit("machine_selftest_prefetch", { kind, provider, context });
 
 export const machineWorkloads = () => invoke<Workload[]>("machine_workloads");
 export const machineWorkloadStop = (kind: Workload["kind"], id: string) => invokeUnit("machine_workload_stop", { kind, id });

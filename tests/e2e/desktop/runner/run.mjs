@@ -62,12 +62,11 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NO_WINDOW_MANAGER, needsDisplay, runEnv, startDisplay } from "./display.mjs";
 import { notWdioBuild, preflightHint } from "./preflight.mjs";
-import { engineSilence, PORT_FREE_S, portStillHeld, runBounded, utmUnreachable, waitPortFree, wdioApp } from "../support/host.mjs";
+import { engineSilence, PORT_FREE_S, portStillHeld, runBounded, runParent, utmUnreachable, waitPortFree, wdioApp } from "../support/host.mjs";
 import { dropComposeRecord, projectVolumes, projects, record as recordMachine, removeDangling, runFolders, runServices, runTool } from "../support/owned.mjs";
 import {
   DEAD_APP,
@@ -233,10 +232,12 @@ function skipCase(c, why) {
 // --- The run's own folder --------------------------------------------------------------------
 // The app (a wdio build given it as CYBERCTF_WDIO_ROOT) keeps all of its own there: app/ its data,
 // settings, caches, logs and webview data, home/ its session and secrets (src-tauri's
-// platform/test_root.rs); records/ is the runner's (support/owned.mjs). Made fresh under the system's
-// temporary folder, its real path (Docker records the Compose files' paths; macOS's TMPDIR is
-// under a link), removed at the end unless CYBERCTF_TEST_DESKTOP_KEEP.
-const RUN_ROOT = realpathSync(mkdtempSync(join(tmpdir(), "cyberctf-e2e.")));
+// platform/test_root.rs); records/ is the runner's (support/owned.mjs). Made fresh in runParent()
+// (the system's temporary folder, or on Linux one under the home that Docker Desktop's VM sees),
+// its real path (Docker records the Compose files' paths; macOS's TMPDIR is under a link), removed
+// at the end unless CYBERCTF_TEST_DESKTOP_KEEP.
+mkdirSync(runParent(), { recursive: true });
+const RUN_ROOT = realpathSync(mkdtempSync(join(runParent(), "cyberctf-e2e.")));
 process.env.CYBERCTF_WDIO_ROOT = RUN_ROOT;
 const FOLDERS = runFolders(RUN_ROOT);
 /** The apps' logs (the app's own `logs/cyberctf.log` and its runner service's `isothrum/service.log`,

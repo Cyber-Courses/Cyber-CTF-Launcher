@@ -4,7 +4,8 @@ import { TutorialOffer } from "@/features/labs/first-lab/tutorial-offer";
 import { useState } from "react";
 import { LabRow } from "@/features/labs/lab-row";
 import { emulatorReady } from "@/features/labs/lab-runtime";
-import { catalogueRowProps, UnlistedRunningRow, type RowContext } from "@/features/labs/labs-list";
+import { catalogueRowProps, UnlistedRunningRow } from "@/features/labs/labs-list";
+import { rowBusy, useRowContext } from "@/features/labs/row-context";
 import { useLabs, type Lab } from "@/features/labs/use-labs";
 import { useSavedHosts } from "@/features/servers/use-server-list";
 import { useLabActions } from "@/features/labs/use-lab-actions";
@@ -20,8 +21,7 @@ import { CheckFailed } from "@/features/machine/check-failed";
 import { getLastRun } from "@/features/labs/runs/last-run";
 import { useActiveOperations } from "@/features/labs/runs/operations";
 import { isLowRam } from "@/features/home/capacity";
-import type { ActiveOperation, AuthStatus, LabStatus, MachineMetrics, Park, SystemReport } from "@/lib/tauri";
-import { useStableCallback } from "@/lib/use-stable-callback";
+import type { ActiveOperation, AuthStatus, LabStatus, MachineMetrics, SystemReport } from "@/lib/tauri";
 import type { Tab } from "@/components/shell/shell-model";
 
 type HomeProps = {
@@ -70,38 +70,26 @@ function useOverviewLabs(loggedIn: boolean) {
 
 type OverviewLabs = ReturnType<typeof useOverviewLabs>;
 
-/** The rows read as on the Labs list (the same row): starting, solved, a failed start, what this
- *  machine needs, and Sign in when signed out (the Overview has no sign-in banner). The same
- *  handlers on every render, so the memoized rows re-render only when their lab changes. */
-function useRowContext(
+/** The rows read as on the Labs list (the same row), Sign in on them while signed out (the
+ *  Overview has no sign-in banner). */
+function useOverviewRows(
   o: OverviewLabs,
-  { report, loggedIn, onLogin, openLab }: { report: SystemReport | null; loggedIn: boolean; onLogin?: () => Promise<boolean>; openLab: (slug: string) => void },
-): RowContext {
-  const { remove, resume } = o.actions;
-  const onOpen = useStableCallback((lab: Lab) => {
-    openLab(lab.slug);
-  });
-  const onStop = useStableCallback((lab: Lab) => void remove(lab));
-  const onResume = useStableCallback((lab: Lab) => void resume(lab));
-  const onPark = useStableCallback((lab: Lab, mode: Park) => void o.actions.park(lab, mode));
-  const login = useStableCallback(() => onLogin?.() ?? Promise.resolve(false));
-  return {
-    statuses: o.statuses,
-    runningOf: o.runningOf,
-    runs: o.actions.runs,
-    completed: o.completed,
-    operations: o.operations,
+  report: SystemReport | null,
+  loggedIn: boolean,
+  onLogin: (() => Promise<boolean>) | undefined,
+  openLab: (slug: string) => void,
+) {
+  return useRowContext(o, {
     report,
-    servers: o.servers,
     loggedIn,
-    onLogin: !loggedIn && onLogin ? login : undefined,
+    onLogin,
+    rowsSignIn: !loggedIn,
     hostArch: report?.arch ?? "",
     emulates: emulatorReady(report?.readyHypervisors ?? []),
-    onOpen,
-    onStop,
-    onPark,
-    onResume,
-  };
+    open: (lab) => {
+      openLab(lab.slug);
+    },
+  });
 }
 
 /** Starts a recent lab again: a shut-down or paused lab comes back as it was (a fresh launch would
@@ -156,7 +144,7 @@ export function HomeScreen({ report, checkError = null, onRetryCheck, auth, onNa
   const openLab = (slug: string) => {
     onNavigate("labs", slug);
   };
-  const ctx = useRowContext(o, { report, loggedIn, onLogin, openLab });
+  const ctx = useOverviewRows(o, report, loggedIn, onLogin, openLab);
   // The memoized row itself, no wrapper: a metrics tick re-renders the screen, not its rows.
   const labRow = (lab: Lab) => <LabRow key={lab.id} {...catalogueRowProps(lab, ctx)} />;
   const runningCount = o.running.length + o.importedRunning.length + o.unlisted.length;
@@ -187,7 +175,7 @@ export function HomeScreen({ report, checkError = null, onRetryCheck, auth, onNa
         <JumpBackPanel
           recent={o.recent}
           now={now}
-          isBusy={(lab) => !!o.actions.runs[lab.id]?.busy}
+          isBusy={(lab) => rowBusy(ctx, lab)}
           canStart={(lab) => loggedIn && !!lab.runtime}
           onOpen={(lab) => {
             openLab(lab.slug);

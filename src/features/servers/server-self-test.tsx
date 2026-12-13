@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
 import { StatusDot } from "@/components/ui/status-pill";
 import { SELFTEST_STEPS, serverSelftest, type SelfTestEvent, type ServerHost } from "@/lib/tauri";
 import { cn } from "@/lib/class-names";
@@ -10,6 +9,8 @@ import { progressText } from "@/lib/progress-line";
 import { useNow } from "@/lib/use-now";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { describeError } from "@/lib/errors";
+import { saveVmTest } from "@/features/servers/vm-tests";
+import { StepMark, type StepState } from "@/components/ui/step-mark";
 import { stepAfter, statesOf, stepTime, type Stamped, type StepStates } from "@/features/servers/self-test-steps";
 
 /** One step the test runs, with its label; `uploads` when it uploads the VM's image (it then
@@ -69,14 +70,22 @@ export function selfTestOutcome(plan: PlanStep[], states: StepStates, running: b
 /** A self-test in progress on a host, shared by every view of it: the test runs on the server
  *  whether or not its panel is shown, so a panel hidden and reopened while it runs attaches to
  *  it instead of starting a second throwaway VM beside the first. */
-type Run = { startAt: number; events: Stamped[]; error: string | null; listeners: Set<(e: Stamped) => void>; onSettled: Set<() => void> };
+type Run = {
+  startAt: number;
+  events: Stamped[];
+  error: string | null;
+  /** How it ended, once it has: recorded as the host's last VM test by the run itself. */
+  result: "ok" | "fail" | null;
+  listeners: Set<(e: Stamped) => void>;
+  onSettled: Set<() => void>;
+};
 const runs = new Map<string, Run>();
 
-/** The run on host `id`, started now when none is in progress. */
-function runFor(id: string): Run {
+/** The run on host `id` (whose steps are `plan`), started now when none is in progress. */
+function runFor(id: string, plan: PlanStep[]): Run {
   const found = runs.get(id);
   if (found) return found;
-  const run: Run = { startAt: Date.now(), events: [], error: null, listeners: new Set(), onSettled: new Set() };
+  const run: Run = { startAt: Date.now(), events: [], error: null, result: null, listeners: new Set(), onSettled: new Set() };
   runs.set(id, run);
   serverSelftest(id, (e: SelfTestEvent) => {
     const stamped = { e, at: Date.now() };
@@ -89,8 +98,12 @@ function runFor(id: string): Run {
       run.error = describeError(err);
     })
     .finally(() => {
-      // Over: the next open starts a new one. A view still showing it hears the end.
+      // Over: the next open starts a new one. Its result is kept whether or not a view still
+      // shows it (#129: a view left mid-run took the saving with it, and the whole test had to be
+      // run again); a view still showing it hears the end.
       runs.delete(id);
+      run.result = selfTestOutcome(plan, statesOf(run.events), false, run.error).kind === "passed" ? "ok" : "fail";
+      saveVmTest(id, run.result);
       run.onSettled.forEach((f) => {
         f();
       });
@@ -106,14 +119,12 @@ function useServerSelfTest(id: string, plan: PlanStep[], onDone: (result: "ok" |
   const [error, setError] = useState<string | null>(null);
   const [startAt, setStartAt] = useState(() => Date.now());
   const doneRef = useRef(onDone);
-  const planRef = useRef(plan);
   useEffect(() => {
     doneRef.current = onDone;
-    planRef.current = plan;
   });
 
   useEffect(() => {
-    const run = runFor(id);
+    const run = runFor(id, plan);
     const shown = (stamped: Stamped) => {
       setStates((s) => ({ ...s, [stamped.e.step]: stepAfter(s[stamped.e.step], stamped) }));
     };
@@ -125,7 +136,7 @@ function useServerSelfTest(id: string, plan: PlanStep[], onDone: (result: "ok" |
     const settled = () => {
       setRunning(false);
       if (run.error) setError(run.error);
-      doneRef.current(selfTestOutcome(planRef.current, statesOf(run.events), false, run.error).kind === "passed" ? "ok" : "fail");
+      doneRef.current(run.result ?? "fail");
     };
     run.onSettled.add(settled);
     return () => {
@@ -133,7 +144,8 @@ function useServerSelfTest(id: string, plan: PlanStep[], onDone: (result: "ok" |
       run.listeners.delete(shown);
       run.onSettled.delete(settled);
     };
-  }, [id]);
+    // `plan` is one of SELFTEST_PLAN's, the same object for the host's provider.
+  }, [id, plan]);
   return { states, running, error, startAt };
 }
 
@@ -188,7 +200,7 @@ function StepList({ plan, states, now }: { plan: PlanStep[]; states: StepStates;
         const time = stepTime(s, now);
         return (
           <div key={p.step} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-3 px-4 py-1.5 text-[0.8125rem]">
-            <StepMark state={st} />
+            <StepMark state={markOf(st)} className="mt-px" />
             <div className="min-w-0">
               <p className={cn(st === "idle" || st === "skip" ? "text-faint" : "text-foreground")}>{t(p.label)}</p>
               {p.uploads && st === "running" && (
@@ -206,26 +218,7 @@ function StepList({ plan, states, now }: { plan: PlanStep[]; states: StepStates;
   );
 }
 
-/** The step's circle: filled with a check when done, a pulsing ring while it runs. */
-function StepMark({ state }: { state: string }) {
-  const base = "mt-px grid size-[1.1rem] place-items-center rounded-full";
-  if (state === "ok")
-    return (
-      <span className={cn(base, "bg-success text-background")}>
-        <Check className="size-2.5" strokeWidth={3.5} />
-      </span>
-    );
-  if (state === "fail")
-    return (
-      <span className={cn(base, "bg-destructive text-background")}>
-        <X className="size-2.5" strokeWidth={3.5} />
-      </span>
-    );
-  if (state === "running")
-    return (
-      <span className={cn(base, "shadow-[inset_0_0_0_0.1rem_var(--warning)]")}>
-        <StatusDot tone="warn" pulse />
-      </span>
-    );
-  return <span className={cn(base, "shadow-[inset_0_0_0_0.1rem_var(--input)]", state === "skip" && "opacity-50")} />;
+/** A test step's state as its mark shows it (`StepMark`, a deploy step's). */
+function markOf(state: string): StepState | "skip" {
+  return state === "ok" || state === "fail" || state === "running" || state === "skip" ? state : "pending";
 }

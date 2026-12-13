@@ -39,7 +39,7 @@ fn every_vagrant_provider_is_the_launchers_of_the_same_id_and_the_rest_run_throu
             assert_eq!(Provider::from(vagrant), p);
             assert_eq!(p.plugin(), vagrant.plugin(), "{p:?}");
         } else {
-            assert!(p == Provider::Proxmox || p.is_cloud(), "{p:?}");
+            assert!(matches!(p, Provider::Proxmox | Provider::XcpNg) || p.is_cloud(), "{p:?}");
             assert_eq!(p.plugin(), None, "{p:?}: not a Vagrant provider");
         }
     }
@@ -52,7 +52,7 @@ fn all_detectable_providers_exclude_clouds() {
     for p in Provider::ALL {
         assert!(!p.is_cloud(), "{p:?}");
     }
-    assert_eq!(Provider::ALL.len(), 9);
+    assert_eq!(Provider::ALL.len(), 10);
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn remote_and_cloud_classification() {
 #[test]
 fn ids_are_unique_and_round_trip_through_serde() {
     let all: Vec<Provider> = Provider::ALL.into_iter().chain(Provider::CLOUDS).collect();
-    assert_eq!(all.len(), 15, "every provider");
+    assert_eq!(all.len(), 16, "every provider");
     let mut ids: Vec<&str> = all.iter().map(|p| p.id()).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -206,13 +206,13 @@ async fn the_hypervisors_ready_are_the_vagrant_providers_detected_available_and_
     let mut host = testing::host(&root);
     host.os = isothrum_runner::HostOs::Macos;
     host.arch = isothrum_runner::Arch::Amd64;
-    let _machine = testing::Machine::set(Arc::new(tools), host);
-    let statuses = detect(true).await;
+    let machine = crate::runtime::providers::testing::context_on(Arc::new(tools), host);
+    let statuses = detect(&machine, true).await;
     assert_eq!(ready(&statuses, true), [Provider::Virtualbox]);
     assert_eq!(ready(&statuses, false), Vec::<Provider>::new(), "none without Vagrant");
-    let esxi = status(Provider::VmwareEsxi).await.expect("offered everywhere");
+    let esxi = status(&machine, Provider::VmwareEsxi).await.expect("offered everywhere");
     assert!(esxi.remote && !esxi.available, "{esxi:?}");
-    assert_eq!(status(Provider::Proxmox).await, None, "not a Vagrant provider");
+    assert_eq!(status(&machine, Provider::Proxmox).await, None, "not a Vagrant provider");
 }
 
 #[test]

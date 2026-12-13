@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CommandPalette } from "@/components/command-palette";
 import { UpdateBanner } from "@/components/update-banner";
 import { Toaster } from "@/components/ui/toaster";
@@ -48,7 +48,7 @@ export function AppShell() {
   const { setOnboarded } = mount;
   const mainWindow = mount.ready && !mount.settingsWindow;
 
-  useShellListeners({ navigate, findALab, setOnboarded, setPaletteOpen, mainWindow });
+  useShellListeners({ navigate, findALab, setOnboarded, setPaletteOpen, mainWindow, onboarded: mount.onboarded });
 
   // What each busy lab is doing and the step it is at, for a live line under its name. Main
   // window only: Settings runs this shell too, and its view uses none of this, so it must not
@@ -205,10 +205,17 @@ function MainColumn({
   const t = useT();
   const { report, checkError, check } = system;
   const title = (id: Tab) => t(`shell.tabs.${id}`);
+  // Another screen, or a lab's page opened or left, starts at its top: the column is one scroller
+  // for every screen, and kept the last one's offset (a lab opened from far down the list showed
+  // mid-page, its header and Start out of view).
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [tab, labTitle]);
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-clip">
       <ShellHeader crumbs={breadcrumbs(tab, labTitle, title)} report={report} checkError={checkError} />
-      <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
+      <div ref={scroller} className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
         <UpdateBanner />
         <div className="mx-auto w-full max-w-[160rem] px-7 pt-7 pb-10 2xl:px-10">
           <Screen
@@ -219,7 +226,7 @@ function MainColumn({
             openLab={openLab}
             onRefresh={check}
             onNavigate={onNavigate}
-            onAuthChange={session.setAuth}
+            onAuthChange={session.changed}
             onLabChange={onLabChange}
           />
         </div>

@@ -11,7 +11,6 @@ use super::args::{Machine, SetupFor, Storage, Tools};
 use super::labs::InstalledLab;
 use super::{Context, Exit, Failure, Output, by_id, id_of};
 use crate::account::auth::AuthStatus;
-use crate::commands::server::HostList;
 use crate::error::Error;
 use crate::machine::setup::run::{Event, OnFailure, Outcome, left_alone, walk, would};
 use crate::machine::setup::{Action, Plan, SetupPath, Wanted, plan};
@@ -20,6 +19,7 @@ use crate::machine::system::{SystemReport, Tool, system_check};
 use crate::machine::tools::install::{self, Dependency};
 use crate::machine::tools::uninstall;
 use crate::runtime::providers::Provider;
+use crate::runtime::server::hosts::HostList;
 use isothrum_machine::HostOs;
 
 /// How many of a failed step's last lines its error repeats.
@@ -27,9 +27,10 @@ const TAIL: usize = 20;
 
 /// Runs a machine command.
 pub(super) async fn machine(command: Machine, ctx: &Context, out: &mut Output<'_>) -> Exit {
+    let rt = &ctx.runtime;
     match command {
         Machine::Check => {
-            let report = system_check(ctx.dirs.clone()).await;
+            let report = system_check(rt, ctx.dirs.clone()).await;
             out.show(Ok(report), check_text)
         }
         Machine::Setup { paths, providers, engine, dry_run } => match wanted(&paths, &providers, engine.as_deref()) {
@@ -37,7 +38,7 @@ pub(super) async fn machine(command: Machine, ctx: &Context, out: &mut Output<'_
             Err(e) => out.fail(&e),
         },
         Machine::Tools(Tools::List) => {
-            let tools = uninstall::installed_tools(ctx.dirs.clone()).await;
+            let tools = uninstall::installed_tools(rt, ctx.dirs.clone()).await;
             out.show(Ok(tools), |t| lines_of(t, |t| format!("{} ({})", t.name, id_of(&t.dependency)), "Cyber CTF installed no tool here."))
         }
         Machine::Tools(Tools::Install { tool }) => tool_change(ctx, out, &tool, Change::Install).await,
@@ -149,8 +150,9 @@ fn plan_text(p: &PlanShown<'_>) -> String {
 /// output's last lines and the setup's id. A step that ends a pass (a restart, a new login) is
 /// never run: the setup stops before it ([`Exit::NotReady`]), and runs again after it.
 async fn setup(ctx: &Context, out: &mut Output<'_>, wanted: Wanted, dry_run: bool) -> Exit {
-    let report = system_check(ctx.dirs.clone()).await;
-    let first = plan(&report, &report.setup, &wanted);
+    let rt = &ctx.runtime;
+    let report = system_check(rt, ctx.dirs.clone()).await;
+    let first = plan(rt, &report, &report.setup, &wanted);
     let shown = plan_shown(&first);
     if dry_run || first.steps.is_empty() {
         return out.show(Ok(Planned { plan: shown, ran: false }), |p| plan_text(&p.plan));
@@ -159,15 +161,13 @@ async fn setup(ctx: &Context, out: &mut Output<'_>, wanted: Wanted, dry_run: boo
     if let Err(e) = ctx.confirm(out, &format!("Set this machine up ({} steps)", first.steps.len())) {
         return out.fail(&e);
     }
-    if ctx.unattended()
-        && let Err(e) = crate::platform::elevation::check_unattended().await
-    {
+    if let Err(e) = ctx.check_unattended().await {
         return out.fail(&e.into());
     }
     let operation = format!("setup-{}", crate::platform::random_hex(8));
     let wanted = Wanted { hypervisors: first.hypervisor.into_iter().collect(), ..wanted };
     let mut said = Said::default();
-    let walked = walk(&ctx.dirs, &wanted, report, OnFailure::Stop, |event| said.tell(out, &operation, &event)).await;
+    let walked = walk((rt, &ctx.dirs), &wanted, report, OnFailure::Stop, |event| said.tell(out, &operation, &event)).await;
     if let Some(step) = walked.failed {
         let tail: Vec<String> = said.tail.into_iter().collect();
         let message = format!("step {} failed: {}\n{}", step.item, said.last_note, tail.join("\n"));
@@ -247,6 +247,7 @@ enum Target<'a> {
 /// its output streamed. An unknown tool and a plugin's removal are refused before anything is
 /// asked.
 async fn tool_change(ctx: &Context, out: &mut Output<'_>, tool: &str, change: Change) -> Exit {
+    let rt = &ctx.runtime;
     let verb = if change == Change::Install { "Install" } else { "Remove" };
     let target = match (tool.strip_prefix("plugin:"), change) {
         (Some(_), Change::Remove) => return out.fail(&Failure::usage("a Vagrant plugin is removed with Vagrant, not on its own")),
@@ -260,7 +261,7 @@ async fn tool_change(ctx: &Context, out: &mut Output<'_>, tool: &str, change: Ch
     // show them to accept there, a restart) is said in the question.
     let asks = match target {
         Target::Tool(d) if change == Change::Install => {
-            install::asks(d).await.iter().map(crate::machine::tools::steps::asks_said).collect::<Vec<_>>().join(" ")
+            install::asks(rt, d).await.iter().map(crate::machine::tools::steps::asks_said).collect::<Vec<_>>().join(" ")
         }
         _ => String::new(),
     };
@@ -269,18 +270,17 @@ async fn tool_change(ctx: &Context, out: &mut Output<'_>, tool: &str, change: Ch
         return out.fail(&e);
     }
     if matches!(target, Target::Tool(_))
-        && ctx.unattended()
-        && let Err(e) = crate::platform::elevation::check_unattended().await
+        && let Err(e) = ctx.check_unattended().await
     {
         return out.fail(&e.into());
     }
     let mut on_line = |line: String| out.event(&json!({ "event": "line", "item": tool, "line": line }), Some(&format!("    {line}")));
     let done = match target {
-        Target::Plugin(name) => install::install_vagrant_plugin(name.to_owned(), &mut on_line).await,
+        Target::Plugin(name) => install::install_vagrant_plugin(rt, name.to_owned(), &mut on_line).await,
         Target::Tool(d) if change == Change::Install => {
-            install::install_dependency(ctx.dirs.clone(), d, crate::machine::tools::steps::as_lines(&mut on_line)).await
+            install::install_dependency(rt, ctx.dirs.clone(), d, crate::machine::tools::steps::as_lines(&mut on_line)).await
         }
-        Target::Tool(d) => uninstall::uninstall_dependency(ctx.dirs.clone(), d, &mut on_line).await,
+        Target::Tool(d) => uninstall::uninstall_dependency(rt, ctx.dirs.clone(), d, &mut on_line).await,
     };
     out.finish(done.map(|()| json!({ "tool": tool, "change": verb.to_ascii_lowercase() })).map_err(Failure::from), |_| format!("{tool}: done."))
 }
@@ -296,8 +296,10 @@ pub(super) async fn storage(command: Storage, ctx: &Context, out: &mut Output<'_
             if let Err(e) = ctx.confirm(out, "Remove what Cyber CTF stored that no lab needs now") {
                 return out.fail(&e);
             }
-            let answer =
-                crate::commands::machine::storage_clean_in(ctx.dirs.clone(), Vec::new()).await.map(|freed| json!({ "freed": freed })).map_err(Failure::from);
+            let answer = crate::machine::storage::machine_storage_clean(ctx.dirs.clone(), Vec::new())
+                .await
+                .map(|freed| json!({ "freed": freed }))
+                .map_err(Failure::from);
             out.finish(answer, |v| format!("Freed {} bytes.", v["freed"]))
         }
     }
@@ -342,13 +344,14 @@ struct Report {
 
 /// [`doctor`]'s report.
 async fn report(ctx: &Context) -> Report {
-    let servers = crate::commands::server::host_list(&ctx.dirs).map_err(Failure::from);
+    let rt = &ctx.runtime;
+    let servers = crate::runtime::server::hosts::host_list(&ctx.dirs).map_err(Failure::from);
     let labs = super::labs::list(ctx).await;
     let problem = |f: &Failure| f.error.message.clone();
     Report {
         version: super::version(),
         data_dir: ctx.dirs.data().ok().map(|d| d.display().to_string()),
-        machine: system_check(ctx.dirs.clone()).await,
+        machine: system_check(rt, ctx.dirs.clone()).await,
         account: crate::account::auth::auth_status(&ctx.account).await,
         servers_error: servers.as_ref().err().map(problem),
         servers: servers.ok(),

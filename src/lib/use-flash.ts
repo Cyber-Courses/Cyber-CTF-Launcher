@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMounted } from "@/lib/use-mounted";
 
 /**
  * A flag shown for a moment (a "Copied" check): `flash()` turns it on, and it turns off again
@@ -11,21 +12,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useFlash(ms: number): [boolean, () => void] {
   const [on, setOn] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
+  const alive = useMounted();
+  useEffect(
+    () => () => {
       clearTimeout(timer.current);
-    };
-  }, []);
+    },
+    [],
+  );
   const flash = useCallback(() => {
-    if (!alive.current) return;
+    if (!alive()) return;
     clearTimeout(timer.current);
     setOn(true);
     timer.current = setTimeout(() => {
       setOn(false);
     }, ms);
-  }, [ms]);
+  }, [alive, ms]);
   return [on, flash];
 }

@@ -35,11 +35,30 @@ use crate::labs;
 use crate::runtime::placement::{self, Placement};
 use crate::runtime::{self, Runtime, server};
 
+/// The agent's live state, held by the account's context (`account::Context`) so every clone of
+/// it sees the same: the registration (`registration`), the launches waiting for the player's
+/// answer (`confirm`), and each lab's co-location server (`colocation`).
+#[derive(Default)]
+pub(crate) struct Live {
+    /// The agent this machine is registered as now, for the signed-in account.
+    registration: std::sync::Mutex<Option<registration::Registration>>,
+    /// The launches waiting for the player's answer.
+    confirmations: confirm::Waiting,
+    /// Each lab's co-location server.
+    pub(crate) colocations: colocation::Servers,
+}
+
+impl std::fmt::Debug for Live {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("agent::Live")
+    }
+}
+
 /// A system notification for the player (title, body), shown when a website launch starts here.
 pub type Notify = dyn Fn(&str, &str) + Send + Sync;
 
 /// Ends the operations the runner service still runs on lab `id`, if any, before the agent stops
-/// the lab (see `labs::stop_lab_retiring_colocation`).
+/// the lab (see `colocation::Servers::retired_after`).
 pub type EndOperations = dyn Fn(&str) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync;
 
 /// The app the background agent runs inside: its data folder, the two things it reaches the
@@ -141,11 +160,11 @@ fn parse_claim(data: &Value) -> Result<Claim> {
 /// on the website (one of this launcher's hosts or cloud accounts), else the player's saved
 /// preference among what the lab's spec allows and is ready here. A cloud lab never runs on an
 /// account it wasn't sent to (it costs money): no target, no launch (`pickCloudAccount`).
-async fn launch_place(dirs: &AppDirs, github: &GitHub, claim: &Claim) -> Result<Placement> {
+async fn launch_place(rt: &crate::runtime::Context, dirs: &AppDirs, github: &GitHub, claim: &Claim) -> Result<Placement> {
     let host = picked_target(claim.target.as_deref(), |target| server::host_name(dirs, target))?;
     let l = &claim.launch;
     let choice = placement::Choice { host, ..placement::Choice::default() };
-    placement::for_lab(dirs, &l.lab_id, l.runtime, labs::source(github, &l.repository, &l.commit), &choice).await
+    placement::for_lab((rt, dirs), &l.lab_id, l.runtime, labs::source(github, &l.repository, &l.commit), &choice).await
 }
 
 /// The target picked on the website, given how to name a host (`None` when it isn't set up):
@@ -158,13 +177,15 @@ fn picked_target(target: Option<&str>, host_name: impl Fn(&str) -> Result<Option
 /// Stops a claimed lab that must not keep running under a failed session. A lab that never got
 /// installed (its download failed) has nothing to stop.
 async fn tear_down(deps: &Deps, lab_id: &str, runtime: Runtime) -> Result<()> {
+    let rt = &deps.runtime;
     let dirs = deps.dirs();
     if !crate::runtime::lab_installed(dirs, lab_id) {
         return Ok(());
     }
     // Boxed: the stop's future is large, and the operation around it adds to it.
     let stop = |log: crate::run_service::local::Log| {
-        Box::pin(labs::stop_lab_retiring_colocation(dirs, lab_id, runtime, (deps.end_operations)(lab_id), move |l| log(l)))
+        let end_first = deps.account.agent.colocations.retired_after(lab_id, (deps.end_operations)(lab_id));
+        Box::pin(crate::runtime::stop_lab((rt, dirs), lab_id, runtime, end_first, move |l| log(l)))
     };
     // Told as an operation of the lab, so its page shows it stopping.
     let service = deps.service()?;
@@ -200,11 +221,18 @@ fn undoes(failure: &Error, present_before: bool) -> bool {
 /// start brought up, and only that (see [`undoes`]; `present_before`: whether something of it
 /// was there before, see `runtime::lab_present`). Where the lab is reachable here, once running.
 async fn run_claimed(deps: &Deps, launch: &labs::Launch, place: &Placement, present_before: bool) -> Result<Option<String>> {
+    let rt = &deps.runtime;
     // The engine a container lab here runs on, pinned to its Docker context as the app's launch does.
-    let docker_context = labs::pinned_context(place).await?;
+    let docker_context = labs::pinned_context(rt, place).await?;
     let to = runtime::Destination { placement: place, docker_context: docker_context.as_deref() };
     // Boxed: the launch's future is large, and the operation around it adds to it.
-    let run = |log: crate::run_service::local::Log| Box::pin(labs::run(deps.dirs(), deps.github(), launch.clone(), to, move |l| log(l)));
+    let run = |log: crate::run_service::local::Log| {
+        Box::pin(async move {
+            let dir = labs::start((rt, deps.dirs()), deps.github(), launch.clone(), to, move |l| log(l)).await?;
+            // Where the lab's target is reachable on this machine, for the website to open.
+            Ok(runtime::primary_url(deps.dirs(), &dir, &launch.lab_id, launch.runtime).await)
+        })
+    };
     // Told as an operation of the lab, so its page shows it starting, with its log.
     let service = deps.service()?;
     match Box::pin(service.observe(&launch.lab_id, crate::runtime::Operation::Launch, Some(launch.runtime), run)).await {
@@ -223,7 +251,7 @@ async fn report_running(deps: &Deps, session_id: &str, lab_id: &str, host: Optio
     let running_on = running_message(host.map(|h| server::host_name(dirs, h).ok().flatten().unwrap_or_else(|| h.to_string())));
     let token = random_hex();
     let nonce = random_hex();
-    let control_url = control_url(lab_id, colocation::serve(lab_id, token.clone(), nonce.clone()).await);
+    let control_url = control_url(lab_id, deps.account().agent.colocations.serve(lab_id, token.clone(), nonce.clone()).await);
     let progress = Progress { local_url: url, control_url: control_url.as_deref(), token: Some(&token), nonce: Some(&nonce), message: Some(&running_on) };
     update_state(deps.account(), session_id, "RUNNING", progress).await
 }
@@ -252,6 +280,7 @@ where
     S: FnOnce(labs::Launch, Placement, bool) -> F,
     F: Future<Output = Result<Option<String>>>,
 {
+    let rt = &deps.runtime;
     let data = api::graphql_signed_in(
         deps.account(),
         "mutation ($id: ID!) { claimLaunch(sessionId: $id) { labId runtime repository commit target env { name value } } }",
@@ -259,7 +288,7 @@ where
     )
     .await?;
     let claim = parse_claim(&data)?;
-    let place = launch_place(deps.dirs(), deps.github(), &claim).await?;
+    let place = launch_place(rt, deps.dirs(), deps.github(), &claim).await?;
     let host = place.host().map(str::to_owned);
     let request = launch_request(deps.dirs(), deps.github(), session_id, &claim.launch, host.as_deref()).await?;
     update_state(deps.account(), session_id, "PULLING", Progress { message: Some("Waiting for approval on your machine"), ..Default::default() }).await?;

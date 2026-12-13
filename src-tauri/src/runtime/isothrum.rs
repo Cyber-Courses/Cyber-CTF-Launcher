@@ -89,7 +89,7 @@ use crate::error::{Error, Result};
 /// Cancels what the home's runner service runs or has queued on lab `id`'s run, before a stop of
 /// the lab.
 pub(crate) async fn end_operations(dirs: &crate::platform::AppDirs, id: &str) {
-    let (Ok(home), Ok(name)) = (paths::runner_home(dirs), RunName::new(&super::docker::project(id))) else { return };
+    let (Ok(home), Ok(name)) = (paths::runner_home(dirs), run_name(id)) else { return };
     remote::cancel_under_way(&home, &name).await;
 }
 
@@ -110,7 +110,7 @@ pub(crate) async fn run_busy(dirs: &crate::platform::AppDirs, id: &str) -> bool 
 pub(crate) async fn busy_in_service(dirs: &crate::platform::AppDirs) -> std::result::Result<Vec<String>, String> {
     let home = paths::runner_home(dirs).map_err(|e| e.to_string())?;
     let runs = remote::busy_runs(&home).await?;
-    Ok(runs.iter().map(|r| super::docker::lab_of_project(r.as_str()).unwrap_or(r.as_str()).to_owned()).collect())
+    Ok(runs.iter().map(|r| super::docker::lab_or_run(r.as_str()).to_owned()).collect())
 }
 
 /// Whether lab `id`'s run ended its last operation failed, as the runner records it: its page
@@ -127,7 +127,7 @@ pub(crate) async fn last_run_failed(dirs: &crate::platform::AppDirs, id: &str) -
 /// The journal can't be read.
 pub(crate) async fn journal_of(dirs: &crate::platform::AppDirs, id: &str) -> Result<Vec<isothrum_client::v1::OperationRow>> {
     let home = paths::runner_home(dirs)?;
-    let name = RunName::new(&super::docker::project(id)).map_err(|e| errors::coded(&e.report()))?;
+    let name = run_name(id)?;
     remote::journal(&home, &name).await.map_err(Error::Invalid)
 }
 
@@ -139,7 +139,7 @@ pub(crate) async fn journal_of(dirs: &crate::platform::AppDirs, id: &str) -> Res
 /// The service's stream can't be read.
 pub(crate) async fn follow_under_way(dirs: &crate::platform::AppDirs, id: &str, log: &mut impl FnMut(String)) -> Result<()> {
     let home = paths::runner_home(dirs)?;
-    let name = RunName::new(&super::docker::project(id)).map_err(|e| errors::coded(&e.report()))?;
+    let name = run_name(id)?;
     remote::follow_under_way(&home, &name, log).await.map_err(Error::Invalid)
 }
 

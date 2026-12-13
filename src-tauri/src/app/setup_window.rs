@@ -39,7 +39,8 @@ pub fn open(app: &AppHandle, step: Option<&str>, provider: Option<Provider>) -> 
         if let Some(step) = step {
             crate::app::events::emit(&existing, crate::app::events::MACHINE_SETUP_STEP, SetupAt { step, provider });
         }
-        let _ = existing.set_focus();
+        // Shown and unminimized too: a window hidden by "finish in the background" comes back.
+        window::focus_existing(app, LABEL);
         return Ok(());
     }
     let (height, min_height) = heights(step);

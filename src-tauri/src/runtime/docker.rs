@@ -9,5 +9,5 @@ mod compose;
 mod engine;
 
 pub use check::{Check, CheckResult};
-pub use compose::{lab_of_project, project};
+pub use compose::{lab_of_project, lab_or_run, project};
 pub(crate) use engine::{context_error, engine_context, engine_of, no_answer};

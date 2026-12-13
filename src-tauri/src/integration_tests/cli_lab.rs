@@ -137,10 +137,10 @@ async fn reads_up_and_checked(dirs: &AppDirs, id: &str, f: &mut Vec<String>) {
 }
 
 /// `labs stop <id> --yes`, then nothing of it on Docker and its status read as not running.
-async fn stops_clean(dirs: &AppDirs, id: &str, f: &mut Vec<String>) {
+async fn stops_clean(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str, f: &mut Vec<String>) {
     let said = cyberctf(dirs, &["labs", "stop", id, "--yes"]).await;
     check(said.data().is_some(), format!("labs stop --yes stops it ({:?}: {})", said.exit, said.last), f);
-    let left = leftovers(id).await;
+    let left = leftovers(rt, id).await;
     check(left.is_empty(), format!("nothing of it is left on Docker ({left:?})"), f);
     let gone = status(dirs, id).await;
     check(gone.as_ref().is_ok_and(|a| !a.status.running), format!("labs status reads it stopped ({:?})", gone.map(|a| a.status.running)), f);
@@ -165,7 +165,7 @@ async fn a_docker_lab_runs_end_to_end_through_the_command_line() {
                 reads_up_and_checked(&dirs, &id, f).await;
             }
         },
-        async |f: &mut Vec<String>| stops_clean(&dirs, &id, f).await,
+        async |f: &mut Vec<String>| stops_clean(&crate::runtime::Context::default(), &dirs, &id, f).await,
     )
     .await;
     assert!(f.is_empty(), "the lab failed through the command line:\n{}", f.join("\n"));

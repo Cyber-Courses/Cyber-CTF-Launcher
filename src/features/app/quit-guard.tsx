@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { forceQuit, lingerQuit } from "@/lib/tauri";
-import { useFocusTrap } from "@/lib/use-focus-trap";
+import { ModalFrame } from "@/components/ui/modal-frame";
 import { useTauriEvent } from "@/lib/use-tauri-event";
 import { quitBlocked } from "@/lib/tauri/events";
 import { useT } from "@/lib/i18n";
@@ -19,44 +19,41 @@ import { tell } from "@/lib/failure";
 export function QuitGuard() {
   const t = useT();
   const [count, setCount] = useState<number | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
 
   useTauriEvent(quitBlocked, setCount);
-  // Escape is "keep waiting", the choice that changes nothing.
-  useFocusTrap(ref, count !== null, () => {
-    setCount(null);
-  });
 
   if (count === null) return null;
+  // Escape is "keep waiting", the choice that changes nothing; a stray click is not an answer.
+  const keepWaiting = () => {
+    setCount(null);
+  };
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4 backdrop-blur-[0.125rem]">
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="quit-guard-title"
-        className="w-full max-w-[26rem] surface-glass rounded-[1rem] p-5 outline-none"
-      >
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-control bg-warning/10 text-warning shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_30%,transparent)]">
-            <AlertTriangle className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <p id="quit-guard-title" className="text-[0.9375rem] font-medium text-foreground">
-              {t("app.quitGuard.title")}
-            </p>
-            <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">{t("app.quitGuard.body", { count })}</p>
-          </div>
+    <ModalFrame
+      role="alertdialog"
+      top
+      scrimCancels={false}
+      className="max-w-[26rem]"
+      onCancel={keepWaiting}
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-body`}
+    >
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-control bg-warning/10 text-warning shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_30%,transparent)]">
+          <AlertTriangle className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p id={`${id}-title`} className="text-[0.9375rem] font-medium text-foreground">
+            {t("app.quitGuard.title")}
+          </p>
+          <p id={`${id}-body`} className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground">
+            {t("app.quitGuard.body", { count })}
+          </p>
         </div>
-        <QuitChoices
-          onKeepWaiting={() => {
-            setCount(null);
-          }}
-        />
       </div>
-    </div>
+      <QuitChoices onKeepWaiting={keepWaiting} />
+    </ModalFrame>
   );
 }
 

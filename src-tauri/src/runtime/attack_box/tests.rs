@@ -7,7 +7,7 @@ fn shared(folder: &Path) -> Shared {
 
 /// [`add`] with no shared folder.
 fn add_at(dir: &Path, kind: Kind<'_>, cpu: Cpu, network: Option<&str>) -> Result<()> {
-    add(dir, kind, cpu, network, Inside { scripts: &test_scripts(), shared: None })
+    add(dir, kind, cpu, network, Inside { scripts: &test_scripts(), shared: None, size: crate::runtime::attack_box::BoxSize::default() })
 }
 
 #[test]
@@ -197,6 +197,39 @@ fn a_desktop_box_gets_xfce_and_the_player_signed_in_after_its_account() {
 }
 
 #[test]
+fn the_size_the_learner_gave_the_box_is_its_own_each_part_left_out_the_boxs() {
+    let sized = |kind: Kind<'_>, size: BoxSize| {
+        let dir = web_lab();
+        add(&dir, kind, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: None, size }).unwrap();
+        let resources = layer_machine(&dir)["resources"].clone();
+        remove(&dir).unwrap();
+        let part = |k: &str| resources.get(k).and_then(Value::as_u64);
+        (part("cpus"), part("memory_mb"), part("disk_gb"))
+    };
+    let all = BoxSize { cpus: Some(6), memory_mb: Some(8192), disk_gb: Some(80) };
+    assert_eq!(sized(Kind::Vm { desktop: false }, all), (Some(6), Some(8192), Some(80)));
+    assert_eq!(sized(Kind::Vm { desktop: true }, all), (Some(6), Some(8192), Some(80)), "over the desktop's own");
+    let cpus = BoxSize { cpus: Some(4), ..BoxSize::default() };
+    assert_eq!(sized(Kind::Vm { desktop: true }, cpus), (Some(4), Some(4096), Some(40)), "the rest the desktop's");
+    assert_eq!(sized(Kind::Vm { desktop: false }, BoxSize::default()), (None, None, Some(40)), "nothing given: as before");
+    let container = Kind::Container { image: "kalilinux/kali-rolling" };
+    assert_eq!(sized(container, all), (Some(6), Some(8192), None), "a container's disk is its engine's");
+    assert_eq!(sized(container, BoxSize::default()), (None, None, None));
+}
+
+#[test]
+fn a_size_outside_what_a_box_may_be_given_is_refused() {
+    for bad in [
+        BoxSize { cpus: Some(0), ..BoxSize::default() },
+        BoxSize { memory_mb: Some(512), ..BoxSize::default() },
+        BoxSize { disk_gb: Some(10), ..BoxSize::default() },
+    ] {
+        assert!(bad.checked().is_err(), "{bad:?}");
+    }
+    assert!(BoxSize { cpus: Some(32), memory_mb: Some(1024), disk_gb: Some(30) }.checked().is_ok());
+}
+
+#[test]
 fn a_desktop_box_restarts_once_set_up_and_a_headless_one_doesnt() {
     // Regression: on Proxmox VE, Kali's cloud kernel gave the desktop no display and no mouse; its
     // set-up installs Kali's full kernel, which only a restart boots.
@@ -299,7 +332,7 @@ fn the_shared_folder_is_mounted_in_the_box_on_every_kind() {
     let dir = web_lab();
     let folder = Path::new("/Users/someone/CyberCTF/shared");
     for kind in [Kind::Container { image: "kalilinux/kali-rolling" }, Kind::Vm { desktop: false }] {
-        add(&dir, kind, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&shared(folder)) }).unwrap();
+        add_for_test(&dir, kind, Some(&shared(folder)));
         let spec = lab::load(&dir).unwrap();
         let mounted: Vec<(&str, &str)> = spec.machines[NAME].host_folders.iter().map(|h| (h.from.as_str(), h.path.as_str())).collect();
         assert_eq!(mounted, [("/Users/someone/CyberCTF/shared", crate::shared_folder::MOUNT_POINT)], "{kind:?}");
@@ -315,8 +348,7 @@ fn the_shared_folder_is_mounted_in_the_box_on_every_kind() {
 fn the_shared_folder_is_mounted_read_write_both_ways() {
     let dir = web_lab();
     let folder = crate::testing::temp_dir("attack-box-shared");
-    add(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&shared(&folder)) })
-        .unwrap();
+    add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Some(&shared(&folder)));
     let spec = lab::load(&dir).unwrap();
     assert!(spec.machines[NAME].host_folders.iter().all(|h| !h.read_only), "the spec asks it read-write");
     lab::prepare(&dir, lab::Target::Docker).unwrap();
@@ -348,8 +380,7 @@ fn a_shared_folder_with_a_combining_mark_in_its_name_is_mounted() {
     let dir = web_lab();
     for name in ["Cafe\u{301}", "quote\"and\\backslash", "tab\there"] {
         let folder = Path::new("/Users/someone").join(name);
-        add(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&shared(&folder)) })
-            .unwrap();
+        add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Some(&shared(&folder)));
         let spec = lab::load(&dir).unwrap();
         assert_eq!(spec.machines[NAME].host_folders[0].from, folder.display().to_string(), "{name:?}");
         remove(&dir).unwrap();
@@ -381,14 +412,14 @@ fn a_vm_box_says_its_shared_folder_is_squashed_where_it_is_and_a_container_never
     let dir = web_lab();
     for squashed in [false, true] {
         let folder = Shared { folder: Path::new("/home/someone/CyberCTF/shared").to_path_buf(), squashed };
-        add(&dir, Kind::Vm { desktop: false }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&folder) }).unwrap();
+        add_for_test(&dir, Kind::Vm { desktop: false }, Some(&folder));
         let script = std::fs::read_to_string(dir.join(SETUP_FILE)).unwrap();
         assert!(script.contains(&account(if squashed { " shared_squashed=1" } else { "" })), "{squashed}: {script}");
         assert!(crate::platform::sh_parses(&script), "not valid sh: {script}");
         remove(&dir).unwrap();
     }
     let folder = Shared { folder: Path::new("/home/someone/CyberCTF/shared").to_path_buf(), squashed: false };
-    add(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Cpu::Lab, None, Inside { scripts: &test_scripts(), shared: Some(&folder) }).unwrap();
+    add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, Some(&folder));
     let command = layer_machine(&dir)["command"].as_str().unwrap().to_owned();
     assert!(command.contains(&account("")) && !command.contains(" shared_squashed=1"), "Docker binds it as it is: {command}");
     remove(&dir).unwrap();

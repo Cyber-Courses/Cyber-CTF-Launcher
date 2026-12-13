@@ -81,10 +81,10 @@ fn adapt(dir: &Path, os: Option<&str>, tpm: bool) {
 
 /// What of lab `name` the account still holds: Isoloom names every resource it makes
 /// `isoloom-<lab>-…`.
-async fn left_in(cloud: &str, region: &str, name: &str) -> String {
+async fn left_in(rt: &crate::runtime::Context, cloud: &str, region: &str, name: &str) -> String {
     let prefix = format!("isoloom-{name}-");
-    let queries: Vec<(&str, Vec<String>)> = match cloud {
-        "aws" => return super::attack_box::left_in_aws(region, name).await,
+    let queries: Vec<(&'static str, Vec<String>)> = match cloud {
+        "aws" => return super::attack_box::left_in_aws(rt, region, name).await,
         "azure" => {
             vec![("az", vec!["group".into(), "list".into(), "--query".into(), format!("[?starts_with(name, '{prefix}')].name"), "-o".into(), "tsv".into()])]
         }
@@ -110,7 +110,7 @@ async fn left_in(cloud: &str, region: &str, name: &str) -> String {
     let mut left = String::new();
     for (tool, args) in queries {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let found = crate::platform::exec::run_env_timed(tool, &args, None, &[], std::time::Duration::from_secs(90)).await;
+        let found = crate::platform::exec::run_env_timed(&*rt.machine.runner, (tool, &args), None, &[], std::time::Duration::from_secs(90)).await;
         left.push_str(found.unwrap_or_else(|e| format!("({e})")).trim());
     }
     left
@@ -119,10 +119,10 @@ async fn left_in(cloud: &str, region: &str, name: &str) -> String {
 /// `url`'s answer, as the signed-in gcloud user when `as_me` (Cloud Run). A cloud's new front end
 /// (a Container App's, a load balancer's) may take a minute to answer: tried for two, as a player
 /// reloading the page would.
-async fn page(url: &str, as_me: bool) -> Result<reqwest::StatusCode, String> {
+async fn page(rt: &crate::runtime::Context, url: &str, as_me: bool) -> Result<reqwest::StatusCode, String> {
     let wait = super::support::Wait::secs(120, std::time::Duration::from_secs(10));
     super::support::eventually(&format!("{url} to answer"), wait, async || {
-        let answered = if as_me { fetch_as_me(url).await } else { fetch(url).await }?;
+        let answered = if as_me { fetch_as_me(rt, url).await } else { fetch(url).await }?;
         if answered.is_success() { Ok(answered) } else { Err(format!("{answered}")) }
     })
     .await
@@ -130,10 +130,11 @@ async fn page(url: &str, as_me: bool) -> Result<reqwest::StatusCode, String> {
 
 /// `url`'s answer to the signed-in gcloud user: Cloud Run answers a published port to callers
 /// with the right to invoke it, an identity token in hand, not to anyone at the address.
-async fn fetch_as_me(url: &str) -> Result<reqwest::StatusCode, String> {
-    let token = crate::platform::exec::run_env_timed("gcloud", &["auth", "print-identity-token"], None, &[], std::time::Duration::from_secs(60))
-        .await
-        .map_err(|e| e.to_string())?;
+async fn fetch_as_me(rt: &crate::runtime::Context, url: &str) -> Result<reqwest::StatusCode, String> {
+    let token =
+        crate::platform::exec::run_env_timed(&*rt.machine.runner, ("gcloud", &["auth", "print-identity-token"]), None, &[], std::time::Duration::from_secs(60))
+            .await
+            .map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
     client.get(url).bearer_auth(token.trim()).send().await.map(|r| r.status()).map_err(|e| e.to_string())
 }
@@ -155,6 +156,7 @@ async fn a_lab_runs_in_a_cloud_account_end_to_end() {
     // and its run's state, which destroys it, must outlive that folder.
     let t = TestApp::new();
     let dirs = t.dirs();
+    let rt = crate::runtime::Context::default();
     let host = t.host(&format!("{}1", cloud.id), cloud.id, profile);
     let id = format!("cloud-{}", rand::random::<u16>());
     let dir = t.lab(&id, &[]);
@@ -170,12 +172,12 @@ async fn a_lab_runs_in_a_cloud_account_end_to_end() {
             let mut l = log(&id);
             // A Google Cloud lab runs in the account's labs project, as a launch makes sure.
             if cloud.id == "gcp"
-                && let Err(e) = crate::runtime::server::gcp::labs_project(&dirs, &host).await
+                && let Err(e) = crate::runtime::server::gcp::labs_project(&rt, &dirs, &host).await
             {
                 return check(false, format!("the account's labs project is there: {e}"), f);
             }
             let start = CloudStart { dir: &dir, id: &id, runtime, host: &host, conn, inputs: crate::runtime::launch::Inputs::default(), form };
-            let started = start_cloud_run(&dirs, start, &mut l).await;
+            let started = start_cloud_run(&rt, &dirs, start, &mut l).await;
             check(started.is_ok(), format!("the lab starts in {cloud_id} as {} ({:?})", form.target().id(), started.as_ref().err()), f);
             if started.is_err() {
                 return;
@@ -187,7 +189,7 @@ async fn a_lab_runs_in_a_cloud_account_end_to_end() {
                         check(m.state == "running", format!("machine {} is running (state {})", m.name, m.state), f);
                     }
                     if let Some(url) = &s.url {
-                        let answered = page(url, form == CloudForm::Service && cloud.id == "gcp").await;
+                        let answered = page(&rt, url, form == CloudForm::Service && cloud.id == "gcp").await;
                         check(answered.as_ref().is_ok_and(reqwest::StatusCode::is_success), format!("{url} answers here ({answered:?})"), f);
                     }
                 }
@@ -195,9 +197,9 @@ async fn a_lab_runs_in_a_cloud_account_end_to_end() {
             }
         },
         async |f: &mut Vec<String>| {
-            let stopped = lifecycle::stop(&dirs, lab_ref(), log(&id)).await;
+            let stopped = lifecycle::stop(&rt, &dirs, lab_ref(), log(&id)).await;
             check(stopped.is_ok(), format!("the lab stops ({:?})", stopped.err()), f);
-            let left = left_in(cloud.id, &region, &name).await;
+            let left = left_in(&rt, cloud.id, &region, &name).await;
             check(left.is_empty(), format!("nothing of it is left in {cloud_id} ({left})"), f);
         },
     )

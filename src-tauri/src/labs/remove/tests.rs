@@ -4,10 +4,15 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::error::Code;
 use crate::runtime::paths::runner_home_in;
-use crate::runtime::providers::testing::no_tools;
 use crate::runtime::test_support::record_run;
 use crate::testing::runner::is_recorded;
 use crate::testing::test_app::TestApp;
+
+/// [`remove`], with the claim on the lab the app's adapters take first (its run service's).
+async fn removed(dirs: &AppDirs, id: &str) -> Result<Removal> {
+    let held = crate::run_service::LocalRunService::of_with(dirs, crate::testing::contexts)?.claim(id)?;
+    remove(dirs, id, held).await
+}
 
 const SPEC: &str =
     "version: 1\nname: invoice\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\nmachines:\n  web:\n    networks: { lab: 10 }\n    app: { image: nginx:1.27 }\n";
@@ -66,11 +71,10 @@ fn leftovers(base: &Path, id: &str) -> [PathBuf; 2] {
 
 #[tokio::test]
 async fn a_removal_deletes_the_apps_copy_and_records_and_never_the_folder_it_was_imported_from() {
-    let t = TestApp::new();
-    let _tools = no_tools();
+    let (t, tools) = TestApp::running_nothing();
     crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
     let src = source();
-    let dir = super::super::for_tests::reimport(&t.dirs(), "local-copy", &src).await.unwrap();
+    let dir = super::super::for_tests::reimport(tools.context(), &t.dirs(), "local-copy", &src).await.unwrap();
     // A link in the copy pointing at the source (never one the import makes: planted, the worst
     // case): the removal deletes the link, not what it points at.
     #[cfg(unix)]
@@ -81,7 +85,7 @@ async fn a_removal_deletes_the_apps_copy_and_records_and_never_the_folder_it_was
     let other = t.lab("local-other", &[("isoloom.yml", SPEC)]);
     records(t.data(), "local-other");
 
-    let removal = remove(&t.dirs(), "local-copy").await.unwrap();
+    let removal = removed(&t.dirs(), "local-copy").await.unwrap();
 
     assert_eq!(removal, Removal::default(), "every trace went");
     let labs = t.data().join("labs");
@@ -100,7 +104,7 @@ async fn a_removal_deletes_the_apps_copy_and_records_and_never_the_folder_it_was
     assert!(leftovers(t.data(), "local-other").iter().all(|d| d.is_dir()) && t.data().join("offline").join("local-other.json").is_file());
     assert!(crate::labs::imported::list(&t.dirs()).unwrap().iter().all(|l| l.id != "local-copy"), "no longer listed");
     // Removed already: nothing left to remove.
-    let again = remove(&t.dirs(), "local-copy").await.unwrap_err();
+    let again = removed(&t.dirs(), "local-copy").await.unwrap_err();
     assert_eq!(again.to_string(), "lab `local-copy` is not installed");
     let _ = std::fs::remove_dir_all(&src);
 }
@@ -111,7 +115,7 @@ async fn a_catalogue_lab_is_removed_the_same_way() {
     let id = "66d71cbf-9b4e-4a78-b3cf-8208227a96b2";
     let dir = t.lab(id, &[("isoloom.yml", SPEC), (runtime::lab::COMMIT_MARKER, "0123456789abcdef0123456789abcdef01234567")]);
     records(t.data(), id);
-    assert_eq!(remove(&t.dirs(), id).await.unwrap(), Removal::default());
+    assert_eq!(removed(&t.dirs(), id).await.unwrap(), Removal::default());
     assert!(!dir.exists() && !t.data().join("offline").join(format!("{id}.json")).exists() && leftovers(t.data(), id).iter().all(|d| !d.exists()));
 }
 
@@ -121,7 +125,7 @@ async fn a_removal_is_refused_while_the_lab_is_up_anywhere_parked_or_busy() {
     let dir = t.lab("local-refused", &[("isoloom.yml", SPEC)]);
     let refused = async |state: &str, host: Option<&str>| {
         record_run(t.data(), "local-refused", host, if host.is_some() { "vagrant" } else { "docker" }, state);
-        remove(&t.dirs(), "local-refused").await.unwrap_err()
+        removed(&t.dirs(), "local-refused").await.unwrap_err()
     };
     // Up here, being created, failed with its machines left, or parked: what the runner records.
     for state in ["ready", "creating", "failed", "parked"] {
@@ -132,12 +136,12 @@ async fn a_removal_is_refused_while_the_lab_is_up_anywhere_parked_or_busy() {
     record_run(t.data(), "local-refused", None, "docker", "absent");
     // Another operation holds it.
     let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap().claim("local-refused").unwrap();
-    assert_eq!(remove(&t.dirs(), "local-refused").await.unwrap_err().code(), Code::AlreadyInProgress);
+    assert_eq!(removed(&t.dirs(), "local-refused").await.unwrap_err().code(), Code::AlreadyInProgress);
     drop(held);
     // Through every refusal, the lab and its run's record stayed.
     assert!(dir.join("isoloom.yml").is_file() && is_recorded(&runner_home_in(t.data()), "cyberctf-local-refused"));
     // A bad id is refused before anything is read.
-    assert_eq!(remove(&t.dirs(), "../x").await.unwrap_err().to_string(), "invalid lab id `../x`");
+    assert_eq!(removed(&t.dirs(), "../x").await.unwrap_err().to_string(), "invalid lab id `../x`");
 }
 
 #[test]
@@ -199,17 +203,17 @@ async fn the_attack_boxs_password_goes_with_the_lab_and_stays_while_the_removal_
     set_named("attack-box:local-other", "abcde-fghij-kmnpq-rstuv").unwrap();
     // Refused (still up): the password stays with the lab.
     record_run(t.data(), "local-password", None, "docker", "ready");
-    assert_eq!(remove(&t.dirs(), "local-password").await.unwrap_err().code(), Code::LabRunningHere);
+    assert_eq!(removed(&t.dirs(), "local-password").await.unwrap_err().code(), Code::LabRunningHere);
     assert!(get_named("attack-box:local-password").unwrap().is_some());
     // Removed: its password went too, another lab's stayed.
     record_run(t.data(), "local-password", None, "docker", "absent");
-    assert_eq!(remove(&t.dirs(), "local-password").await.unwrap(), Removal::default());
+    assert_eq!(removed(&t.dirs(), "local-password").await.unwrap(), Removal::default());
     assert!(!dir.exists());
     assert_eq!(get_named("attack-box:local-password").unwrap(), None);
     assert!(get_named("attack-box:local-other").unwrap().is_some());
     // A lab whose box never had a password is removed all the same.
     let bare = t.lab("local-bare", &[("isoloom.yml", SPEC)]);
-    assert_eq!(remove(&t.dirs(), "local-bare").await.unwrap(), Removal::default());
+    assert_eq!(removed(&t.dirs(), "local-bare").await.unwrap(), Removal::default());
     assert!(!bare.exists());
 }
 
@@ -224,7 +228,7 @@ async fn the_values_its_run_was_launched_with_go_with_the_lab() {
     crate::runtime::launch_values::keep("cyberctf-local-values", &token);
     crate::runtime::launch_values::keep("cyberctf-local-kept", &token);
     record_run(t.data(), "local-values", None, "docker", "absent");
-    assert_eq!(remove(&t.dirs(), "local-values").await.unwrap(), Removal::default());
+    assert_eq!(removed(&t.dirs(), "local-values").await.unwrap(), Removal::default());
     assert_eq!(get_named("launch-values:cyberctf-local-values").unwrap(), None);
     assert!(get_named("launch-values:cyberctf-local-kept").unwrap().is_some(), "another lab's stay");
 }
@@ -238,7 +242,7 @@ async fn a_password_store_that_refuses_leaves_the_password_listed_and_the_lab_re
     std::fs::write(&file, "{").unwrap();
     let dir = t.lab("local-store", &[("isoloom.yml", SPEC)]);
     records(t.data(), "local-store");
-    let removal = remove(&t.dirs(), "local-store").await.unwrap();
+    let removal = removed(&t.dirs(), "local-store").await.unwrap();
     // The lab and its records went all the same.
     assert!(!dir.exists() && leftovers(t.data(), "local-store").iter().all(|d| !d.exists()));
     assert!(!is_recorded(&runner_home_in(t.data()), "cyberctf-local-store"));

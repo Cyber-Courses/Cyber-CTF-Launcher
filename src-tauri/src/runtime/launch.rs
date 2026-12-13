@@ -88,7 +88,13 @@ impl Placed {
 /// One start of a lab at a time is the run service's to hold (`run_service::LocalRunService`),
 /// the runner service refusing a second operation on its run. A start with nowhere to run, or that the administrator's policy turns off, is refused before anything
 /// changes ([`destination`], then [`privileged_allowed`]).
-pub(crate) async fn start(dirs: &AppDirs, lab: LabRef<'_>, to: Destination<'_>, env: &[(String, String)], mut log: impl FnMut(String)) -> Result<()> {
+pub(crate) async fn start(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    lab: LabRef<'_>,
+    to: Destination<'_>,
+    env: &[(String, String)],
+    mut log: impl FnMut(String),
+) -> Result<()> {
     let LabRef { dir, id, runtime } = lab;
     let place = destination(dirs, runtime, &to)?;
     let host = to.host();
@@ -117,15 +123,15 @@ pub(crate) async fn start(dirs: &AppDirs, lab: LabRef<'_>, to: Destination<'_>, 
     }
     if runtime == Runtime::Cloud {
         #[cfg(feature = "cloud-services")]
-        return cloud_services::start(dirs, lab, host, env, &mut log).await;
+        return cloud_services::start((rt, dirs), lab, host, env, &mut log).await;
         #[cfg(not(feature = "cloud-services"))]
         return Err(Error::Refused(super::CLOUD_UNSUPPORTED.into()));
     }
     match place {
-        Place::Here(run) => start_on_this_machine(dirs, lab, run, inputs, &mut log).await,
+        Place::Here(run) => start_on_this_machine((rt, dirs), lab, run, inputs, &mut log).await,
         // On a cloud account the per-machine form is cloud-vm (one instance per machine). The
         // dispatch on the provider is `start_on_server`'s to make (the connection).
-        Place::Host(host, form) => start_on_server(dirs, lab, (host, form), inputs, &mut log).await,
+        Place::Host(host, form) => start_on_server((rt, dirs), lab, (host, form), inputs, &mut log).await,
     }
 }
 
@@ -176,7 +182,13 @@ fn on_cloud(dirs: &AppDirs, runtime: Runtime, host: Option<&str>) -> Result<bool
 
 /// Starts the lab on this machine as `run` says (see [`destination`]), with the launch's `inputs`
 /// (their Docker context already set for a container lab).
-async fn start_on_this_machine(dirs: &AppDirs, lab: LabRef<'_>, run: LocalRun, inputs: Inputs<'_>, log: &mut impl FnMut(String)) -> Result<()> {
+async fn start_on_this_machine(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    lab: LabRef<'_>,
+    run: LocalRun,
+    inputs: Inputs<'_>,
+    log: &mut impl FnMut(String),
+) -> Result<()> {
     let LabRef { dir, id, .. } = lab;
     // The run's record keeps the form it was started in (its project) and where (no host): every
     // later operation on it (status, stop, park) follows it, whatever the catalogue calls it.
@@ -187,7 +199,7 @@ async fn start_on_this_machine(dirs: &AppDirs, lab: LabRef<'_>, run: LocalRun, i
     // A clash on a host port either form binds here names what holds it (the runner's lookup).
     match run {
         LocalRun::Docker => start_containers(&home, dir, id, inputs, log).await,
-        LocalRun::Vm(p) => start_vms(&home, dir, id, VmStart { provider: p, inputs }, log).await,
+        LocalRun::Vm(p) => start_vms((rt, &home), dir, id, VmStart { provider: p, inputs }, log).await,
     }
 }
 
@@ -215,7 +227,13 @@ pub(crate) struct VmStart<'a> {
 /// is resumed as it was). The learner's attack box is added to the lab afterwards, from the lab
 /// page or with the lab (`attack_box`), not by the launch. Takes no app handle, so the
 /// integration tests run exactly this.
-pub(crate) async fn start_vms(home: &Path, dir: &Path, id: &str, start: VmStart<'_>, log: &mut impl FnMut(String)) -> Result<()> {
+pub(crate) async fn start_vms(
+    (rt, home): (&crate::runtime::Context, &Path),
+    dir: &Path,
+    id: &str,
+    start: VmStart<'_>,
+    log: &mut impl FnMut(String),
+) -> Result<()> {
     let VmStart { provider, inputs } = start;
     // libvirt, VMware and Parallels make the lab's networks on this computer, one per block:
     // Isoloom refuses an instance of the lab there, so it runs as written.
@@ -228,10 +246,10 @@ pub(crate) async fn start_vms(home: &Path, dir: &Path, id: &str, start: VmStart<
     check_provider(&prepared.lab, lab::Target::Vagrant, provider)?;
     warn_if_low_memory(&prepared.spec, log);
     if provider == Provider::Qemu {
-        check_qemu(&prepared, log).await?;
+        check_qemu(rt, &prepared, log).await?;
     }
     if provider == Provider::Utm {
-        check_utm(log).await?;
+        check_utm(rt, log).await?;
     }
     isothrum::Deployment::vm(home, dir, id)?.up(inputs, Some(provider.id()), log).await
 }

@@ -45,13 +45,14 @@ pub(crate) async fn run(app: &AppHandle, request: Request) -> Result<()> {
 }
 
 /// Connects the app's run service to the webview (every event, as [`RUN_EVENT`]) and to the
-/// screens ([`crate::screen::on_run_event`]), and picks up the operations an earlier run of the
+/// screens ([`crate::screen::Screens::on_run_event`]), and picks up the operations an earlier run of the
 /// app left running.
 pub(crate) fn start(app: &AppHandle) {
     let service = of(app);
     let to = app.clone();
     service.events().listen(Box::new(move |e| crate::app::events::emit(&to, RUN_EVENT, e.clone())));
-    service.events().listen(Box::new(crate::screen::on_run_event));
+    let screens = crate::app::window::screens(app);
+    service.events().listen(Box::new(move |e| screens.on_run_event(e)));
     // What another process asks of the runner service (an earlier run of the app, the command
     // line), told as it happens; followed again whenever the service's stream ends.
     let following = Arc::clone(&service);
@@ -61,4 +62,19 @@ pub(crate) fn start(app: &AppHandle) {
         let service = Arc::clone(&service);
         async move { service.reconcile_once().await }
     }));
+}
+
+/// The runtime's labs, for the Machine page.
+impl crate::machine::workloads::LabRuntime for AppHandle {
+    fn runtime_here(&self, id: &str, in_vm: bool) -> impl Future<Output = Option<crate::runtime::Runtime>> + Send {
+        let dirs = crate::platform::AppDirs::from(self);
+        let id = id.to_owned();
+        async move { crate::runtime::runtime_here(&dirs, &id, in_vm).await }
+    }
+
+    fn stop_lab(&self, id: &str, runtime: crate::runtime::Runtime) -> impl Future<Output = Result<()>> + Send {
+        let app = self.clone();
+        let request = crate::run_service::Request::Stop { lab_id: id.to_owned(), runtime };
+        async move { run(&app, request).await }
+    }
 }

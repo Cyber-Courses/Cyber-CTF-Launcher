@@ -193,7 +193,9 @@ files_probes() {
   # The temp folders the stack names (docs/contributing/testing/leftovers.md, "Files"), at the top of each temp folder.
   # -H: a temp folder that is a symlink is searched, not listed as itself (macOS's /tmp is one, to
   # /private/tmp, which find alone never looks into).
-  for d in "${TMPDIR:-/tmp}" /tmp /var/tmp; do
+  # The desktop runs' parent too: on Linux with no TMPDIR they go under the cache folder, which
+  # Docker Desktop shares (tests/e2e/desktop/support/host.mjs, runParent).
+  for d in "${TMPDIR:-/tmp}" /tmp /var/tmp "${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/cyberctf-e2e"; do
     [ -d "$d" ] || continue
     find -H "$d" -mindepth 1 -maxdepth 1 \( -name 'cyberctf*' -o -name '.cyberctf*' -o -name 'org_cyberctf*' -o -name 'isothrum*' -o -name 'isoloom*' \) 2>/dev/null
   done | sort -u >"$WORK/temp"

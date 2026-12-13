@@ -13,6 +13,7 @@ import {
   portHolder,
   portStillHeld,
   runBounded,
+  runParent,
   utmUnreachable,
   waitPortFree,
   wdioApp,
@@ -233,5 +234,15 @@ describe("whether docker info says an engine answers", () => {
     expect(engineSilence(info({ code: null, timedOut: true }), 20)).toBe("no answer in 20 s");
     expect(engineSilence(info({ code: null, missing: true }), 20)).toBe("not installed");
     expect(engineSilence(info({ code: 1 }), 20)).toBe("exit 1");
+  });
+});
+
+describe("the run's folder", () => {
+  it("is under the home on Linux, which Docker Desktop's VM sees, unless TMPDIR names one", () => {
+    expect(runParent({}, "linux", "/home/p")).toBe(join("/home/p", ".cache", "cyberctf-e2e"));
+    expect(runParent({ XDG_CACHE_HOME: "/c" }, "linux", "/home/p")).toBe(join("/c", "cyberctf-e2e"));
+    expect(runParent({ TMPDIR: "/scratch" }, "linux", "/home/p")).toBe(tmpdir());
+    expect(runParent({}, "darwin", "/Users/p")).toBe(tmpdir());
+    expect(runParent({}, "win32", "C:\\Users\\p")).toBe(tmpdir());
   });
 });

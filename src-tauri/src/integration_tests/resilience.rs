@@ -49,14 +49,20 @@ pub(super) fn throwaway() -> bool {
 /// `command` run by the system's shell (`sh -c`, or PowerShell on Windows): a knob's command,
 /// as the rig writes it for its OS.
 pub(super) async fn shell(command: &str) -> crate::error::Result<String> {
-    if cfg!(windows) { run("powershell", &["-NoProfile", "-Command", command], None).await } else { run("sh", &["-c", command], None).await }
+    let rt = &crate::runtime::Context::default();
+    if cfg!(windows) {
+        run(&*rt.machine.runner, "powershell", &["-NoProfile", "-Command", command], None).await
+    } else {
+        run(&*rt.machine.runner, "sh", &["-c", command], None).await
+    }
 }
 
 /// The container of service `service` of lab `id`'s Compose project, if it has one.
 async fn container_of(id: &str, service: &str) -> Option<String> {
+    let rt = &crate::runtime::Context::default();
     let project = format!("label=com.docker.compose.project={}", docker::project(id));
     let service = format!("label=com.docker.compose.service={service}");
-    let out = run("docker", &["ps", "-aq", "--filter", &project, "--filter", &service], None).await.ok()?;
+    let out = run(&*rt.machine.runner, "docker", &["ps", "-aq", "--filter", &project, "--filter", &service], None).await.ok()?;
     out.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_owned)
 }
 
@@ -66,7 +72,8 @@ const SOON: Wait = Wait::secs(600, Duration::from_millis(200));
 
 /// Whether the start of lab `l` has made a container yet.
 async fn has_a_container(l: &Run) -> bool {
-    leftovers(&l.id).await.iter().any(|c| c.starts_with("container "))
+    let rt = &crate::runtime::Context::default();
+    leftovers(rt, &l.id).await.iter().any(|c| c.starts_with("container "))
 }
 
 /// Whether `resumed` is the refusal of a resume because some of the lab's machines are gone,
@@ -120,6 +127,7 @@ async fn up_and_answering(s: crate::error::Result<LabStatus>, f: &mut Vec<String
 /// The lab started whole, then its machine under test ([`target`]) done `to` with Docker
 /// (`rm -f`, `stop`): the machine's name, once done.
 async fn started_then(l: &Run, to: &[&str], f: &mut Vec<String>) -> Option<String> {
+    let rt = &crate::runtime::Context::default();
     if !starts_whole(l, f, "first").await {
         return None;
     }
@@ -128,16 +136,17 @@ async fn started_then(l: &Run, to: &[&str], f: &mut Vec<String>) -> Option<Strin
         check(false, format!("{machine} has a container"), f);
         return None;
     };
-    let done = run("docker", &[to, &[container.as_str()]].concat(), None).await;
+    let done = run(&*rt.machine.runner, "docker", &[to, &[container.as_str()]].concat(), None).await;
     check(done.is_ok(), format!("docker {} {machine} ({:?})", to.join(" "), done.err()), f);
     Some(machine)
 }
 
 /// The lab stopped (the lab page's Stop), and nothing of it left on Docker.
 async fn stops_clean(l: &Run, f: &mut Vec<String>) {
+    let rt = &crate::runtime::Context::default();
     let stopped = l.stop(log(&l.id)).await;
     check(stopped.is_ok(), format!("it stops ({:?})", stopped.err()), f);
-    let left = leftovers(&l.id).await;
+    let left = leftovers(rt, &l.id).await;
     check(left.is_empty(), format!("nothing of it is left ({left:?})"), f);
     l.remove_files();
 }
@@ -197,7 +206,7 @@ async fn a_container_removed_while_the_start_waits_fails_it_or_shows_it_and_a_st
         let remove = async {
             let made = eventually(&format!("{machine}'s container"), SOON, async || container_of(&l.id, &machine).await.ok_or("none yet")).await;
             match made {
-                Ok(c) => run("docker", &["rm", "-f", &c], None).await.is_ok(),
+                Ok(c) => run(&*crate::runtime::Context::default().machine.runner, "docker", &["rm", "-f", &c], None).await.is_ok(),
                 Err(_) => false,
             }
         };
@@ -251,7 +260,7 @@ async fn a_port_the_lab_publishes_taken_at_start_is_named_and_a_start_once_free_
             format!("the start is refused for port {port}, named ({:?})", refused.as_ref().err().map(ToString::to_string)),
             f,
         );
-        let left = leftovers(&l.id).await;
+        let left = leftovers(&crate::runtime::Context::default(), &l.id).await;
         check(left.is_empty(), format!("the refused start left nothing ({left:?})"), f);
         drop(held);
         let started = crate::runtime::launch::start_containers(&l.home, &l.dir, &l.id, fixed, &mut log(&l.id)).await;
@@ -276,7 +285,6 @@ const CHILD_TEST: &str = "integration_tests::resilience::the_child_starts_the_la
 #[ignore = "run by the killed-start scenarios, as their child process"]
 async fn the_child_starts_the_lab_it_is_handed() {
     let Some(handed) = var(CHILD) else { return };
-    crate::runtime::providers::testing::read_this_machine();
     let [form, home, dir, id, provider] = handed.lines().collect::<Vec<_>>()[..] else { panic!("{CHILD}: {handed}") };
     let (home, dir) = (Path::new(home), Path::new(dir));
     let started = match form {
@@ -284,7 +292,7 @@ async fn the_child_starts_the_lab_it_is_handed() {
             let provider = serde_json::from_value(serde_json::json!(provider)).expect("a hypervisor");
             let inputs = super::support::lab::vm_inputs();
             let start = crate::runtime::launch::VmStart { provider, inputs: crate::runtime::launch::Inputs::values(&inputs) };
-            crate::runtime::launch::start_vms(home, dir, id, start, &mut log(id)).await
+            crate::runtime::launch::start_vms((&crate::runtime::Context::default(), home), dir, id, start, &mut log(id)).await
         }
         _ => crate::runtime::launch::start_containers(home, dir, id, crate::runtime::launch::Inputs::default(), &mut log(id)).await,
     };
@@ -450,7 +458,7 @@ async fn docker_stopped_while_the_lab_starts_says_so_and_a_start_once_it_is_back
         let back = shell(&start).await;
         check(back.is_ok(), format!("Docker is started again ({:?})", back.err()), f);
         let answers = eventually("Docker to answer again", Wait::secs(300, Duration::from_secs(2)), async || {
-            run("docker", &["info"], None).await.map(drop).map_err(|e| e.to_string())
+            run(&*crate::runtime::Context::default().machine.runner, "docker", &["info"], None).await.map(drop).map_err(|e| e.to_string())
         })
         .await;
         check(answers.is_ok(), format!("Docker answers again ({:?})", answers.err()), f);

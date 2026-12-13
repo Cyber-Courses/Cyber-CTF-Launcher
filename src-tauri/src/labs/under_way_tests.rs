@@ -27,7 +27,7 @@ async fn an_operation_under_way_is_seen_journaled_and_followed_to_its_end() {
     let dirs = t.dirs();
     let engine = serve_for(&dirs);
     let (_src, folder) = lab_folder();
-    crate::labs::run_local(&dirs, "local-web", &folder, |_| {}).await.unwrap();
+    crate::labs::run_local(&t.context(), &dirs, "local-web", &folder, |_| {}).await.unwrap();
     // A resume on a slow engine: under way for a while.
     crate::runtime::park_lab(&dirs, "local-web", crate::runtime::Runtime::Docker, crate::runtime::Park::Shutdown, |_| {}).await.unwrap();
     engine.lock().unwrap().slow_up = Some(Duration::from_secs(3));

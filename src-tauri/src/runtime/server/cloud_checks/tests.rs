@@ -131,7 +131,7 @@ async fn aws_checklist(latest: Reply, dry: Reply) -> (Faked, TestResult) {
         ("terraform", _) if call.args == ["version"] => Reply::ok("Terraform v1.9"),
         _ => panic!("unscripted call `{}`", call.line()),
     }));
-    let result = test_aws(&profile(Provider::Aws), "s3cret").await;
+    let result = test_aws(tools.context(), &profile(Provider::Aws), "s3cret").await;
     (tools, result)
 }
 
@@ -154,7 +154,7 @@ async fn the_real_aws_account_test_confirms_the_launch_permission() {
         node: None,
         ..profile(Provider::Aws)
     };
-    let result = test_aws(&h, "").await;
+    let result = test_aws(&crate::testing::context(), &h, "").await;
     for c in &result.checks {
         println!("{:?} {}: {}", c.state, c.name, c.detail);
     }
@@ -249,19 +249,19 @@ async fn the_gcp_test_asks_for_the_sign_in_a_launch_needs_first() {
             .allow("terraform version", Reply::ok("Terraform v1.9"))
             .build(),
     );
-    let result = test_gcp(&profile(Provider::Gcp)).await;
+    let result = test_gcp(tools.context(), &profile(Provider::Gcp)).await;
     assert!(!result.ok);
     assert_eq!(result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(), [("Sign-in", CheckState::Fail)]);
     assert!(result.checks[0].detail.contains("Reauthentication failed."), "{}", result.checks[0].detail);
     assert!(tools.made("gcloud billing").is_empty(), "{:?}", tools.lines());
-    let _tools = fake(
+    let faked = fake(
         FakeProcesses::script()
             .expect("gcloud auth application-default print-access-token", Reply::ok("ya29.token\n"))
             .expect("gcloud billing accounts describe", Reply::ok("Main\n"))
             .expect("terraform version", Reply::ok("Terraform v1.9"))
             .build(),
     );
-    let result = test_gcp(&profile(Provider::Gcp)).await;
+    let result = test_gcp(faked.context(), &profile(Provider::Gcp)).await;
     assert!(result.ok, "{:?}", result.checks);
     assert_eq!(result.checks.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Sign-in", "Billing account", "Terraform"]);
 }
@@ -325,12 +325,12 @@ fn a_settled_first_step_ends_the_checklist_or_goes_on() {
 #[tokio::test]
 async fn a_token_cloud_checks_the_token_then_terraform_and_stops_on_a_rejected_token() {
     use isothrum_machine::cloud::TokenError;
-    let _tools = fake(FakeProcesses::script().expect("terraform version", Reply::ok("Terraform v1.9")).build());
-    let result = test_token_api("Linode", "Linodes", Ok(())).await;
+    let faked = fake(FakeProcesses::script().expect("terraform version", Reply::ok("Terraform v1.9")).build());
+    let result = test_token_api(faked.context(), "Linode", "Linodes", Ok(())).await;
     assert!(result.ok, "{:?}", result.checks);
     assert_eq!(result.checks.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["API token", "Terraform"]);
     let tools = fake(FakeProcesses::script().build());
-    let result = test_token_api("DigitalOcean", "droplets", Err(TokenError::Rejected)).await;
+    let result = test_token_api(tools.context(), "DigitalOcean", "droplets", Err(TokenError::Rejected)).await;
     assert!(!result.ok);
     assert_eq!(result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(), [("API token", CheckState::Fail)]);
     assert!(tools.lines().is_empty(), "Terraform isn't asked after a rejected token: {:?}", tools.lines());
@@ -338,21 +338,21 @@ async fn a_token_cloud_checks_the_token_then_terraform_and_stops_on_a_rejected_t
 
 #[tokio::test]
 async fn the_oci_test_reads_the_compartment_and_only_warns_without_the_cli() {
-    let _tools =
+    let tools =
         fake(FakeProcesses::script().expect("oci iam compartment get", Reply::ok("labs\n")).expect("terraform version", Reply::ok("Terraform v1.9")).build());
-    let result = test_oci(&profile(Provider::Oci)).await;
+    let result = test_oci(tools.context(), &profile(Provider::Oci)).await;
     assert!(result.ok, "{:?}", result.checks);
     assert_eq!(result.checks[0].detail, "Reached compartment \"labs\". Labs run in your tenancy.");
     // No OCI CLI: Terraform only needs ~/.oci/config, so the checklist goes on with a warning.
-    let _tools = fake(FakeProcesses::model(|call| if call.program == "terraform" { Reply::ok("Terraform v1.9") } else { Reply::missing() }));
-    let result = test_oci(&profile(Provider::Oci)).await;
+    let tools = fake(FakeProcesses::model(|call| if call.program == "terraform" { Reply::ok("Terraform v1.9") } else { Reply::missing() }));
+    let result = test_oci(tools.context(), &profile(Provider::Oci)).await;
     assert_eq!(
         result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(),
         [("Compartment", CheckState::Warn), ("Terraform", CheckState::Ok)]
     );
     // The CLI refuses: the checklist ends there.
-    let _tools = fake(FakeProcesses::script().expect("oci iam compartment get", Reply::fail(1, "ServiceError: NotAuthenticated")).build());
-    let result = test_oci(&profile(Provider::Oci)).await;
+    let tools = fake(FakeProcesses::script().expect("oci iam compartment get", Reply::fail(1, "ServiceError: NotAuthenticated")).build());
+    let result = test_oci(tools.context(), &profile(Provider::Oci)).await;
     assert!(!result.ok);
     assert_eq!(result.checks.iter().map(|c| (c.name.as_str(), c.state)).collect::<Vec<_>>(), [("Compartment", CheckState::Fail)]);
 }

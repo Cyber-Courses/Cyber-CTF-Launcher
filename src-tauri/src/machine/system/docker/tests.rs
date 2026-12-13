@@ -10,8 +10,8 @@ use crate::runtime::providers::testing::{Faked, fake};
 use crate::testing::Switch;
 
 /// `docker info`'s operating system line, as the launcher's error when the daemon gives none.
-async fn daemon_os() -> Result<String> {
-    isothrum_machine::docker::daemon_os(&machine()).await.map_err(no_answer)
+async fn daemon_os(rt: &crate::runtime::Context) -> Result<String> {
+    isothrum_machine::docker::daemon_os(&rt.machine_check()).await.map_err(no_answer)
 }
 
 const DENIED: &str = "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock";
@@ -19,31 +19,31 @@ const DOWN: &str = "Cannot connect to the Docker daemon at unix:///var/run/docke
 
 #[tokio::test]
 async fn a_daemon_that_refuses_this_account_is_the_denied_error_and_a_stopped_one_isnt() {
-    let _machine = fake(FakeProcesses::script().expect("docker info", Reply::fail(1, DENIED)).build());
+    let tools = fake(FakeProcesses::script().expect("docker info", Reply::fail(1, DENIED)).build());
     // Told apart by isothrum-machine (`says_denied`), each in the CLI's own words.
-    assert!(matches!(daemon_os().await.unwrap_err(), Error::CommandFailed { stderr, .. } if stderr.contains(DENIED)));
-    let _machine = fake(FakeProcesses::script().expect("docker info", Reply::fail(1, DOWN)).build());
-    let err = daemon_os().await.unwrap_err();
+    assert!(matches!(daemon_os(tools.context()).await.unwrap_err(), Error::CommandFailed { stderr, .. } if stderr.contains(DENIED)));
+    let tools = fake(FakeProcesses::script().expect("docker info", Reply::fail(1, DOWN)).build());
+    let err = daemon_os(tools.context()).await.unwrap_err();
     assert!(
         matches!(&err, Error::CommandFailed { stderr, .. } if stderr.contains(DOWN)) && err.to_string().contains("Cannot connect to the Docker daemon"),
         "{err}"
     );
-    let _machine = fake(FakeProcesses::script().expect("docker", Reply::missing()).build());
-    assert!(matches!(daemon_os().await.unwrap_err(), Error::ToolMissing { tool: "docker" }));
+    let tools = fake(FakeProcesses::script().expect("docker", Reply::missing()).build());
+    assert!(matches!(daemon_os(tools.context()).await.unwrap_err(), Error::ToolMissing { tool: "docker" }));
 }
 
 #[tokio::test]
 async fn an_engines_context_is_resolved_for_pinning_a_lab_to_it() {
-    let _machine = fake(FakeProcesses::script().allow("docker context ls", Reply::ok("default *\norbstack\ncolima-dev\n")).build());
-    assert_eq!(engine_context("colima").await.unwrap(), "colima-dev");
-    assert_eq!(engine_context("podman").await.unwrap_err().to_string(), "no Docker context for podman");
-    assert_eq!(engine_context("some-engine").await.unwrap_err().to_string(), "no Docker context for some-engine");
+    let tools = fake(FakeProcesses::script().allow("docker context ls", Reply::ok("default *\norbstack\ncolima-dev\n")).build());
+    assert_eq!(engine_context(tools.context(), "colima").await.unwrap(), "colima-dev");
+    assert_eq!(engine_context(tools.context(), "podman").await.unwrap_err().to_string(), "no Docker context for podman");
+    assert_eq!(engine_context(tools.context(), "some-engine").await.unwrap_err().to_string(), "no Docker context for some-engine");
 }
 
 #[tokio::test]
 async fn contexts_that_cant_be_listed_say_so_not_that_the_engine_has_none() {
-    let _machine = fake(FakeProcesses::script().expect("docker context ls", Reply::fail(1, "error: invalid config file")).build());
-    let err = engine_context("orbstack").await.unwrap_err().to_string();
+    let tools = fake(FakeProcesses::script().expect("docker context ls", Reply::fail(1, "error: invalid config file")).build());
+    let err = engine_context(tools.context(), "orbstack").await.unwrap_err().to_string();
     assert!(err.starts_with("couldn't list the Docker contexts to find orbstack's: "), "{err}");
     assert!(err.contains("invalid config file"), "{err}");
 }
@@ -55,9 +55,9 @@ async fn the_cli_is_pointed_at_the_context_of_the_engine_asked_for() {
         1,
         Reply::ok(""),
     );
-    let _machine = fake(script.build());
-    docker_use_engine("colima".into()).await.unwrap();
-    assert_eq!(docker_use_engine("podman".into()).await.unwrap_err().to_string(), "no Docker context for podman");
+    let tools = fake(script.build());
+    docker_use_engine(tools.context(), "colima".into()).await.unwrap();
+    assert_eq!(docker_use_engine(tools.context(), "podman".into()).await.unwrap_err().to_string(), "no Docker context for podman");
 }
 
 /// An engine a setup starts on this computer: its id, the program its start runs, and the Docker
@@ -97,7 +97,7 @@ fn started(tools: &FakeProcesses) -> bool {
 #[tokio::test]
 async fn an_engine_is_started_docker_pointed_at_it_and_its_daemon_waited_for() {
     let (tools, up) = startable(Reply::ok("Ubuntu 24.04 LTS"));
-    docker_start_engine(ENGINE.0.into()).await.unwrap();
+    docker_start_engine(tools.context(), ENGINE.0.into()).await.unwrap();
     assert!(up.is_on() && started(&tools));
 }
 
@@ -108,12 +108,12 @@ async fn a_daemon_this_account_cannot_use_is_reported_without_waiting() {
         Some("info") => Reply::fail(1, DENIED),
         _ => Reply::ok(""),
     }));
-    let err = docker_start_engine(ENGINE.0.into()).await.unwrap_err();
+    let err = docker_start_engine(tools.context(), ENGINE.0.into()).await.unwrap_err();
     assert!(matches!(err.code(), crate::error::Code::DockerDenied { .. } | crate::error::Code::DockerDeniedWindows { .. }), "{err}");
     assert!(!started(&tools));
     // Up once started, but denied: said at once, not after 3 minutes.
     let (tools, up) = startable(Reply::fail(1, DENIED));
-    let err = docker_start_engine(ENGINE.0.into()).await.unwrap_err();
+    let err = docker_start_engine(tools.context(), ENGINE.0.into()).await.unwrap_err();
     assert!(up.is_on() && started(&tools));
     assert!(matches!(err.code(), crate::error::Code::DockerDenied { .. } | crate::error::Code::DockerDeniedWindows { .. }), "{err}");
 }
@@ -123,7 +123,7 @@ async fn an_engine_that_cannot_be_started_here_is_refused() {
     let tools = fake(FakeProcesses::model(|_| Reply::fail(1, DOWN)));
     // Named as the player reads it, not by its id.
     for (engine, name) in [("some-engine", "some-engine"), ("podman", "Podman")] {
-        let err = docker_start_engine(engine.into()).await.unwrap_err();
+        let err = docker_start_engine(tools.context(), engine.into()).await.unwrap_err();
         assert!(err.to_string().contains(&format!("can't start {name} here")), "{err}");
     }
     assert_eq!(tools.calls().len(), 0, "nothing run");
@@ -166,7 +166,7 @@ fn desktop_on_linux() -> (Faked, Switch) {
 #[tokio::test]
 async fn docker_desktop_on_linux_is_started_as_its_users_service() {
     let (tools, up) = desktop_on_linux();
-    start_desktop_on_linux(&machine(), false).await.unwrap();
+    start_desktop_on_linux(&tools.context().machine_check(), false).await.unwrap();
     assert!(up.is_on());
     let calls = tools.calls();
     let start = calls.iter().find(|c| c.program == "systemctl").expect("its service started");
@@ -174,7 +174,7 @@ async fn docker_desktop_on_linux_is_started_as_its_users_service() {
     assert!(calls.iter().any(|c| c.args == ["context", "use", "desktop-linux"]), "Docker pointed at it");
     // Running already: only pointed at, nothing started again.
     let before = tools.calls().iter().filter(|c| c.program == "systemctl").count();
-    start_desktop_on_linux(&machine(), false).await.unwrap();
+    start_desktop_on_linux(&tools.context().machine_check(), false).await.unwrap();
     assert_eq!(tools.calls().iter().filter(|c| c.program == "systemctl").count(), before);
 }
 
@@ -189,7 +189,7 @@ async fn a_started_engine_whose_cli_answers_late_is_given_up_on_at_the_end_of_th
     for late in [Duration::from_secs(20), Duration::from_secs(3600)] {
         let up = Switch::default();
         let running = up.clone();
-        let _tools = fake(FakeProcesses::model(move |call| {
+        let tools = fake(FakeProcesses::model(move |call| {
             if call.program == "systemctl" {
                 running.turn_on();
                 return Reply::ok("");
@@ -198,7 +198,7 @@ async fn a_started_engine_whose_cli_answers_late_is_given_up_on_at_the_end_of_th
             if running.is_on() { down.after(late) } else { down }
         }));
         let started = tokio::time::Instant::now();
-        let said = start_desktop_on_linux(&machine(), false).await.unwrap_err().to_string();
+        let said = start_desktop_on_linux(&tools.context().machine_check(), false).await.unwrap_err().to_string();
         assert!(up.is_on(), "{late:?}: started");
         assert_eq!(started.elapsed(), START_WAIT, "{late:?}");
         assert!(said.contains("didn't answer within 3 minutes"), "{late:?}: {said}");
@@ -208,7 +208,7 @@ async fn a_started_engine_whose_cli_answers_late_is_given_up_on_at_the_end_of_th
 #[tokio::test]
 async fn an_account_kvm_refuses_is_told_how_to_join_its_group_and_nothing_is_started() {
     let (tools, up) = desktop_on_linux();
-    let said = start_desktop_on_linux(&machine(), true).await.unwrap_err().to_string();
+    let said = start_desktop_on_linux(&tools.context().machine_check(), true).await.unwrap_err().to_string();
     assert!(said.contains("sudo usermod -aG kvm $USER") && said.contains("log out and back in"), "{said}");
     assert!(!up.is_on() && !tools.calls().iter().any(|c| c.program == "systemctl"));
 }

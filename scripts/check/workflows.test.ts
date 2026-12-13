@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// CI runs the check and nothing else (CONTRIBUTING.md, "CI"): ci.yml its short list, gate.yml
-// every step but the native layer, each job a few steps with ONLY. These hold the workflows to
+// CI runs the check and nothing else (CONTRIBUTING.md, "CI"): gate.yml every step but the native
+// layer, each job a few steps with ONLY, on every pull request. These hold the workflows to
 // the check, so a step added to it is a step CI runs.
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -49,21 +49,25 @@ describe("the workflows run the check", () => {
     for (const only of onlyLists(".github/workflows/gate.yml")) expect(only.slice(0, 2)).toEqual(["prereqs", "install"]);
   });
 
-  it("ci runs the short list, which is made of the check's steps", () => {
-    const ci = read(".github/workflows/ci.yml");
-    expect(ci).toMatch(/^\s+FAST: "1"$/m);
-    expect(ci).toMatch(/^\s+- run: scripts\/release\/release-check\.sh$/m);
+  it("the gate runs on pull requests into dev, not only into main", () => {
+    // A dev that ran a short list let e2e-mock, coverage, deny and the features registry fail
+    // first on the way to main, all at once, at release time.
+    const on = read(".github/workflows/gate.yml").match(/^ {2}pull_request:\n {4}branches: \[(.+)\]$/m);
+    expect(on?.[1].split(/,\s*/)).toEqual(expect.arrayContaining(["dev", "main"]));
+  });
+
+  it("the short list is made of the check's steps", () => {
     const known = steps();
     for (const step of fastSteps()) expect(known, `FAST_STEPS names "${step}"`).toContain(step);
   });
 
   it("every job that runs the Rust tests has an Isoloom checkout", () => {
     // spec_run.rs reads Isoloom's example labs, and prereqs refuses to start without them.
-    for (const workflow of ["ci.yml", "gate.yml"]) {
+    for (const workflow of ["gate.yml"]) {
       const jobs = read(`.github/workflows/${workflow}`)
         .split(/^ {2}(?=[a-z][a-z0-9-]*:$)/m)
         .slice(1);
-      const testing = jobs.filter((j) => /^\s+(FAST: "1"|ONLY: .*\b(unit-rust|coverage-rust)\b)/m.test(j));
+      const testing = jobs.filter((j) => /^\s+ONLY: .*\b(unit-rust|coverage-rust)\b/m.test(j));
       expect(testing.length, `${workflow} has a job that runs the Rust tests`).toBeGreaterThan(0);
       for (const job of testing) {
         const name = job.slice(0, job.indexOf(":"));
@@ -75,7 +79,7 @@ describe("the workflows run the check", () => {
 
   it("no workflow runs a step's command on its own", () => {
     // The check's commands belong to it: a workflow running one besides it would drift from it.
-    for (const workflow of ["ci.yml", "gate.yml"]) {
+    for (const workflow of ["gate.yml"]) {
       const text = read(`.github/workflows/${workflow}`);
       for (const command of ["cargo test", "cargo nextest", "cargo clippy", "vitest run", "pnpm lint", "pnpm test:web", "cargo llvm-cov"]) {
         expect(text, `${workflow} runs \`${command}\` itself`).not.toContain(`run: ${command}`);

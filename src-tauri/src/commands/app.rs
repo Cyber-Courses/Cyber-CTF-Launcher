@@ -51,13 +51,14 @@ pub fn open_log_folder(app: AppHandle) -> Result<()> {
 /// with `settings`, the window's settings that matter for a report, by name.
 #[tauri::command]
 pub async fn save_diagnostics(app: AppHandle, path: String, settings: std::collections::BTreeMap<String, String>) -> Result<()> {
+    let rt = super::runtime_of(&app);
     let sources = crate::diagnostics::Sources {
         dirs: crate::platform::AppDirs::from(&app),
         log_dir: logging::log_dir(&app).ok(),
         home: crate::platform::home_dir(),
         settings,
     };
-    crate::diagnostics::export(&sources, std::path::Path::new(&path)).await
+    crate::diagnostics::export(&rt, &sources, std::path::Path::new(&path)).await
 }
 
 /// What this computer's administrator and package manager decide for the app.
@@ -83,8 +84,8 @@ mod tests {
 
     #[tokio::test]
     async fn diagnostics_are_saved_where_the_player_picked() {
-        let _tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::model(|_| isothrum_runner::fake::Reply::missing()));
-        let t = TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::model(|_| isothrum_runner::fake::Reply::missing()));
+        let t = TestApp::on(tools.context().clone());
         let out = t.data().join("picked.tar.gz");
         let settings = std::collections::BTreeMap::from([("vmProvider".to_owned(), "qemu".to_owned())]);
         save_diagnostics(t.handle().clone(), out.display().to_string(), settings).await.unwrap();

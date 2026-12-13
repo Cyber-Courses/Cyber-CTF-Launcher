@@ -35,7 +35,7 @@ const MACHINE = { en: enMachine, fr: frMachine, es: esMachine, de: deMachine, "p
 const ONBOARDING = { en: enOnboarding, fr: frOnboarding, es: esOnboarding, de: deOnboarding, "pt-BR": ptBROnboarding, ja: jaOnboarding };
 
 /** Web addresses the pages show on purpose, which look like a key. */
-const ADDRESSES = new Set(["proxmox.com", "brew.sh", "cyberauth.co"]);
+const ADDRESSES = new Set(["proxmox.com", "brew.sh", "cyberauth.co", "macports.org"]);
 
 /** Text on screen that a translation left unfilled: a `{name}` or ICU placeholder, or a tag. */
 function placeholders(page: Page): Promise<string[]> {
@@ -99,7 +99,7 @@ for (const locale of LOCALES) {
     test("Settings, the setup windows and the onboarding", async ({ page, app }) => {
       await page.goto("/?mock&window=settings");
       const sections = page.getByRole("navigation", { name: settings.tabs.label });
-      for (const section of ["account", "appearance", "labs", "maintenance", "about"] as const) {
+      for (const section of ["account", "appearance", "labs", "attackBox", "maintenance", "about"] as const) {
         await sections.getByRole("button", { name: settings.tabs[section] }).click();
         await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
         await expectTranslated(page, `Settings ${section}`);
@@ -117,7 +117,9 @@ for (const locale of LOCALES) {
       await expectTranslated(page, "onboarding welcome");
       await page.getByRole("button", { name: onboarding.welcome.start }).click();
       const forward = page.getByRole("button", { name: onboarding.back, exact: true }).locator("xpath=following::button[1]");
-      for (let n = 0; n < 9; n++) {
+      // Sign in, Package manager, Virtualization, Container engine, Engine setup, Container test,
+      // Attack box, Virtual machines, Hyper-V, Vagrant, VM test.
+      for (let n = 0; n < 11; n++) {
         await expect(forward).toBeEnabled();
         await expectTranslated(page, `onboarding step ${n + 2}`);
         await forward.click();

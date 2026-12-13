@@ -211,6 +211,11 @@ const SLEEP_ALLOWED: &[(&str, &str, &str)] = &[
         "wall clock: an absence (no pass during the wait a pass asked for) takes time to see",
     ),
     ("run_service/tests.rs", "tokio::time::sleep(Duration::from_millis(10)).await;", "polls for an operation's end and its first statuses, bounded"),
+    (
+        "runtime/isothrum/deployment.rs",
+        "tokio::time::sleep(std::time::Duration::from_millis(20)).await;",
+        "a poll, bounded to 30 s, for an update's apply to run",
+    ),
     ("runtime/server/store.rs", "std::thread::sleep(std::time::Duration::from_millis(5));", "an update held a moment, so the threads overlap"),
     ("screen.rs", "tokio::time::sleep(std::time::Duration::from_millis(50)).await;", "a poll, bounded, for a viewer's pid to be reaped"),
     (

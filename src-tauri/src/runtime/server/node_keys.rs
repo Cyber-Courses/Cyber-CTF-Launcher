@@ -19,30 +19,30 @@ const JUMP_PORT: u16 = 22;
 /// The keys saved host `id`'s node offers when the player has to confirm them before a run: none
 /// when its labs aren't reached through the node, or its keys are the confirmed ones. Others than
 /// the confirmed ones are refused (`SshHostKeyRefused`).
-pub(crate) async fn unconfirmed(dirs: &AppDirs, id: &str) -> Result<Option<Offered>> {
+pub(crate) async fn unconfirmed(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str) -> Result<Option<Offered>> {
     let Some(node) = proxmox_jump_node(dirs, id).await? else { return Ok(None) };
-    unconfirmed_at(&node, &confirmed_file(dirs).await?).await
+    unconfirmed_at(rt, &node, &confirmed_file(rt, dirs).await?).await
 }
 
 /// Confirms the keys saved host `id`'s node offers, which the player was shown as `fingerprints`
 /// ([`unconfirmed`]). Never over keys confirmed before: those are refused, not replaced (the
 /// server's setup is where a reinstalled node's new keys are confirmed).
-pub(crate) async fn confirm(dirs: &AppDirs, id: &str, fingerprints: &[String]) -> Result<()> {
+pub(crate) async fn confirm(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str, fingerprints: &[String]) -> Result<()> {
     let Some(node) = proxmox_jump_node(dirs, id).await? else {
         return Err(Error::Invalid("this server's labs aren't reached through its node: it has no node keys to confirm".into()));
     };
-    confirm_at(&node, fingerprints, &confirmed_file(dirs).await?).await
+    confirm_at(rt, &node, fingerprints, &confirmed_file(rt, dirs).await?).await
 }
 
 /// The node keys the player confirmed (`nodes_known_hosts`, beside the launcher's key).
-async fn confirmed_file(dirs: &AppDirs) -> Result<PathBuf> {
-    let (launcher, _) = crate::runtime::ssh::ensure_key(dirs).await?;
+async fn confirmed_file(rt: &crate::runtime::Context, dirs: &AppDirs) -> Result<PathBuf> {
+    let (launcher, _) = crate::runtime::ssh::ensure_key(rt, dirs).await?;
     Ok(crate::runtime::ssh::node_known_hosts(&launcher))
 }
 
 /// [`unconfirmed`] for `node`, against the keys confirmed in `file`.
-pub(crate) async fn unconfirmed_at(node: &str, file: &Path) -> Result<Option<Offered>> {
-    let offered = known_hosts::offered(node, JUMP_PORT, file).await?;
+pub(crate) async fn unconfirmed_at(rt: &crate::runtime::Context, node: &str, file: &Path) -> Result<Option<Offered>> {
+    let offered = known_hosts::offered(rt, node, JUMP_PORT, file).await?;
     match offered.state {
         known_hosts::State::Confirmed => Ok(None),
         known_hosts::State::New => Ok(Some(offered)),
@@ -51,11 +51,11 @@ pub(crate) async fn unconfirmed_at(node: &str, file: &Path) -> Result<Option<Off
 }
 
 /// [`confirm`] for `node`, into `file`: nothing to do when they are confirmed already.
-pub(crate) async fn confirm_at(node: &str, fingerprints: &[String], file: &Path) -> Result<()> {
-    if unconfirmed_at(node, file).await?.is_none() {
+pub(crate) async fn confirm_at(rt: &crate::runtime::Context, node: &str, fingerprints: &[String], file: &Path) -> Result<()> {
+    if unconfirmed_at(rt, node, file).await?.is_none() {
         return Ok(());
     }
-    known_hosts::confirm(node, JUMP_PORT, fingerprints, &[file.to_path_buf()]).await
+    known_hosts::confirm(rt, node, JUMP_PORT, fingerprints, &[file.to_path_buf()]).await
 }
 
 #[cfg(test)]

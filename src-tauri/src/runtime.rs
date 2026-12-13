@@ -26,6 +26,7 @@ pub mod placement;
 pub(crate) mod preflight;
 pub mod providers;
 pub(crate) mod proxmox;
+pub(crate) mod reads;
 mod reaper;
 pub(crate) mod recorded;
 pub mod selftest_report;
@@ -39,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub(crate) use context::Context;
-pub use docker::lab_of_project;
+pub use docker::{lab_of_project, lab_or_run};
 pub use inflight::Operation;
 pub use isothrum_runner::ShellCommand;
 pub(crate) use launch::{Destination, Placed, check_destination, policy_allows, start};

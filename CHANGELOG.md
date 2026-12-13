@@ -21,6 +21,100 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   Parallels. It shows in the server setup, the servers list, the Machine page's providers and
   Start lab's "Where should it run?" step.
 
+- **The AWS CLI's Session Manager plugin** is a tool the setup knows (`session-manager-plugin`),
+  for Isothrum's ECS Exec: installed with winget on Windows and AWS's signed package on macOS,
+  removed from Settings like the others. On Linux AWS ships it outside any repository, so the
+  setup says to install it from AWS's page.
+- **A Proxmox VE node without the memory for a lab's VMs** is said as such before anything is
+  made: the node, the VMs, what they need and what it has free.
+
+### Fixed
+
+- **A lab in a Google Cloud account runs in the account's labs project.** The project wasn't
+  handed to the lab's module, which then made a project of its own and failed for want of a
+  billing account. A Cloud Run lab's link now opens its page too.
+
+- **Stop cuts a launch short.** A Stop asked while the lab was still launching (its download, a
+  cloud lab being created, an image pulled) waited for the whole launch, then tore it down. The
+  launch now ends at its next step, and what it began in the runner is cancelled.
+
+- **A Stop no longer reports success for a server or cloud lab whose files were deleted.** Its
+  module is generated again and destroyed. When that can't be done (the lab's own files are gone
+  too), the Stop fails and says where to remove the lab's VMs or resources by hand.
+
+- **A second launch refused while the lab was busy kept the first launch's values.** It had
+  replaced the token and flags the running lab was started with, so its later operations (the
+  attack box, a resume, provisioning) ran with values it wasn't launched with.
+
+- **Closing a screen window ends its console.** The viewer kept a live connection to the
+  machine's screen after its window closed or its lab stopped.
+
+- **The attack box's shell finds tools installed since the app started**, as labs do: it no
+  longer needs a restart after Docker or Vagrant is installed into a new folder. So do a VM's
+  native screen and Remote Desktop clients. A shell whose window closed while it opened, or whose
+  terminal couldn't be set up, is ended rather than left running.
+
+- **A Fix arriving during an install keeps it.** The setup window's guided steps and Add a
+  provider share one setup flow: switching between them while an install runs keeps its log, its
+  hold on the steps and its failures, and no second install can start beside it.
+- **The container test's image is downloaded once.** It is fetched ahead of the test on the engine
+  the test runs on, not on the current one when Add a provider tests another.
+- **Restart computer works again after a restart was called off.** A restart scheduled then
+  aborted no longer leaves later asks doing nothing until the app restarts; WSL is marked as
+  restarted for even when it joins a restart asked for Hyper-V; a second ask while the first is
+  still asking hears whether it failed.
+- **A cancelled removal reads as one.** A removal step spelled otherwise than `uninstall` no
+  longer says "The installation was cancelled".
+- **Test results stay current.** The Machine page follows a test recorded in the setup window,
+  and a server's VM test keeps its result when its view is left before it ends.
+- **Signing in reaches every view.** A sign-in started from a lab page, the Account screen or the
+  Settings window now updates the whole window and the other windows, once.
+- **Settings rows follow changes made elsewhere.** The hypervisor, attack box and launch rows read
+  the setting live instead of the value they opened with.
+- **The lab page keeps what it was doing.** A lab started after signing in asks where to run once
+  per sign-in (not each time its Start button comes back), starts nothing once another lab is
+  open, keeps its deployment panel and its log when the start finishes, and stays open when the
+  catalogue can't be read again after a sign-in or sign-out. The Cloud screen reads the catalogue
+  for the current sign-in.
+- **Keyboard and dialogs.** No app shortcut works behind the onboarding; the arrow keys no longer
+  move the focus into a radio group's Custom field; Tab comes back into an open dialog once the
+  focus fell to the page; each dialog's labels name its own title.
+- **The screen window says why its tunnel closed.** The viewer's own message no longer replaces it.
+- **Jump back in waits for a start under way.** A lab another window was starting, or one still
+  starting after a reload, offered Resume on the Overview: a second, colliding start. Its button
+  now waits, as the lab's row does.
+
+## [2.1.0] — 2026-12-10
+
+### Added
+
+- **XCP-ng hosts as servers.** Servers → Add a server → XCP-ng: the host's address and root's
+  password, its certificate and SSH host keys confirmed once, then the storage repository and the
+  uplink network labs use (Local storage and Pool-wide network 0 when left empty). Test connection
+  signs in and checks both, and the host's row shows its CPUs and memory. Labs run there through
+  Isoloom's XCP-ng target, Terraform checking the host against the confirmed certificate only.
+  XCP-ng has no VM test yet: its setup ends on the connection test.
+
+- **Container labs run on servers.** A container lab Isoloom builds for Proxmox or ESXi can be
+  started on that server, as one VM per machine, like a VM lab. The default server still takes a
+  container lab only when it is sent there.
+
+- **The attack box on Proxmox and ESXi.** A lab on a Proxmox or ESXi server gets its Kali attack
+  box there, as a VM beside the lab's machines; Stop stops only the box.
+
+- **An ESXi VM's screen opens in the launcher.** The Screen button shows it through the host's
+  web console, after the host's self-signed certificate is confirmed once in Servers. A VM's shell
+  signs in with the host's password.
+
+- **The attack box has its own Settings tab**: Settings → Attack box holds its shared folder,
+  starting it with each lab, its size, its shell, a container box's image and a VM box's
+  desktop. Settings → Labs keeps how labs start: launch choices, lab ports and the hypervisor.
+
+- **Size the attack box yourself**: Settings → Attack box → Attack box size sets its CPUs, its memory
+  and, for an attack VM, its disk. A field left empty keeps the box's own size (a VM's 40 GB disk,
+  the desktop's 4 GB of memory and 2 CPUs). It applies to boxes added from then on: take the box
+  out of a lab and add it again to resize it.
+
 - **A System theme**: Settings → Appearance → Theme → System follows your computer's light or
   dark mode, and switches with it.
 
@@ -60,7 +154,26 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   Software Update, with a button that opens it), and the Machine page's details list them as out
   of date. Before, nothing said so until an install failed on it, steps later.
 
+- **Vagrant on Linux on Arm**: HashiCorp ships no Vagrant there, so the setup builds it from
+  HashiCorp's source (Isothrum 6), and its step says so before the minute or two it takes, instead
+  of an empty line.
+
 ### Changed
+
+- **"Active now", not "Running now".** The lab list on Overview, Labs, Machine and Cloud holds
+  every lab with something underway, starting and stopping included, so its heading says "Active
+  now", and Overview counts the labs active on this machine. Each row still says its own state.
+
+- **Both server setups end on a Test VM step.** Proxmox and ESXi alike: once the connection test
+  passes, Continue runs a test VM (Finish without it skips it). Run again starts a new run; Done
+  shows once the test has ended, and Close leaves a running test going.
+
+- **ESXi's OVF Tool has its own setup step.** The tools step installs Vagrant and its ESXi plugin;
+  the next step finds VMware's OVF Tool or says how to get it (with Workstation or Fusion, or the
+  standalone download), and checks again by itself until it is there.
+
+- **A lab running on a server or in a cloud is listed among the sidebar's running labs**, and its
+  entry follows its status once read.
 
 - **Lab rows keep the lab first.** A running lab's row in Overview and Labs offers Pause or Shut
   down; Delete is a quiet icon beside it, asked first. A lab being started is listed under
@@ -205,15 +318,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
-- **A lab in a Google Cloud account runs in the account's labs project.** The project wasn't
-  handed to the lab's module, which then made a project of its own and failed for want of a
-  billing account. A Cloud Run lab's link now opens its page too.
-
 - **A lab no longer reads "Running" in the sidebar and "Not started" on its page.** When a lab's
   status couldn't be read (Docker down, the runner service unreachable), the sidebar guessed it
   ran and the page guessed it didn't. Every screen now goes by one rule: with Docker down, the
   lab's containers aren't running; when nothing else says, the lab reads "Status unknown", with no
-  Start that could collide with it, until a read succeeds.
+  Start that could collide with it, until a read succeeds. The sidebar's entry follows when it
+  does: it no longer stays on "status unknown" beside a page that says "Running".
 
 - **Starting Docker Desktop on Linux gives up after its 3 minutes.** The wait for its engine
   asked it 90 times, 2 s apart, without counting how long each ask took: with an engine that

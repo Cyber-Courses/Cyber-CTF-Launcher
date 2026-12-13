@@ -17,7 +17,8 @@ test.describe("Settings in German at its minimum size", () => {
     await page.goto("/?mock&window=settings");
     const sections = page.getByRole("navigation", { name: deSettings.tabs.label });
     const tabs = sections.getByRole("button");
-    await expect(tabs).toHaveCount(5);
+    // Account, Appearance, Labs, Attack box, Maintenance, About.
+    await expect(tabs).toHaveCount(6);
     // One row of tabs above the section, not a rail beside it.
     const ys = await tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
     expect(new Set(ys).size).toBe(1);

@@ -53,9 +53,9 @@ try {
   await recordAnswers(b, "machine_storage");
   await (await b.$('//nav[@aria-label="Settings sections"]//button[contains(normalize-space(), "Maintenance")]')).click();
   await r.step("section", "Maintenance shows what runs and the lab downloads", async () => {
-    await b.waitUntil(async () => /Running now/.test(await body(b)) && /Downloads/.test(await body(b)), {
+    await b.waitUntil(async () => /Active now/.test(await body(b)) && /Downloads/.test(await body(b)), {
       timeout: 30000,
-      timeoutMsg: "no Running now and Downloads panels",
+      timeoutMsg: "no Active now and Downloads panels",
     });
     await b.waitUntil(async () => /of lab downloads|No lab downloads yet|Couldn.t read what Cyber CTF downloaded/.test(await body(b)), {
       timeout: 120000,

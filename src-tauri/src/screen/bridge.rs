@@ -18,9 +18,11 @@
 //! - **A VNC server behind a command** ([`Target::Process`], [`super::process`]): a container
 //!   box's desktop listens inside its container only, and an `exec` into it carries the stream on
 //!   its input and output; relayed as a port's.
-//! - **Proxmox VE's VNC websocket** ([`Target::WebSocket`]): the bridge opens it with the header
-//!   that signs it in (TLS unverified only when the server's connection says so), then relays the
-//!   frames both ways as they are (the viewer's are masked, as Proxmox wants a client's).
+//! - **A server's VNC websocket** ([`Target::WebSocket`]): Proxmox VE's, opened with the header
+//!   that signs it in, or an ESXi host's, whose URL holds its ticket (TLS trusted by the
+//!   fingerprint the learner confirmed only when the server's connection says so); the bridge
+//!   relays the frames both ways as they are (the viewer's are masked, as a server wants a
+//!   client's).
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -38,12 +40,13 @@ use crate::platform::loopback_http::{ct_eq, header, read_head, serve_each};
 pub(crate) enum Target {
     /// A TCP port speaking VNC.
     Tcp(SocketAddr),
-    /// A websocket speaking VNC (Proxmox's).
+    /// A websocket speaking VNC (Proxmox's, an ESXi host's).
     WebSocket {
         /// Its `wss://` URL (it holds the session's ticket).
         url: String,
-        /// The header that signs it in: its name and value.
-        header: (String, String),
+        /// The header that signs it in, its name and value (Proxmox's); none where the URL's
+        /// ticket does (ESXi's).
+        header: Option<(String, String)>,
         /// How its TLS certificate is trusted: a self-signed one by the fingerprint the learner
         /// confirmed for the server, as its API is.
         trust: crate::runtime::server::tls_pin::Trust,
@@ -161,16 +164,21 @@ struct Armed {
     token: Option<String>,
 }
 
-/// One screen window's bridge: its loopback listener, accepting while the window lives.
+/// One screen window's bridge: its loopback listener, accepting while the window lives, and the
+/// connections it relays, ended with it.
 pub(crate) struct Bridge {
     local: SocketAddr,
     armed: Arc<Mutex<Armed>>,
     task: tokio::task::JoinHandle<()>,
+    /// Set when the bridge goes (its window closed, its lab stopped): every connection it relays
+    /// ends, so no viewer keeps a live console of a lab the player closed.
+    closed: tokio::sync::watch::Sender<bool>,
 }
 
 impl Drop for Bridge {
     fn drop(&mut self) {
         self.task.abort();
+        self.closed.send_replace(true);
     }
 }
 
@@ -181,8 +189,9 @@ impl Bridge {
         let local = listener.local_addr().map_err(Error::Io)?;
         let port = local.port();
         let armed = Arc::new(Mutex::new(Armed::default()));
-        let task = tokio::spawn(accept(listener, port, Arc::clone(&armed)));
-        Ok(Bridge { local, armed, task })
+        let (closed, closing) = tokio::sync::watch::channel(false);
+        let task = tokio::spawn(accept(listener, port, Arc::clone(&armed), closing));
+        Ok(Bridge { local, armed, task, closed })
     }
 
     /// Its port on the loopback.
@@ -199,9 +208,19 @@ impl Bridge {
     }
 }
 
-/// Accepts connections on `listener` (`port`), each answered on its own.
-async fn accept(listener: TcpListener, port: u16, armed: Arc<Mutex<Armed>>) {
-    match serve_each(&listener, |socket| serve(socket, port, Arc::clone(&armed))).await {}
+/// Accepts connections on `listener` (`port`), each answered on its own until `closing` says
+/// the bridge went.
+async fn accept(listener: TcpListener, port: u16, armed: Arc<Mutex<Armed>>, closing: tokio::sync::watch::Receiver<bool>) {
+    match serve_each(&listener, |socket| {
+        let (mut closing, served) = (closing.clone(), serve(socket, port, Arc::clone(&armed)));
+        async move {
+            tokio::select! {
+                () = served => {}
+                _ = closing.wait_for(|closed| *closed) => {}
+            }
+        }
+    })
+    .await {}
 }
 
 /// Reads one request (dropped when its head isn't whole: the connection closed first, or sent
@@ -232,7 +251,7 @@ async fn serve(mut socket: TcpStream, port: u16, armed: Arc<Mutex<Armed>>) {
                 Target::Tcp(at) => relay_tcp(socket, rest, at).await,
                 Target::Process(command) => super::process::relay(socket, rest, &command).await,
                 Target::WebSocket { url, header, trust } => {
-                    let upstream = Upstream { url: &url, header: &header, trust, protocol: accepted.protocol.as_deref() };
+                    let upstream = Upstream { url: &url, header: header.as_ref(), trust, protocol: accepted.protocol.as_deref() };
                     relay_websocket(socket, rest, &upstream).await
                 }
             };
@@ -350,8 +369,8 @@ pub(super) async fn relay_stream(
 struct Upstream<'a> {
     /// Its `wss://` URL.
     url: &'a str,
-    /// The header that signs it in.
-    header: &'a (String, String),
+    /// The header that signs it in, if one does.
+    header: Option<&'a (String, String)>,
     /// How its certificate is trusted.
     trust: crate::runtime::server::tls_pin::Trust,
     /// The subprotocol to ask it for (the viewer's).
@@ -388,7 +407,7 @@ async fn relay_websocket(mut socket: TcpStream, pending: Vec<u8>, to: &Upstream<
 /// upgrade, its stream once the server switched protocols.
 async fn open_websocket(
     url: &str,
-    header: &(String, String),
+    header: Option<&(String, String)>,
     trust: crate::runtime::server::tls_pin::Trust,
     protocol: Option<&str>,
 ) -> std::result::Result<reqwest::Upgraded, String> {
@@ -401,13 +420,15 @@ async fn open_websocket(
         .header("Connection", "Upgrade")
         .header("Upgrade", "websocket")
         .header("Sec-WebSocket-Version", "13")
-        .header("Sec-WebSocket-Key", &key)
-        .header(header.0.as_str(), header.1.as_str());
+        .header("Sec-WebSocket-Key", &key);
+    if let Some((name, value)) = header {
+        req = req.header(name.as_str(), value.as_str());
+    }
     if let Some(p) = protocol {
         req = req.header("Sec-WebSocket-Protocol", p);
     }
     let answer = req.send().await.map_err(|e| match pinned.refused() {
-        Some(refusal) => crate::runtime::server::tls_pin::refused(refusal, "the Proxmox server").to_string(),
+        Some(refusal) => crate::runtime::server::tls_pin::refused(refusal, "the server").to_string(),
         None => e.to_string(),
     })?;
     if answer.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {

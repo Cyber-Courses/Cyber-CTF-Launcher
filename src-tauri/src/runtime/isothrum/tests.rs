@@ -455,9 +455,9 @@ fn a_start_gives_the_launch_values_as_secrets_and_the_ports_choice_as_a_value() 
     assert_eq!(opts.provider, None);
     let hypervisor = runner_provider("virtualbox").unwrap();
     assert_eq!(start_options(Inputs::default(), Some(hypervisor)).provider, Some(isothrum_runner::Provider::Virtualbox), "a VM lab's hypervisor");
-    // Every Vagrant provider the launcher starts a lab on has the runner's name (Proxmox is a
-    // target of its own, never one); anything else is refused.
-    for p in crate::runtime::providers::Provider::ALL.into_iter().filter(|p| *p != crate::runtime::providers::Provider::Proxmox) {
+    // Every Vagrant provider the launcher starts a lab on has the runner's name (Proxmox and
+    // XCP-ng are targets of their own, never one); anything else is refused.
+    for p in crate::runtime::providers::Provider::ALL.into_iter().filter(|p| p.vagrant().is_some()) {
         assert!(runner_provider(p.id()).is_ok(), "{}", p.id());
     }
     assert!(runner_provider("nonsense").is_err());
@@ -474,7 +474,12 @@ fn placed_box(f: &Fixture) -> crate::runtime::attack_box::Placed {
 /// The box added to `placed`'s lab as the learner's Start attack box does, from the bare Kali
 /// image, set up with a unit test's stand-in scripts.
 async fn add_kali(placed: &crate::runtime::attack_box::Placed, dirs: &crate::platform::AppDirs) -> crate::error::Result<()> {
-    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    let pick = crate::runtime::attack_box::Pick {
+        image: "kalilinux/kali-rolling",
+        desktop: false,
+        network: None,
+        size: crate::runtime::attack_box::BoxSize::default(),
+    };
     placed.add(&crate::testing::context(), dirs, pick, &mut |_| {}).await
 }
 
@@ -493,7 +498,7 @@ async fn an_attack_box_refused_by_a_lab_that_is_not_up_leaves_the_lab_as_publish
 #[tokio::test]
 async fn an_attack_box_whose_start_failed_in_the_run_stays_in_the_lab_for_stop_to_take_out() {
     let f = Fixture::new();
-    let _tools = no_tools();
+    let tools = no_tools();
     let dirs = crate::platform::AppDirs::new(Some(f.home.root.clone()), None);
     f.up().await;
     f.model().failing_up = true;
@@ -503,7 +508,7 @@ async fn an_attack_box_whose_start_failed_in_the_run_stays_in_the_lab_for_stop_t
     // The run failed: the runner brings it up to date with nothing until it is started again or
     // stopped (a failed run takes only those), so the box stays in the lab for a stop to take out.
     f.model().failing_up = false;
-    assert!(placed.remove(&dirs, &mut |_| {}).await.is_err(), "a failed run isn't updated");
+    assert!(placed.remove(tools.context(), &dirs, &mut |_| {}).await.is_err(), "a failed run isn't updated");
     assert!(crate::runtime::attack_box::added(&f.home.dir).unwrap(), "kept for the stop");
 }
 
@@ -538,7 +543,7 @@ async fn up_with_its_box(f: &Fixture) -> (crate::platform::AppDirs, crate::runti
 #[tokio::test]
 async fn an_attack_box_goes_in_and_out_of_the_run_with_the_labs_files() {
     let f = Fixture::new();
-    let _tools = no_tools();
+    let tools = no_tools();
     let (dirs, placed) = up_with_its_box(&f).await;
     let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
     let updates = || f.fake.calls().iter().filter(|c| is_compose(c, "up", None)).count();
@@ -558,7 +563,7 @@ async fn an_attack_box_goes_in_and_out_of_the_run_with_the_labs_files() {
     assert_eq!(crate::runtime::attack_box::sign_in(&f.home.dir, None).unwrap().map(|s| s.password), password, "with the same password");
     let added = updates();
     assert!(added > before + 1, "the run brought up to date again, which starts the box");
-    placed.remove(&dirs, &mut |_| {}).await.unwrap();
+    placed.remove(tools.context(), &dirs, &mut |_| {}).await.unwrap();
     // Out of the files, and the run brought up to date again (Compose drops the orphan).
     assert!(!compose().contains("attackbox"));
     assert!(updates() > added, "and again");
@@ -742,9 +747,14 @@ fn a_starts_inputs_print_their_names_never_their_values() {
 #[tokio::test]
 async fn an_attack_box_here_mounts_the_shared_folder_or_says_why_not() {
     let f = Fixture::new();
-    let _tools = no_tools();
+    let tools = no_tools();
     let (dirs, placed) = up_with_its_box(&f).await;
-    let pick = crate::runtime::attack_box::Pick { image: "kalilinux/kali-rolling", desktop: false, network: None };
+    let pick = crate::runtime::attack_box::Pick {
+        image: "kalilinux/kali-rolling",
+        desktop: false,
+        network: None,
+        size: crate::runtime::attack_box::BoxSize::default(),
+    };
     let compose = || std::fs::read_to_string(lab::compose_file(&f.home.dir)).unwrap();
     let shared = f.home.root.join("shared");
     // Bound by its path (the box's spec mounts it at `MOUNT_POINT`).
@@ -754,12 +764,12 @@ async fn an_attack_box_here_mounts_the_shared_folder_or_says_why_not() {
     std::fs::remove_dir(&shared).unwrap();
     std::fs::write(&shared, b"not a folder").unwrap();
     let mut said = Vec::new();
-    placed.add(&crate::testing::context(), &dirs, pick, &mut |l| said.push(l)).await.unwrap();
+    placed.add(tools.context(), &dirs, pick, &mut |l| said.push(l)).await.unwrap();
     assert!(said.iter().any(|l| l.starts_with("The shared folder isn't mounted in the attack box: couldn't create")), "{said:?}");
     assert!(compose().contains("attackbox") && !compose().contains(&bind), "the box, without the folder");
-    placed.remove(&dirs, &mut |_| {}).await.unwrap();
+    placed.remove(tools.context(), &dirs, &mut |_| {}).await.unwrap();
     std::fs::remove_file(&shared).unwrap();
-    placed.add(&crate::testing::context(), &dirs, pick, &mut |_| {}).await.unwrap();
+    placed.add(tools.context(), &dirs, pick, &mut |_| {}).await.unwrap();
     assert!(compose().contains(&bind) && compose().contains(&format!("target: {}", crate::shared_folder::MOUNT_POINT)), "bound in the box");
-    placed.remove(&dirs, &mut |_| {}).await.unwrap();
+    placed.remove(tools.context(), &dirs, &mut |_| {}).await.unwrap();
 }

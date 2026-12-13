@@ -161,31 +161,42 @@ fn provision_target(status: &super::LabStatus, machine: Option<&str>) -> Result<
 }
 
 /// Stops a lab wherever it runs, destroying remote VMs so the next start is clean.
-pub(crate) async fn stop(dirs: &AppDirs, lab: LabRef<'_>, log: impl FnMut(String)) -> Result<()> {
+pub(crate) async fn stop(rt: &crate::runtime::Context, dirs: &AppDirs, lab: LabRef<'_>, log: impl FnMut(String)) -> Result<()> {
     let LabRef { dir, id, runtime } = lab;
     // Wherever it runs, through the runner (its attack box, a machine of it, goes with it): on
     // this machine, or on a server host or cloud account, destroyed there with the parameters it
     // was applied with and the connection that works now. A cloud-services lab on no account has
     // nothing anywhere: its marks are cleared.
     let mut log = log;
-    if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
-        host.down(dirs, &mut log).await?;
-    }
-    forget_run(dir)
+    take_down(dir, async {
+        if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
+            host.down(rt, dirs, &mut log).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Destroys a lab's run on this machine (`run`, of the lab in `dir`) and, once it is gone, clears
 /// what marked it as running. Takes no app handle, so the integration tests run exactly this.
 #[cfg(test)]
 pub(crate) async fn stop_run(run: isothrum::Deployment, dir: &Path, mut log: impl FnMut(String)) -> Result<()> {
-    run.down(&mut log).await?;
+    take_down(dir, run.down(&mut log)).await
+}
+
+/// Takes a lab's run down (`down`) and, once it is gone, what marked the lab in `dir` as running
+/// ([`forget_run`]): every way a run ends (a Stop, a parked copy replaced, a run found gone) goes
+/// through here, so none leaves the attack box behind.
+pub(super) async fn take_down(dir: &Path, down: impl Future<Output = Result<()>>) -> Result<()> {
+    down.await?;
     forget_run(dir)
 }
 
 /// What a stopped lab leaves behind of its run in its folder: the attack box the launcher added
 /// to it (the next start is the lab as published). Where it ran, on which engine, in what form and
-/// parked or not, the runner's record says (absent now).
-fn forget_run(dir: &Path) -> Result<()> {
+/// parked or not, the runner's record says (absent now). The auto-stop, which destroys a run
+/// without its deployment, calls it once the run is destroyed.
+pub(super) fn forget_run(dir: &Path) -> Result<()> {
     super::attack_box::remove(dir)
 }
 
@@ -193,16 +204,19 @@ fn forget_run(dir: &Path) -> Result<()> {
 /// machines would otherwise be orphaned (its generated files go with the folder). Through the
 /// runner, in the form it was parked in ([`host::locate`]); nothing to do when its run isn't
 /// recorded parked.
-pub async fn clear_parked(dirs: &AppDirs, lab: LabRef<'_>, log: &mut impl FnMut(String)) -> Result<()> {
+pub async fn clear_parked(rt: &crate::runtime::Context, dirs: &AppDirs, lab: LabRef<'_>, log: &mut impl FnMut(String)) -> Result<()> {
     let LabRef { dir, id, runtime } = lab;
     if Recorded::of(dirs, id).await?.parked().is_none() {
         return Ok(());
     }
     log("A parked copy of an older version of this lab is here: removing it…".into());
-    if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
-        host.down(dirs, log).await?;
-    }
-    forget_run(dir)
+    take_down(dir, async {
+        if let Some(host) = host::locate(dirs, dir, id, runtime).await? {
+            host.down(rt, dirs, log).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 // The bodies of the lab operations the run service runs in the app (`run_service::local`), by lab id.
@@ -242,17 +256,23 @@ pub async fn runtime_here(dirs: &AppDirs, id: &str, in_vm: bool) -> Option<Runti
 }
 
 /// Stops lab `id` wherever it runs: the one Stop of the lab page, the Machine page and the
-/// hosted agent (through `labs::stop_lab_retiring_colocation`). Marked as stopping from the
+/// hosted agent (its co-location check retired first: `account::colocation::Servers::retired_after`). Marked as stopping from the
 /// start: `end_first` (what the layers above end with the lab: its operations in the runner
 /// service, one still running of which can take minutes while Terraform is interrupted and waited
 /// for, and the website's co-location check, which has nothing left to vouch for) runs first, while
 /// the page and the quit guard see a stop and no attack box may be added, so the teardown never
 /// races a `vagrant up` or `compose up` that would recreate what it removes; then the lab is torn
 /// down.
-pub async fn stop_lab(dirs: &AppDirs, id: &str, runtime: Runtime, end_first: impl Future<Output = ()>, log: impl FnMut(String)) -> Result<()> {
+pub async fn stop_lab(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    id: &str,
+    runtime: Runtime,
+    end_first: impl Future<Output = ()>,
+    log: impl FnMut(String),
+) -> Result<()> {
     let dir = lab_dir(dirs, id)?;
     end_first.await;
-    stop(dirs, LabRef { dir: &dir, id, runtime }, log).await
+    stop(rt, dirs, LabRef { dir: &dir, id, runtime }, log).await
 }
 
 #[cfg(test)]

@@ -36,11 +36,16 @@ struct Session {
 /// Kills a session's shell and reaps it, off the calling thread (sync commands run on the main
 /// thread): a killed child that is never waited on stays a zombie while the app runs. The shell's
 /// `exec`/`ssh` ends with it; the box stays up until the learner detaches it.
-fn end(mut sess: Session) {
-    kill_shell(sess.child.as_mut());
+fn end(sess: Session) {
+    end_shell(sess.child);
+}
+
+/// Kills shell `child` and reaps it, off the calling thread ([`end`]).
+fn end_shell(mut child: Box<dyn Child + Send + Sync>) {
+    kill_shell(child.as_mut());
     std::thread::spawn(move || {
-        if let Err(e) = sess.child.wait() {
-            log::warn!("couldn't reap an attack-box shell ({:?}): {e}", sess.child.process_id());
+        if let Err(e) = child.wait() {
+            log::warn!("couldn't reap an attack-box shell ({:?}): {e}", child.process_id());
         }
     });
 }
@@ -114,6 +119,9 @@ pub struct Terminals(Arc<Open>);
 #[derive(Default)]
 struct Open {
     sessions: Mutex<HashMap<u32, Session>>,
+    /// How many times each window was closed, by label: a shell asked for before its window
+    /// closed isn't kept after ([`Terminals::insert_unless_closed`]).
+    closes: Mutex<HashMap<String, u64>>,
     /// The last session's number: the next one is one more (the first is 1).
     last: AtomicU32,
 }
@@ -126,6 +134,26 @@ impl Terminals {
 
     fn with_sessions<T>(&self, f: impl FnOnce(&mut HashMap<u32, Session>) -> T) -> T {
         f(&mut self.0.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// How many times the window labelled `window` was closed (a label comes back with its lab's
+    /// next shell window).
+    fn closes(&self, window: &str) -> u64 {
+        self.0.closes.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(window).copied().unwrap_or(0)
+    }
+
+    /// Keeps `sess` as session `session`, unless its window was closed since it had been closed
+    /// `closes` times: then it is given back, to be ended. Checked under the sessions' lock, which
+    /// [`Terminals::close_window`] takes after counting the close: a session is either seen by
+    /// the close or refused here, never both missed.
+    fn insert_unless_closed(&self, session: u32, sess: Session, closes: u64) -> Option<Session> {
+        self.with_sessions(|s| {
+            if self.closes(&sess.window) != closes {
+                return Some(sess);
+            }
+            s.insert(session, sess);
+            None
+        })
     }
 }
 
@@ -192,6 +220,7 @@ impl Terminals {
     pub async fn open(&self, targets: &impl ShellTargets, window: &str, shell: Shell, send: impl FnMut(TermEvent) -> bool + Send + 'static) -> Result<u32> {
         let Shell { id, runtime, cols, rows } = shell;
         let session = self.next_id();
+        let closes = self.closes(window);
         let command = targets.command(&id, runtime).await?;
         let pair = native_pty_system().openpty(pty_size(cols, rows)).map_err(|e| Error::Invalid(format!("couldn't open a terminal: {e}")))?;
         let mut cmd = pty_command(&command);
@@ -200,10 +229,25 @@ impl Terminals {
         cmd.env("DOCKER_CLI_HINTS", "false");
         let child = pair.slave.spawn_command(cmd).map_err(|e| Error::Invalid(format!("couldn't start the shell: {e}")))?;
         drop(pair.slave);
-        let reader = pair.master.try_clone_reader().map_err(|e| Error::Invalid(e.to_string()))?;
-        let writer = Box::new(Input::spawn(pair.master.take_writer().map_err(|e| Error::Invalid(e.to_string()))?));
-        let window = window.to_string();
-        self.with_sessions(|s| s.insert(session, Session { writer, master: pair.master, child, window }));
+        // A shell whose terminal can't be read or written is ended: nothing would ever reach it.
+        let ends = |e: &dyn std::fmt::Display, child| {
+            end_shell(child);
+            Error::Invalid(e.to_string())
+        };
+        let reader = match pair.master.try_clone_reader() {
+            Ok(reader) => reader,
+            Err(e) => return Err(ends(&e, child)),
+        };
+        let writer = match pair.master.take_writer() {
+            Ok(writer) => Box::new(Input::spawn(writer)),
+            Err(e) => return Err(ends(&e, child)),
+        };
+        let sess = Session { writer, master: pair.master, child, window: window.to_string() };
+        // The window closed while the shell was asked for: its session would outlive it.
+        if let Some(sess) = self.insert_unless_closed(session, sess, closes) {
+            end(sess);
+            return Err(Error::Invalid("the shell's window was closed".into()));
+        }
         self.follow(session, reader, send);
         Ok(session)
     }
@@ -263,14 +307,16 @@ impl Terminals {
 
 /// What the pseudo-terminal runs: the runner's command (`docker`/`vagrant`) with its arguments,
 /// in the run's folder, with the variables it needs (a Vagrant run's state folder) — the same
-/// program the system terminal would run, no shell wrapping.
+/// program the system terminal would run, no shell wrapping. Searched on, and started with, the
+/// `PATH` the runner's tools get ([`crate::platform::env_path::search_path`]) unless the command
+/// sets one: the process's own predates a tool installed since.
 fn pty_command(command: &ShellCommand) -> CommandBuilder {
+    let set = command.env.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(_, v)| std::ffi::OsString::from(v));
+    let fresh = if set.is_none() { crate::platform::env_path::search_path() } else { None };
     #[cfg(windows)]
     let program = {
-        let path =
-            command.env.iter().find(|(k, _)| k.eq_ignore_ascii_case("PATH")).map(|(_, v)| std::ffi::OsString::from(v)).or_else(|| std::env::var_os("PATH"));
         let exts = std::env::var("PATHEXT").unwrap_or_else(|_| DEFAULT_PATHEXT.to_owned());
-        let dirs: Vec<std::path::PathBuf> = path.map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        let dirs: Vec<std::path::PathBuf> = set.as_ref().or(fresh.as_ref()).map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
         windows_program(&command.program, &dirs, &exts, std::path::Path::is_file)
     };
     #[cfg(not(windows))]
@@ -278,6 +324,9 @@ fn pty_command(command: &ShellCommand) -> CommandBuilder {
     let mut c = CommandBuilder::new(program);
     c.args(&command.args);
     c.cwd(&command.cwd);
+    if let Some(path) = fresh {
+        c.env("PATH", path);
+    }
     for (name, value) in &command.env {
         c.env(name, value);
     }
@@ -359,6 +408,7 @@ impl Terminals {
 
     /// Ends the shells a window was showing, when it is closed.
     pub fn close_window(&self, label: &str) {
+        *self.0.closes.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(label.to_owned()).or_default() += 1;
         let ids: Vec<u32> = self.with_sessions(|s| s.iter().filter(|(_, v)| v.window == label).map(|(k, _)| *k).collect());
         for id in ids {
             if let Some(sess) = self.with_sessions(|s| s.remove(&id)) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSetting } from "@/lib/use-setting";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -25,6 +26,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { translated, usePresetChoice } from "@/features/settings/preset-choice";
 import { CustomValueForm } from "@/features/settings/custom-value-form";
 import { ShellTerminalRow } from "@/features/settings/shell-terminal-row";
+import { AttackSizeRow } from "@/features/settings/attack-size-row";
 
 /** The presets' notes and terms, by image / box (a preset not listed keeps its English note). */
 const IMAGE_NOTES: Partial<Record<string, MessageKey>> = {
@@ -43,7 +45,7 @@ const TERMS: Partial<Record<string, MessageKey>> = {
 /* ------------------------------------------------------------------ labs */
 
 /** What holds for every attack box, container or VM: its shared folder, starting with each lab,
- *  and where its shell opens. */
+ *  its size, and where its shell opens. */
 export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
   return (
     <>
@@ -52,6 +54,8 @@ export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
       </div>
 
       <AutoStartRow onSaved={onSaved} />
+
+      <AttackSizeRow onSaved={onSaved} />
 
       <ShellTerminalRow onSaved={onSaved} />
     </>
@@ -62,18 +66,15 @@ export function AttackBoxRows({ onSaved }: { onSaved: () => void }) {
 export function AttackImageRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
   const sizes = useImageSizes(ATTACK_PRESETS.map((p) => p.image));
-  const {
-    value: image,
-    customOpen,
-    setCustomOpen,
-    draft,
-    setDraft,
-    choose,
-  } = usePresetChoice(
+  const choice = usePresetChoice(
     { read: getAttackImage, write: setAttackImage, fallback: DEFAULT_ATTACK_IMAGE },
     ATTACK_PRESETS.map((p) => p.image),
     onSaved,
   );
+  const { value: image, customOpen, setCustomOpen, draft, setDraft, choose } = choice;
+  // The custom field takes the focus when the Custom row was picked, not when the arrow keys
+  // pass through it (they would then move its caret, and only Shift+Tab got back out).
+  const [typing, setTyping] = useState(false);
 
   const customDirty = draft.trim() !== "" && draft.trim() !== image && validImage(draft.trim());
   // Said under the field: a name the core refuses was saved before and failed only when a lab started.
@@ -98,14 +99,16 @@ export function AttackImageRow({ onSaved }: { onSaved: () => void }) {
         <RadioRow
           compact
           selected={customOpen}
-          onSelect={() => {
+          onSelect={(passing) => {
             setCustomOpen(true);
+            setTyping(!passing);
           }}
           title={t("settings.attackBox.customImage")}
           subtitle={t("settings.attackBox.customImageNote")}
         >
           {customOpen && (
             <CustomValueForm
+              focus={typing}
               draft={draft}
               onDraft={setDraft}
               dirty={customDirty}
@@ -165,10 +168,9 @@ function ImagePresetSubtitle({ preset: p }: { preset: ImagePreset }) {
  *  desktop from its image instead (the Cyber CTF Desktop preset). */
 export function AttackDesktopRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
-  const [desktop, setDesktop] = useState(() => getAttackDesktop());
+  const desktop = useSetting(getAttackDesktop);
   const choose = (on: boolean) => {
     setAttackDesktop(on);
-    setDesktop(on);
     onSaved();
   };
   return (
@@ -204,7 +206,7 @@ export function AttackDesktopRow({ onSaved }: { onSaved: () => void }) {
 /** Starts the attack box with each lab. */
 function AutoStartRow({ onSaved }: { onSaved: () => void }) {
   const t = useT();
-  const [autoStart, setAutoStart] = useState(() => getAutoAttackBox());
+  const autoStart = useSetting(getAutoAttackBox);
   return (
     <Row
       title={t("settings.attackBox.autoStart")}
@@ -215,7 +217,6 @@ function AutoStartRow({ onSaved }: { onSaved: () => void }) {
           checked={autoStart}
           onCheckedChange={(on) => {
             setAutoAttackBox(on);
-            setAutoStart(on);
             onSaved();
           }}
         />

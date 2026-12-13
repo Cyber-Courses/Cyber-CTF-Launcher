@@ -64,9 +64,10 @@ async fn park_and_resume(l: &Lab, mode: Park, f: &mut Vec<String>) {
 }
 
 /// The lab while it exists; every failure is collected so the lab is always stopped after.
-async fn exercise(l: &Lab, f: &mut Vec<String>) {
+async fn exercise(rt: &crate::runtime::Context, l: &Lab, f: &mut Vec<String>) {
     if let Err(e) =
-        launch::start_vms(&l.home, &l.dir, &l.id, launch::VmStart { provider: l.provider, inputs: launch::Inputs::values(&vm_inputs()) }, &mut log(&l.id)).await
+        launch::start_vms((rt, &l.home), &l.dir, &l.id, launch::VmStart { provider: l.provider, inputs: launch::Inputs::values(&vm_inputs()) }, &mut log(&l.id))
+            .await
     {
         return check(false, format!("it starts: {e}"), f);
     }
@@ -156,9 +157,10 @@ fn is_labs(line: &str, shows: Shows, stem: &str, folder: &str) -> bool {
 ///
 /// When it can't be told: a provider without a listing here, or one whose listing failed. Never
 /// "nothing left" by default.
-async fn left_on(provider: Provider, stem: &str, dir: &Path) -> Result<Vec<String>, String> {
+async fn left_on(rt: &crate::runtime::Context, provider: Provider, stem: &str, dir: &Path) -> Result<Vec<String>, String> {
     let (program, args, shows) = listing(provider).ok_or_else(|| format!("can't check what is left on {}", provider.id()))?;
-    let out = crate::platform::exec::run(program, args, None).await.map_err(|e| format!("listing the VMs on {} failed: {e}", provider.id()))?;
+    let out =
+        crate::platform::exec::run(&*rt.machine.runner, program, args, None).await.map_err(|e| format!("listing the VMs on {} failed: {e}", provider.id()))?;
     let folder = dir.display().to_string();
     Ok(out.lines().filter(|l| is_labs(l, shows, stem, &folder)).map(str::to_owned).collect())
 }
@@ -177,7 +179,7 @@ async fn a_vm_lab_runs_end_to_end_through_the_runner() {
     let mut failures = Vec::new();
     scenario(
         &mut failures,
-        async |f: &mut Vec<String>| exercise(&lab, f).await,
+        async |f: &mut Vec<String>| exercise(&crate::runtime::Context::default(), &lab, f).await,
         async |f: &mut Vec<String>| {
             let stopped = match isothrum::Deployment::vm(&lab.home, &lab.dir, &lab.id) {
                 Ok(run) => lifecycle::stop_run(run, &lab.dir, log(&lab.id)).await,
@@ -186,7 +188,7 @@ async fn a_vm_lab_runs_end_to_end_through_the_runner() {
             check(stopped.is_ok(), format!("it stops: {:?}", stopped.err()), f);
             // Read before anything goes: the stem is the spec's name and the run's key.
             let left = match vm_stem(&lab.dir, &lab.id, &lab.home) {
-                Some(stem) => left_on(provider, &stem, &lab.dir).await,
+                Some(stem) => left_on(&crate::runtime::Context::default(), provider, &stem, &lab.dir).await,
                 None => Err("the lab's VM names can't be told: its spec names none".to_owned()),
             };
             check(left.as_ref().is_ok_and(Vec::is_empty), format!("nothing of it is left on {} ({left:?})", provider.id()), f);
@@ -242,15 +244,15 @@ mod tests {
     #[tokio::test]
     async fn a_listing_that_fails_or_a_server_is_an_error_not_nothing_left() {
         use isothrum_runner::fake::{FakeProcesses, Reply};
-        let _tools = crate::runtime::providers::testing::fake(
+        let tools = crate::runtime::providers::testing::fake(
             FakeProcesses::script()
                 .expect("VBoxManage list vms", Reply::ok("\"web-k3y9ab - srv\" {1}\n\"other-k3y9ab - a\" {2}\n"))
                 .expect("virsh", Reply::fail(1, "not found"))
                 .build(),
         );
         let dir = Path::new("/data/labs/web");
-        assert_eq!(left_on(Provider::Virtualbox, "web-k3y9ab", dir).await.unwrap(), ["\"web-k3y9ab - srv\" {1}"]);
-        assert!(left_on(Provider::Libvirt, "web-k3y9ab", dir).await.unwrap_err().contains("listing the VMs on libvirt failed"));
-        assert!(left_on(Provider::VmwareEsxi, "web-k3y9ab", dir).await.unwrap_err().contains("can't check"));
+        assert_eq!(left_on(tools.context(), Provider::Virtualbox, "web-k3y9ab", dir).await.unwrap(), ["\"web-k3y9ab - srv\" {1}"]);
+        assert!(left_on(tools.context(), Provider::Libvirt, "web-k3y9ab", dir).await.unwrap_err().contains("listing the VMs on libvirt failed"));
+        assert!(left_on(tools.context(), Provider::VmwareEsxi, "web-k3y9ab", dir).await.unwrap_err().contains("can't check"));
     }
 }

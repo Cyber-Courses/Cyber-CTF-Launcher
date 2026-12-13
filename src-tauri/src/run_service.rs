@@ -9,6 +9,7 @@
 //! end whatever becomes of the app. It is also the one account of what this process is doing to
 //! which lab: what a quit, an update install and a lab's removal wait for.
 
+pub(crate) mod checked;
 pub(crate) mod events;
 pub(crate) mod host;
 pub(crate) mod local;

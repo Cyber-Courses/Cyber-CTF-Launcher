@@ -9,7 +9,7 @@ use crate::platform::exec::run;
 
 /// Each place among `lines` (a log), the files under `roots` and the containers of Compose project
 /// `project` that holds one of `secrets` (empty ones aside), named, never with the value.
-pub(super) async fn places_holding(secrets: &[String], lines: &[String], roots: &[&Path], project: &str) -> Vec<String> {
+pub(super) async fn places_holding(rt: &crate::runtime::Context, secrets: &[String], lines: &[String], roots: &[&Path], project: &str) -> Vec<String> {
     let secrets: Vec<&str> = secrets.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
     let holds = |text: &str| secrets.iter().any(|s| text.contains(s));
     let mut found: Vec<String> = lines.iter().enumerate().filter(|(_, l)| holds(l)).map(|(i, _)| format!("log line {i}")).collect();
@@ -18,7 +18,7 @@ pub(super) async fn places_holding(secrets: &[String], lines: &[String], roots: 
             files_under(root).into_iter().filter(|f| std::fs::read(f).is_ok_and(|b| holds(&String::from_utf8_lossy(&b)))).map(|f| f.display().to_string()),
         );
     }
-    if holds(&inspect(project).await) {
+    if holds(&inspect(rt, project).await) {
         found.push(format!("docker inspect of {project}'s containers"));
     }
     found
@@ -38,13 +38,13 @@ fn files_under(root: &Path) -> Vec<std::path::PathBuf> {
 }
 
 /// `docker inspect` of every container of Compose project `project`, one-off ones included.
-async fn inspect(project: &str) -> String {
+async fn inspect(rt: &crate::runtime::Context, project: &str) -> String {
     let filter = format!("label=com.docker.compose.project={project}");
-    let ids = run("docker", &["ps", "-aq", "--filter", &filter], None).await.unwrap_or_default();
+    let ids = run(&*rt.machine.runner, "docker", &["ps", "-aq", "--filter", &filter], None).await.unwrap_or_default();
     let ids: Vec<&str> = ids.split_whitespace().collect();
     if ids.is_empty() {
         return String::new();
     }
     let args: Vec<&str> = ["inspect"].into_iter().chain(ids).collect();
-    run("docker", &args, None).await.unwrap_or_default()
+    run(&*rt.machine.runner, "docker", &args, None).await.unwrap_or_default()
 }

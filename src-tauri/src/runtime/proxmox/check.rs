@@ -57,7 +57,7 @@ pub(super) fn storage_problems(storages: &[super::api::Storage], vm_storage: &st
 /// Signs in, then checks the node, the storages and bridge a launch uses and, for token
 /// setups, that the launcher's SSH key (`identity`, in the app's own folder) is authorized on the
 /// node.
-pub async fn test(h: &HostProfile, secret: &str, identity: &std::path::Path) -> Report {
+pub async fn test(rt: &crate::runtime::Context, h: &HostProfile, secret: &str, identity: &std::path::Path) -> Report {
     let session = match sign_in(h, secret).await {
         Ok(s) => s,
         Err(e) => return sign_in_report(e, h),
@@ -69,12 +69,12 @@ pub async fn test(h: &HostProfile, secret: &str, identity: &std::path::Path) -> 
     let needs = needs(h);
     let mut problems: Vec<String> = checks::check(session.api(), &node, &needs).await.iter().map(|f| problem(f, &node)).collect();
     if is_token(&h.username)
-        && let Some(problem) = ssh_key_problem(h, identity).await
+        && let Some(problem) = ssh_key_problem(rt, h, identity).await
     {
         problems.push(problem);
     }
     // Lab networks are SDN vnets: the node must source its SDN config, or their bridges never exist.
-    problems.extend(sdn_problem(h, secret, identity).await);
+    problems.extend(sdn_problem(rt, h, secret, identity).await);
     outcome(&node, &needs.bridge, &problems)
 }
 

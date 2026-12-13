@@ -10,7 +10,7 @@ use crate::runtime::attack_box::{self, Placed};
 
 /// `probe` run in the box, through the console the lab page opens, without a terminal, its output
 /// [`without_terminal_marks`]. A console of a shape this doesn't know is an error.
-pub(crate) async fn in_box(console: &ShellCommand, probe: &str) -> crate::error::Result<String> {
+pub(crate) async fn in_box(rt: &crate::runtime::Context, console: &ShellCommand, probe: &str) -> crate::error::Result<String> {
     let args = probe_args(console, probe).ok_or_else(|| crate::error::Error::Invalid(format!("an unexpected console: {console:?}")))?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let program = match console.program.as_str() {
@@ -18,7 +18,14 @@ pub(crate) async fn in_box(console: &ShellCommand, probe: &str) -> crate::error:
         "ssh" => "ssh",
         _ => "vagrant",
     };
-    let out = crate::platform::exec::run_env_timed(program, &args, Some(console.cwd.as_path()), &console.env, std::time::Duration::from_secs(120)).await?;
+    let out = crate::platform::exec::run_env_timed(
+        &*rt.machine.runner,
+        (program, &args),
+        Some(console.cwd.as_path()),
+        &console.env,
+        std::time::Duration::from_secs(120),
+    )
+    .await?;
     Ok(without_terminal_marks(&out))
 }
 
@@ -95,7 +102,14 @@ fn probe_args(console: &ShellCommand, probe: &str) -> Option<Vec<String>> {
 pub(crate) async fn add_box(placed: &Placed, dirs: &AppDirs, image: &str, l: &mut (impl FnMut(String) + Send), f: &mut Vec<String>) {
     // The player's box: the player's context, so the pinned scripts (a unit test's stand-ins make
     // no player account).
-    let added = placed.add(&crate::runtime::Context::default(), dirs, crate::runtime::attack_box::Pick { image, desktop: false, network: None }, l).await;
+    let added = placed
+        .add(
+            &crate::runtime::Context::default(),
+            dirs,
+            crate::runtime::attack_box::Pick { size: crate::runtime::attack_box::BoxSize::default(), image, desktop: false, network: None },
+            l,
+        )
+        .await;
     check(added.is_ok(), format!("the attack box is added to the lab ({:?})", added.err()), f);
 }
 
@@ -103,7 +117,7 @@ pub(crate) async fn add_box(placed: &Placed, dirs: &AppDirs, image: &str, l: &mu
 /// box's own name in the lab ([`attack_box::name`]: the seat the lab declares, else
 /// [`attack_box::NAME`]) and is the player's ([`box_is_the_players`]); `when` says at which
 /// point of the test.
-pub(crate) async fn box_reaches(placed: &Placed, target: &str, when: &str, f: &mut Vec<String>) {
+pub(crate) async fn box_reaches(rt: &crate::runtime::Context, placed: &Placed, target: &str, when: &str, f: &mut Vec<String>) {
     match placed.status().await {
         Ok(s) => check(s.running && !s.ip.is_empty(), format!("the attack box runs, with an address, {when} ({} on {})", s.ip, s.lab_network), f),
         Err(err) => check(false, format!("the attack box's status reads, {when}: {err}"), f),
@@ -119,7 +133,7 @@ pub(crate) async fn box_reaches(placed: &Placed, target: &str, when: &str, f: &m
         "bash -c \"(exec 3<>/dev/tcp/{target}/80) 2>&1 && echo reach-ok || {{ echo reach-failed; getent hosts {target} || echo {target} has no address; ip -4 route; }}; hostname\""
     );
     let reached = match placed.shell_command().await {
-        Ok(console) => in_box(&console, &probe).await,
+        Ok(console) => in_box(rt, &console, &probe).await,
         Err(err) => Err(err),
     };
     check(
@@ -127,15 +141,15 @@ pub(crate) async fn box_reaches(placed: &Placed, target: &str, when: &str, f: &m
         format!("a shell in the attack box reaches {target}:80 and is called {name}, {when} ({reached:?})"),
         f,
     );
-    box_is_the_players(placed, when, f).await;
+    box_is_the_players(rt, placed, when, f).await;
 }
 
 /// A shell in the box `placed` is the player's ([`attack_box::PLAYER`]): its account, in its
 /// home, with sudo and no password; `when` says at which point of the test.
-pub(crate) async fn box_is_the_players(placed: &Placed, when: &str, f: &mut Vec<String>) {
+pub(crate) async fn box_is_the_players(rt: &crate::runtime::Context, placed: &Placed, when: &str, f: &mut Vec<String>) {
     let player = attack_box::PLAYER;
     let seen = match placed.shell_command().await {
-        Ok(console) => in_box(&console, "whoami && cd && pwd && sudo -n true && echo sudo-ok").await,
+        Ok(console) => in_box(rt, &console, "whoami && cd && pwd && sudo -n true && echo sudo-ok").await,
         Err(err) => Err(err),
     };
     // `vagrant ssh -c` (a VM box) opens a terminal, whose output starts with an empty line.
@@ -219,8 +233,8 @@ pub(crate) async fn password_works(placed: &Placed, when: &str, f: &mut Vec<Stri
 }
 
 /// Takes the box out, the lab left up, and checks it is gone.
-pub(crate) async fn remove_box(placed: &Placed, dirs: &AppDirs, l: &mut impl FnMut(String), f: &mut Vec<String>) {
-    let removed = placed.remove(dirs, l).await;
+pub(crate) async fn remove_box(rt: &crate::runtime::Context, placed: &Placed, dirs: &AppDirs, l: &mut impl FnMut(String), f: &mut Vec<String>) {
+    let removed = placed.remove(rt, dirs, l).await;
     check(removed.is_ok(), format!("the attack box is taken out ({:?})", removed.err()), f);
     match placed.status().await {
         Ok(s) => check(!s.running, "the attack box is gone".into(), f),

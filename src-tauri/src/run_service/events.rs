@@ -82,7 +82,7 @@ pub enum RunEvent {
         /// Why it couldn't be read.
         error: Option<Wire>,
     },
-    /// The labs the scan of this machine sees up (Docker, the hypervisors), told when that
+    /// The labs the runner records up, on this machine, a server or a cloud, told when that
     /// changed: which labs started or went down outside the app, never whether one runs (its
     /// status says).
     Running {
@@ -91,7 +91,7 @@ pub enum RunEvent {
     },
     /// A lab's run left its standing state (taken down, a machine retired, failed), as the runner
     /// service told it of another process's operation: what holds onto the run lets go (its
-    /// screens' sessions end, [`crate::screen::on_run_event`]).
+    /// screens' sessions end, [`crate::screen::Screens::on_run_event`]).
     Left {
         /// The lab.
         lab_id: String,

@@ -33,7 +33,7 @@ pub struct MachineMetrics {
 
 /// Samples this computer's CPU (over about 220 ms), memory, system disk, uptime and running
 /// containers.
-pub async fn machine_metrics() -> MachineMetrics {
+pub async fn machine_metrics(rt: &crate::runtime::Context) -> MachineMetrics {
     let mut sys = System::new();
     sys.refresh_cpu_usage();
     tokio::time::sleep(CPU_SAMPLE_GAP).await;
@@ -51,7 +51,7 @@ pub async fn machine_metrics() -> MachineMetrics {
         disk_total,
         uptime_secs: System::uptime(),
         cores: sys.cpus().len(),
-        containers: running_containers().await,
+        containers: running_containers(rt).await,
     }
 }
 
@@ -84,8 +84,8 @@ fn disk_holding(mounts: &[(&Path, (u64, u64))], path: &Path) -> Option<(u64, u64
 
 /// The containers the current Docker engine runs, as it counts them (isothrum-machine's `docker
 /// info`); 0 when no engine answers.
-async fn running_containers() -> u32 {
-    let cx = crate::runtime::providers::machine_check();
+async fn running_containers(rt: &crate::runtime::Context) -> u32 {
+    let cx = rt.machine_check();
     isothrum_machine::docker::daemon_info(&cx, "{{.ContainersRunning}}", None).await.ok().map_or(0, |n| count(&n))
 }
 
@@ -103,15 +103,15 @@ mod tests {
         use crate::runtime::providers::testing::fake;
         use isothrum_runner::fake::{FakeProcesses, Reply};
         let tools = fake(FakeProcesses::script().expect("docker info", Reply::ok("2\n")).build());
-        let m = machine_metrics().await;
+        let m = machine_metrics(tools.context()).await;
         assert!(m.cores > 0 && m.mem_total > 0 && m.mem_used <= m.mem_total, "{} {} {}", m.cores, m.mem_used, m.mem_total);
         assert!(m.disk_used <= m.disk_total);
         assert!((0.0..=100.0).contains(&m.cpu), "{}", m.cpu);
         assert_eq!(m.containers, 2);
         drop(tools);
         // The engine down: none.
-        let _tools = fake(FakeProcesses::script().expect("docker info", Reply::fail(1, DOCKER_DOWN)).build());
-        assert_eq!(machine_metrics().await.containers, 0);
+        let faked = fake(FakeProcesses::script().expect("docker info", Reply::fail(1, DOCKER_DOWN)).build());
+        assert_eq!(machine_metrics(faked.context()).await.containers, 0);
     }
 
     const DOCKER_DOWN: &str = "Cannot connect to the Docker daemon";

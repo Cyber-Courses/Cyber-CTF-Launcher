@@ -64,7 +64,7 @@ fn status(provider: Provider, vagrant: bool, installed: bool, plugin_installed: 
 }
 
 /// A machine with nothing but its OS and its package manager.
-pub(crate) fn bare(os: HostOs, arch: Arch) -> SystemReport {
+pub(crate) fn bare(rt: &crate::runtime::Context, os: HostOs, arch: Arch) -> SystemReport {
     let version = match os {
         HostOs::Windows => "v1.9.25200",
         HostOs::Linux => "apt 2.9.8 (amd64)",
@@ -96,19 +96,19 @@ pub(crate) fn bare(os: HostOs, arch: Arch) -> SystemReport {
         command_line_tools_outdated: false,
         setup: super::Options::empty(),
     };
-    r.setup = super::options(&r, false);
+    r.setup = super::options(rt, &r, false);
     r
 }
 
 /// `r` with `edit` made to it, then its derived parts worked out again as the check does: each
 /// hypervisor's needs and readiness, the ready ones, the setup options (`hyperv_restart`: Hyper-V
 /// was turned on in this boot).
-fn with(mut r: SystemReport, hyperv_restart: bool, edit: impl FnOnce(&mut SystemReport)) -> SystemReport {
+fn with(rt: &crate::runtime::Context, mut r: SystemReport, hyperv_restart: bool, edit: impl FnOnce(&mut SystemReport)) -> SystemReport {
     edit(&mut r);
     let vagrant = r.vagrant.installed;
     r.vm_providers = r.vm_providers.iter().map(|p| status(p.provider.into(), vagrant, p.hypervisor == Some(true), p.plugin_installed, p.utility)).collect();
     r.ready_hypervisors = crate::runtime::providers::ready(&r.vm_providers, vagrant);
-    r.setup = super::options(&r, hyperv_restart);
+    r.setup = super::options(rt, &r, hyperv_restart);
     r
 }
 
@@ -134,18 +134,18 @@ fn hypervisor(r: &mut SystemReport, provider: Provider, plugin: bool) {
 }
 
 /// Windows 11, nothing installed: WSL 2 missing.
-pub(crate) fn bare_windows() -> SystemReport {
-    bare(HostOs::Windows, Arch::Amd64)
+pub(crate) fn bare_windows(rt: &crate::runtime::Context) -> SystemReport {
+    bare(rt, HostOs::Windows, Arch::Amd64)
 }
 
 /// Windows once "Turn on WSL 2" ran: it waits for a restart.
-pub(crate) fn windows_wsl_waits_for_restart() -> SystemReport {
-    with(bare_windows(), false, |r| r.wsl = Some(WslReport { state: WslState::NeedsReboot, reopens_after_restart: true, virtualization_off: false }))
+pub(crate) fn windows_wsl_waits_for_restart(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_windows(rt), false, |r| r.wsl = Some(WslReport { state: WslState::NeedsReboot, reopens_after_restart: true, virtualization_off: false }))
 }
 
 /// Windows after the restart: WSL 2 ready, Docker Desktop installed but not started.
-pub(crate) fn windows_docker_stopped() -> SystemReport {
-    with(bare_windows(), false, |r| {
+pub(crate) fn windows_docker_stopped(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_windows(rt), false, |r| {
         r.wsl = Some(WslReport { state: WslState::Ready, reopens_after_restart: true, virtualization_off: false });
         r.docker = found("Docker version 28.4.0, build d8eb465");
         // Docker Desktop installed, stopped: its context is there, its daemon doesn't answer.
@@ -155,19 +155,19 @@ pub(crate) fn windows_docker_stopped() -> SystemReport {
 }
 
 /// Windows once the setup turned Hyper-V on, before the restart that starts it.
-pub(crate) fn windows_hyperv_waits_for_restart() -> SystemReport {
-    with(bare_windows(), true, |_| {})
+pub(crate) fn windows_hyperv_waits_for_restart(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_windows(rt), true, |_| {})
 }
 
 /// Debian 13, nothing installed.
-pub(crate) fn bare_debian() -> SystemReport {
-    bare(HostOs::Linux, Arch::Amd64)
+pub(crate) fn bare_debian(rt: &crate::runtime::Context) -> SystemReport {
+    bare(rt, HostOs::Linux, Arch::Amd64)
 }
 
 /// Debian once Docker Engine is installed: its daemon runs, but refuses this account until the
 /// docker group applies at the next login.
-pub(crate) fn debian_docker_denied() -> SystemReport {
-    with(bare_debian(), false, |r| {
+pub(crate) fn debian_docker_denied(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_debian(rt), false, |r| {
         r.docker = found("Docker version 28.4.0, build d8eb465");
         r.docker_compose = found("2.39.2");
         r.docker_denied = true;
@@ -178,8 +178,8 @@ pub(crate) fn debian_docker_denied() -> SystemReport {
 
 /// Debian with Docker Desktop installed and stopped, the account in the kvm group since it logged
 /// in: Docker Desktop's VM opens `/dev/kvm`, so the new login comes before its start.
-pub(crate) fn debian_desktop_waits_for_kvm() -> SystemReport {
-    with(bare_debian(), false, |r| {
+pub(crate) fn debian_desktop_waits_for_kvm(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_debian(rt), false, |r| {
         r.docker = found("Docker version 28.4.0, build d8eb465");
         r.docker_engines_installed = vec![Engine::DockerDesktop];
         r.groups_pending = vec!["kvm".into()];
@@ -187,72 +187,72 @@ pub(crate) fn debian_desktop_waits_for_kvm() -> SystemReport {
 }
 
 /// Debian with libvirt and Vagrant installed, the vagrant-libvirt plugin not yet.
-pub(crate) fn debian_libvirt_without_plugin() -> SystemReport {
-    with(bare_debian(), false, |r| hypervisor(r, Provider::Libvirt, false))
+pub(crate) fn debian_libvirt_without_plugin(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_debian(rt), false, |r| hypervisor(r, Provider::Libvirt, false))
 }
 
 /// Debian with libvirt installed, but KVM unusable: nothing the setup installs mends it.
-pub(crate) fn debian_libvirt_without_kvm() -> SystemReport {
-    let mut r = with(bare_debian(), false, |r| hypervisor(r, Provider::Libvirt, true));
+pub(crate) fn debian_libvirt_without_kvm(rt: &crate::runtime::Context) -> SystemReport {
+    let mut r = with(rt, bare_debian(rt), false, |r| hypervisor(r, Provider::Libvirt, true));
     for p in r.vm_providers.iter_mut().filter(|p| p.provider == Provider::Libvirt) {
         p.available = false;
         p.reason = Some(Unavailable::NoKvm);
     }
     r.ready_hypervisors = crate::runtime::providers::ready(&r.vm_providers, true);
-    r.setup = super::options(&r, false);
+    r.setup = super::options(rt, &r, false);
     r
 }
 
 /// Debian once the setup installed libvirt and Vagrant: the player joined the libvirt and kvm
 /// groups, which apply from the next login, so libvirt can't be used yet.
-pub(crate) fn debian_libvirt_awaits_relogin() -> SystemReport {
-    awaits_relogin(Provider::Libvirt, false, &["libvirt", "kvm"], "libvirt")
+pub(crate) fn debian_libvirt_awaits_relogin(rt: &crate::runtime::Context) -> SystemReport {
+    awaits_relogin(rt, Provider::Libvirt, false, &["libvirt", "kvm"], "libvirt")
 }
 
 /// Debian once the setup installed QEMU and Vagrant: the QEMU install added the player to the kvm
 /// group (`/dev/kvm` is `root:kvm 0660` there), which applies from the next login.
-pub(crate) fn debian_qemu_awaits_relogin() -> SystemReport {
-    let kvm = crate::runtime::providers::kvm_group();
-    awaits_relogin(Provider::Qemu, true, &[kvm.as_str()], &kvm)
+pub(crate) fn debian_qemu_awaits_relogin(rt: &crate::runtime::Context) -> SystemReport {
+    let kvm = crate::runtime::providers::kvm_group(rt);
+    awaits_relogin(rt, Provider::Qemu, true, &[kvm.as_str()], &kvm)
 }
 
 /// Debian with Vagrant, vagrant-qemu and QEMU's `qemu-system` but not `mkisofs`, which QEMU's VMs
 /// need on Linux (QEMU installed before the setup brought genisoimage with it): QEMU reads as not
 /// installed, saying why.
-pub(crate) fn debian_qemu_without_mkisofs() -> SystemReport {
-    part_missing(Provider::Qemu, &Unavailable::MkisofsMissing)
+pub(crate) fn debian_qemu_without_mkisofs(rt: &crate::runtime::Context) -> SystemReport {
+    part_missing(rt, Provider::Qemu, &Unavailable::MkisofsMissing)
 }
 
 /// Debian with Vagrant, vagrant-libvirt and libvirt but no virtiofsd, which libvirt shares the
 /// attack box's folder with a VM through (libvirt installed before the setup brought virtiofsd
 /// with it): libvirt reads as not installed, saying why.
-pub(crate) fn debian_libvirt_without_virtiofsd() -> SystemReport {
-    part_missing(Provider::Libvirt, &Unavailable::VirtiofsdMissing { hypervisor: "libvirt".into() })
+pub(crate) fn debian_libvirt_without_virtiofsd(rt: &crate::runtime::Context) -> SystemReport {
+    part_missing(rt, Provider::Libvirt, &Unavailable::VirtiofsdMissing { hypervisor: "libvirt".into() })
 }
 
 /// Debian with Vagrant, vagrant-qemu and QEMU (with `mkisofs`) but no virtiofsd, which
 /// vagrant-qemu starts to share the attack box's folder with a VM (QEMU installed before the setup
 /// brought virtiofsd with it): QEMU reads as not installed, saying why.
-pub(crate) fn debian_qemu_without_virtiofsd() -> SystemReport {
-    part_missing(Provider::Qemu, &Unavailable::VirtiofsdMissing { hypervisor: "QEMU".into() })
+pub(crate) fn debian_qemu_without_virtiofsd(rt: &crate::runtime::Context) -> SystemReport {
+    part_missing(rt, Provider::Qemu, &Unavailable::VirtiofsdMissing { hypervisor: "QEMU".into() })
 }
 
 /// Debian with Vagrant, `provider` and its plugin, but not a program its VMs need beside it
 /// (`reason`), which its install brings: `provider` reads as not installed, saying why.
-fn part_missing(provider: Provider, reason: &Unavailable) -> SystemReport {
-    let mut r = with(bare_debian(), false, |r| hypervisor(r, provider, true));
+fn part_missing(rt: &crate::runtime::Context, provider: Provider, reason: &Unavailable) -> SystemReport {
+    let mut r = with(rt, bare_debian(rt), false, |r| hypervisor(r, provider, true));
     for p in r.vm_providers.iter_mut().filter(|p| p.provider == provider) {
         (p.hypervisor, p.available, p.reason) = (Some(false), false, Some(reason.clone()));
     }
     r.ready_hypervisors = crate::runtime::providers::ready(&r.vm_providers, true);
-    r.setup = super::options(&r, false);
+    r.setup = super::options(rt, &r, false);
     r
 }
 
 /// Debian with `provider` installed (its plugin as `plugin`) and the player in `groups` since
 /// logging in: `provider` waits for the new login that applies `group`.
-fn awaits_relogin(provider: Provider, plugin: bool, groups: &[&str], group: &str) -> SystemReport {
-    let mut r = with(bare_debian(), false, |r| {
+fn awaits_relogin(rt: &crate::runtime::Context, provider: Provider, plugin: bool, groups: &[&str], group: &str) -> SystemReport {
+    let mut r = with(rt, bare_debian(rt), false, |r| {
         hypervisor(r, provider, plugin);
         r.groups_pending = groups.iter().map(|g| (*g).to_owned()).collect();
     });
@@ -262,28 +262,28 @@ fn awaits_relogin(provider: Provider, plugin: bool, groups: &[&str], group: &str
         p.account_lacks = Some(AccountLacks::NewLogin);
     }
     r.ready_hypervisors = crate::runtime::providers::ready(&r.vm_providers, true);
-    r.setup = super::options(&r, false);
+    r.setup = super::options(rt, &r, false);
     r
 }
 
 /// Fedora: Linux with dnf, which the guided setup installs through as it does through apt.
-pub(crate) fn bare_fedora() -> SystemReport {
-    with(bare_debian(), false, |r| r.pkg_manager = PackageManager { name: "dnf".into(), installed: true, version: Some("4.24.0".into()) })
+pub(crate) fn bare_fedora(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_debian(rt), false, |r| r.pkg_manager = PackageManager { name: "dnf".into(), installed: true, version: Some("4.24.0".into()) })
 }
 
 /// Arch: Linux with neither apt nor dnf, which the guided setup doesn't install through yet.
-pub(crate) fn bare_arch() -> SystemReport {
-    with(bare_debian(), false, |r| r.pkg_manager = PackageManager { name: "apt".into(), installed: false, version: None })
+pub(crate) fn bare_arch(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare_debian(rt), false, |r| r.pkg_manager = PackageManager { name: "apt".into(), installed: false, version: None })
 }
 
 /// An Apple Silicon Mac with Docker Desktop running, but no Vagrant and no hypervisor.
-pub(crate) fn mac_docker_without_vagrant() -> SystemReport {
-    with(bare(HostOs::Macos, Arch::Arm64), false, |r| docker_running(r, Engine::DockerDesktop))
+pub(crate) fn mac_docker_without_vagrant(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare(rt, HostOs::Macos, Arch::Arm64), false, |r| docker_running(r, Engine::DockerDesktop))
 }
 
 /// An Apple Silicon Mac with OrbStack in use and Docker Desktop running beside it.
-pub(crate) fn mac_two_engines() -> SystemReport {
-    with(bare(HostOs::Macos, Arch::Arm64), false, |r| {
+pub(crate) fn mac_two_engines(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare(rt, HostOs::Macos, Arch::Arm64), false, |r| {
         docker_running(r, Engine::Orbstack);
         r.docker_engines_running = vec![Engine::Orbstack, Engine::DockerDesktop];
         r.docker_engines.push(EngineStatus { engine: Engine::DockerDesktop, context: "desktop-linux".into(), running: true, current: false });
@@ -292,16 +292,16 @@ pub(crate) fn mac_two_engines() -> SystemReport {
 }
 
 /// A Mac with VMware Fusion and Vagrant, but neither the VMware plugin nor HashiCorp's utility.
-pub(crate) fn mac_vmware_without_its_parts() -> SystemReport {
-    with(bare(HostOs::Macos, Arch::Arm64), false, |r| {
+pub(crate) fn mac_vmware_without_its_parts(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare(rt, HostOs::Macos, Arch::Arm64), false, |r| {
         docker_running(r, Engine::DockerDesktop);
         hypervisor(r, Provider::VmwareDesktop, false);
     })
 }
 
 /// An Apple Silicon Mac set up: Docker Desktop running, UTM with Vagrant and its plugin.
-pub(crate) fn mac_ready() -> SystemReport {
-    with(bare(HostOs::Macos, Arch::Arm64), false, |r| {
+pub(crate) fn mac_ready(rt: &crate::runtime::Context) -> SystemReport {
+    with(rt, bare(rt, HostOs::Macos, Arch::Arm64), false, |r| {
         docker_running(r, Engine::DockerDesktop);
         hypervisor(r, Provider::Utm, true);
     })
@@ -311,39 +311,39 @@ pub(crate) fn mac_ready() -> SystemReport {
 /// its package sources' (not restarted since an update): the running kernel's headers were gone,
 /// so the install brought the newer kernel with its headers, and VirtualBox's driver waits for the
 /// restart into it.
-pub(crate) fn debian_virtualbox_awaits_restart() -> SystemReport {
-    let mut r = with(bare_debian(), false, |r| hypervisor(r, Provider::Virtualbox, true));
+pub(crate) fn debian_virtualbox_awaits_restart(rt: &crate::runtime::Context) -> SystemReport {
+    let mut r = with(rt, bare_debian(rt), false, |r| hypervisor(r, Provider::Virtualbox, true));
     for p in r.vm_providers.iter_mut().filter(|p| p.provider == Provider::Virtualbox) {
         p.available = false;
         p.reason = Some(Unavailable::KernelRestart { kernel: "6.12.116+deb13-amd64".into() });
     }
     r.ready_hypervisors = crate::runtime::providers::ready(&r.vm_providers, true);
-    r.setup = super::options(&r, false);
+    r.setup = super::options(rt, &r, false);
     r
 }
 
 /// Every shape, by the name the webview's tests know it by.
-pub(crate) fn all() -> Vec<(&'static str, SystemReport)> {
+pub(crate) fn all(rt: &crate::runtime::Context) -> Vec<(&'static str, SystemReport)> {
     vec![
-        ("bareWindows", bare_windows()),
-        ("windowsWslWaitsForRestart", windows_wsl_waits_for_restart()),
-        ("windowsDockerStopped", windows_docker_stopped()),
-        ("windowsHypervWaitsForRestart", windows_hyperv_waits_for_restart()),
-        ("bareDebian", bare_debian()),
-        ("debianDockerDenied", debian_docker_denied()),
-        ("debianDesktopWaitsForKvm", debian_desktop_waits_for_kvm()),
-        ("debianLibvirtWithoutPlugin", debian_libvirt_without_plugin()),
-        ("debianLibvirtWithoutKvm", debian_libvirt_without_kvm()),
-        ("debianLibvirtAwaitsRelogin", debian_libvirt_awaits_relogin()),
-        ("debianQemuAwaitsRelogin", debian_qemu_awaits_relogin()),
-        ("debianQemuWithoutMkisofs", debian_qemu_without_mkisofs()),
-        ("debianLibvirtWithoutVirtiofsd", debian_libvirt_without_virtiofsd()),
-        ("debianQemuWithoutVirtiofsd", debian_qemu_without_virtiofsd()),
-        ("bareFedora", bare_fedora()),
-        ("bareArch", bare_arch()),
-        ("macDockerWithoutVagrant", mac_docker_without_vagrant()),
-        ("macTwoEngines", mac_two_engines()),
-        ("macVmwareWithoutItsParts", mac_vmware_without_its_parts()),
-        ("macReady", mac_ready()),
+        ("bareWindows", bare_windows(rt)),
+        ("windowsWslWaitsForRestart", windows_wsl_waits_for_restart(rt)),
+        ("windowsDockerStopped", windows_docker_stopped(rt)),
+        ("windowsHypervWaitsForRestart", windows_hyperv_waits_for_restart(rt)),
+        ("bareDebian", bare_debian(rt)),
+        ("debianDockerDenied", debian_docker_denied(rt)),
+        ("debianDesktopWaitsForKvm", debian_desktop_waits_for_kvm(rt)),
+        ("debianLibvirtWithoutPlugin", debian_libvirt_without_plugin(rt)),
+        ("debianLibvirtWithoutKvm", debian_libvirt_without_kvm(rt)),
+        ("debianLibvirtAwaitsRelogin", debian_libvirt_awaits_relogin(rt)),
+        ("debianQemuAwaitsRelogin", debian_qemu_awaits_relogin(rt)),
+        ("debianQemuWithoutMkisofs", debian_qemu_without_mkisofs(rt)),
+        ("debianLibvirtWithoutVirtiofsd", debian_libvirt_without_virtiofsd(rt)),
+        ("debianQemuWithoutVirtiofsd", debian_qemu_without_virtiofsd(rt)),
+        ("bareFedora", bare_fedora(rt)),
+        ("bareArch", bare_arch(rt)),
+        ("macDockerWithoutVagrant", mac_docker_without_vagrant(rt)),
+        ("macTwoEngines", mac_two_engines(rt)),
+        ("macVmwareWithoutItsParts", mac_vmware_without_its_parts(rt)),
+        ("macReady", mac_ready(rt)),
     ]
 }

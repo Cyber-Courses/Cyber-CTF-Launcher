@@ -31,6 +31,8 @@ pub(crate) struct CloudPlace {
     /// The account's id among the launcher's hosts (recorded: a later operation elsewhere is
     /// refused).
     pub(crate) label: String,
+    /// The account's name, as Servers shows it.
+    pub(crate) name: String,
     /// The account's region, as the module's `region` parameter.
     pub(crate) region: Option<String>,
     /// This machine's public IP as a CIDR (`<ip>/32`), the module's `allowed_cidr`: only this
@@ -50,7 +52,14 @@ impl CloudPlace {
     /// credentials.
     pub(crate) fn of(conn: &crate::runtime::server::Connection) -> CloudPlace {
         let project = conn.tf_vars.iter().find(|(k, _)| k == "project").map(|(_, v)| v.clone());
-        CloudPlace { label: conn.id.clone(), region: conn.region.clone(), tf_env: conn.tf_env.clone(), project, ..CloudPlace::default() }
+        CloudPlace {
+            label: conn.id.clone(),
+            name: conn.name.clone(),
+            region: conn.region.clone(),
+            tf_env: conn.tf_env.clone(),
+            project,
+            ..CloudPlace::default()
+        }
     }
 
     /// Account `conn`'s place for a launch: [`CloudPlace::of`], with the account's auto-stop as

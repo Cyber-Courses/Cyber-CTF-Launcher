@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The launcher's check: every check its code gets, in one command, with one line per step at the
-# end. CI runs nothing else (.github/workflows/ci.yml runs the short list, FAST=1, on pull requests
-# into dev; gate.yml runs every step before main and before a release, each job a few steps with
-# ONLY). Plus the layer CI cannot run, the native GUI e2e (a desktop session, a real Docker engine
+# end. CI runs nothing else (.github/workflows/gate.yml runs every step on every pull request and
+# before a release, each job a few steps with ONLY). Plus the layer CI cannot run, the native GUI e2e (a desktop session, a real Docker engine
 # and a hypervisor), which the workspace's rig machines run. Steps keep going after a failure so
 # one run reports everything that is wrong. A runner run as a step (other-platforms, e2e-native)
 # that skipped some of its own steps is recorded `skip`, not `ok`.
@@ -55,7 +54,7 @@ RUST_LINES_FLOOR=${RUST_LINES_FLOOR:-$default_floor}
 # The files the coverage leaves out: the opt-in integration tests, which run only against a real
 # Docker engine, hypervisor or server (test code, not the app's).
 RUST_COV_IGNORE='src[/\\]integration_tests[/\\]' # either separator: Windows' paths say src\integration_tests\
-# The short list while you work (pnpm check:fast, and ci.yml on pull requests into dev): what a
+# The short list while you work (pnpm check:fast; CI runs every step): what a
 # change most often breaks, in a few minutes.
 FAST_STEPS="prereqs install format clippy unit-rust other-platforms types lint unit-web"
 if [ -n "${FAST:-}" ] && [ -z "${ONLY:-}" ]; then ONLY=$FAST_STEPS; fi
@@ -68,6 +67,12 @@ prereqs() {
   done
   # Docker only for the native layer (SKIP=e2e-native runs what CI runs, without it).
   if wanted e2e-native; then command -v docker >/dev/null || { echo "missing: docker (or SKIP=e2e-native)"; missing=1; }; fi
+  # On Linux the native layer runs the app on an Xvfb of its own (tests/e2e/desktop/runner/display.mjs):
+  # said here, not after twenty minutes of the steps before it.
+  if wanted e2e-native && [ "$(uname -s)" = Linux ] && ! command -v Xvfb >/dev/null; then
+    echo "missing: Xvfb, the native layer's display (apt install xvfb; xorg-x11-server-Xvfb on Fedora; or SKIP=e2e-native)"
+    missing=1
+  fi
   node --version | grep -q "^v${NODE_WANTED}\." || { echo "node $(node --version) in use; .nvmrc asks for $NODE_WANTED (nvm install $NODE_WANTED)"; missing=1; }
   if wanted unit-rust || wanted coverage-rust; then cargo nextest --version >/dev/null 2>&1 || { echo "missing: cargo-nextest (cargo install --locked cargo-nextest)"; missing=1; }; fi
   # The Rust contract tests run Isoloom's own example labs (spec_run.rs), read from a checkout.

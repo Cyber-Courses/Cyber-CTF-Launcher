@@ -26,6 +26,8 @@ import { resetUpdater, updater } from "@/components/updater-double";
 import { UNMANAGED } from "@/lib/dev-mock/sample";
 import { translate } from "@/lib/i18n";
 import { confirmDestructive } from "@/lib/confirm";
+import { signIn } from "@/features/account/sign-in";
+import { useAppShortcuts } from "@/components/shell/use-app-shortcuts";
 
 vi.mock("@tauri-apps/plugin-updater", () => import("@/components/updater-double"));
 
@@ -429,6 +431,29 @@ describe("AppShell", () => {
     expect(screen.getByRole("navigation")).toBeTruthy();
   });
 
+  it("keeps the shortcuts off behind the onboarding", () => {
+    // Regression (#131): Ctrl+K pressed during the onboarding opened the palette when it ended,
+    // and "/" switched the screen behind it.
+    const shortcuts = { togglePalette: vi.fn(), openSettings: vi.fn(), findLab: vi.fn() };
+    const { rerender } = renderHook(
+      ({ onboarded }) => {
+        useAppShortcuts(shortcuts, onboarded);
+      },
+      { initialProps: { onboarded: false } },
+    );
+    const press = () => {
+      fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "/" });
+    };
+    press();
+    expect(shortcuts.togglePalette).not.toHaveBeenCalled();
+    expect(shortcuts.findLab).not.toHaveBeenCalled();
+    rerender({ onboarded: true });
+    press();
+    expect(shortcuts.togglePalette).toHaveBeenCalledOnce();
+    expect(shortcuts.findLab).toHaveBeenCalledOnce();
+  });
+
   it("shows the onboarding again when Settings asks", async () => {
     installTauri();
     await openMainWindow();
@@ -531,6 +556,36 @@ describe("useAuthSession", () => {
     });
     await flush();
     expect(result.current.auth).toEqual({ loggedIn: false, name: null, email: null });
+  });
+
+  it("takes and tells the other windows a sign-in started by any view, once", async () => {
+    // Regression (#131): the status went only to the view that started the sign-in, so one
+    // started on the onboarding and then skipped left the window signed out, and one started
+    // from Home or a lab never reached the Settings window.
+    const ada: AuthStatus = { loggedIn: true, name: "Ada", email: "ada@example.com" };
+    let status: AuthStatus = { loggedIn: false, name: null, email: null };
+    installTauri({
+      auth_status: () => status,
+      auth_login: () => (status = ada),
+    });
+    const told = vi.fn();
+    const unlisten = await listen(AUTH_CHANGED_EVENT, told);
+    const { result } = renderHook(() => useAuthSession());
+    act(() => {
+      result.current.init();
+    });
+    await flush();
+    // A view that is gone by the time it ends started it: nobody passes its status on.
+    await act(() => signIn());
+    await flush();
+    expect(result.current.auth).toEqual(ada);
+    // The view that started it, still there, passes it on too: the other windows hear it once.
+    act(() => {
+      result.current.changed(ada);
+    });
+    await flush();
+    expect(told).toHaveBeenCalledTimes(1);
+    unlisten();
   });
 
   it("reads the session again on focus, a signed-out action, or another window's change", async () => {

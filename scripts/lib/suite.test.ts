@@ -119,7 +119,10 @@ describe("a runner's results", () => {
 
   it("are a JSON line per verdict, the contract's fields in order, appended where the runner was started", () => {
     const { lines } = records(`step a true\nrecord b FAIL 7 "exit 1" vm libvirt /logs/b.log\nskip c "no tool" docker`);
-    expect(lines).toEqual([
+    // A step is timed by the clock's whole seconds: `true` takes 0, or 1 when a second ticks over
+    // meanwhile (a loaded machine, the release check's 2026-12-12 run).
+    expect([0, 1]).toContain(lines[0]?.seconds);
+    expect(lines.map((l, i) => (i === 0 ? { ...l, seconds: 0 } : l))).toEqual([
       { suite: "demo", case: "a", provider: "", form: "", result: "pass", reason: "", seconds: 0, log: "" },
       { suite: "demo", case: "b", provider: "libvirt", form: "vm", result: "fail", reason: "exit 1", seconds: 7, log: "/logs/b.log" },
       { suite: "demo", case: "c", provider: "", form: "docker", result: "skip", reason: "no tool", seconds: 0, log: "" },

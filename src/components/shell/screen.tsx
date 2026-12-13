@@ -53,7 +53,7 @@ function TabScreen({ tab, report, checkError, auth, openLab, onRefresh, onNaviga
   if (tab === "settings") return <SettingsScreen auth={auth} onAuthChange={onAuthChange} onNavigate={onNavigate} />;
   if (tab === "machine") return report ? <MachineScreen report={report} onRefresh={onRefresh} onNavigate={onNavigate} /> : waiting(t("shell.screen.checking"));
   if (tab === "server") return <ServerScreen report={report} onNavigate={onNavigate} />;
-  if (tab === "cloud") return <CloudScreen />;
+  if (tab === "cloud") return <CloudScreen loggedIn={auth?.loggedIn ?? false} />;
   if (tab === "events")
     return (
       <EmptyState icon="sparkles" title={t("shell.screen.comingSoon", { title: t("shell.tabs.events") })} description={t("shell.screen.eventsDescription")} />

@@ -5,8 +5,9 @@ import { attackBoxDetach, attackBoxSignIn, attackBoxStatus, type AttackStatus, t
 import { attackImageLabel, getAttackImage } from "@/lib/settings";
 import { attachAttackBox } from "@/features/labs/attack-box-attach";
 import { translate } from "@/lib/i18n";
-import { ignore, warn } from "@/lib/failure";
+import { ignore } from "@/lib/failure";
 import { usePoll } from "@/lib/use-poll";
+import { useRead, valueOf } from "@/lib/use-read";
 import { structurallyEqual } from "@/lib/equal";
 import { useLatest } from "@/lib/use-latest";
 import { useRunLog } from "@/lib/use-run-log";
@@ -50,23 +51,12 @@ function useAttackBoxStatus(labId: string, runtime: Runtime, active: boolean) {
 /** How the player signs in to the box where it asks for a password (its screen, su, SSH), read
  *  each time the box comes up (a box added again has a new password): null while it is down, or
  *  when the launcher keeps no password for it. */
-function useAttackBoxSignIn(labId: string, up: boolean) {
-  const [read, setRead] = useState<{ labId: string; signIn: SignIn | null } | null>(null);
-  const key = up ? labId : null;
-  useEffect(() => {
-    if (key === null) return;
-    let live = true;
-    attackBoxSignIn(key)
-      .then((signIn) => {
-        if (live) setRead({ labId: key, signIn });
-      })
-      .catch(warn("the attack box's password couldn't be read"));
-    return () => {
-      live = false;
-      setRead(null);
-    };
-  }, [key]);
-  return read?.labId === key ? read.signIn : null;
+function useAttackBoxSignIn(labId: string, up: boolean): SignIn | null {
+  // Each time it comes up is a read of its own: the previous box's answer is never shown for it.
+  const [ups, setUps] = useState({ up, n: 0 });
+  if (ups.up !== up) setUps({ up, n: up ? ups.n + 1 : ups.n });
+  const key = up ? `${labId}#${String(ups.n)}` : null;
+  return valueOf(useRead(key, () => attackBoxSignIn(labId), "the attack box's password couldn't be read"));
 }
 
 /** An attach or detach of the box, with its streamed log; the status is read again after it. */
@@ -88,8 +78,7 @@ function useAttackBoxRun(refresh: () => void) {
 /**
  * The lab's attack box, a machine the launcher adds to the lab (at the seat the lab declares for
  * the player, else on the network picked): polled while the lab is up where the launcher reaches
- * its run (the status says: wherever the lab runs but an ESXi host, and never beside a
- * cloud-services lab), so running / IP stay current,
+ * its run (the status says: wherever the lab runs, but never beside a cloud-services lab), so running / IP stay current,
  * added and taken out with a streamed log. Added with the lab when the Settings preference is on by
  * the backend's launch alone (in the same operation as the lab), wherever it was started: the page
  * shows the box it added on its next read, and a click while it adds joins it. `runtime` is the

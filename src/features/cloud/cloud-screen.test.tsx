@@ -2,6 +2,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { catalogueFor } from "@/features/labs/lab-store";
 import { CloudScreen } from "@/features/cloud/cloud-screen";
 import { AccountRow } from "@/features/cloud/account-row";
 import { AccountsPanel, BudgetPanel, ConnectProviders, RunningCloudLabs } from "@/features/cloud/cloud-panels";
@@ -36,7 +37,7 @@ const result = (patch: Partial<ServerTest>): ServerTest => ({
 });
 
 async function renderScreen() {
-  render(<CloudScreen />);
+  render(<CloudScreen loggedIn={false} />);
   await flush(50);
 }
 
@@ -55,13 +56,24 @@ async function removeAccount(user: ReturnType<typeof userEvent.setup>) {
   await flush(50);
 }
 
+describe("the Cloud page's catalogue", () => {
+  it("is kept under the sign-in key Labs and Home read it by", async () => {
+    // Regression (#130): read under a key of its own, it replaced their cached catalogue, and they
+    // showed their skeleton again after a visit here.
+    installTauri();
+    render(<CloudScreen loggedIn />);
+    await flush(50);
+    expect(catalogueFor(true)).not.toBeNull();
+  });
+});
+
 describe("CloudScreen", () => {
-  it("says the catalogue couldn't be loaded, since a lab billing on an account would be missing from Running now", async () => {
+  it("says the catalogue couldn't be loaded, since a lab billing on an account would be missing from Active now", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     installTauri({ api_query: failsWith("the website is offline") });
     await renderScreen();
     expect(document.body.textContent).toContain(
-      "Couldn't load the lab catalogue (the website is offline), so a lab running on one of your accounts may be missing from Running now.",
+      "Couldn't load the lab catalogue (the website is offline), so a lab running on one of your accounts may be missing from Active now.",
     );
   });
 
@@ -295,7 +307,7 @@ describe("CloudScreen", () => {
   it("shows loading, then the list error", async () => {
     let fail: (e: string) => void = () => {};
     installTauri({ server_list: () => new Promise((_, rej) => (fail = rej)) });
-    render(<CloudScreen />);
+    render(<CloudScreen loggedIn={false} />);
     await flush();
     expect(screen.getByText("Loading…")).toBeTruthy();
     fail("servers.json is corrupt");
