@@ -142,7 +142,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-about@0.9.2,cargo-cyclonedx@0.5.9
       - name: Notices and SBOMs
@@ -457,7 +457,7 @@ jobs:
         run: gh release upload "$TAG" SHA256SUMS SHA256SUMS.sigstore.json --clobber --repo "${{ github.repository }}"
 
   # What built (the DMG notarized when it could be), checksummed and attested: take the draft live,
-  # naming the platforms whose build failed in its notes, then ship it to Homebrew and apt. Tag
+  # its notes the version's changelog section and the platforms whose build failed, then ship it to Homebrew and apt. Tag
   # builds only; a manual run stays a draft to review.
   publish:
     needs: [attest, release]
@@ -468,7 +468,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: The platforms missing from this release, in its notes
+      # The tag's changelog and the script that turns its section into the notes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Cone mode: the root's files (CHANGELOG.md, .nvmrc) come with the folders named.
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The notes, from the version's changelog section
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/release/notes.ts "$TAG" > body.md
+      - name: The notes on the release, with the platforms missing from it
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
@@ -485,10 +498,9 @@ jobs:
             note="Not in this release (its build failed; see the release workflow run): $(IFS='; '; echo "${missing[*]}")."
             echo "::warning::$note"
             echo "$note" >> "$GITHUB_STEP_SUMMARY"
-            gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq .body > body.md
-            printf '\n\n> %s\n' "$note" >> body.md
-            gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file body.md
+            printf '\n> %s\n' "$note" >> body.md
           fi
+          gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file body.md
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}

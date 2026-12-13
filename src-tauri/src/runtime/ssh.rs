@@ -28,16 +28,10 @@ fn ssh_dir(dirs: &AppDirs) -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// What SSH runs with: isothrum-machine's context for this machine (a test's scripted tools in a
-/// test).
-pub(crate) fn machine() -> isothrum_machine::Context {
-    crate::runtime::providers::machine()
-}
-
 /// The launcher's private key, made on first use. Returns (key path, public key line).
-pub async fn ensure_key(dirs: &AppDirs) -> Result<(PathBuf, String)> {
+pub async fn ensure_key(rt: &crate::runtime::Context, dirs: &AppDirs) -> Result<(PathBuf, String)> {
     let key = ssh_dir(dirs)?.join("id_ed25519");
-    let public = isothrum_machine::place::ssh::ensure_key(&machine(), &key, KEY_COMMENT).await.map_err(|e| ssh_error("", e))?;
+    let public = isothrum_machine::place::ssh::ensure_key(&rt.machine(), &key, KEY_COMMENT).await.map_err(|e| ssh_error("", e))?;
     Ok((key, public))
 }
 
@@ -56,6 +50,11 @@ pub fn ssh_error(host: &str, e: SshError) -> Error {
 /// run's own, in the run's folder.
 pub fn node_known_hosts(identity: &Path) -> PathBuf {
     identity.with_file_name("nodes_known_hosts")
+}
+
+/// The launcher's SSH public key (generated on first use).
+pub async fn public_key(rt: &crate::runtime::Context, dirs: &AppDirs) -> Result<String> {
+    Ok(ensure_key(rt, dirs).await?.1)
 }
 
 #[cfg(test)]

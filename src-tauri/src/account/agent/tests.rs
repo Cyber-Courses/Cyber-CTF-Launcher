@@ -61,19 +61,22 @@ async fn a_launch_runs_on_its_picked_host_else_as_the_saved_preference_says() {
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     let on_aws = Claim { target: Some(aws), ..claim_of("web") };
     assert_eq!(
-        launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
-        Placement::Cloud { account: "aws1".into(), per_machine: false }
+        launch_place(&crate::testing::context(), &t.dirs(), &crate::platform::config::GitHub::REAL, &on_aws).await.unwrap(),
+        Placement::Cloud { account: "aws1".into(), form: crate::runtime::lab::CloudForm::OneVm }
     );
     let here = Placement::Docker { engine: None, default_ports: false };
-    assert_eq!(launch_place(&t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(), here, "here, on free ports");
+    assert_eq!(
+        launch_place(&crate::testing::context(), &t.dirs(), &crate::platform::config::GitHub::REAL, &claim_of("web")).await.unwrap(),
+        here,
+        "here, on free ports"
+    );
 }
 
 #[tokio::test]
 async fn a_lab_that_was_never_installed_has_nothing_to_tear_down() {
     // A lab whose download failed: the failure isn't said to have left anything up.
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let deps = test_deps(&t, Arc::default());
-    let tools = crate::runtime::providers::testing::no_tools();
     tear_down(&deps, "gone", Runtime::Docker).await.unwrap();
     tear_down(&deps, "gone", Runtime::Vm).await.unwrap();
     let err = undo_start(&deps, "gone", Runtime::Docker, false, Error::Invalid("download failed: HTTP 404".into())).await;
@@ -99,13 +102,12 @@ async fn a_refused_website_launch_leaves_the_lab_running_on_the_players_account(
     // account and launched again from the website after a new version was published, the
     // refusal ("still running on <host>. Stop it, then start it again") was followed by a
     // teardown that ran `terraform destroy` on their lab.
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let dirs = t.dirs();
     let id = "agent-refused";
     t.lab(id, &[(crate::runtime::lab::COMMIT_MARKER, "ffffffffffffffffffffffffffffffffffffffff"), (".isoloom/cloud-docker/aws/main.tf", "")]);
     let aws = t.host("aws1", "aws", json!({ "useCliCreds": true }));
     crate::runtime::test_support::record_run(t.data(), id, Some(&aws), "cloud-docker", "ready");
-    let tools = crate::runtime::providers::testing::no_tools();
     crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&dirs).unwrap());
     assert!(crate::runtime::lab_present(&dirs, id).await);
     let err =
@@ -119,11 +121,10 @@ async fn a_refused_website_launch_leaves_the_lab_running_on_the_players_account(
 async fn a_failed_start_of_a_lab_that_was_already_there_is_not_torn_down() {
     // A start that fails on a lab something of which was there before (here, a lab up on a
     // Proxmox host whose start this time failed for another reason) stops nothing.
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let id = "agent-present";
     t.lab(id, &[]);
     crate::runtime::test_support::record_run(t.data(), id, Some("pve1"), "proxmox", "ready");
-    let tools = crate::runtime::providers::testing::no_tools();
     let failure = Error::Invalid("the lab host didn't answer".into());
     let err = undo_start(&test_deps(&t, Arc::default()), id, Runtime::Docker, crate::runtime::lab_present(&t.dirs(), id).await, failure).await;
     assert_eq!(err.to_string(), "the lab host didn't answer");
@@ -203,9 +204,10 @@ async fn a_failed_claim_is_reported_and_the_next_one_still_runs() {
 }
 
 /// Approves (or refuses) the launch of session `sid` here as soon as it is asked.
-fn answer(sid: &'static str, approve: bool) -> tokio::task::JoinHandle<()> {
+fn answer(deps: &Deps, sid: &'static str, approve: bool) -> tokio::task::JoinHandle<()> {
+    let account = deps.account().clone();
     tokio::spawn(async move {
-        while !confirm_launch(sid, approve) {
+        while !confirm_launch(&account, sid, approve) {
             tokio::task::yield_now().await;
         }
     })
@@ -243,7 +245,7 @@ async fn a_website_launch_is_claimed_approved_started_and_reported_running_here(
         Arc::new(notify),
         Arc::new(|_: &str| Box::pin(async {}) as _),
     );
-    let approved = answer("s-1", true);
+    let approved = answer(&deps, "s-1", true);
     let started = Arc::new(Mutex::new(None));
     let start = |launch: labs::Launch, place: Placement, present: bool| {
         *started.lock().unwrap() = Some((launch.lab_id, place, present));
@@ -272,12 +274,12 @@ async fn a_lab_that_ran_but_couldnt_be_reported_is_stopped_and_a_failed_start_to
     let backend = Backend::serve(vec![claim(), (200, updated()), refused, claim(), (200, updated())]).await;
     let deps = test_deps(&t, Arc::default()).reaching(backend.account());
     crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
-    let approved = answer("s-1", true);
+    let approved = answer(&deps, "s-1", true);
     let ran = |_: labs::Launch, _: Placement, _: bool| async { Ok(None) };
     let err = claim_and_start(&deps, "s-1", ran).await.unwrap_err();
     approved.await.unwrap();
     assert!(err.to_string().contains("session gone"), "{err}");
-    let approved = answer("s-1", true);
+    let approved = answer(&deps, "s-1", true);
     let failed = |_: labs::Launch, _: Placement, _: bool| async { Err(Error::Invalid("one service is unhealthy".into())) };
     let err = claim_and_start(&deps, "s-1", failed).await.unwrap_err();
     approved.await.unwrap();
@@ -333,8 +335,9 @@ async fn a_website_launch_brings_its_lab_up_here_and_reports_where_it_is() {
     crate::account::auth::sign_in_for_test("ada@example.com").await;
     let claim = json!({ "data": { "claimLaunch": claim_json("web") } });
     let backend = Backend::serve(vec![(200, claim), (200, updated()), (200, updated())]).await;
-    let approved = answer("s-1", true);
-    Box::pin(claim_and_run(&test_deps(&t, Arc::default()).reaching(backend.account()), "s-1")).await.unwrap();
+    let deps = test_deps(&t, Arc::default()).reaching(backend.account());
+    let approved = answer(&deps, "s-1", true);
+    Box::pin(claim_and_run(&deps, "s-1")).await.unwrap();
     approved.await.unwrap();
     assert_eq!(engine.lock().unwrap().containers, Containers::Up);
     let running = &backend.calls()[2]["variables"];

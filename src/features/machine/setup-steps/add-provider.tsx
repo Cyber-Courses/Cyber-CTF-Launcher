@@ -8,12 +8,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { localHypervisors } from "@/features/machine/hypervisors";
 import { AddProviderPick, type Picked } from "@/features/machine/setup-steps/add-provider-pick";
-import { AddEngineRow, engineTarget } from "@/features/machine/setup-steps/add-engine-row";
+import { AddEngineRow, engineTarget, useEnginePrefetch } from "@/features/machine/setup-steps/add-engine-row";
 import { AddHypervisorRow, hypervisorInstalled, hypervisorTarget } from "@/features/machine/setup-steps/add-hypervisor-row";
 import { ProviderTest } from "@/features/machine/setup-steps/add-ready";
 import { enginesFor, type Engine } from "@/features/machine/setup-steps/engines";
 import { useEngineActions } from "@/features/machine/setup-steps/use-engine-actions";
-import { useMachineSetup, type MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
+import type { MachineSetupState } from "@/features/machine/setup-steps/use-machine-setup";
 import { osName } from "@/features/machine/machine-status";
 import type { SelfTestResult } from "@/features/machine/self-test";
 import type { DockerEngine, Provider, ProviderStatus, SystemReport } from "@/lib/tauri";
@@ -54,9 +54,8 @@ const LEADS: Record<Step, MessageKey> = {
  *  then its test, and once it passes "Use by default". Nothing left to install: says so. The
  *  window fits each step, and centres it when made taller. The guided lab-type setup is the first
  *  run's, not this button's. */
-export function AddProvider({ report, onRefresh, onClose }: { report: SystemReport; onRefresh: () => void; onClose: () => void }) {
+export function AddProvider({ report, setup, onClose }: { report: SystemReport; setup: MachineSetupState; onClose: () => void }) {
   const t = useT();
-  const setup = useMachineSetup(report, onRefresh);
   const [list] = useState(() => candidates(report));
   const [picked, setPicked] = useState<Picked | null>(null);
   const [step, setStep] = useState<Step>("pick");
@@ -76,6 +75,7 @@ export function AddProvider({ report, onRefresh, onClose }: { report: SystemRepo
     setStep(to);
   };
   // Each step moves on once its own part is in: the provider, then (a hypervisor) Vagrant's.
+  useEnginePrefetch(report, engine?.id, setup);
   const canContinue =
     step === "pick" ? !!picked : step === "add" && hypervisor ? hypervisorInstalled(hypervisor, setup) : !!testTarget(report, setup, engine, hypervisor, null);
   return (

@@ -108,5 +108,31 @@ async fn runs_on_hosts(dirs: &AppDirs) -> Result<impl Iterator<Item = (String, S
     }))
 }
 
+/// The saved servers and cloud accounts, and which one is the default.
+#[derive(serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename = "ServerList")]
+pub struct HostList {
+    /// The default host's id, when one is set.
+    pub(crate) default: Option<String>,
+    /// Every saved server and cloud account.
+    pub(crate) hosts: Vec<HostProfile>,
+    /// Each account's monthly budget in USD, by id: the ones a cloud launch is checked against
+    /// (AWS accounts with a positive limit), whose spend the Cloud page reads.
+    pub(crate) budgets: std::collections::BTreeMap<String, f64>,
+}
+
+/// The saved servers and cloud accounts, with the default's id and the budgets.
+pub(crate) fn host_list(dirs: &AppDirs) -> Result<HostList> {
+    let store = super::store::load(dirs)?;
+    let budgets = store.hosts.iter().filter_map(|h| Some((h.id.clone(), super::budget::budget_limit(h)?))).collect();
+    Ok(HostList { default: store.default, hosts: store.hosts, budgets })
+}
+
+/// Sets (or clears, with None) the host VM labs run on by default, and saves it.
+pub(crate) fn save_default(dirs: &AppDirs, id: Option<String>) -> Result<()> {
+    super::store::update(dirs, |store| set_default_host(store, id))
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

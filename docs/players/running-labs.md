@@ -16,7 +16,11 @@ A lab runs as containers or as virtual machines (VMs), here or elsewhere:
 | **A cloud account**          | on one cloud instance         | one cloud instance per machine |
 
 A container lab can also run as one VM per machine, here or in a cloud account, when it offers
-that. When a lab can run in more than one place, **Start lab** asks where. Cloud labs are billed
+that. A container lab whose machines are published images can also run on the cloud's container
+service (AWS ECS on Fargate, Azure Container Apps, Google Cloud Run): no instance to manage, its
+containers run as services. On AWS its shells and checks go through the AWS CLI's Session Manager
+plugin, which the cloud account's setup offers to install. A Cloud Run page answers only with
+your Google identity. Cloud accounts are in **Beta**, as ESXi servers and Parallels are. When a lab can run in more than one place or form, **Start lab** asks. Cloud labs are billed
 to your account and stop on their own after the account's auto-stop time.
 
 **Pause** and **Shut down** keep a lab for later, and **Resume** brings it back as it was. Pause

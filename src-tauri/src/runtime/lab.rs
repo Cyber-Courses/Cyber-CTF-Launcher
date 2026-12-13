@@ -457,12 +457,13 @@ async fn fetch_spec(url: String) -> Result<String> {
 
 /// Why Isoloom won't run `lab` as `target` on `provider` (a hypervisor, a server's kind or a
 /// cloud), if it won't: its VMs on a Vagrant provider (`qemu`, `hyperv`, …: a TPM, data disks; on
-/// `utm`, none at all), a cloud whose `cloud-vm` module it drops
-/// (a Windows machine given secrets on AWS or Azure), or the target itself. Isoloom's own rule, so
+/// `utm`, none at all), a cloud whose `cloud-vm` or `cloud-container` module it drops (a
+/// Windows machine given secrets on AWS or Azure, a privileged container on Fargate), or the
+/// target itself. Isoloom's own rule, so
 /// the launcher refuses exactly what the generated files would. A lab Isoloom can neither refuse
 /// nor generate there is refused with what Isoloom says of it: its generation would fail too.
 pub fn refusal_on(lab: &Lab, target: Target, provider: crate::runtime::providers::Provider) -> Option<String> {
-    let decided = if target == Target::CloudVm {
+    let decided = if matches!(target, Target::CloudVm | Target::CloudContainer) {
         isoloom_targets::refusal(lab, target).and_then(|refused| match refused {
             Some(reason) => Ok(Some(reason)),
             None => Ok(isoloom_targets::cloud_refusals(lab, target)?

@@ -60,6 +60,7 @@ const stopped: LabStatus = {
   place: null,
   provider: null,
   perMachine: false,
+  containerService: false,
   outputs: [],
   message: null,
   reapError: null,

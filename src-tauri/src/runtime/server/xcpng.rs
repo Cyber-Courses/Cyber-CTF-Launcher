@@ -31,7 +31,7 @@ const READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// to its root over SSH (signed in once with the stored password, through the launcher's key
 /// `identity`'s folder; idempotent), and writes the certificate confirmed for it as PEM. The
 /// variable naming that file, or None for another kind of host.
-pub(crate) async fn prepare(dirs: &AppDirs, id: &str, identity: &Path, public: &str) -> Result<Option<(String, String)>> {
+pub(crate) async fn prepare(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str, identity: &Path, public: &str) -> Result<Option<(String, String)>> {
     let host = load_host(dirs, id)?;
     if host.provider != Provider::XcpNg {
         return Ok(None);
@@ -39,7 +39,7 @@ pub(crate) async fn prepare(dirs: &AppDirs, id: &str, identity: &Path, public: &
     let pem = pinned_pem(&host).await?;
     let path = ca_path(dirs, id)?;
     crate::platform::atomic_file::write(&path, pem)?;
-    proxmox::authorize_launcher_key(&host, &get_secret(id)?, identity, public).await?;
+    proxmox::authorize_launcher_key(rt, &host, &get_secret(id)?, identity, public).await?;
     Ok(Some((CA_VAR.to_owned(), path.to_string_lossy().into_owned())))
 }
 

@@ -31,6 +31,12 @@ fn lines(logs: Channel<String>) -> impl Fn(String) + Send + Sync + 'static {
     }
 }
 
+/// The app's runtime context (`runtime::Context`): what a command's tools run on, its downloads
+/// come from. A cheap clone, so a command keeps it across its awaits.
+fn runtime_of<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> crate::runtime::Context {
+    app.state::<crate::runtime::Context>().inner().clone()
+}
+
 /// Registers every command the webview invokes.
 #[allow(clippy::too_many_lines, reason = "one line per command: a list, not logic")]
 pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntime> {
@@ -252,18 +258,77 @@ mod tests {
         }
     }
 
-    /// The parameters command `name` requires of the webview's call (not an optional one, nor the
-    /// app, a window or the app's state, which Tauri hands it), from its signature in
-    /// `src/commands/`.
-    fn webview_params(name: &str) -> Vec<String> {
+    /// The parameters of command `name` the webview's call gives, in order, each as its name and
+    /// type (not the app, a window or the app's state, which Tauri hands it), from its signature
+    /// in `src/commands/`.
+    fn webview_signature(name: &str) -> Vec<(String, String)> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
         let sources = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "rs"));
         let signature = sources
             .filter_map(|p| std::fs::read_to_string(p).ok())
             .find_map(|code| code.split_once(&format!("fn {name}(")).map(|(_, rest)| rest.split_once(')').map(|(p, _)| p.to_owned()).unwrap_or_default()))
             .unwrap_or_else(|| panic!("no signature for {name}"));
-        let handed = ["AppHandle", "State<", "WebviewWindow", "Window", "Webview", "Option<"];
-        signature.split(',').map(str::trim).filter(|p| !p.is_empty() && !handed.iter().any(|h| p.contains(h))).map(str::to_owned).collect()
+        let handed = ["AppHandle", "State<", "WebviewWindow", "Window", "Webview"];
+        // A comma inside a type's angle brackets (`BTreeMap<String, String>`) doesn't end it.
+        let (mut params, mut depth, mut param) = (Vec::new(), 0_i32, String::new());
+        for c in signature.chars() {
+            match c {
+                '<' => depth += 1,
+                '>' => depth -= 1,
+                ',' if depth == 0 => {
+                    params.push(std::mem::take(&mut param));
+                    continue;
+                }
+                _ => {}
+            }
+            param.push(c);
+        }
+        params.push(param);
+        params
+            .iter()
+            .filter_map(|p| p.split_once(':'))
+            .map(|(n, t)| (n.trim().to_owned(), t.trim().to_owned()))
+            .filter(|(_, t)| !handed.iter().any(|h| t.contains(h)))
+            .collect()
+    }
+
+    /// The parameters command `name` requires of the webview's call: not an optional one.
+    fn webview_params(name: &str) -> Vec<String> {
+        webview_signature(name).into_iter().filter(|(_, t)| !t.starts_with("Option<")).map(|(n, _)| n).collect()
+    }
+
+    /// The name the webview gives parameter `name` under: Tauri's camelCase.
+    fn camel(name: &str) -> String {
+        let mut parts = name.split('_');
+        let first = parts.next().unwrap_or_default().to_owned();
+        parts.fold(first, |mut out, part| {
+            let mut chars = part.chars();
+            out.extend(chars.next().map(|c| c.to_ascii_uppercase()));
+            out.push_str(chars.as_str());
+            out
+        })
+    }
+
+    /// A value the webview may give a parameter of type `ty`, for the parameters before the one
+    /// a test gets wrong.
+    fn a_valid(ty: &str) -> serde_json::Value {
+        use serde_json::json;
+        match ty {
+            _ if ty.starts_with("Option<") => json!(null),
+            _ if ty.starts_with("Vec<") => json!([]),
+            "String" | "&str" => json!("x"),
+            "u16" | "u32" | "u64" => json!(1),
+            "bool" => json!(false),
+            "Runtime" => json!("DOCKER"),
+            // A self-test's kind, a workload's.
+            "Kind" | "workloads::WorkloadKind" => json!("docker"),
+            "Dependency" => json!("wsl"),
+            "ApiOperation" => json!("labs"),
+            "Cloud" => json!("azure"),
+            "Placement" => json!({ "kind": "docker", "engine": null, "defaultPorts": false }),
+            "HostInput" => json!({ "name": "x", "provider": "proxmox", "host": "h", "username": "u" }),
+            other => panic!("no valid value for a parameter of type {other}: add one"),
+        }
     }
 
     /// Every command that requires arguments reads them from the webview's call, and refuses one
@@ -295,6 +360,38 @@ mod tests {
             assert!(refused.contains("missing required key"), "{name} ran without its arguments: {refused:?}");
         }
         assert!(asked > 50, "{asked} commands with arguments");
+    }
+
+    /// Every command reads its last parameter from the webview's call too, under its own name:
+    /// given the ones before it, one of the wrong type is refused, by name, before anything runs.
+    /// (A parameter that takes any JSON value can't be given a wrong one: not asked.)
+    #[test]
+    fn every_command_reads_its_last_argument_by_name() {
+        let ipc = super::ipc::Ipc::new();
+        let registered = names_between(include_str!("commands.rs"), "generate_handler![", "])");
+        let mut asked = 0;
+        for name in &registered {
+            let params = webview_signature(name);
+            let Some(((last, ty), before)) = params.split_last() else { continue };
+            if ty.contains("Value") {
+                continue;
+            }
+            asked += 1;
+            let mut args: serde_json::Map<String, serde_json::Value> = before.iter().map(|(n, t)| (camel(n), a_valid(t))).collect();
+            // No parameter type here takes a negative fraction.
+            args.insert(camel(last), serde_json::json!(-1.5));
+            let refused = ipc.invoke(name, serde_json::Value::Object(args)).expect_err(name);
+            let refused = refused.as_str().map_or_else(|| refused.to_string(), str::to_owned);
+            assert!(refused.contains(&format!("`{}`", camel(last))), "{name} didn't refuse its {last}: {refused}");
+        }
+        assert!(asked > 50, "{asked} commands with arguments");
+    }
+
+    #[test]
+    fn a_parameter_is_named_in_camel_case() {
+        assert_eq!(camel("lab_id"), "labId");
+        assert_eq!(camel("extra_images"), "extraImages");
+        assert_eq!(camel("id"), "id");
     }
 
     /// What opens a window: Tauri's builder, the app's own, and the helpers built on them.

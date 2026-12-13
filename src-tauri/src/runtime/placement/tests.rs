@@ -1,6 +1,7 @@
 use super::*;
 use crate::runtime::lab::{Refusal, RefusalCause};
 
+use CloudForm::{OneVm, Service, VmPerMachine};
 use Provider::{Aws, Gcp, Parallels, Proxmox, Qemu, Utm, Virtualbox, VmwareEsxi};
 
 /// One way to start on `provider` (Isoloom's target isn't the rule's).
@@ -21,6 +22,7 @@ fn dual() -> RunOptions {
         vms: paths(&[Virtualbox, Utm, Qemu]),
         cloud_docker: paths(&[Aws, Gcp]),
         cloud_vm: paths(&[Aws]),
+        cloud_container: paths(&[Aws]),
         ..RunOptions::default()
     }
 }
@@ -68,8 +70,8 @@ fn server(host: &str) -> Placement {
     Placement::Server { host: host.into() }
 }
 
-fn account(account: &str, per_machine: bool) -> Placement {
-    Placement::Cloud { account: account.into(), per_machine }
+fn account(account: &str, form: CloudForm) -> Placement {
+    Placement::Cloud { account: account.into(), form }
 }
 
 fn choice() -> Choice {
@@ -114,8 +116,8 @@ fn the_choice_then_the_saved_preference_then_what_isoloom_allows_and_is_ready_de
         ("one VM per machine, saved hypervisor", Runtime::Docker, dual(), ready(), per_machine.clone(), &likes, on(Utm)),
         ("one VM per machine, first ready", Runtime::Docker, dual(), ready(), per_machine.clone(), &none, on(Qemu)),
         // Never containers on a server; cloud forms on an account.
-        ("container lab on an account", Runtime::Docker, dual(), ready(), host("aws1"), &likes, account("aws1", false)),
-        ("container lab per machine on an account", Runtime::Docker, dual(), ready(), Choice { host: Some("aws1".into()), per_machine_vm: true, ..Choice::default() }, &none, account("aws1", true)),
+        ("container lab on an account", Runtime::Docker, dual(), ready(), host("aws1"), &likes, account("aws1", OneVm)),
+        ("container lab per machine on an account", Runtime::Docker, dual(), ready(), Choice { host: Some("aws1".into()), per_machine_vm: true, ..Choice::default() }, &none, account("aws1", VmPerMachine)),
         // A VM lab: the saved hypervisor when ready and it runs the lab, else the first that does.
         ("VM lab, saved hypervisor ready", Runtime::Vm, vms(), ready(), choice(), &likes, on(Utm)),
         ("VM lab, saved hypervisor doesn't run it", Runtime::Vm, vms(), ready(), choice(), &parallels, on(Utm)),
@@ -123,8 +125,11 @@ fn the_choice_then_the_saved_preference_then_what_isoloom_allows_and_is_ready_de
         // None ready here: the default server, unless this machine was picked.
         ("VM lab, nothing ready, default server", Runtime::Vm, vms(), nothing_ready.clone(), choice(), &likes, server("pve")),
         ("VM lab, server picked", Runtime::Vm, vms(), ready(), host("pve"), &likes, server("pve")),
-        ("VM lab on an account", Runtime::Vm, vms(), ready(), host("aws1"), &likes, account("aws1", true)),
-        ("cloud lab on its account", Runtime::Cloud, cloud(), ready(), host("aws1"), &likes, account("aws1", false)),
+        ("VM lab on an account", Runtime::Vm, vms(), ready(), host("aws1"), &likes, account("aws1", VmPerMachine)),
+        ("container lab on an account's container service", Runtime::Docker, dual(), ready(), Choice { host: Some("aws1".into()), container_service: true, ..Choice::default() }, &none, account("aws1", Service)),
+        // A VM lab and a cloud-services lab have one form there, whatever is picked.
+        ("VM lab on an account's container service", Runtime::Vm, vms(), ready(), Choice { host: Some("aws1".into()), container_service: true, ..Choice::default() }, &none, account("aws1", VmPerMachine)),
+        ("cloud lab on its account", Runtime::Cloud, cloud(), ready(), host("aws1"), &likes, account("aws1", VmPerMachine)),
         ("VM lab, this machine picked, saved hypervisor", Runtime::Vm, vms(), ready(), here.clone(), &likes, on(Utm)),
     ];
     for (case, runtime, options, ready, choice, saved, expected) in table {
@@ -180,6 +185,12 @@ fn a_form_isoloom_doesnt_generate_there_is_refused_in_its_words() {
     assert_eq!(said(placed(Runtime::Vm, &vms(), &ready(), &provider(Qemu), &none)), "This lab doesn't run as QEMU.");
     let gcp_per_machine = Choice { host: Some("gcp1".into()), per_machine_vm: true, ..Choice::default() };
     assert!(said(placed(Runtime::Docker, &dual(), &ready(), &gcp_per_machine, &none)).starts_with("This lab doesn't run as one VM per machine on"));
+    // Isoloom runs the container service on AWS alone so far.
+    let gcp_service = Choice { host: Some("gcp1".into()), container_service: true, ..Choice::default() };
+    assert!(
+        said(placed(Runtime::Docker, &dual(), &ready(), &gcp_service, &none))
+            .starts_with("This lab doesn't run as containers on the cloud's container service on")
+    );
     // Isoloom's own reason, and the policy's code, when they refuse it.
     let refusing = RunOptions {
         refused: vec![
@@ -205,9 +216,12 @@ fn a_placement_reads_as_the_webview_writes_it() {
     assert_eq!(read(serde_json::json!({ "kind": "docker", "engine": "orbstack", "defaultPorts": true })), docker(Some(Engine::Orbstack), true));
     assert_eq!(read(serde_json::json!({ "kind": "vms", "provider": "utm" })), on(Utm));
     assert_eq!(read(serde_json::json!({ "kind": "server", "host": "pve" })), server("pve"));
-    assert_eq!(read(serde_json::json!({ "kind": "cloud", "account": "aws1", "perMachine": true })), account("aws1", true));
+    assert_eq!(read(serde_json::json!({ "kind": "cloud", "account": "aws1", "form": "vmPerMachine" })), account("aws1", VmPerMachine));
+    assert_eq!(read(serde_json::json!({ "kind": "cloud", "account": "aws1", "form": "service" })), account("aws1", Service));
     let choice: Choice = serde_json::from_value(serde_json::json!({ "here": true, "perMachineVm": true, "defaultPorts": false })).unwrap();
     assert_eq!(choice, Choice { here: true, per_machine_vm: true, default_ports: Some(false), ..Choice::default() });
+    let service: Choice = serde_json::from_value(serde_json::json!({ "host": "aws1", "containerService": true })).unwrap();
+    assert_eq!(service, Choice { host: Some("aws1".into()), container_service: true, ..Choice::default() });
 }
 
 /// A placement already picked (a start the webview or the command line sent as it is) is
@@ -222,13 +236,19 @@ fn a_placement_picked_already_is_allowed_only_where_the_rule_would_put_it() {
     assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("esx"))), "This lab doesn't run as VMware ESXi.");
     assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("aws1"))), "this host is a cloud account, not a server");
     // In a cloud account: one VM per machine on AWS, none on GCP; a server isn't an account.
-    allowed(Runtime::Vm, &vms(), &account("aws1", true)).unwrap();
-    assert!(said(allowed(Runtime::Vm, &vms(), &account("gcp1", true))).starts_with("This lab doesn't run as one VM per machine on"));
-    assert_eq!(said(allowed(Runtime::Vm, &vms(), &account("pve", false))), "this host is a server, not a cloud account");
+    allowed(Runtime::Vm, &vms(), &account("aws1", VmPerMachine)).unwrap();
+    assert!(said(allowed(Runtime::Vm, &vms(), &account("gcp1", VmPerMachine))).starts_with("This lab doesn't run as one VM per machine on"));
+    assert_eq!(said(allowed(Runtime::Vm, &vms(), &account("pve", OneVm))), "this host is a server, not a cloud account");
     // A container lab as one VM in an account.
-    allowed(Runtime::Docker, &dual(), &account("gcp1", false)).unwrap();
+    allowed(Runtime::Docker, &dual(), &account("gcp1", OneVm)).unwrap();
+    // A container lab on the container service where Isoloom generates it (AWS), not elsewhere.
+    allowed(Runtime::Docker, &dual(), &account("aws1", Service)).unwrap();
+    assert!(
+        said(allowed(Runtime::Docker, &dual(), &account("gcp1", Service)))
+            .starts_with("This lab doesn't run as containers on the cloud's container service on")
+    );
     // A cloud-services lab runs in an account, nowhere else.
-    allowed(Runtime::Cloud, &cloud(), &account("aws1", false)).unwrap();
+    allowed(Runtime::Cloud, &cloud(), &account("aws1", OneVm)).unwrap();
     assert_eq!(allowed(Runtime::Cloud, &cloud(), &docker(None, false)).unwrap_err().code(), Code::PickCloudAccount);
     // A host since removed is said so, not taken for another.
     assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("gone"))), "that host is no longer set up in the launcher");

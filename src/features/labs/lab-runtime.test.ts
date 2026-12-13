@@ -14,6 +14,7 @@ const options = (paths: Partial<LabRunOptions>): LabRunOptions => ({
   servers: [],
   cloudDocker: [],
   cloudVm: [],
+  cloudContainer: [],
   cloudServices: [],
   emulated: false,
   portsFixed: false,

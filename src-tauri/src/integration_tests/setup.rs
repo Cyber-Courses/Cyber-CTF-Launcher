@@ -327,10 +327,10 @@ fn lab_item(lab: &Path) -> String {
 /// A check-only pass: what the machine check `before` found and what the setup would do about it
 /// (`first`, the plan for the knobs' wants), recorded item by item as a pass records them, and
 /// nothing run: no install, engine, restart, self-test or lab, nor any tool at all.
-fn check_only(out: &mut Out, before: &SystemReport, first: &Plan, knobs: &Knobs) {
+fn check_only(rt: &crate::runtime::Context, out: &mut Out, before: &SystemReport, first: &Plan, knobs: &Knobs) {
     // The plan a pass acts on: the hypervisor the first plan picked, as `act` plans it.
     let wanted = Wanted { hypervisors: first.hypervisor.into_iter().collect(), ..knobs.wanted.clone() };
-    let steps = plan(before, &before.setup, &wanted).steps;
+    let steps = plan(rt, before, &before.setup, &wanted).steps;
     for step in &steps {
         match (would(&step.action), left_alone(&step.action)) {
             (Some(what), _) => out.line(&step.item, Status::CheckOnly, 0, &what),
@@ -381,9 +381,9 @@ fn check_only(out: &mut Out, before: &SystemReport, first: &Plan, knobs: &Knobs)
 /// hypervisor is the one the first plan picked: one that can't run once installed is a failure,
 /// not a reason to set up another. Returns the restart or the new login that ends the pass, if
 /// one does, and the machine as it is then.
-async fn act(dirs: &AppDirs, out: &mut Out, wanted: &Wanted, report: SystemReport) -> (Option<Step>, SystemReport, Vec<String>) {
+async fn act(rt: &crate::runtime::Context, dirs: &AppDirs, out: &mut Out, wanted: &Wanted, report: SystemReport) -> (Option<Step>, SystemReport, Vec<String>) {
     let mut log: Option<(Log, Instant)> = None;
-    let walked = setup::run::walk(dirs, wanted, report, OnFailure::Continue, |event| match event {
+    let walked = setup::run::walk((rt, dirs), wanted, report, OnFailure::Continue, |event| match event {
         Event::Started { item, kind, action } => {
             let mut file = Log::create(&out.file(&format!("{item}-{kind}"), "log"));
             file.write(&format!("{item}: {action:?}"));
@@ -405,7 +405,7 @@ async fn act(dirs: &AppDirs, out: &mut Out, wanted: &Wanted, report: SystemRepor
         }
     })
     .await;
-    let after = system::system_check(dirs.clone()).await;
+    let after = system::system_check(rt, dirs.clone()).await;
     out.save_report("report-after-setup", &after);
     (walked.ends, after, walked.acted)
 }
@@ -445,7 +445,7 @@ fn readiness(r: &SystemReport, wanted: &Wanted, hypervisor: Option<Vagrant>) -> 
 }
 
 /// Runs the self-test of `kind` (on `provider` for a VM) as the window does, its steps into its log.
-async fn self_test(dirs: &AppDirs, out: &mut Out, kind: Kind, provider: Option<Provider>) {
+async fn self_test(rt: &crate::runtime::Context, dirs: &AppDirs, out: &mut Out, kind: Kind, provider: Option<Provider>) {
     let item = match kind {
         Kind::Docker => "selftest:docker",
         Kind::Vm => "selftest:vm",
@@ -461,7 +461,7 @@ async fn self_test(dirs: &AppDirs, out: &mut Out, kind: Kind, provider: Option<P
             log.lock().unwrap_or_else(std::sync::PoisonError::into_inner).write(&text);
         }
     };
-    let result = selftest::machine_selftest(dirs.clone(), kind, provider, None, events).await;
+    let result = selftest::machine_selftest((rt, dirs.clone()), kind, provider, None, events).await;
     let seconds = started.elapsed().as_secs();
     match result {
         Ok(()) => out.line(item, Status::Installed, seconds, &format!("passed{}", provider.map(|p| format!(" on {}", p.id())).unwrap_or_default())),
@@ -477,7 +477,7 @@ enum LabPlace {
 }
 
 /// Starts the example lab at `src` as the lab page does, then stops it, in `place`.
-async fn example_lab(out: &mut Out, src: &Path, place: LabPlace) {
+async fn example_lab(rt: &crate::runtime::Context, out: &mut Out, src: &Path, place: LabPlace) {
     let name = src.file_name().map_or_else(|| "lab".to_owned(), |n| n.to_string_lossy().into_owned());
     let item = lab_item(src);
     let started = Instant::now();
@@ -493,7 +493,7 @@ async fn example_lab(out: &mut Out, src: &Path, place: LabPlace) {
             let up = match place {
                 LabPlace::Docker => launch::start_containers(&home, &dir, &id, launch::Inputs::default(), &mut on_line).await,
                 LabPlace::Vm(provider) => {
-                    launch::start_vms(&home, &dir, &id, launch::VmStart { provider, inputs: launch::Inputs::default() }, &mut on_line).await
+                    launch::start_vms((rt, &home), &dir, &id, launch::VmStart { provider, inputs: launch::Inputs::default() }, &mut on_line).await
                 }
             };
             check(up.is_ok(), format!("it starts ({:?})", up.err()), f);
@@ -561,19 +561,18 @@ fn pass_ends(out: &mut Out, knobs: &Knobs, end: &Step, after: &SystemReport) {
 async fn the_guided_setup_readies_this_machine() {
     let Some(knobs) = Knobs::from_env() else { return };
     // The machine check reads this machine, not a unit test's empty one.
-    crate::runtime::providers::testing::read_this_machine();
     std::fs::create_dir_all(&knobs.logs).unwrap_or_else(|e| panic!("creating {}: {e}", knobs.logs.display()));
     let mut out = Out::new(&knobs);
     let dirs = dirs();
 
-    let before = system::system_check(dirs.clone()).await;
+    let before = system::system_check(&crate::runtime::Context::default(), dirs.clone()).await;
     out.save_report("report-before", &before);
     // The hypervisor this pass sets up: the first wanted one the setup can set up here.
-    let first = plan(&before, &before.setup, &knobs.wanted);
+    let first = plan(&crate::runtime::Context::default(), &before, &before.setup, &knobs.wanted);
     out.hypervisor = first.hypervisor.map_or_else(String::new, |h| h.id().to_owned());
     report_hypervisors(&mut out, &first, &knobs.wanted);
     if knobs.check_only {
-        check_only(&mut out, &before, &first, &knobs);
+        check_only(&crate::runtime::Context::default(), &mut out, &before, &first, &knobs);
         end_of_pass(out.installed, &out.root);
         assert!(out.failed.is_empty(), "the setup can't ready this machine:\n{}", out.failed.join("\n"));
         return;
@@ -581,7 +580,7 @@ async fn the_guided_setup_readies_this_machine() {
     let wanted = Wanted { hypervisors: first.hypervisor.into_iter().collect(), ..knobs.wanted.clone() };
     let items = first.items.clone();
 
-    let (ends, after, acted) = act(&dirs, &mut out, &wanted, before).await;
+    let (ends, after, acted) = act(&crate::runtime::Context::default(), &dirs, &mut out, &wanted, before).await;
     if let Some(end) = ends {
         pass_ends(&mut out, &knobs, &end, &after);
         return;
@@ -600,26 +599,26 @@ async fn the_guided_setup_readies_this_machine() {
 
     if knobs.wanted.paths.contains(&SetupPath::Docker) {
         if docker_ready {
-            self_test(&dirs, &mut out, Kind::Docker, None).await;
+            self_test(&crate::runtime::Context::default(), &dirs, &mut out, Kind::Docker, None).await;
         } else {
             out.line("selftest:docker", Status::Skipped, 0, "Docker isn't ready");
         }
     }
     if knobs.wanted.paths.contains(&SetupPath::Vm) {
         match vm_ready {
-            Some(hypervisor) => self_test(&dirs, &mut out, Kind::Vm, Some(Provider::from(hypervisor))).await,
+            Some(hypervisor) => self_test(&crate::runtime::Context::default(), &dirs, &mut out, Kind::Vm, Some(Provider::from(hypervisor))).await,
             None => out.line("selftest:vm", Status::Skipped, 0, "no hypervisor is ready"),
         }
     }
     if let Some(lab) = &knobs.lab {
         match (docker_ready, vm_ready) {
-            (true, _) => example_lab(&mut out, lab, LabPlace::Docker).await,
-            (false, Some(hypervisor)) => example_lab(&mut out, lab, LabPlace::Vm(Provider::from(hypervisor))).await,
+            (true, _) => example_lab(&crate::runtime::Context::default(), &mut out, lab, LabPlace::Docker).await,
+            (false, Some(hypervisor)) => example_lab(&crate::runtime::Context::default(), &mut out, lab, LabPlace::Vm(Provider::from(hypervisor))).await,
             (false, None) => out.line(&lab_item(lab), Status::Skipped, 0, "nothing to run it on"),
         }
     }
 
-    let after = system::system_check(dirs.clone()).await;
+    let after = system::system_check(&crate::runtime::Context::default(), dirs.clone()).await;
     out.save_report("report-after", &after);
     end_of_pass(out.installed, &out.root);
     assert!(out.failed.is_empty(), "the setup failed:\n{}", out.failed.join("\n"));
@@ -713,9 +712,9 @@ mod tests {
         // Every tool, installer and command runner answers from here, and says it was called.
         let tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::model(|_| isothrum_runner::fake::Reply::missing()));
         let mut out = Out::new(&knobs);
-        let first = plan(report, &report.setup, &knobs.wanted);
+        let first = plan(tools.context(), report, &report.setup, &knobs.wanted);
         report_hypervisors(&mut out, &first, &knobs.wanted);
-        check_only(&mut out, report, &first, &knobs);
+        check_only(tools.context(), &mut out, report, &first, &knobs);
         let records = std::fs::read_to_string(dir.join("setup.jsonl")).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         let lines = std::fs::read_to_string(dir.join("setup.report")).unwrap();
         assert_eq!(lines.lines().count(), std::fs::read_to_string(dir.join("setup.jsonl")).unwrap().lines().count(), "the @@setup lines say the same items");
@@ -725,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_check_only_pass_records_what_the_setup_would_do_and_runs_nothing() {
-        for (name, report) in crate::machine::setup::shapes::all() {
+        for (name, report) in crate::machine::setup::shapes::all(&crate::runtime::Context::default()) {
             let (records, calls) = checked_only(&report);
             assert_eq!(calls, [] as [String; 0], "{name}: no installer, engine, self-test, lab or other tool runs");
             assert!(!records.is_empty(), "{name}");
@@ -743,7 +742,7 @@ mod tests {
 
     #[test]
     fn a_check_only_pass_on_a_bare_debian_says_each_install_it_would_make() {
-        let (records, _) = checked_only(&crate::machine::setup::shapes::bare_debian());
+        let (records, _) = checked_only(&crate::machine::setup::shapes::bare_debian(&crate::runtime::Context::default()));
         let reason = |case: &str| {
             records.iter().find(|r| r["case"] == case).map(|r| (r["result"].as_str().unwrap().to_owned(), r["reason"].as_str().unwrap().to_owned()))
         };
@@ -761,7 +760,7 @@ mod tests {
     #[test]
     fn readiness_names_each_wanted_tool_as_the_rig_reads_it() {
         let wanted = Wanted { paths: vec![SetupPath::Docker, SetupPath::Vm], engine: None, hypervisors: vec![Vagrant::Libvirt] };
-        let r = crate::machine::setup::shapes::debian_libvirt_without_plugin();
+        let r = crate::machine::setup::shapes::debian_libvirt_without_plugin(&crate::runtime::Context::default());
         let ready: Vec<(String, bool)> = readiness(&r, &wanted, Some(Vagrant::Libvirt)).into_iter().map(|(t, ok, _)| (t, ok)).collect();
         assert_eq!(
             ready,
@@ -773,7 +772,7 @@ mod tests {
                 ("plugin:vagrant-libvirt".to_owned(), false),
             ]
         );
-        let r = crate::machine::setup::shapes::bare_windows();
+        let r = crate::machine::setup::shapes::bare_windows(&crate::runtime::Context::default());
         assert_eq!(readiness(&r, &Wanted { paths: vec![SetupPath::Docker], ..Wanted::default() }, None)[0].0, "wsl");
     }
 }

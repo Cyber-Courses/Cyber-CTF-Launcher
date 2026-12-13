@@ -206,13 +206,13 @@ async fn the_hypervisors_ready_are_the_vagrant_providers_detected_available_and_
     let mut host = testing::host(&root);
     host.os = isothrum_runner::HostOs::Macos;
     host.arch = isothrum_runner::Arch::Amd64;
-    let _machine = testing::Machine::set(Arc::new(tools), host);
-    let statuses = detect(true).await;
+    let machine = crate::runtime::providers::testing::context_on(Arc::new(tools), host);
+    let statuses = detect(&machine, true).await;
     assert_eq!(ready(&statuses, true), [Provider::Virtualbox]);
     assert_eq!(ready(&statuses, false), Vec::<Provider>::new(), "none without Vagrant");
-    let esxi = status(Provider::VmwareEsxi).await.expect("offered everywhere");
+    let esxi = status(&machine, Provider::VmwareEsxi).await.expect("offered everywhere");
     assert!(esxi.remote && !esxi.available, "{esxi:?}");
-    assert_eq!(status(Provider::Proxmox).await, None, "not a Vagrant provider");
+    assert_eq!(status(&machine, Provider::Proxmox).await, None, "not a Vagrant provider");
 }
 
 #[test]

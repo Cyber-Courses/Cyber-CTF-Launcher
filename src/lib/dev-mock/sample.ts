@@ -26,6 +26,7 @@ export const report: SystemReport = withSetup({
   vagrant: { installed: true, version: "2.4.3" },
   terraform: { installed: true, version: "1.9.8" },
   cloudClis: { aws: { installed: true, version: "2.18.0" }, azure: { installed: false, version: null }, gcloud: { installed: false, version: null } },
+  sessionManagerPlugin: { installed: false, version: null },
   readyHypervisors: ["virtualbox"],
   vmProviders: [
     { provider: "virtualbox", remote: false, available: true, hypervisor: true, plugin: null, pluginInstalled: true, utility: null, needs: [], reason: null },

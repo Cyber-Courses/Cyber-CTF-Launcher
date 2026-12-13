@@ -7,7 +7,7 @@
 //! launcher: Terraform uses the CLI's credential chain. (AWS access keys and the token clouds'
 //! tokens are the keychain's, `runtime::server::secrets`.)
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use isothrum_machine::cloud::{self, aws, azure, gcp, oci};
@@ -17,12 +17,6 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
 use crate::error::{Code, Error, Result};
-
-/// What the cloud CLIs are asked with: isothrum-machine's context for this machine (a test's
-/// scripted tools in a test).
-pub(crate) fn machine() -> isothrum_machine::Context {
-    crate::runtime::providers::machine_cloud()
-}
 
 /// A cloud CLI's failure as the launcher's error: a CLI that isn't installed, one that ran out of
 /// time (as a timed tool's), else what it said.
@@ -52,33 +46,42 @@ pub enum Cloud {
     Gcp,
 }
 
-/// Signs in to Azure or GCP with its CLI, in the browser. Streams the CLI output to the UI,
-/// until it ends, the player cancels it (`cloud_login_cancel`) or [`LOGIN_TIMEOUT`] passes.
-pub async fn cloud_login(provider: Cloud, on_line: impl FnMut(String)) -> Result<()> {
+/// Signs in to Azure or GCP with its CLI, in the browser, as `signing_in`'s sign-in. Streams the
+/// CLI output to the UI, until it ends, the player cancels it (`cloud_login_cancel`) or
+/// [`LOGIN_TIMEOUT`] passes.
+pub async fn cloud_login(rt: &crate::runtime::Context, signing_in: &CliSignIn, provider: Cloud, on_line: impl FnMut(String)) -> Result<()> {
     let which = match provider {
         Cloud::Azure => cloud::SignIn::Azure,
         Cloud::Gcp => cloud::SignIn::Gcp,
     };
-    sign_in(which.command(), on_line).await
+    sign_in(rt, signing_in, which.command(), on_line).await
 }
 
 /// How long a CLI sign-in waits for the player to finish it in the browser.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
-/// The CLI sign-in in progress: sending on it cancels it.
-static SIGN_IN: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
+/// The CLI sign-in in progress, the app's (in its state) or the command line's: sending on it
+/// cancels it. A cheap handle.
+#[derive(Clone, Default)]
+pub struct CliSignIn(Arc<Mutex<Option<oneshot::Sender<()>>>>);
+
+impl CliSignIn {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<oneshot::Sender<()>>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
 
 /// Cancels the CLI sign-in in progress (its CLI is stopped), if any.
-pub fn cloud_login_cancel() {
-    if let Some(cancel) = SIGN_IN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+pub fn cloud_login_cancel(signing_in: &CliSignIn) {
+    if let Some(cancel) = signing_in.slot().take() {
         let _ = cancel.send(());
     }
 }
 
 /// Runs a CLI sign-in, its lines to `on_line` as they come, until it ends, is cancelled, or
-/// [`LOGIN_TIMEOUT`] passes. A new sign-in cancels the one before it.
-async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<()> {
-    let cx = machine();
+/// [`LOGIN_TIMEOUT`] passes. A new sign-in (of `signing_in`) cancels the one before it.
+async fn sign_in(rt: &crate::runtime::Context, signing_in: &CliSignIn, spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<()> {
+    let cx = rt.machine();
     // The CLI's lines come on the runner's side; `on_line` (the command line's output, say) stays
     // on this one.
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
@@ -86,7 +89,7 @@ async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<(
         let mut each = |line: &str| tx.send(line.to_owned()).ok().unwrap_or_default();
         run_cli(&cx, &spec, &mut each).await
     };
-    let signing_in = async {
+    let signed_in = async {
         let relay = async {
             while let Some(line) = rx.recv().await {
                 on_line(line);
@@ -95,7 +98,7 @@ async fn sign_in(spec: ProcessSpec, mut on_line: impl FnMut(String)) -> Result<(
         let (done, ()) = tokio::join!(run, relay);
         done.map_err(|f| tool_error(&f))
     };
-    sign_in_within(LOGIN_TIMEOUT, signing_in, cancellable()).await
+    sign_in_within(LOGIN_TIMEOUT, signed_in, cancellable(signing_in)).await
 }
 
 /// Runs a sign-in's CLI (`spec`) as Isothrum's own `cloud::sign_in` does, which takes no
@@ -120,9 +123,9 @@ async fn run_cli(cx: &isothrum_machine::Context, spec: &ProcessSpec, on_line: &m
 }
 
 /// A cancel for a new sign-in, through `cloud_login_cancel`; the one before it is cancelled.
-fn cancellable() -> oneshot::Receiver<()> {
+fn cancellable(signing_in: &CliSignIn) -> oneshot::Receiver<()> {
     let (tx, cancelled) = oneshot::channel();
-    if let Some(previous) = SIGN_IN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).replace(tx) {
+    if let Some(previous) = signing_in.slot().replace(tx) {
         let _ = previous.send(());
     }
     cancelled
@@ -148,24 +151,24 @@ fn cli_account(profile: Option<String>, region: Option<&str>) -> aws::Account {
 /// if any, so the cloud setup can show "signed in as …" and offer using the CLI instead of
 /// pasting keys. None when the CLI is missing or that profile has no usable credentials (logged,
 /// but for a CLI that isn't installed).
-pub async fn aws_cli_identity(profile: Option<String>) -> Option<String> {
+pub async fn aws_cli_identity(rt: &crate::runtime::Context, profile: Option<String>) -> Option<String> {
     // The question a launch asks, which answers with the identity.
-    answered("the AWS CLI's identity", aws::identity(&machine(), &cli_account(profile, None)).await).filter(|arn| !arn.is_empty())
+    answered("the AWS CLI's identity", aws::identity(&rt.machine(), &cli_account(profile, None)).await).filter(|arn| !arn.is_empty())
 }
 
 /// This month's AWS spend so far in USD, as the AWS CLI's `profile` (or its default) sees it:
 /// the setup form's, before the account is saved (a saved account's is `server_month_to_date_cost`,
 /// with its own credentials). None when the CLI or Cost Explorer isn't available (logged, but for
 /// a CLI that isn't installed).
-pub async fn aws_month_to_date_cost(profile: Option<String>) -> Option<f64> {
-    answered("this month's AWS spend", crate::runtime::server::cli_month_to_date_cost(profile).await)
+pub async fn aws_month_to_date_cost(rt: &crate::runtime::Context, profile: Option<String>) -> Option<f64> {
+    answered("this month's AWS spend", crate::runtime::server::cli_month_to_date_cost(rt, profile).await)
 }
 
 /// The AWS CLI profiles configured on this machine (`aws configure list-profiles`), so the
 /// user can pick one when they have several. Empty when the CLI is missing or has none, or fails
 /// (logged).
-pub async fn aws_profiles() -> Vec<String> {
-    answered("the AWS CLI profiles", aws::profiles(&machine()).await).unwrap_or_default()
+pub async fn aws_profiles(rt: &crate::runtime::Context) -> Vec<String> {
+    answered("the AWS CLI profiles", aws::profiles(&rt.machine()).await).unwrap_or_default()
 }
 
 /// What a CLI answered when asked for `what`; none when it couldn't answer. A CLI that isn't
@@ -232,8 +235,8 @@ pub struct AzureSubscription {
 /// The Azure subscriptions the signed-in account can see (`az account list`), so the user can
 /// pick one instead of pasting a GUID. Empty when the CLI is missing or not signed in, or fails
 /// (logged).
-pub async fn azure_subscriptions() -> Vec<AzureSubscription> {
-    answered("the Azure subscriptions", azure::subscriptions(&machine()).await)
+pub async fn azure_subscriptions(rt: &crate::runtime::Context) -> Vec<AzureSubscription> {
+    answered("the Azure subscriptions", azure::subscriptions(&rt.machine()).await)
         .unwrap_or_default()
         .into_iter()
         .map(|s| AzureSubscription { name: s.name, id: s.id, is_default: s.is_default })
@@ -300,8 +303,8 @@ fn read_oci_config(path: Option<&std::path::Path>) -> OciConfig {
 /// again instead of showing an empty billing list. So does one whose application-default
 /// sign-in, the one Terraform uses, ran out on its own: a launch asks for that one first, and
 /// would be refused.
-pub async fn gcp_account() -> Option<String> {
-    let cx = machine();
+pub async fn gcp_account(rt: &crate::runtime::Context) -> Option<String> {
+    let cx = rt.machine();
     let email = answered("the active Google Cloud account", gcp::active_account(&cx).await)??;
     answered("a Google Cloud access token", gcp::access_token(&cx).await)?;
     answered("Google Cloud's application-default sign-in", gcp::signed_in(&cx).await)?;
@@ -311,8 +314,8 @@ pub async fn gcp_account() -> Option<String> {
 /// The GCP billing accounts the signed-in user can see (`gcloud billing accounts list`), so they
 /// pick one for the per-lab projects. Empty when the CLI is missing or not signed in, or fails
 /// (logged).
-pub async fn gcp_billing_accounts() -> Vec<GcpBillingAccount> {
-    answered("the Google Cloud billing accounts", gcp::billing_accounts(&machine()).await)
+pub async fn gcp_billing_accounts(rt: &crate::runtime::Context) -> Vec<GcpBillingAccount> {
+    answered("the Google Cloud billing accounts", gcp::billing_accounts(&rt.machine()).await)
         .unwrap_or_default()
         .into_iter()
         .map(|b| GcpBillingAccount { id: b.id, name: b.name, open: b.open })
@@ -322,8 +325,8 @@ pub async fn gcp_billing_accounts() -> Vec<GcpBillingAccount> {
 /// The GCP organizations the signed-in user belongs to (`gcloud organizations list`). Empty for
 /// a personal / no-org account, so the user can create projects without a parent; and when the CLI
 /// fails (logged).
-pub async fn gcp_organizations() -> Vec<GcpOrganization> {
-    answered("the Google Cloud organizations", gcp::organizations(&machine()).await)
+pub async fn gcp_organizations(rt: &crate::runtime::Context) -> Vec<GcpOrganization> {
+    answered("the Google Cloud organizations", gcp::organizations(&rt.machine()).await)
         .unwrap_or_default()
         .into_iter()
         .map(|o| GcpOrganization { id: o.id, name: o.name })
@@ -334,13 +337,19 @@ pub async fn gcp_organizations() -> Vec<GcpOrganization> {
 /// root / IAM / federation, temporary credentials for up to 12 hours, no SSO setup needed.
 /// Streams the CLI output. `region` is passed to it (`--region`): with none configured for the
 /// profile, as on a computer where the CLI was just installed, `aws login` asks for one on its
-/// terminal, which it doesn't have here, and fails.
-pub async fn aws_login(profile: Option<String>, region: Option<String>, on_line: impl FnMut(String)) -> Result<()> {
+/// terminal, which it doesn't have here, and fails. `signing_in`'s sign-in, as [`cloud_login`].
+pub async fn aws_login(
+    rt: &crate::runtime::Context,
+    signing_in: &CliSignIn,
+    profile: Option<String>,
+    region: Option<String>,
+    on_line: impl FnMut(String),
+) -> Result<()> {
     let mut spec = cloud::SignIn::Aws { profile }.command();
     if let Some(region) = region.filter(|r| !r.trim().is_empty()) {
         spec.args.extend(["--region".to_owned(), region]);
     }
-    sign_in(spec, on_line).await
+    sign_in(rt, signing_in, spec, on_line).await
 }
 
 #[cfg(test)]

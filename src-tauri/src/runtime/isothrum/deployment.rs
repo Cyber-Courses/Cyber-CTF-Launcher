@@ -125,10 +125,10 @@ impl Deployment {
         Deployment::new(home, dir, id, (out, Format::Terraform, Form::Generated(target)), Site::Server(place))
     }
 
-    /// Lab `id`, installed in `dir`, in the account `place`, its module the one generated for
-    /// `runtime` on `cloud` (a container lab is `cloud-docker`, a VM lab `cloud-vm`).
-    pub(crate) fn in_cloud(home: &Path, dir: &Path, id: &str, (runtime, cloud): (Runtime, &str), place: CloudPlace) -> Result<Self> {
-        let (out, target) = lab::terraform(dir, runtime, cloud);
+    /// Lab `id`, installed in `dir`, in the account `place`, its module the one generated in
+    /// `form` on `cloud` (`cloud-docker`, `cloud-vm` or `cloud-container`).
+    pub(crate) fn in_cloud(home: &Path, dir: &Path, id: &str, (form, cloud): (lab::CloudForm, &str), place: CloudPlace) -> Result<Self> {
+        let (out, target) = lab::cloud_module(dir, form, cloud);
         Deployment::new(home, dir, id, (out, Format::Terraform, Form::Generated(target)), Site::Cloud(place))
     }
 
@@ -193,10 +193,7 @@ impl Deployment {
 
     /// [`Deployment::run`], its failure in the player's words ([`Deployment::said`]).
     pub(super) async fn act(&self, act: remote::Act<'_>, opts: &RunOptions, log: &mut impl FnMut(String)) -> Result<()> {
-        match self.run(act, opts, log).await {
-            Ok(_) => Ok(()),
-            Err(e) => Err(self.said(e)),
-        }
+        self.run(act, opts, log).await.map(drop).map_err(|e| self.said(e))
     }
 
     /// The service's failure `e` of the run in the player's words: on a server, a refused sign-in
@@ -294,10 +291,7 @@ impl Deployment {
 
     /// [`Self::read`], its tools given `opts`' values and secrets.
     pub(super) async fn read_with(&self, opts: &RunOptions) -> Result<isothrum_runner::Status> {
-        match self.served.status(opts).await {
-            Ok(status) => Ok(status),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.status(opts).await.map_err(|e| self.said(e))
     }
 
     /// The run's record, none before it ever ran: no tool runs.
@@ -440,7 +434,7 @@ impl Deployment {
     pub(super) fn described(&self) -> Result<super::described::Described> {
         use super::described::{Described, Form as Of};
         match self.form {
-            Form::Generated(lab::Target::Docker | lab::Target::CloudDocker) => Described::of(&self.dir, Of::Containers),
+            Form::Generated(lab::Target::Docker | lab::Target::CloudDocker | lab::Target::CloudContainer) => Described::of(&self.dir, Of::Containers),
             Form::Generated(_) => Described::of(&self.dir, Of::Vms),
             Form::Own => Ok(Described::default()),
         }
@@ -449,14 +443,16 @@ impl Deployment {
     /// The lab's checks: here and on ESXi, the check runners its spec declares
     /// ([`Deployment::lab_check`]); on a server, each runner its module's `checks` output names,
     /// run in its machine by the runner's `exec` over SSH ([`Deployment::module_check`]); in a
-    /// cloud account, a cloud-services lab's pages, and none yet for a module Isoloom generates
-    /// (the runner runs no command in a Terraform module's VMs there).
+    /// cloud account, on the container service, the same through the cloud's exec (ECS Exec on
+    /// AWS); a cloud-services lab's pages; and none yet for the cloud VMs Isoloom generates (the
+    /// runner runs no command in a Terraform module's VMs there).
     pub(crate) async fn check(&self) -> Result<Check> {
         match (&self.site, self.form) {
             (Site::Here | Site::Esxi(_), _) => self.lab_check().await,
             (Site::Server(_), _) => self.module_check(&RunOptions::new()).await,
             #[cfg(feature = "cloud-services")]
             (Site::Cloud(_), Form::Own) => self.own_check().await,
+            (Site::Cloud(_), Form::Generated(lab::Target::CloudContainer)) => self.module_check(&RunOptions::new()).await,
             (Site::Cloud(_), _) => Ok(Check::default()),
         }
     }
@@ -483,37 +479,25 @@ impl Deployment {
         }
         // On ESXi the shell's `vagrant ssh` asks the host for the VM's address, with its password.
         let opts = if matches!(self.site, Site::Esxi(_)) { self.reading() } else { RunOptions::new() };
-        match self.served.console_command(machine, user, &opts).await {
-            Ok(command) => Ok(command),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.console_command(machine, user, &opts).await.map_err(|e| self.said(e))
     }
 
     /// The service endpoints the module publishes, by name, where this computer reaches each
     /// one (the runner's: through the run's jump host, a local forward it keeps), with `opts`.
     pub(crate) async fn endpoints(&self, opts: &RunOptions) -> Result<Vec<isothrum_runner::ServiceEndpoint>> {
-        match self.served.service_endpoints(opts).await {
-            Ok(endpoints) => Ok(endpoints),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.service_endpoints(opts).await.map_err(|e| self.said(e))
     }
 
     /// `machine`'s graphical console (its screen), as the runner reaches it with the place's
     /// credentials, held with its tunnel until dropped.
     pub(crate) async fn graphical_console(&self, machine: &str) -> Result<isothrum_client::HeldConsole> {
-        match self.served.graphical_console(machine, &self.reaching()).await {
-            Ok(console) => Ok(console),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.graphical_console(machine, &self.reaching()).await.map_err(|e| self.said(e))
     }
 
     /// What opens running VM `machine` in its hypervisor's own app (a server's web console), as
     /// the runner says with the place's credentials.
     pub(crate) async fn native_console(&self, machine: &str) -> Result<isothrum_runner::NativeConsole> {
-        match self.served.native_console(machine, &self.reaching()).await {
-            Ok(console) => Ok(console),
-            Err(e) => Err(self.said(e)),
-        }
+        self.served.native_console(machine, &self.reaching()).await.map_err(|e| self.said(e))
     }
 }
 
@@ -542,7 +526,13 @@ impl Deployment {
     }
 
     /// [`Deployment::in_cloud`], on a runner built from `config`.
-    pub(crate) fn in_cloud_with(config: isothrum_runner::RunnerConfig, dir: &Path, id: &str, module: (Runtime, &str), place: CloudPlace) -> Result<Self> {
+    pub(crate) fn in_cloud_with(
+        config: isothrum_runner::RunnerConfig,
+        dir: &Path,
+        id: &str,
+        module: (lab::CloudForm, &str),
+        place: CloudPlace,
+    ) -> Result<Self> {
         let home = config.home.clone();
         crate::testing::service::serve_home(config);
         Deployment::in_cloud(&home, dir, id, module, place)
@@ -596,7 +586,7 @@ mod tests {
         let dir = home.join("lab");
         let values = [("CTF_LAUNCH_TOKEN".to_owned(), "t0k".to_owned()), ("CTF_FLAG_MAIN".to_owned(), "flag{s}".to_owned())];
         let server = Deployment::on_server(&home, &dir, "web", Runtime::Vm, ServerPlace::default()).unwrap();
-        let cloud = Deployment::in_cloud(&home, &dir, "web", (Runtime::Docker, "aws"), CloudPlace::default()).unwrap();
+        let cloud = Deployment::in_cloud(&home, &dir, "web", (crate::runtime::lab::CloudForm::OneVm, "aws"), CloudPlace::default()).unwrap();
         let esxi = Deployment::on_esxi(&home, &dir, "web", EsxiPlace::from_env("esxi", "ESXi", &[])).unwrap();
         crate::runtime::launch_values::keep("cyberctf-web", &values);
         crate::runtime::launch_values::restart();

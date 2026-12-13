@@ -6,6 +6,7 @@ import { RadioList, RadioRow } from "@/components/ui/radio-row";
 import { cloudLogo } from "@/features/servers/host-setup/constants";
 import { MarkTile, Nav, Step } from "@/features/servers/host-setup/form";
 import { ContinueButton } from "@/features/servers/host-setup/step-nav";
+import { NameWithBeta } from "@/components/beta-badge";
 import type { HostSetup } from "@/features/servers/host-setup/use-host-setup";
 import { useT } from "@/lib/i18n";
 import { CLOUD_PROVIDERS, PROVIDER_NAMES } from "@/lib/tauri";
@@ -31,7 +32,7 @@ export function ProviderStep({ s }: { s: HostSetup }) {
                 <img src={cloudLogo(id)} alt="" className="size-5 object-contain" draggable={false} />
               </MarkTile>
             }
-            title={PROVIDER_NAMES[id]}
+            title={<NameWithBeta name={PROVIDER_NAMES[id]} provider={id} />}
             subtitle={t(`servers.setup.kinds.${id}`)}
           />
         ))}

@@ -6,29 +6,71 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Container labs on a cloud's container service.** A container lab whose machines are
+  published images can run in a cloud account on its container service instead of on a cloud
+  instance: AWS ECS (Fargate), Azure Container Apps or Google Cloud Run. Start lab's "How should
+  it run?" step offers it as **Container service** beside One VM and One VM per machine. On AWS
+  its checks and shells go through ECS Exec, which needs the AWS CLI's Session Manager plugin: the
+  AWS account's setup now offers it as an optional tool, and installs it. A Cloud Run page asks
+  for your Google identity. The CLI takes it as
+  `cyberctf labs start <lab> --host <account> --container-service`.
+
+- **A Beta badge** on what is still being tested widely: cloud accounts, ESXi servers and
+  Parallels. It shows in the server setup, the servers list, the Machine page's providers and
+  Start lab's "Where should it run?" step.
+
 ### Fixed
 
-- **Stop cuts a launch short.** A Stop asked while the lab was still launching (its download, a
-  cloud lab being created, an image pulled) waited for the whole launch, then tore it down. The
-  launch now ends at its next step, and what it began in the runner is cancelled.
+- **A lab in a Google Cloud account runs in the account's labs project.** The project wasn't
+  handed to the lab's module, which then made a project of its own and failed for want of a
+  billing account. A Cloud Run lab's link now opens its page too.
 
-- **A Stop no longer reports success for a server or cloud lab whose files were deleted.** Its
-  module is generated again and destroyed. When that can't be done (the lab's own files are gone
-  too), the Stop fails and says where to remove the lab's VMs or resources by hand.
+## [2.2.0] — 2026-12-13
 
-- **A second launch refused while the lab was busy kept the first launch's values.** It had
-  replaced the token and flags the running lab was started with, so its later operations (the
-  attack box, a resume, provisioning) ran with values it wasn't launched with.
+### Added
 
-- **Closing a screen window ends its console.** The viewer kept a live connection to the
-  machine's screen after its window closed or its lab stopped.
+- **The AWS CLI's Session Manager plugin** is a tool the setup knows (`session-manager-plugin`),
+  for Isothrum's ECS Exec: installed with winget on Windows and AWS's signed package on macOS,
+  removed from Settings like the others. On Linux AWS ships it outside any repository, so the
+  setup says to install it from AWS's page.
+- **A Proxmox VE node without the memory for a lab's VMs** is said as such before anything is
+  made: the node, the VMs, what they need and what it has free.
 
-- **The attack box's shell finds tools installed since the app started**, as labs do: it no
-  longer needs a restart after Docker or Vagrant is installed into a new folder. So do a VM's
-  native screen and Remote Desktop clients. A shell whose window closed while it opened, or whose
-  terminal couldn't be set up, is ended rather than left running.
+### Fixed
 
-## [2.1.0] — 2026-12-10
+- **A Fix arriving during an install keeps it.** The setup window's guided steps and Add a
+  provider share one setup flow: switching between them while an install runs keeps its log, its
+  hold on the steps and its failures, and no second install can start beside it.
+- **The container test's image is downloaded once.** It is fetched ahead of the test on the engine
+  the test runs on, not on the current one when Add a provider tests another.
+- **Restart computer works again after a restart was called off.** A restart scheduled then
+  aborted no longer leaves later asks doing nothing until the app restarts; WSL is marked as
+  restarted for even when it joins a restart asked for Hyper-V; a second ask while the first is
+  still asking hears whether it failed.
+- **A cancelled removal reads as one.** A removal step spelled otherwise than `uninstall` no
+  longer says "The installation was cancelled".
+- **Test results stay current.** The Machine page follows a test recorded in the setup window,
+  and a server's VM test keeps its result when its view is left before it ends.
+- **Signing in reaches every view.** A sign-in started from a lab page, the Account screen or the
+  Settings window now updates the whole window and the other windows, once.
+- **Settings rows follow changes made elsewhere.** The hypervisor, attack box and launch rows read
+  the setting live instead of the value they opened with.
+- **The lab page keeps what it was doing.** A lab started after signing in asks where to run once
+  per sign-in (not each time its Start button comes back), starts nothing once another lab is
+  open, keeps its deployment panel and its log when the start finishes, and stays open when the
+  catalogue can't be read again after a sign-in or sign-out. The Cloud screen reads the catalogue
+  for the current sign-in.
+- **Keyboard and dialogs.** No app shortcut works behind the onboarding; the arrow keys no longer
+  move the focus into a radio group's Custom field; Tab comes back into an open dialog once the
+  focus fell to the page; each dialog's labels name its own title.
+- **The screen window says why its tunnel closed.** The viewer's own message no longer replaces it.
+- **Jump back in waits for a start under way.** A lab another window was starting, or one still
+  starting after a reload, offered Resume on the Overview: a second, colliding start. Its button
+  now waits, as the lab's row does.
+
+## [2.1.0] — 2026-12-13
 
 ### Added
 
@@ -341,6 +383,21 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **A lab's network diagram no longer blinks** each time a machine changes state.
 - **A typed answer is no longer wiped** when the lab's progress finishes loading.
 - **Removing a lab no longer closes another lab's page** opened meanwhile.
+- **Stop cuts a launch short.** A Stop asked while the lab was still launching (its download, a
+  cloud lab being created, an image pulled) waited for the whole launch, then tore it down. The
+  launch now ends at its next step, and what it began in the runner is cancelled.
+- **A Stop no longer reports success for a server or cloud lab whose files were deleted.** Its
+  module is generated again and destroyed. When that can't be done (the lab's own files are gone
+  too), the Stop fails and says where to remove the lab's VMs or resources by hand.
+- **A second launch refused while the lab was busy kept the first launch's values.** It had
+  replaced the token and flags the running lab was started with, so its later operations (the
+  attack box, a resume, provisioning) ran with values it wasn't launched with.
+- **Closing a screen window ends its console.** The viewer kept a live connection to the
+  machine's screen after its window closed or its lab stopped.
+- **The attack box's shell finds tools installed since the app started**, as labs do: it no
+  longer needs a restart after Docker or Vagrant is installed into a new folder. So do a VM's
+  native screen and Remote Desktop clients. A shell whose window closed while it opened, or whose
+  terminal couldn't be set up, is ended rather than left running.
 
 ## [2.0.1] — 2026-12-02
 

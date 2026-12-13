@@ -2,20 +2,20 @@ use super::local::{UTM_NOT_ALLOWED, check_utm};
 use super::{Destination, LabRef, Placement, Provider, Runtime, budget_verdict, cloud_form, containers_run_on, low_memory_warning, per_machine_runs_on};
 use super::{mask_sensitive, server, warn_if_low_memory};
 use crate::runtime::lab::emulated_arches;
-use crate::runtime::providers::testing::{Faked, fake, no_tools};
+use crate::runtime::providers::testing::{Faked, fake};
 use crate::runtime::recorded::Recorded;
 use crate::runtime::start;
 use crate::testing::test_app::TestApp;
 use isothrum_machine::Arch;
 
 async fn start_on_this_machine(
-    t: &TestApp,
+    (rt, t): (&crate::runtime::Context, &TestApp),
     id: &str,
     runtime: Runtime,
     provider: Option<Provider>,
     env: &[(String, String)],
 ) -> (crate::error::Result<()>, Vec<String>) {
-    start_at(t, id, runtime, &here(provider), env).await
+    start_at((rt, t), id, runtime, &here(provider), env).await
 }
 
 /// This machine: on `provider`'s VMs, else containers on Docker.
@@ -26,14 +26,20 @@ fn here(provider: Option<Provider>) -> Placement {
 /// Saved host `host`, of the kind it is saved as: a server, or a cloud account (one VM there).
 fn on_host(t: &TestApp, host: &str) -> Placement {
     let cloud = server::host_provider(&t.dirs(), host).unwrap().is_some_and(Provider::is_cloud);
-    if cloud { Placement::Cloud { account: host.into(), per_machine: false } } else { Placement::Server { host: host.into() } }
+    if cloud { Placement::Cloud { account: host.into(), form: crate::runtime::lab::CloudForm::OneVm } } else { Placement::Server { host: host.into() } }
 }
 
 /// A start of installed lab `id` at `to`, with the lines it logged.
-async fn start_at(t: &TestApp, id: &str, runtime: Runtime, to: &Placement, env: &[(String, String)]) -> (crate::error::Result<()>, Vec<String>) {
+async fn start_at(
+    (rt, t): (&crate::runtime::Context, &TestApp),
+    id: &str,
+    runtime: Runtime,
+    to: &Placement,
+    env: &[(String, String)],
+) -> (crate::error::Result<()>, Vec<String>) {
     let dir = t.data().join("labs").join(id);
     let mut log = Vec::new();
-    let r = start(&t.dirs(), LabRef { dir: &dir, id, runtime }, Destination::at(to), env, |l| log.push(l)).await;
+    let r = start((rt, &t.dirs()), LabRef { dir: &dir, id, runtime }, Destination::at(to), env, |l| log.push(l)).await;
     (r, log)
 }
 
@@ -52,16 +58,16 @@ fn per_machine_on(provider: Provider) -> Placement {
 async fn a_lab_on_qemu_is_checked_for_its_emulator() {
     let t = TestApp::new();
     t.lab("ad", &[("isoloom.yml", VM_LAB), ("setup.sh", "true\n")]);
-    let _tools = no_emulator();
-    let (r, _) = start_on_this_machine(&t, "ad", Runtime::Vm, Some(Provider::Qemu), &[]).await;
+    let tools = no_emulator();
+    let (r, _) = start_on_this_machine((tools.context(), &t), "ad", Runtime::Vm, Some(Provider::Qemu), &[]).await;
     // One of its machines is built for the other CPU, and its emulator is missing (or its
     // networks don't fit QEMU's two-VM links): refused before any VM is created.
     let err = r.unwrap_err().to_string();
     assert!(err.contains("qemu-system") || err.contains("can't run on QEMU"), "{err}");
 }
 
-async fn start_on(t: &TestApp, id: &str, runtime: Runtime, host: &str) -> (crate::error::Result<()>, Vec<String>) {
-    start_at(t, id, runtime, &on_host(t, host), &[]).await
+async fn start_on(rt: &crate::runtime::Context, t: &TestApp, id: &str, runtime: Runtime, host: &str) -> (crate::error::Result<()>, Vec<String>) {
+    start_at((rt, t), id, runtime, &on_host(t, host), &[]).await
 }
 
 // Cloud VM labs (cloud-vm, cloud-docker) now launch through the Isothrum runner (`Deployment`),
@@ -80,7 +86,7 @@ async fn an_unsure_public_ip_is_said_as_the_launch_stops() {
     assert!(err.starts_with("The services that tell Cyber CTF your public IP disagree (https://a: 93.184.216.34, https://c: 8.8.4.4)"), "{err}");
     let err = super::ip_unsure(PublicIpFailed::Unconfirmed(vec![("https://b".into(), "an unexpected answer".into())])).to_string();
     assert!(err.starts_with("Couldn't confirm your public IP") && err.ends_with("(https://b: an unexpected answer)"), "{err}");
-    assert_eq!(super::public_ip().await.unwrap(), "203.0.113.7", "tests never reach the internet");
+    assert_eq!(super::public_ip(&crate::testing::context()).await.unwrap(), "203.0.113.7", "tests never reach the internet");
 }
 
 fn lab(spec: &str) -> crate::testing::TempDir {
@@ -107,8 +113,8 @@ async fn a_container_lab_started_as_vms_takes_the_vm_path_and_every_operation_fo
     let dir = t.lab("both", &[("isoloom.yml", BOTH_FORMS), ("setup.sh", "true\n")]);
     // QEMU with no emulator for the other CPU: the start stops at the emulator check, after the
     // VM form's files are generated, before any VM is created.
-    let _tools = no_emulator();
-    let (r, _) = start_at(&t, "both", Runtime::Docker, &per_machine_on(Provider::Qemu), &[]).await;
+    let tools = no_emulator();
+    let (r, _) = start_at((tools.context(), &t), "both", Runtime::Docker, &per_machine_on(Provider::Qemu), &[]).await;
     let err = r.unwrap_err().to_string();
     assert!(err.contains("qemu-system"), "{err}");
     // The vagrant target's files (one VM per machine); nothing ran, so nothing is recorded: the
@@ -128,13 +134,15 @@ async fn a_container_lab_started_as_vms_takes_the_vm_path_and_every_operation_fo
 
 #[tokio::test]
 async fn one_vm_per_machine_is_refused_on_a_server() {
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     let dir = t.lab("both", &[("isoloom.yml", BOTH_FORMS), ("setup.sh", "true\n")]);
     t.host("pve1", "proxmox", serde_json::json!({}));
-    let tools = no_tools();
     // A server's id sent as a cloud account's, one VM per machine there: refused, never run.
-    let to = Placement::Cloud { account: "pve1".into(), per_machine: true };
-    let err = start(&t.dirs(), LabRef { dir: &dir, id: "both", runtime: Runtime::Docker }, Destination::at(&to), &[], |_| {}).await.unwrap_err().to_string();
+    let to = Placement::Cloud { account: "pve1".into(), form: crate::runtime::lab::CloudForm::VmPerMachine };
+    let err = start((tools.context(), &t.dirs()), LabRef { dir: &dir, id: "both", runtime: Runtime::Docker }, Destination::at(&to), &[], |_| {})
+        .await
+        .unwrap_err()
+        .to_string();
     assert_eq!(err, super::PER_MACHINE_NOT_ON_SERVERS);
     assert!(tools.calls().is_empty() && Recorded::of(&t.dirs(), "both").await.unwrap().record().is_none(), "{:?}", tools.calls());
 }
@@ -147,8 +155,8 @@ async fn one_vm_per_machine_on_utm_opens_utm_first() {
     t.lab("both", &[("isoloom.yml", BOTH_FORMS), ("setup.sh", "true\n")]);
     let tools = std::sync::Arc::new(isothrum_runner::fake::FakeProcesses::model(|_| isothrum_runner::fake::Reply::missing()));
     let mac = crate::runtime::providers::testing::host_on(isothrum_machine::HostOs::Macos, Arch::Arm64, None);
-    let _machine = crate::runtime::providers::testing::Machine::set(std::sync::Arc::<isothrum_runner::fake::FakeProcesses>::clone(&tools), mac);
-    let (r, _) = start_at(&t, "both", Runtime::Docker, &per_machine_on(Provider::Utm), &[]).await;
+    let machine = crate::runtime::providers::testing::context_on(std::sync::Arc::<isothrum_runner::fake::FakeProcesses>::clone(&tools), mac);
+    let (r, _) = start_at((&machine, &t), "both", Runtime::Docker, &per_machine_on(Provider::Utm), &[]).await;
     let err = r.unwrap_err();
     assert!(matches!(err, crate::error::Error::ToolMissing { tool: "UTM" }), "{err}");
     let opened = tools.calls().iter().any(|c| c.program == "open" && c.args.starts_with(&["-g".to_owned(), "-j".to_owned(), "-a".to_owned()]));
@@ -179,13 +187,14 @@ fn one_vm_per_machine_runs_on_every_cloud_and_on_no_server() {
 
 #[test]
 fn the_cloud_form_sets_the_runtime() {
-    // A container lab picked as one VM per machine on a cloud: cloud-vm (the runtime that drives
-    // the module); its containers on one cloud VM: cloud-docker. A VM lab is cloud-vm whatever
-    // the pick says.
-    assert_eq!(cloud_form(Runtime::Docker, true), Runtime::Vm);
-    assert_eq!(cloud_form(Runtime::Docker, false), Runtime::Docker);
-    assert_eq!(cloud_form(Runtime::Vm, true), Runtime::Vm);
-    assert_eq!(cloud_form(Runtime::Vm, false), Runtime::Vm);
+    // A container lab's module is the form picked: one VM per machine (cloud-vm), its containers
+    // on one cloud VM (cloud-docker) or on the cloud's container service (cloud-container). A VM
+    // lab is cloud-vm whatever the pick says.
+    use crate::runtime::lab::CloudForm;
+    for form in CloudForm::ALL {
+        assert_eq!(cloud_form(Runtime::Docker, form), form);
+        assert_eq!(cloud_form(Runtime::Vm, form), CloudForm::VmPerMachine);
+    }
 }
 
 #[test]
@@ -237,23 +246,22 @@ async fn a_start_refused_for_a_lab_still_up_elsewhere_changes_nothing() {
     // and a cloud lab kept billing. Only the launcher's own Terraform states were asked, never
     // the runner's record. Refused before anything ran: the record (the way to stop it there)
     // stays, no tool is touched, and the error is a refusal, not a failed deploy.
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     t.lab("web", &[("isoloom.yml", CONTAINERS)]);
     t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
     crate::runtime::test_support::record_run(t.data(), "web", Some("aws1"), "cloud-docker", "ready");
-    let tools = no_tools();
-    let (r, log) = start_on_this_machine(&t, "web", Runtime::Docker, None, &[]).await;
+    let (r, log) = start_on_this_machine((tools.context(), &t), "web", Runtime::Docker, None, &[]).await;
     let err = r.unwrap_err();
     assert!(err.is_refusal(), "{err}");
     assert_eq!(err.to_string(), "This lab is still running on Host aws1. Stop it there, then try again.");
     assert_eq!(Recorded::of(&t.dirs(), "web").await.unwrap().host(), Some("aws1"));
     assert!(tools.calls().is_empty() && log.is_empty(), "{:?} {log:?}", tools.calls());
     // The same for another host; its own host again is not "elsewhere".
-    let (r, _) = start_on(&t, "web", Runtime::Docker, "pve1").await;
+    let (r, _) = start_on(tools.context(), &t, "web", Runtime::Docker, "pve1").await;
     assert!(r.unwrap_err().is_refusal());
     // Up here (VMs the runner started on this machine): a start on a server is refused too.
     crate::runtime::test_support::record_run(t.data(), "web", None, "vagrant", "ready");
-    let (r, _) = start_on(&t, "web", Runtime::Docker, "aws1").await;
+    let (r, _) = start_on(tools.context(), &t, "web", Runtime::Docker, "aws1").await;
     assert_eq!(r.unwrap_err().code(), crate::error::Code::LabRunningHere);
     assert!(tools.calls().is_empty(), "{:?}", tools.calls());
 }
@@ -271,9 +279,9 @@ async fn utm_answering(answers: Vec<isothrum_runner::fake::Reply>) -> (crate::er
         _ => Reply::ok(""),
     });
     let mac = crate::runtime::providers::testing::host_on(isothrum_machine::HostOs::Macos, Arch::Arm64, None);
-    let _machine = crate::runtime::providers::testing::Machine::set(std::sync::Arc::new(tools), mac);
+    let machine = crate::runtime::providers::testing::context_on(std::sync::Arc::new(tools), mac);
     let mut lines = Vec::new();
-    let r = check_utm(&mut |l| lines.push(l)).await;
+    let r = check_utm(&machine, &mut |l| lines.push(l)).await;
     (r, lines)
 }
 
@@ -305,7 +313,7 @@ async fn a_utm_not_ready_for_commands_is_waited_for() {
 #[ignore = "opens the real UTM (macOS, UTM installed)"]
 async fn utm_is_opened_and_answers_before_a_vm_starts() {
     let mut lines = Vec::new();
-    check_utm(&mut |l| lines.push(l)).await.unwrap();
+    check_utm(&crate::testing::context(), &mut |l| lines.push(l)).await.unwrap();
     println!("said: {lines:?}");
 }
 
@@ -313,23 +321,22 @@ async fn utm_is_opened_and_answers_before_a_vm_starts() {
 async fn the_policy_refuses_a_start_it_turns_off_before_anything_runs() {
     use crate::error::Code;
     use crate::platform::policy::{Key, Override};
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     t.lab("priv", &[("isoloom.yml", crate::runtime::test_support::PRIVILEGED_LAB)]);
     let aws = t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
-    let tools = no_tools();
     let refused = |r: crate::error::Result<()>, setting: &str| {
         let err = r.unwrap_err();
         assert_eq!(err.code(), Code::TurnedOffByPolicy { setting: setting.into() }, "{err}");
     };
     {
         let _policy = Override::with(&[Key::RefusePrivilegedLabs]);
-        refused(start_on_this_machine(&t, "priv", Runtime::Docker, None, &[]).await.0, "RefusePrivilegedLabs");
+        refused(start_on_this_machine((tools.context(), &t), "priv", Runtime::Docker, None, &[]).await.0, "RefusePrivilegedLabs");
     }
     {
         let _policy = Override::with(&[Key::DisableCloudLaunches]);
-        refused(start_on(&t, "priv", Runtime::Docker, &aws).await.0, "DisableCloudLaunches");
+        refused(start_on(tools.context(), &t, "priv", Runtime::Docker, &aws).await.0, "DisableCloudLaunches");
         // A cloud-services lab always runs on a cloud account.
-        refused(start_on_this_machine(&t, "priv", Runtime::Cloud, None, &[]).await.0, "DisableCloudLaunches");
+        refused(start_on_this_machine((tools.context(), &t), "priv", Runtime::Cloud, None, &[]).await.0, "DisableCloudLaunches");
     }
     assert!(tools.calls().is_empty(), "{:?}", tools.calls());
 }
@@ -342,35 +349,47 @@ fn with_a_server_and_an_account() -> TestApp {
     t
 }
 
+/// A start here, on the current Docker context and free ports.
+fn docker() -> Placement {
+    Placement::Docker { engine: None, default_ports: false }
+}
+
+/// A start on saved server `host`.
+fn server(host: &str) -> Placement {
+    Placement::Server { host: host.into() }
+}
+
+/// A start on cloud account `account`, in `form`.
+fn cloud(account: &str, form: crate::runtime::lab::CloudForm) -> Placement {
+    Placement::Cloud { account: account.into(), form }
+}
+
 #[test]
 fn a_start_with_nowhere_to_run_is_refused_by_its_code_before_anything_is_downloaded() {
+    use crate::runtime::lab::CloudForm::{OneVm, Service, VmPerMachine};
     let t = with_a_server_and_an_account();
     let dirs = t.dirs();
     let check = |runtime, to: Placement| super::check_destination(&dirs, runtime, &Destination::at(&to));
-    let docker = || Placement::Docker { engine: None, default_ports: false };
     let vms = |provider| Placement::Vms { provider };
-    let server = |host: &str| Placement::Server { host: host.into() };
-    let cloud = |account: &str, per_machine| Placement::Cloud { account: account.into(), per_machine };
     // Taken as it is: each kind runs the lab it fits.
     assert!(check(Runtime::Docker, docker()).is_ok());
     assert!(check(Runtime::Docker, vms(Provider::Virtualbox)).is_ok());
     assert!(check(Runtime::Vm, vms(Provider::Qemu)).is_ok());
     assert!(check(Runtime::Vm, server("pve")).is_ok());
-    assert!(check(Runtime::Cloud, cloud("aws1", false)).is_ok());
-    assert!(check(Runtime::Docker, cloud("aws1", true)).is_ok());
-    assert!(check(Runtime::Docker, cloud("aws1", false)).is_ok());
+    assert!(check(Runtime::Cloud, cloud("aws1", OneVm)).is_ok());
+    assert!(check(Runtime::Docker, cloud("aws1", VmPerMachine)).is_ok());
+    assert!(check(Runtime::Docker, cloud("aws1", OneVm)).is_ok());
+    assert!(check(Runtime::Docker, cloud("aws1", Service)).is_ok());
 }
 
 #[test]
 fn a_placement_the_lab_has_no_form_for_is_refused_by_its_code_as_it_is() {
     use crate::error::Code;
     use crate::platform::policy::{Key, Override};
+    use crate::runtime::lab::CloudForm::{OneVm, VmPerMachine};
     let t = with_a_server_and_an_account();
     let dirs = t.dirs();
     let check = |runtime, to: Placement| super::check_destination(&dirs, runtime, &Destination::at(&to));
-    let docker = || Placement::Docker { engine: None, default_ports: false };
-    let server = |host: &str| Placement::Server { host: host.into() };
-    let cloud = |account: &str, per_machine| Placement::Cloud { account: account.into(), per_machine };
     // A cloud-services lab anywhere but a cloud account; a VM lab as containers.
     assert_eq!(check(Runtime::Cloud, docker()).unwrap_err().code(), Code::PickCloudAccount);
     assert_eq!(check(Runtime::Cloud, server("pve")).unwrap_err().code(), Code::PickCloudAccount);
@@ -379,14 +398,14 @@ fn a_placement_the_lab_has_no_form_for_is_refused_by_its_code_as_it_is() {
     assert!(check(Runtime::Vm, Placement::Vms { provider: Provider::Proxmox }).unwrap_err().to_string().contains("pick a server host"));
     // A server sent as a cloud account, for one VM per machine or containers on one VM; a
     // container lab on a server is its VM form there.
-    assert_eq!(check(Runtime::Docker, cloud("pve", true)).unwrap_err().to_string(), super::PER_MACHINE_NOT_ON_SERVERS);
-    assert_eq!(check(Runtime::Docker, cloud("pve", false)).unwrap_err().to_string(), super::CONTAINERS_NOT_ON_SERVERS);
+    assert_eq!(check(Runtime::Docker, cloud("pve", VmPerMachine)).unwrap_err().to_string(), super::PER_MACHINE_NOT_ON_SERVERS);
+    assert_eq!(check(Runtime::Docker, cloud("pve", OneVm)).unwrap_err().to_string(), super::CONTAINERS_NOT_ON_SERVERS);
     assert!(check(Runtime::Docker, server("pve")).is_ok());
     // A cloud account sent as a server.
     assert_eq!(check(Runtime::Vm, server("aws1")).unwrap_err().to_string(), "this host is a cloud account, not a server");
     // A start on a cloud account under DisableCloudLaunches, which needs no spec.
     let _policy = Override::with(&[Key::DisableCloudLaunches]);
-    assert_eq!(check(Runtime::Docker, cloud("aws1", false)).unwrap_err().code(), Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
+    assert_eq!(check(Runtime::Docker, cloud("aws1", OneVm)).unwrap_err().code(), Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
     assert!(check(Runtime::Vm, server("pve")).is_ok());
 }
 
@@ -405,7 +424,13 @@ fn only_the_values_the_spec_marks_sensitive_are_masked_in_the_logs() {
 /// tools that answer with nothing but the runner's key, which `ssh-keygen` writes: the
 /// launcher's side runs to the end, whatever the runner then makes of the silent tools. The
 /// lines it logged.
-async fn start_served(t: &TestApp, id: &str, spec: &str, runtime: Runtime, host: &str) -> (crate::error::Result<()>, Vec<String>) {
+async fn start_served(
+    (rt, t): (&crate::runtime::Context, &TestApp),
+    id: &str,
+    spec: &str,
+    runtime: Runtime,
+    host: &str,
+) -> (crate::error::Result<()>, Vec<String>) {
     use isothrum_runner::fake::{FakeProcesses, Reply};
     t.lab(id, &[("isoloom.yml", spec), ("setup.sh", "true\n")]);
     let mut config = isothrum_runner::RunnerConfig::new(crate::runtime::paths::runner_home(&t.dirs()).unwrap());
@@ -420,14 +445,14 @@ async fn start_served(t: &TestApp, id: &str, spec: &str, runtime: Runtime, host:
         Reply::ok("")
     }));
     crate::testing::service::serve_home(config);
-    start_on(t, id, runtime, host).await
+    start_on(rt, t, id, runtime, host).await
 }
 
 #[tokio::test]
 async fn a_lab_on_a_cloud_account_says_where_it_is_billed_and_goes_to_the_runner() {
     let t = TestApp::new();
     t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
-    let (_, log) = start_served(&t, "cl", CONTAINERS, Runtime::Docker, "aws1").await;
+    let (_, log) = start_served((&t.context(), &t), "cl", CONTAINERS, Runtime::Docker, "aws1").await;
     assert!(log.iter().any(|l| l.contains("This lab runs in your AWS account and is billed there until you stop it.")), "{log:?}");
     assert!(t.data().join("labs/cl/.isoloom/cloud-docker/aws").is_dir(), "the account's module was generated");
 }
@@ -436,7 +461,7 @@ async fn a_lab_on_a_cloud_account_says_where_it_is_billed_and_goes_to_the_runner
 async fn a_lab_on_another_cloud_is_not_budget_checked() {
     let t = TestApp::new();
     t.host("az1", "azure", serde_json::json!({ "useCliCreds": true }));
-    let (_, log) = start_served(&t, "az", CONTAINERS, Runtime::Docker, "az1").await;
+    let (_, log) = start_served((&t.context(), &t), "az", CONTAINERS, Runtime::Docker, "az1").await;
     assert!(log.iter().any(|l| l.contains("This lab runs in your Azure account")), "{log:?}");
     assert!(!log.iter().any(|l| l.contains("budget")), "{log:?}");
 }
@@ -452,7 +477,7 @@ async fn a_lab_on_a_proxmox_server_goes_to_the_runner_with_its_node() {
     std::fs::create_dir_all(key.parent().unwrap()).unwrap();
     std::fs::write(&key, "private").unwrap();
     std::fs::write(key.with_extension("pub"), "ssh-ed25519 AAAA launcher").unwrap();
-    let (r, log) = start_served(&t, "pv", VM_LAB, Runtime::Vm, "pve1").await;
+    let (r, log) = start_served((&t.context(), &t), "pv", VM_LAB, Runtime::Vm, "pve1").await;
     assert!(log.iter().any(|l| l.contains("Host pve1")), "the run names its host from the start: {log:?}");
     let err = r.unwrap_err().to_string();
     assert!(err.starts_with("Couldn't check how this machine reaches the Proxmox lab network"), "{err}");
@@ -463,7 +488,7 @@ async fn a_lab_on_an_esxi_server_goes_to_the_runner_through_vagrant() {
     let t = TestApp::new();
     t.host("esx1", "vmware_esxi", serde_json::json!({}));
     crate::runtime::server::secrets::set_secret("esx1", "pw").unwrap();
-    let (_, log) = start_served(&t, "es", VM_LAB, Runtime::Vm, "esx1").await;
+    let (_, log) = start_served((&t.context(), &t), "es", VM_LAB, Runtime::Vm, "esx1").await;
     assert!(log.iter().any(|l| l.contains("Host esx1")), "{log:?}");
     assert!(crate::runtime::lab::vagrant_dir(&t.data().join("labs/es")).join("Vagrantfile").is_file());
 }

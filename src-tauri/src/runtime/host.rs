@@ -38,6 +38,7 @@ pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtim
     }
     let home = runner_home(dirs)?;
     let form = recorded.form(runtime);
+    let cloud_form = recorded.cloud_form(runtime);
     let run = match &connection {
         None => return Ok(isothrum::Deployment::local_of(&home, dir, id, runtime, &recorded)?.map(Host::here)),
         Some(conn) if conn.provider == Provider::VmwareEsxi => super::launch::esxi_run(dirs, dir, id, conn)?,
@@ -47,10 +48,10 @@ pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtim
             let run = if runtime == Runtime::Cloud {
                 isothrum::Deployment::own(&home, dir, id, place)?
             } else {
-                isothrum::Deployment::in_cloud(&home, dir, id, (form, conn.terraform()?), place)?
+                isothrum::Deployment::in_cloud(&home, dir, id, (cloud_form, conn.terraform()?), place)?
             };
             #[cfg(not(feature = "cloud-services"))]
-            let run = isothrum::Deployment::in_cloud(&home, dir, id, (form, conn.terraform()?), place)?;
+            let run = isothrum::Deployment::in_cloud(&home, dir, id, (cloud_form, conn.terraform()?), place)?;
             run
         }
         Some(conn) => isothrum::Deployment::on_server(&home, dir, id, form, isothrum::ServerPlace::of(conn))?,
@@ -105,26 +106,26 @@ impl Host {
 
     /// The run placed as a change or a console takes it, where that differs from how it is read:
     /// on a Proxmox server, its node and its SSH jump, found first.
-    async fn placed(&self, dirs: &AppDirs) -> Result<Option<isothrum::Deployment>> {
+    async fn placed(&self, rt: &crate::runtime::Context, dirs: &AppDirs) -> Result<Option<isothrum::Deployment>> {
         let (Some(conn), isothrum::Site::Server(_)) = (&self.conn, self.run.site()) else { return Ok(None) };
-        let place = super::launch::server_place(dirs, &conn.id, conn).await?;
+        let place = super::launch::server_place(rt, dirs, &conn.id, conn).await?;
         Ok(Some(self.run.at(isothrum::Site::Server(place))))
     }
 
     /// Brings the run up to date with the lab's regenerated files (a machine added or taken out).
-    pub(crate) async fn update(&self, dirs: &AppDirs, log: &mut impl FnMut(String)) -> std::result::Result<(), Failed> {
-        let placed = self.placed(dirs).await.map_err(|error| Failed { error, run_changed: false })?;
+    pub(crate) async fn update(&self, rt: &crate::runtime::Context, dirs: &AppDirs, log: &mut impl FnMut(String)) -> std::result::Result<(), Failed> {
+        let placed = self.placed(rt, dirs).await.map_err(|error| Failed { error, run_changed: false })?;
         placed.as_ref().unwrap_or(&self.run).update(log).await
     }
 
     /// Takes `machine` out of the run ahead of its removal from the lab's files.
-    pub(crate) async fn retire(&self, dirs: &AppDirs, machine: &str, log: &mut impl FnMut(String)) -> Result<()> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).retire(machine, log).await
+    pub(crate) async fn retire(&self, rt: &crate::runtime::Context, dirs: &AppDirs, machine: &str, log: &mut impl FnMut(String)) -> Result<()> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).retire(machine, log).await
     }
 
     /// Removes everything the run created, wherever it runs.
-    pub(crate) async fn down(&self, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<()> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).down(log).await
+    pub(crate) async fn down(&self, rt: &crate::runtime::Context, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<()> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).down(log).await
     }
 
     /// The run's status as the runner reports it; None before the lab's files exist.
@@ -138,14 +139,14 @@ impl Host {
     }
 
     /// `machine`'s graphical console (its screen), wherever the lab runs.
-    pub(crate) async fn graphical_console(&self, dirs: &AppDirs, machine: &str) -> Result<isothrum_client::HeldConsole> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).graphical_console(machine).await
+    pub(crate) async fn graphical_console(&self, rt: &crate::runtime::Context, dirs: &AppDirs, machine: &str) -> Result<isothrum_client::HeldConsole> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).graphical_console(machine).await
     }
 
     /// What opens running VM `machine` in its hypervisor's own app, wherever the lab runs (a
     /// cloud's VMs have none).
-    pub(crate) async fn native_console(&self, dirs: &AppDirs, machine: &str) -> Result<isothrum_runner::NativeConsole> {
-        self.placed(dirs).await?.as_ref().unwrap_or(&self.run).native_console(machine).await
+    pub(crate) async fn native_console(&self, rt: &crate::runtime::Context, dirs: &AppDirs, machine: &str) -> Result<isothrum_runner::NativeConsole> {
+        self.placed(rt, dirs).await?.as_ref().unwrap_or(&self.run).native_console(machine).await
     }
 
     /// Runs the lab's checks where it runs (a server's over SSH, an ESXi host's from its
@@ -158,7 +159,6 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::providers::testing::no_tools;
     use crate::runtime::test_support::record_run;
     use crate::testing::test_app::TestApp;
 
@@ -187,8 +187,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_lab_is_found_where_its_run_is_recorded_in_the_form_it_was_started_in() {
-        let t = TestApp::new();
-        let _tools = no_tools();
+        let (t, _tools) = TestApp::running_nothing();
         let dir = t.lab("t", &[("isoloom.yml", SPEC)]);
         // On this machine: as its runtime says, or as one VM per machine; a cloud-services lab on
         // no account runs nowhere.
@@ -203,6 +202,8 @@ mod tests {
         assert_eq!(located(&t, &dir, Runtime::Docker).await, Some(("cloud", Some(lab::Target::CloudVm))));
         record_run(t.data(), "t", Some(&acct), "cloud-docker/aws", "ready");
         assert_eq!(located(&t, &dir, Runtime::Docker).await, Some(("cloud", Some(lab::Target::CloudDocker))));
+        record_run(t.data(), "t", Some(&acct), "cloud-container/aws", "ready");
+        assert_eq!(located(&t, &dir, Runtime::Docker).await, Some(("cloud", Some(lab::Target::CloudContainer))));
         #[cfg(feature = "cloud-services")]
         assert_eq!(located(&t, &dir, Runtime::Cloud).await, Some(("cloud", None)), "its own module: no Isoloom target");
         #[cfg(not(feature = "cloud-services"))]
@@ -221,8 +222,7 @@ mod tests {
     #[cfg(feature = "cloud-services")]
     #[tokio::test]
     async fn cloud_services_have_no_machines_to_check_nor_to_put_an_attack_box_beside() {
-        let t = TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = TestApp::running_nothing();
         let dir = t.lab("t", &[("isoloom.yml", SPEC), ("cloud/lab.yml", "provider: aws\n"), ("cloud/main.tf", "")]);
         record_run(t.data(), "t", Some(&t.host("acct", "aws", serde_json::json!({ "useCliCreds": true }))), "cloud-docker/aws", "ready");
         let host = locate(&t.dirs(), &dir, "t", Runtime::Cloud).await.unwrap().unwrap();

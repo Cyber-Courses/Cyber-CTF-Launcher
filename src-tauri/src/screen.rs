@@ -12,7 +12,7 @@ pub(crate) mod ws;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 
@@ -174,12 +174,15 @@ struct Session {
     rdp_file: Option<PathBuf>,
 }
 
-/// The sessions, by window label.
-static SESSIONS: Mutex<Option<HashMap<String, Session>>> = Mutex::new(None);
+/// The screen windows' sessions, by window label. Made once, where the app is put together
+/// (`app::services`), and reached through the app's state: a cheap handle.
+#[derive(Clone, Default)]
+pub(crate) struct Screens(Arc<Mutex<HashMap<String, Session>>>);
 
-fn with_sessions<T>(f: impl FnOnce(&mut HashMap<String, Session>) -> T) -> T {
-    let mut guard = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
-    f(guard.get_or_insert_with(HashMap::new))
+impl Screens {
+    fn with<T>(&self, f: impl FnOnce(&mut HashMap<String, Session>) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 /// A machine name a window label and a page's query take as it is.
@@ -221,16 +224,18 @@ fn window_of(path: &str, query: Option<&str>) -> Option<String> {
     (crate::runtime::validate_id(&id).is_ok() && plain(&machine)).then(|| label(&id, &machine))
 }
 
-/// The content security policy `csp` of the page at `path` (with `query`), as every window's
-/// page responses get it (`app::window::from_config`): a screen window's page with its bridge's
-/// address ([`csp_with_bridge`]), the session found by the page's own query ([`window_of`]), not
-/// by which window asks; None for any other page. On Linux the windows share one web context,
-/// where the app's scheme keeps the handler of the first window registered (the main window's)
-/// and drops every later one: a screen window's own never ran there, and its viewer was refused
-/// its bridge ("The operation is insecure").
-pub(crate) fn page_csp(path: &str, query: Option<&str>, csp: &str) -> Option<String> {
-    let port = window_of(path, query).and_then(|label| with_sessions(|s| s.get(&label).map(|s| s.bridge.port())))?;
-    Some(csp_with_bridge(csp, port))
+impl Screens {
+    /// The content security policy `csp` of the page at `path` (with `query`), as every window's
+    /// page responses get it (`app::window::from_config`): a screen window's page with its bridge's
+    /// address ([`csp_with_bridge`]), the session found by the page's own query ([`window_of`]), not
+    /// by which window asks; None for any other page. On Linux the windows share one web context,
+    /// where the app's scheme keeps the handler of the first window registered (the main window's)
+    /// and drops every later one: a screen window's own never ran there, and its viewer was refused
+    /// its bridge ("The operation is insecure").
+    pub(crate) fn page_csp(&self, path: &str, query: Option<&str>, csp: &str) -> Option<String> {
+        let port = window_of(path, query).and_then(|label| self.with(|s| s.get(&label).map(|s| s.bridge.port())))?;
+        Some(csp_with_bridge(csp, port))
+    }
 }
 
 /// The content security policy `csp` with the bridge's own address (`ws://127.0.0.1:<port>`)
@@ -257,109 +262,158 @@ pub(crate) fn csp_with_bridge(csp: &str, port: u16) -> String {
     directives.join("; ")
 }
 
-/// Starts screen window `label`'s session for `which`, its bridge bound (its port is what the
-/// window's policy lets it connect to). None when the window already has one (it is open, or
-/// another open of it is under way): that session is kept. Replacing it, a second click on the
-/// same screen took the session from under the window the first click opened.
-pub(crate) async fn start(label: &str, which: Which) -> Result<Option<u16>> {
-    let bridge = bridge::Bridge::bind().await?;
-    let port = bridge.port();
-    Ok(with_sessions(|s| match s.entry(label.to_owned()) {
-        std::collections::hash_map::Entry::Occupied(_) => None,
-        std::collections::hash_map::Entry::Vacant(v) => {
-            v.insert(Session { which, bridge, reached: None, rdp_file: None });
-            Some(port)
-        }
-    }))
-}
-
-/// Window `label`'s machine.
-pub(crate) fn which(label: &str) -> Result<Which> {
-    with_sessions(|s| s.get(label).map(|s| s.which.clone())).ok_or_else(|| Error::Invalid("this screen window has no session".into()))
-}
-
-/// Connects window `label` to its machine's console `reached`: VNC through its bridge (armed
-/// with a fresh token, the window's URL), RDP with the client this computer has. The console is
-/// kept until the window closes or connects again.
-pub(crate) fn connect(label: &str, reached: Reached, client: Option<&rdp::Client>) -> Result<Connection> {
-    with_sessions(|s| {
-        let session = s.get_mut(label).ok_or_else(|| Error::Invalid("this screen window has no session".into()))?;
-        let connection = match reached.protocol {
-            Protocol::Vnc => {
-                let token = session.bridge.arm(reached.at.clone());
-                Connection {
-                    protocol: Protocol::Vnc,
-                    url: Some(format!("ws://127.0.0.1:{}/{token}", session.bridge.port())),
-                    password: reached.password.clone(),
-                    address: match &reached.at {
-                        bridge::Target::Tcp(at) => Some(at.to_string()),
-                        bridge::Target::WebSocket { .. } | bridge::Target::Process(_) => None,
-                    },
-                    user: None,
-                    has_password: false,
-                    client: None,
-                    note: reached.note.clone(),
-                    tunnelled: reached.tunnelled,
-                }
+impl Screens {
+    /// Starts screen window `label`'s session for `which`, its bridge bound (its port is what the
+    /// window's policy lets it connect to). None when the window already has one (it is open, or
+    /// another open of it is under way): that session is kept. Replacing it, a second click on the
+    /// same screen took the session from under the window the first click opened.
+    pub(crate) async fn start(&self, label: &str, which: Which) -> Result<Option<u16>> {
+        let bridge = bridge::Bridge::bind().await?;
+        let port = bridge.port();
+        Ok(self.with(|s| match s.entry(label.to_owned()) {
+            std::collections::hash_map::Entry::Occupied(_) => None,
+            std::collections::hash_map::Entry::Vacant(v) => {
+                v.insert(Session { which, bridge, reached: None, rdp_file: None });
+                Some(port)
             }
-            Protocol::Rdp => {
-                let bridge::Target::Tcp(at) = &reached.at else {
-                    return Err(Error::Invalid("a Remote Desktop screen answers on the loopback only".into()));
-                };
-                Connection {
-                    protocol: Protocol::Rdp,
-                    url: None,
-                    password: None,
-                    address: Some(at.to_string()),
-                    user: reached.user.clone(),
-                    has_password: reached.password.is_some(),
-                    client: client.map(rdp::Client::name),
-                    note: reached.note.clone(),
-                    tunnelled: reached.tunnelled,
+        }))
+    }
+
+    /// Window `label`'s machine.
+    pub(crate) fn which(&self, label: &str) -> Result<Which> {
+        self.with(|s| s.get(label).map(|s| s.which.clone())).ok_or_else(|| Error::Invalid("this screen window has no session".into()))
+    }
+
+    /// Connects window `label` to its machine's console `reached`: VNC through its bridge (armed
+    /// with a fresh token, the window's URL), RDP with the client this computer has. The console is
+    /// kept until the window closes or connects again.
+    pub(crate) fn connect(&self, label: &str, reached: Reached, client: Option<&rdp::Client>) -> Result<Connection> {
+        self.with(|s| {
+            let session = s.get_mut(label).ok_or_else(|| Error::Invalid("this screen window has no session".into()))?;
+            let connection = match reached.protocol {
+                Protocol::Vnc => {
+                    let token = session.bridge.arm(reached.at.clone());
+                    Connection {
+                        protocol: Protocol::Vnc,
+                        url: Some(format!("ws://127.0.0.1:{}/{token}", session.bridge.port())),
+                        password: reached.password.clone(),
+                        address: match &reached.at {
+                            bridge::Target::Tcp(at) => Some(at.to_string()),
+                            bridge::Target::WebSocket { .. } | bridge::Target::Process(_) => None,
+                        },
+                        user: None,
+                        has_password: false,
+                        client: None,
+                        note: reached.note.clone(),
+                        tunnelled: reached.tunnelled,
+                    }
                 }
+                Protocol::Rdp => {
+                    let bridge::Target::Tcp(at) = &reached.at else {
+                        return Err(Error::Invalid("a Remote Desktop screen answers on the loopback only".into()));
+                    };
+                    Connection {
+                        protocol: Protocol::Rdp,
+                        url: None,
+                        password: None,
+                        address: Some(at.to_string()),
+                        user: reached.user.clone(),
+                        has_password: reached.password.is_some(),
+                        client: client.map(rdp::Client::name),
+                        note: reached.note.clone(),
+                        tunnelled: reached.tunnelled,
+                    }
+                }
+            };
+            session.reached = Some(reached);
+            Ok(connection)
+        })
+    }
+
+    /// The RDP password of window `label`'s console, for the learner to paste (copied on request).
+    pub(crate) fn password(&self, label: &str) -> Result<String> {
+        self.with(|s| s.get(label).and_then(|s| s.reached.as_ref()).and_then(|r| r.password.clone()))
+            .ok_or_else(|| Error::Invalid("this screen has no password to copy".into()))
+    }
+
+    /// Opens window `label`'s Remote Desktop in `client`: its `.rdp` file written owner-only in
+    /// `dir` (removed when the window closes), `FreeRDP` given the password on its input, this
+    /// computer's clipboard shared with the machine only when the learner asked (`clipboard`).
+    pub(crate) fn open_rdp(&self, label: &str, client: &rdp::Client, dir: &std::path::Path, clipboard: bool) -> Result<()> {
+        let (connection, password) = self
+            .with(|s| {
+                let r = s.get(label).and_then(|s| s.reached.as_ref()).filter(|r| r.protocol == Protocol::Rdp)?;
+                let bridge::Target::Tcp(at) = &r.at else { return None };
+                Some((rdp::Connection { address: at.to_string(), user: r.user.clone(), clipboard }, r.password.clone()))
+            })
+            .ok_or_else(|| Error::Invalid("this screen isn't a Remote Desktop".into()))?;
+        crate::platform::private_fs::create_dir(dir).map_err(Error::Io)?;
+        let file = dir.join(format!("{}.rdp", label.replace([':', '/', '\\'], "-")));
+        crate::platform::private_fs::write(&file, rdp::file(&connection)).map_err(Error::Io)?;
+        self.with(|s| s.get_mut(label).map(|s| s.rdp_file = Some(file.clone())));
+        let launch = rdp::command(client, &file, &connection, password.is_some());
+        let stdin = launch.password_on_stdin;
+        #[allow(clippy::disallowed_methods, reason = "the remote-desktop client opens as the player's own app, left running past the call")]
+        let mut cmd = std::process::Command::new(&launch.program);
+        cmd.args(&launch.args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        cmd.stdin(if stdin { std::process::Stdio::piped() } else { std::process::Stdio::null() });
+        let mut child = cmd.spawn().map_err(|e| Error::Invalid(format!("couldn't open {}: {e}", client.name())))?;
+        let given = match (stdin, child.stdin.take(), password) {
+            (true, Some(mut input), Some(p)) => {
+                use std::io::Write as _;
+                input.write_all(format!("{p}\n").as_bytes()).map_err(Error::Io)
             }
+            _ => Ok(()),
         };
-        session.reached = Some(reached);
-        Ok(connection)
-    })
-}
+        reap_when_done(child, client.name());
+        given
+    }
 
-/// The RDP password of window `label`'s console, for the learner to paste (copied on request).
-pub(crate) fn password(label: &str) -> Result<String> {
-    with_sessions(|s| s.get(label).and_then(|s| s.reached.as_ref()).and_then(|r| r.password.clone()))
-        .ok_or_else(|| Error::Invalid("this screen has no password to copy".into()))
-}
-
-/// Opens window `label`'s Remote Desktop in `client`: its `.rdp` file written owner-only in
-/// `dir` (removed when the window closes), `FreeRDP` given the password on its input, this
-/// computer's clipboard shared with the machine only when the learner asked (`clipboard`).
-pub(crate) fn open_rdp(label: &str, client: &rdp::Client, dir: &std::path::Path, clipboard: bool) -> Result<()> {
-    let (connection, password) = with_sessions(|s| {
-        let r = s.get(label).and_then(|s| s.reached.as_ref()).filter(|r| r.protocol == Protocol::Rdp)?;
-        let bridge::Target::Tcp(at) = &r.at else { return None };
-        Some((rdp::Connection { address: at.to_string(), user: r.user.clone(), clipboard }, r.password.clone()))
-    })
-    .ok_or_else(|| Error::Invalid("this screen isn't a Remote Desktop".into()))?;
-    crate::platform::private_fs::create_dir(dir).map_err(Error::Io)?;
-    let file = dir.join(format!("{}.rdp", label.replace([':', '/', '\\'], "-")));
-    crate::platform::private_fs::write(&file, rdp::file(&connection)).map_err(Error::Io)?;
-    with_sessions(|s| s.get_mut(label).map(|s| s.rdp_file = Some(file.clone())));
-    let launch = rdp::command(client, &file, &connection, password.is_some());
-    let stdin = launch.password_on_stdin;
-    #[allow(clippy::disallowed_methods, reason = "the remote-desktop client opens as the player's own app, left running past the call")]
-    let mut cmd = std::process::Command::new(&launch.program);
-    cmd.args(&launch.args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    cmd.stdin(if stdin { std::process::Stdio::piped() } else { std::process::Stdio::null() });
-    let mut child = cmd.spawn().map_err(|e| Error::Invalid(format!("couldn't open {}: {e}", client.name())))?;
-    let given = match (stdin, child.stdin.take(), password) {
-        (true, Some(mut input), Some(p)) => {
-            use std::io::Write as _;
-            input.write_all(format!("{p}\n").as_bytes()).map_err(Error::Io)
+    /// Ends window `label`'s session: its bridge stops, its console's tunnel closes, its `.rdp`
+    /// file goes.
+    pub(crate) fn close(&self, label: &str) {
+        if let Some(session) = self.with(|s| s.remove(label))
+            && let Some(file) = &session.rdp_file
+            && let Err(e) = std::fs::remove_file(file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!("the screen's .rdp file wasn't removed: {e}");
         }
-        _ => Ok(()),
-    };
-    reap_when_done(child, client.name());
-    given
+    }
+
+    /// Ends the sessions of lab `id`'s windows, its run having left its standing state (taken down,
+    /// a machine retired, failed): their bridges and tunnels go, as the run's own down ends those it
+    /// holds.
+    pub(crate) fn close_lab(&self, id: &str) {
+        let labels: Vec<String> = self.with(|s| s.iter().filter(|(_, session)| session.which.id == id).map(|(label, _)| label.clone()).collect());
+        for label in labels {
+            log::info!("{label}: its lab's run left its standing state: the screen's session ends");
+            self.close(&label);
+        }
+    }
+
+    /// Hears a run event: a lab whose run left its standing state ([`RunEvent::Left`]) has its
+    /// windows' sessions end ([`Screens::close_lab`]).
+    pub(crate) fn on_run_event(&self, e: &Cursored) {
+        if let RunEvent::Left { lab_id } = &e.event {
+            self.close_lab(lab_id);
+        }
+    }
+
+    /// Ends every window's session, as the app quits: their bridges, tunnels and `.rdp` files go
+    /// with it, rather than outliving the app.
+    pub(crate) fn close_all(&self) {
+        let labels: Vec<String> = self.with(|s| s.keys().cloned().collect());
+        for label in labels {
+            self.close(&label);
+        }
+    }
+
+    /// Whether window `label` has a session (for tests).
+    #[cfg(test)]
+    pub(crate) fn has_session(&self, label: &str) -> bool {
+        self.with(|s| s.contains_key(label))
+    }
 }
 
 /// Waits for a client the learner closes in their own time, off the calling thread: a child that
@@ -370,52 +424,6 @@ fn reap_when_done(mut child: std::process::Child, name: String) {
             log::warn!("couldn't reap {name} ({}): {e}", child.id());
         }
     });
-}
-
-/// Ends window `label`'s session: its bridge stops, its console's tunnel closes, its `.rdp`
-/// file goes.
-pub(crate) fn close(label: &str) {
-    if let Some(session) = with_sessions(|s| s.remove(label))
-        && let Some(file) = &session.rdp_file
-        && let Err(e) = std::fs::remove_file(file)
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        log::warn!("the screen's .rdp file wasn't removed: {e}");
-    }
-}
-
-/// Ends the sessions of lab `id`'s windows, its run having left its standing state (taken down,
-/// a machine retired, failed): their bridges and tunnels go, as the run's own down ends those it
-/// holds.
-pub(crate) fn close_lab(id: &str) {
-    let labels: Vec<String> = with_sessions(|s| s.iter().filter(|(_, session)| session.which.id == id).map(|(label, _)| label.clone()).collect());
-    for label in labels {
-        log::info!("{label}: its lab's run left its standing state: the screen's session ends");
-        close(&label);
-    }
-}
-
-/// Hears a run event: a lab whose run left its standing state ([`RunEvent::Left`]) has its
-/// windows' sessions end ([`close_lab`]).
-pub(crate) fn on_run_event(e: &Cursored) {
-    if let RunEvent::Left { lab_id } = &e.event {
-        close_lab(lab_id);
-    }
-}
-
-/// Ends every window's session, as the app quits: their bridges, tunnels and `.rdp` files go
-/// with it, rather than outliving the app.
-pub(crate) fn close_all() {
-    let labels: Vec<String> = with_sessions(|s| s.keys().cloned().collect());
-    for label in labels {
-        close(&label);
-    }
-}
-
-/// Whether window `label` has a session (for tests).
-#[cfg(test)]
-pub(crate) fn has_session(label: &str) -> bool {
-    with_sessions(|s| s.contains_key(label))
 }
 
 #[cfg(test)]
@@ -459,9 +467,10 @@ mod tests {
     /// the session by the page's query, whichever window's handler runs it.
     #[tokio::test]
     async fn every_windows_handler_gives_a_screen_page_its_own_bridge() {
+        let screens = Screens::default();
         let (dc03, dc04) = ("screen-goad:dc03", "screen-goad:dc04");
-        let port3 = start(dc03, which("dc03")).await.unwrap().expect("a new session");
-        let port4 = start(dc04, which("dc04")).await.unwrap().expect("a new session");
+        let port3 = screens.start(dc03, which("dc03")).await.unwrap().expect("a new session");
+        let port4 = screens.start(dc04, which("dc04")).await.unwrap().expect("a new session");
         let base = "default-src 'self'; connect-src ipc: http://ipc.localhost";
         let served = |uri: &str| {
             let (path, query) = uri
@@ -469,7 +478,7 @@ mod tests {
                 .unwrap()
                 .split_once('?')
                 .map_or((uri.strip_prefix("tauri://localhost").unwrap(), None), |(p, q)| (p, Some(q)));
-            page_csp(path, query, base).unwrap_or_else(|| base.to_owned())
+            screens.page_csp(path, query, base).unwrap_or_else(|| base.to_owned())
         };
         let (_, page3) = window(&which("dc03")).unwrap();
         assert_eq!(served(&format!("tauri://localhost/{page3}")), csp_with_bridge(base, port3));
@@ -484,8 +493,8 @@ mod tests {
         ] {
             assert_eq!(served(uri), base, "{uri}");
         }
-        close(dc03);
-        close(dc04);
+        screens.close(dc03);
+        screens.close(dc04);
     }
 
     /// Regression: a double click on a machine's screen started its session twice; the second
@@ -493,71 +502,76 @@ mod tests {
     /// the session, so the open window had none ("this screen window has no session").
     #[tokio::test]
     async fn a_second_start_of_the_same_windowkeeps_its_session() {
+        let screens = Screens::default();
         let label = "screen-goad:dc02";
-        let port = start(label, which("dc02")).await.unwrap().expect("a new session");
-        assert_eq!(start(label, which("dc02")).await.unwrap(), None, "the window already has a session");
-        let vnc = connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).unwrap();
+        let port = screens.start(label, which("dc02")).await.unwrap().expect("a new session");
+        assert_eq!(screens.start(label, which("dc02")).await.unwrap(), None, "the window already has a session");
+        let vnc = screens.connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).unwrap();
         assert!(vnc.url.unwrap().starts_with(&format!("ws://127.0.0.1:{port}/")), "the first session's bridge serves the window");
-        close(label);
-        assert!(!has_session(label));
+        screens.close(label);
+        assert!(!screens.has_session(label));
     }
 
     #[tokio::test]
     async fn a_lab_whose_run_left_its_standing_state_has_its_screens_end() {
+        let screens = Screens::default();
         // Labs of their own: the sessions are the process's, shared with the other tests.
         let of = |id: &str, machine: &str| Which { id: id.into(), runtime: Runtime::Vm, machine: machine.into() };
         let (dc01, dc02, other) = ("screen-leftlab:dc01", "screen-leftlab:dc02", "screen-stayinglab:dc01");
         for (label, which) in [(dc01, of("leftlab", "dc01")), (dc02, of("leftlab", "dc02")), (other, of("stayinglab", "dc01"))] {
-            start(label, which).await.unwrap().expect("a new session");
+            screens.start(label, which).await.unwrap().expect("a new session");
         }
         let events = crate::run_service::EventLog::default();
-        events.listen(Box::new(on_run_event));
+        let heard = screens.clone();
+        events.listen(Box::new(move |e| heard.on_run_event(e)));
         events.emit(RunEvent::Running { lab_ids: vec![] });
-        assert!(has_session(dc01) && has_session(dc02), "another event ends nothing");
+        assert!(screens.has_session(dc01) && screens.has_session(dc02), "another event ends nothing");
         events.emit(RunEvent::Left { lab_id: "leftlab".into() });
-        assert!(!has_session(dc01) && !has_session(dc02), "the lab's screens ended");
-        assert!(has_session(other), "another lab's screen stays");
-        close(other);
+        assert!(!screens.has_session(dc01) && !screens.has_session(dc02), "the lab's screens ended");
+        assert!(screens.has_session(other), "another lab's screen stays");
+        screens.close(other);
     }
 
     #[tokio::test]
     async fn a_vnc_screen_gets_a_one_time_url_and_an_rdp_one_its_address_and_client() {
+        let screens = Screens::default();
         let label = "screen-goad:web";
-        let port = start(label, which("web")).await.unwrap().expect("a new session");
-        let vnc = connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).unwrap();
+        let port = screens.start(label, which("web")).await.unwrap().expect("a new session");
+        let vnc = screens.connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).unwrap();
         let url = vnc.url.unwrap();
         assert!(url.starts_with(&format!("ws://127.0.0.1:{port}/")) && url.len() > 30, "{url}");
         assert_eq!(vnc.password.as_deref(), Some("pw-1"));
-        let again = connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).unwrap();
+        let again = screens.connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).unwrap();
         assert_ne!(again.url.unwrap(), url, "a fresh token each time");
         let client = rdp::Client::FreeRdp("/usr/bin/xfreerdp".into());
-        let rdp_ = connect(label, reached(Protocol::Rdp, "127.0.0.1:24001"), Some(&client)).unwrap();
+        let rdp_ = screens.connect(label, reached(Protocol::Rdp, "127.0.0.1:24001"), Some(&client)).unwrap();
         assert_eq!(
             (rdp_.address.as_deref(), rdp_.user.as_deref(), rdp_.has_password, rdp_.client.as_deref(), rdp_.url, rdp_.password),
             (Some("127.0.0.1:24001"), Some("isoloom"), true, Some("FreeRDP"), None, None),
             "the password stays in the launcher until copied"
         );
-        assert_eq!(password(label).unwrap(), "pw-1");
-        close(label);
-        assert!(!has_session(label));
-        assert!(connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).is_err(), "the session ended with the window");
+        assert_eq!(screens.password(label).unwrap(), "pw-1");
+        screens.close(label);
+        assert!(!screens.has_session(label));
+        assert!(screens.connect(label, reached(Protocol::Vnc, "127.0.0.1:5900"), None).is_err(), "the session ended with the window");
     }
 
     #[cfg(unix)]
     #[tokio::test]
     async fn the_rdp_file_is_owner_only_and_goes_with_the_window() {
         use std::os::unix::fs::PermissionsExt as _;
+        let screens = Screens::default();
         let label = "screen-goad:rdp01";
-        start(label, which("rdp01")).await.unwrap().expect("a new session");
-        connect(label, reached(Protocol::Rdp, "127.0.0.1:24002"), None).unwrap();
+        screens.start(label, which("rdp01")).await.unwrap().expect("a new session");
+        screens.connect(label, reached(Protocol::Rdp, "127.0.0.1:24002"), None).unwrap();
         let dir = crate::testing::temp_dir("screen-rdp");
         // `true` stands in for the client: it opens nothing.
-        open_rdp(label, &rdp::Client::Mstsc("true".into()), &dir, false).unwrap();
+        screens.open_rdp(label, &rdp::Client::Mstsc("true".into()), &dir, false).unwrap();
         let file = dir.join("screen-goad-rdp01.rdp");
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("full address:s:127.0.0.1:24002") && !text.contains("pw-1"), "{text}");
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-        close(label);
+        screens.close(label);
         assert!(!file.exists(), "removed with the window");
     }
 
@@ -567,15 +581,16 @@ mod tests {
     #[tokio::test]
     async fn a_closed_remote_desktop_client_is_reaped() {
         use std::os::unix::fs::PermissionsExt as _;
+        let screens = Screens::default();
         let label = "screen-goad:rdp02";
-        start(label, which("rdp02")).await.unwrap();
-        connect(label, reached(Protocol::Rdp, "127.0.0.1:24003"), None).unwrap();
+        screens.start(label, which("rdp02")).await.unwrap();
+        screens.connect(label, reached(Protocol::Rdp, "127.0.0.1:24003"), None).unwrap();
         let dir = crate::testing::temp_dir("screen-rdp-reaped");
         // A client that says its pid beside the file it was given, then closes.
         let client = dir.join("client.sh");
         std::fs::write(&client, "#!/bin/sh\necho $$ > \"$1.pid.tmp\" && mv \"$1.pid.tmp\" \"$1.pid\"\n").unwrap();
         std::fs::set_permissions(&client, std::fs::Permissions::from_mode(0o700)).unwrap();
-        open_rdp(label, &rdp::Client::Mstsc(client), &dir, false).unwrap();
+        screens.open_rdp(label, &rdp::Client::Mstsc(client), &dir, false).unwrap();
         let said = dir.join("screen-goad-rdp02.rdp.pid");
         let reaped = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| !stat.contains(") Z "));
         let mut gone = false;
@@ -588,7 +603,7 @@ mod tests {
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        close(label);
+        screens.close(label);
         assert!(gone, "the client that closed was left a zombie");
     }
 

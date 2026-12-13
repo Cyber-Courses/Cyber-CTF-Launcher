@@ -31,6 +31,11 @@ cloudDocker: Array<LabRunPath>,
  */
 cloudVm: Array<LabRunPath>, 
 /**
+ * A container lab's containers on the cloud's container service (`cloud-container`), by
+ * cloud.
+ */
+cloudContainer: Array<LabRunPath>, 
+/**
  * Its own cloud services (`cloud-services`), on its cloud.
  */
 cloudServices: Array<LabRunPath>, 

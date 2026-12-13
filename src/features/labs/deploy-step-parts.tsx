@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useEffect, useRef } from "react";
-import { Check, ChevronRight, X } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { StepMark, type StepState } from "@/components/ui/step-mark";
 import { LogConsole } from "@/components/ui/log-console";
 import { cn } from "@/lib/class-names";
 import { formatDuration } from "@/lib/format";
@@ -10,30 +11,7 @@ import { useNow } from "@/lib/use-now";
 import { useT } from "@/lib/i18n";
 import { progressText } from "@/lib/progress-line";
 
-// The parts of DeploySteps: a step's row and mark, its own lines, and the raw log.
-
-export type StepState = "ok" | "running" | "fail" | "pending";
-
-/** A step's 1.1rem circle: done (filled success with a check), running (warning ring with a
- *  pulsing dot), failed (fail ring with a cross), pending (an input ring). */
-export function StepMark({ state }: { state: StepState }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-[1.1rem] items-center justify-center rounded-full",
-        state === "ok" && "bg-success text-background",
-        state === "running" && "shadow-[inset_0_0_0_0.09375rem_var(--warning)]",
-        state === "fail" && "text-destructive shadow-[inset_0_0_0_0.09375rem_var(--destructive)]",
-        state === "pending" && "shadow-[inset_0_0_0_0.09375rem_var(--input)]",
-      )}
-    >
-      {state === "ok" && <Check className="size-2.5" strokeWidth={3.5} />}
-      {state === "running" && <span className="size-[0.4rem] animate-pulse rounded-full bg-warning" />}
-      {state === "fail" && <X className="size-2.5" strokeWidth={3} />}
-    </span>
-  );
-}
+// The parts of DeploySteps: a step's row, its own lines, and the raw log (its mark is `StepMark`).
 
 /** A duration still running, from `from` to now: the one part of the timeline that ticks
  *  (every 100 ms), so the steps and the log around it don't re-render with it. */

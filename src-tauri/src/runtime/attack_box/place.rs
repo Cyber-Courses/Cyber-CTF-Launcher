@@ -32,11 +32,14 @@ pub(crate) struct Placed {
 
 /// Where lab `id`, installed in `dir` and declared `runtime`, runs, as [`host::locate`] finds it:
 /// its run on this machine, on a Proxmox or ESXi server or in a cloud account. `None` where the
-/// launcher adds no box: beside cloud services, which have no machines for it to join
+/// launcher adds no box: on a cloud's container service, not supported yet (the box is a VM or a
+/// container added to the lab's module, and that module has no service of the box's), beside
+/// cloud services, which have no machines for it to join
 /// ([`Host::has_machines`]), wherever they run.
 pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtime) -> Result<Option<Placed>> {
     Ok(match host::locate(dirs, dir, id, runtime).await? {
         None => None,
+        Some(host) if host.target() == Some(Target::CloudContainer) => None,
         Some(host) if !host.has_machines() => None,
         // Its machines are VMs wherever its target runs them (on Proxmox, whatever its catalogue form).
         Some(host) => host.target().map(|target| Placed { target, host, dir: dir.to_path_buf(), vm: !matches!(target, Target::Docker | Target::CloudDocker) }),
@@ -79,22 +82,23 @@ impl Placed {
     /// changed) isn't added again: the run is brought up to date with the lab as it is, which
     /// starts it where it was, with its password and seat; `pick` is the first add's.
     pub(crate) async fn add(&self, ctx: &Context, dirs: &AppDirs, pick: Pick<'_>, log: &mut (impl FnMut(String) + Send)) -> Result<()> {
+        let rt = ctx;
         if super::added(&self.dir)? {
             lab::prepare(&self.dir, self.target)?;
-            return self.host.update(dirs, log).await.map_err(|f| f.error);
+            return self.host.update(rt, dirs, log).await.map_err(|f| f.error);
         }
         let kind = match super::desktop_pick(pick.image) {
             _ if self.vm => Kind::Vm { desktop: pick.desktop },
             Some(image) => Kind::ContainerDesktop { image },
             None => Kind::Container { image: pick.image },
         };
-        let shared = self.shared_folder(dirs, log).await?;
+        let shared = self.shared_folder(rt, dirs, log).await?;
         let scripts = ctx.scripts.scripts(dirs, log).await?;
         let written = super::add(&self.dir, kind, self.cpu(), pick.network, Inside { scripts: &scripts, shared: shared.as_ref(), size: pick.size })
             .and_then(|()| lab::prepare(&self.dir, self.target).map(drop));
         let failed = match written {
             Err(error) => Failed { error, run_changed: false },
-            Ok(()) => match self.host.update(dirs, log).await {
+            Ok(()) => match self.host.update(rt, dirs, log).await {
                 Ok(()) => return Ok(()),
                 Err(failed) => failed,
             },
@@ -115,14 +119,14 @@ impl Placed {
 
     /// Takes the box out: retired from the run (what the update wouldn't remove itself), out of
     /// the lab, then the run brought up to date. Nothing to do when the lab hasn't it.
-    pub(crate) async fn remove(&self, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<()> {
+    pub(crate) async fn remove(&self, rt: &crate::runtime::Context, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<()> {
         if !super::added(&self.dir)? {
             return Ok(());
         }
-        self.host.retire(dirs, &super::name(&self.dir)?, log).await?;
+        self.host.retire(rt, dirs, &super::name(&self.dir)?, log).await?;
         super::remove(&self.dir)?;
         lab::prepare(&self.dir, self.target)?;
-        self.host.update(dirs, log).await.map_err(|f| f.error)
+        self.host.update(rt, dirs, log).await.map_err(|f| f.error)
     }
 
     /// The box as the lab page shows it: read by its name from the run's status (down before
@@ -173,7 +177,7 @@ impl Placed {
     /// [`crate::runtime::providers::can_share`]): said before the box is added, not as the
     /// hypervisor's failure once its VM starts. Squashed where the hypervisor writes it as its
     /// owner whoever writes ([`squashed`]).
-    async fn shared_folder(&self, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<Option<Shared>> {
+    async fn shared_folder(&self, rt: &crate::runtime::Context, dirs: &AppDirs, log: &mut impl FnMut(String)) -> Result<Option<Shared>> {
         let folder = match crate::shared_folder::current(dirs) {
             Ok(Some(folder)) => folder,
             Ok(None) => return Ok(None),
@@ -197,7 +201,7 @@ impl Placed {
         let os = isothrum_runner::this_host();
         if shares_folders(self.local(), self.target, provider.as_deref(), os) {
             if let Some(p) = provider.as_deref().and_then(Provider::from_id) {
-                crate::runtime::providers::can_share(p)?;
+                crate::runtime::providers::can_share(rt, p)?;
             }
             return Ok(Some(Shared { folder, squashed: squashed(provider.as_deref(), os) }));
         }
@@ -340,7 +344,7 @@ mod tests {
         let mut config = isothrum_runner::RunnerConfig::new(runner_home.clone());
         config.processes = Arc::clone(&fake) as Arc<dyn isothrum_runner::ProcessRunner>;
         let place = isothrum::CloudPlace { region: Some("eu-west-3".into()), allowed_cidr: Some("203.0.113.7/32".into()), ..isothrum::CloudPlace::default() };
-        let run = isothrum::Deployment::in_cloud_with(config, &dir, "t", (Runtime::Docker, "aws"), place).unwrap();
+        let run = isothrum::Deployment::in_cloud_with(config, &dir, "t", (crate::runtime::lab::CloudForm::OneVm, "aws"), place).unwrap();
         run.up(isothrum::Inputs::default(), None, &mut |_| {}).await.unwrap();
         expired.turn_on();
         let before = module(&dir, "aws");

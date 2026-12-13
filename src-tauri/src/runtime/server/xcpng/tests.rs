@@ -8,7 +8,7 @@ const OTHER: &str = "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB
 async fn another_kind_of_host_needs_nothing_before_a_run() {
     let t = crate::testing::test_app::TestApp::new();
     let pve = t.host("pve1", "proxmox", serde_json::json!({}));
-    assert_eq!(prepare(&t.dirs(), &pve, Path::new("/nowhere/id_ed25519"), "ssh-ed25519 AAAA").await.unwrap(), None);
+    assert_eq!(prepare(&crate::testing::context(), &t.dirs(), &pve, Path::new("/nowhere/id_ed25519"), "ssh-ed25519 AAAA").await.unwrap(), None);
     assert!(!ca_path(&t.dirs(), &pve).unwrap().exists(), "nothing written");
 }
 

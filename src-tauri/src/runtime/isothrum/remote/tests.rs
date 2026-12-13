@@ -86,12 +86,26 @@ async fn a_connection_to_a_service_gone_since_is_made_again_once() {
 /// process, one id more each time. The last ones are kept, and the newest is always among them.
 #[test]
 fn the_operations_of_ours_kept_are_the_last_ones_not_every_one() {
-    let base = i64::from(rand::random::<u32>()) << 20;
-    for id in base..base + i64::try_from(super::OURS_KEPT).unwrap() * 3 {
-        super::queued(id);
+    let home = crate::testing::temp_dir("ours-kept");
+    let kept = i64::try_from(super::OURS_KEPT).unwrap();
+    for id in 1..=kept * 3 {
+        super::queued(&home, id);
     }
-    let last = base + i64::try_from(super::OURS_KEPT).unwrap() * 3 - 1;
-    assert!(super::OURS.lock().unwrap().len() <= super::OURS_KEPT);
-    assert!(super::ours(isothrum_client::v1::OperationId(last)), "the newest");
-    assert!(!super::ours(isothrum_client::v1::OperationId(base)), "the oldest let go");
+    assert!(super::OURS.lock().unwrap()[&*home].len() <= super::OURS_KEPT);
+    assert!(super::ours(&home, isothrum_client::v1::OperationId(kept * 3)), "the newest");
+    assert!(!super::ours(&home, isothrum_client::v1::OperationId(1)), "the oldest let go");
+}
+
+/// Regression: this process's operations were one list for every home, while each home's service
+/// numbers its own from 1. Under a full test run another home's operations pushed a test's own out
+/// of it, and its follower told its own resume as another process's.
+#[test]
+fn a_homes_operations_are_its_own_not_another_homes() {
+    let (one, other) = (crate::testing::temp_dir("ours-one"), crate::testing::temp_dir("ours-other"));
+    super::queued(&one, 3);
+    for id in 1..=i64::try_from(super::OURS_KEPT).unwrap() * 2 {
+        super::queued(&other, id);
+    }
+    assert!(super::ours(&one, isothrum_client::v1::OperationId(3)), "still its own");
+    assert!(!super::ours(&one, isothrum_client::v1::OperationId(4)), "another home's 4 isn't its");
 }

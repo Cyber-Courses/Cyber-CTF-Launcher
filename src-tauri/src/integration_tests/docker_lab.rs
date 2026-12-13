@@ -80,7 +80,7 @@ fn check_status(s: &LabStatus, e: &Expect, f: &mut Vec<String>) {
 }
 
 /// The lab while it is up; every failure is collected so the lab is always stopped after.
-async fn exercise(r: &Run, e: &Expect, f: &mut Vec<String>) {
+async fn exercise(rt: &crate::runtime::Context, r: &Run, e: &Expect, f: &mut Vec<String>) {
     let mut log = log(&r.id);
     let env: Vec<(String, String)> = e.env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
     if let Err(err) = r.start(&env, &mut log).await {
@@ -89,27 +89,27 @@ async fn exercise(r: &Run, e: &Expect, f: &mut Vec<String>) {
     }
     exercise_status(r, e, f).await;
     exercise_checks(r, f).await;
-    let attack = attack_box_up(r, e, f).await;
+    let attack = attack_box_up(rt, r, e, f).await;
     for mode in [Park::Shutdown, Park::Pause] {
-        exercise_park_and_resume(r, mode, f).await;
+        exercise_park_and_resume(rt, r, mode, f).await;
         if let Some(attack) = &attack {
-            box_reaches(attack, e.target, &format!("after the lab resumed from {mode:?}"), f).await;
+            box_reaches(rt, attack, e.target, &format!("after the lab resumed from {mode:?}"), f).await;
         }
     }
     if let Some(attack) = &attack {
-        remove_box(attack, &AppDirs::new(None, None), &mut log, f).await;
+        remove_box(rt, attack, &AppDirs::new(None, None), &mut log, f).await;
     }
 }
 
 /// Adds the attack box as the lab page does (the machine the launcher adds to the lab, at the seat
 /// it declares for the player when it declares one, in place of its own access machine), and
 /// checks it runs and reaches the target.
-async fn attack_box_up(r: &Run, e: &Expect, f: &mut Vec<String>) -> Option<Placed> {
+async fn attack_box_up(rt: &crate::runtime::Context, r: &Run, e: &Expect, f: &mut Vec<String>) -> Option<Placed> {
     let run = isothrum::Deployment::docker(&r.home, &r.dir, &r.id).ok()?;
     let placed = Placed { host: Host::here(run), dir: r.dir.clone(), target: crate::runtime::lab::Target::Docker, vm: false };
     let image = std::env::var("CYBERCTF_TEST_BOX_IMAGE").unwrap_or_else(|_| crate::runtime::attack_box::default_image().to_owned());
     add_box(&placed, &AppDirs::new(None, None), &image, &mut log(&r.id), f).await;
-    box_reaches(&placed, e.target, "once up", f).await;
+    box_reaches(rt, &placed, e.target, "once up", f).await;
     Some(placed)
 }
 
@@ -117,9 +117,9 @@ async fn attack_box_up(r: &Run, e: &Expect, f: &mut Vec<String>) -> Option<Place
 /// read as parked that way, each container still there and none running; resumed, it comes back as
 /// it was: the same containers, at the same address. The attack box is a machine of the lab, so it
 /// parks and resumes with it.
-async fn exercise_park_and_resume(r: &Run, mode: Park, f: &mut Vec<String>) {
+async fn exercise_park_and_resume(rt: &crate::runtime::Context, r: &Run, mode: Park, f: &mut Vec<String>) {
     let url = r.status().await.ok().and_then(|s| s.url);
-    let before = containers(&r.id).await;
+    let before = containers(rt, &r.id).await;
     let parked = r.park(mode, &mut log(&r.id)).await;
     check(parked.is_ok(), format!("the lab parks ({mode:?}): {:?}", parked.err()), f);
     let s = r.status().await;
@@ -128,7 +128,7 @@ async fn exercise_park_and_resume(r: &Run, mode: Park, f: &mut Vec<String>) {
         format!("parked ({mode:?}), it reads as parked so ({:?})", s.map(|s| (s.running, s.parked))),
         f,
     );
-    let held = containers(&r.id).await;
+    let held = containers(rt, &r.id).await;
     let frozen = if mode == Park::Pause { "paused" } else { "exited" };
     let kept = before.iter().all(|(id, state)| held.iter().any(|(i, now)| i == id && (state != "running" || now == frozen)));
     check(kept && held.len() == before.len(), format!("parked ({mode:?}), each container is kept, {frozen} if it ran ({before:?} → {held:?})"), f);
@@ -136,15 +136,15 @@ async fn exercise_park_and_resume(r: &Run, mode: Park, f: &mut Vec<String>) {
     check(resumed.is_ok(), format!("the lab resumes from {mode:?}: {:?}", resumed.err()), f);
     let s = r.status().await;
     check(s.as_ref().is_ok_and(|s| s.running && s.url == url), format!("resumed from {mode:?}, it runs at the same address ({url:?})"), f);
-    let back = containers(&r.id).await;
+    let back = containers(rt, &r.id).await;
     let same = before.iter().all(|(id, state)| state != "running" || back.iter().any(|(i, now)| i == id && now == "running"));
     check(same, format!("resumed from {mode:?}, the same containers run again ({before:?} → {back:?})"), f);
 }
 
 /// The lab's containers, by id, with Docker's state of each (`running`, `paused`, `exited`).
-async fn containers(id: &str) -> Vec<(String, String)> {
+async fn containers(rt: &crate::runtime::Context, id: &str) -> Vec<(String, String)> {
     let label = format!("label=com.docker.compose.project={}", docker::project(id));
-    let out = run("docker", &["ps", "--all", "--filter", &label, "--format", "{{.ID}} {{.State}}"], None).await.unwrap_or_default();
+    let out = run(&*rt.machine.runner, "docker", &["ps", "--all", "--filter", &label, "--format", "{{.ID}} {{.State}}"], None).await.unwrap_or_default();
     out.lines().filter_map(|l| l.split_once(' ')).map(|(id, state)| (id.to_owned(), state.to_owned())).collect()
 }
 
@@ -185,7 +185,7 @@ async fn exercise_checks(r: &Run, f: &mut Vec<String>) {
     }
 }
 
-async fn real_lab(name: &str, e: Expect) {
+async fn real_lab(rt: &crate::runtime::Context, name: &str, e: Expect) {
     // Skipped, naming the knob, without the lab's checkout.
     let Some(src) = super::support::knob(e.lab_var) else { return };
     let r = Run::fresh(Path::new(&src), &format!("ci-{name}"));
@@ -193,17 +193,17 @@ async fn real_lab(name: &str, e: Expect) {
     let mut failures = Vec::new();
     scenario(
         &mut failures,
-        async |f: &mut Vec<String>| exercise(&r, &e, f).await,
+        async |f: &mut Vec<String>| exercise(rt, &r, &e, f).await,
         async |f: &mut Vec<String>| {
             if !f.is_empty() {
                 // What the lab said, before stopping it takes its containers (and logs) away.
-                let logs = run("docker", &["compose", "-p", &docker::project(&r.id), "logs", "--no-color", "--tail", "200"], None).await;
+                let logs = run(&*rt.machine.runner, "docker", &["compose", "-p", &docker::project(&r.id), "logs", "--no-color", "--tail", "200"], None).await;
                 println!("compose logs:\n{}", logs.unwrap_or_else(|err| err.to_string()));
             }
             // Stop and remove, as the Stop button does.
             let stopped = r.stop(log(&r.id)).await;
             check(stopped.is_ok(), format!("the lab stops ({:?})", stopped.err()), f);
-            let left = leftovers(&r.id).await;
+            let left = leftovers(rt, &r.id).await;
             check(left.is_empty(), format!("nothing of the lab is left: {left:?}"), f);
             let state = crate::testing::runner::run_state(&r.home, &docker::project(&r.id));
             check(state == Some(isothrum_runner::RunState::Absent), format!("the runner records the run as gone ({state:?})"), f);
@@ -231,13 +231,13 @@ fn segmented() -> Expect {
 #[tokio::test]
 #[ignore = "needs Docker, Isoloom's hello-stack example and the attack-box image"]
 async fn hello_stack_runs_end_to_end() {
-    real_lab("hello", hello_stack()).await;
+    real_lab(&crate::runtime::Context::default(), "hello", hello_stack()).await;
 }
 
 #[tokio::test]
 #[ignore = "needs Docker, Isoloom's segmented example and the attack-box image"]
 async fn segmented_runs_end_to_end() {
-    real_lab("segmented", segmented()).await;
+    real_lab(&crate::runtime::Context::default(), "segmented", segmented()).await;
 }
 
 /// The invoice-portal-api CTF lab: one network, two machines (a web API and its database, which
@@ -251,5 +251,5 @@ fn invoice_portal(env: &'static [(&'static str, &'static str)]) -> Expect {
 #[ignore = "needs Docker, the invoice-portal-api lab (in Isoloom's current syntax) and the attack-box image"]
 async fn supplier_portal_runs_end_to_end() {
     // Launched without its inputs: none is given, and the lab falls back to its spec's defaults.
-    real_lab("invoice", invoice_portal(&[])).await;
+    real_lab(&crate::runtime::Context::default(), "invoice", invoice_portal(&[])).await;
 }

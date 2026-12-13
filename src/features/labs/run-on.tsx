@@ -5,6 +5,7 @@ import { RadioList, RadioRow } from "@/components/ui/radio-row";
 import { RowPill, hypervisorOptions, platformGroups, vmFormOptions, useHostChecks, type LocalRows, type OptionGroup } from "@/features/labs/run-on-options";
 import { useT } from "@/lib/i18n";
 import { EngineStep, PickerHeading } from "@/features/labs/run-on-steps";
+import { BetaBadge } from "@/components/beta-badge";
 import { isLocalVmForm, type RunTarget } from "@/features/labs/run-target";
 
 const targetKey = (t: RunTarget) => {
@@ -13,10 +14,11 @@ const targetKey = (t: RunTarget) => {
       return t.kind;
     case "local-vms":
       return `vms:${t.provider}`;
-    // `perMachine` (a cloud account's one-VM-per-machine form, cloud-vm) is its own row on the
-    // form step; on the places step both forms collapse to the one account row (`asRowTarget`).
+    // `perMachine` (a cloud account's one-VM-per-machine form, cloud-vm) and `service` (its
+    // container service, cloud-container) are their own rows on the form step; on the places
+    // step every form collapses to the one account row (`asRowTarget`).
     case "host":
-      return `host:${t.id}${t.perMachine ? ":vms" : ""}`;
+      return `host:${t.id}${t.perMachine ? ":vms" : t.service ? ":service" : ""}`;
   }
 };
 
@@ -40,7 +42,7 @@ const platformOfRow = (t: RunTarget, offerContainers: boolean): Platform => {
  *  local form (`local`, `local-vms`) is the current pick. A container lab's VM form maps to the
  *  one VM row. */
 const asRowTarget = (t: RunTarget, firstVmForm: RunTarget | undefined): RunTarget => {
-  // A cloud form (`perMachine`) still highlights its account's one row on the places step.
+  // A cloud form (`perMachine`, `service`) still highlights its account's one row on the places step.
   if (t.kind === "host") return { kind: "host", id: t.id };
   if (t.kind === "local") return t;
   return firstVmForm ?? t;
@@ -173,7 +175,16 @@ function OptionList({ group: g, value, onChange, disabled }: { group: OptionGrou
             }}
             disabled={disabled || !o.ok}
             hint={o.ok ? o.status?.title : o.why}
-            title={o.title}
+            title={
+              o.beta ? (
+                <>
+                  {o.title}
+                  <BetaBadge />
+                </>
+              ) : (
+                o.title
+              )
+            }
             subtitle={o.ok ? o.subtitle : t("labs.runOn.notSupported")}
             leading={o.logo}
             trailing={

@@ -6,6 +6,7 @@ import { RadioList, RadioRow } from "@/components/ui/radio-row";
 import { PROVIDER_NAMES, SERVER_PROVIDERS } from "@/lib/tauri";
 import { HypervisorMark, MarkTile, Nav, Step } from "@/features/servers/host-setup/form";
 import type { HostSetup } from "@/features/servers/host-setup/use-host-setup";
+import { NameWithBeta } from "@/components/beta-badge";
 import { useT } from "@/lib/i18n";
 
 export function HypervisorStep({ s }: { s: HostSetup }) {
@@ -27,7 +28,7 @@ export function HypervisorStep({ s }: { s: HostSetup }) {
                 <HypervisorMark provider={p} />
               </MarkTile>
             }
-            title={PROVIDER_NAMES[p]}
+            title={<NameWithBeta name={PROVIDER_NAMES[p]} provider={p} />}
             subtitle={t(`servers.setup.kinds.${p}`)}
           />
         ))}

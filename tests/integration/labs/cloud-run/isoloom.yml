@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://www.isoloom.com/schema/v1.json
+# One web container from a published image, for the integration tests' cloud tier: the lab a
+# container service with no network between machines (Google Cloud Run) takes, published on its own
+# port, as an Azure Container App answers.
+version: 1
+name: cloud-run
+
+networks:
+  app: { cidr: 10.82.0.0/24, internet: true }
+
+machines:
+  web:
+    networks: { app: 10 }
+    ports: { web: { port: 80, protocol: http, publish: 80 } }
+    app:
+      image: "nginx:1.27-alpine"

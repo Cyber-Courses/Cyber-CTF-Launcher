@@ -69,28 +69,28 @@ async fn a_running_lab_is_not_replaced_under_it() {
     scenario(
         &mut f,
         async |f: &mut Vec<String>| {
-            let up = crate::runtime::start(&t.dirs(), LabRef { dir: &dir, id: &id, runtime }, to, &env, log(&id)).await;
+            let up = crate::runtime::start((&crate::runtime::Context::default(), &t.dirs()), LabRef { dir: &dir, id: &id, runtime }, to, &env, log(&id)).await;
             check(up.is_ok(), format!("it starts ({form}): {:?}", up.as_ref().err()), f);
             if up.is_err() {
                 return;
             }
             let probe = std::fs::write(dir.join(".replace-probe"), "the running copy");
             check(probe.is_ok(), format!("a file is left in the running copy's folder ({:?})", probe.err()), f);
-            let update = crate::labs::for_tests::update(&t.dirs(), &id, runtime, NEWER, newer.clone()).await;
+            let update = crate::labs::for_tests::update((&crate::runtime::Context::default(), &t.dirs()), &id, runtime, NEWER, newer.clone()).await;
             check(refused_here(&update), format!("a new version is refused while it runs ({:?})", update.err()), f);
-            let reimport = crate::labs::for_tests::reimport(&t.dirs(), &id, src).await;
+            let reimport = crate::labs::for_tests::reimport(&crate::runtime::Context::default(), &t.dirs(), &id, src).await;
             check(refused_here(&reimport), format!("an import of it again is refused while it runs ({:?})", reimport.err()), f);
             check(dir.join(".replace-probe").is_file(), "the running copy's folder is untouched".into(), f);
         },
         async |f: &mut Vec<String>| {
-            let stopped = stop_lab(&t.dirs(), &id, runtime, std::future::ready(()), log(&id)).await;
+            let stopped = stop_lab((&crate::runtime::Context::default(), &t.dirs()), &id, runtime, std::future::ready(()), log(&id)).await;
             check(stopped.is_ok(), format!("it stops ({:?})", stopped.err()), f);
         },
     )
     .await;
-    let reimport = crate::labs::for_tests::reimport(&t.dirs(), &id, src).await;
+    let reimport = crate::labs::for_tests::reimport(&crate::runtime::Context::default(), &t.dirs(), &id, src).await;
     check(reimport.is_ok(), format!("stopped, it imports again ({:?})", reimport.err()), &mut f);
-    let update = crate::labs::for_tests::update(&t.dirs(), &id, runtime, NEWER, newer).await;
+    let update = crate::labs::for_tests::update((&crate::runtime::Context::default(), &t.dirs()), &id, runtime, NEWER, newer).await;
     check(update.is_ok(), format!("stopped, the new version installs ({:?})", update.err()), &mut f);
     check(!dir.join(".replace-probe").exists(), "the folder was replaced".into(), &mut f);
     println!("replace ({form}): {:.0?}", started.elapsed());

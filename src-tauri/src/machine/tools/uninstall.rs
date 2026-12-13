@@ -31,8 +31,8 @@ pub struct Installed {
 
 /// What of `dep`'s install is on this machine now (isothrum-machine's
 /// [`there`](isothrum_machine::install::there)); `None` when that can't be told.
-async fn there(dep: Dependency) -> Option<Vec<Item>> {
-    isothrum_machine::install::there(&crate::runtime::providers::machine_setup().await, dep).await.map(|items| items.into_iter().collect())
+async fn there(rt: &crate::runtime::Context, dep: Dependency) -> Option<Vec<Item>> {
+    isothrum_machine::install::there(&rt.machine_setup().await, dep).await.map(|items| items.into_iter().collect())
 }
 
 /// Records what an install of `dependency` added (isothrum-machine's
@@ -44,14 +44,14 @@ pub fn record_installed(dirs: &AppDirs, dependency: Dependency, installed: &Adde
 }
 
 /// Re-checks what installs left waiting (an installer only opened): run when the tools are listed.
-async fn confirm_pending(dirs: &AppDirs) {
+async fn confirm_pending(rt: &crate::runtime::Context, dirs: &AppDirs) {
     let waiting: Vec<Dependency> = load_or_logged(dirs).into_iter().filter(|t| !t.waiting.is_empty()).map(|t| t.dependency).collect();
     if waiting.is_empty() {
         return;
     }
     let mut found = Vec::new();
     for dep in waiting {
-        if let Some(items) = there(dep).await {
+        if let Some(items) = there(rt, dep).await {
             found.push((dep, items));
         }
     }
@@ -101,8 +101,8 @@ fn update_at(data: &Path, change: impl FnOnce(&mut Vec<InstalledTool>)) -> Resul
 
 /// The tools Cyber CTF added something of on this machine (and hasn't removed since). Installs
 /// that only opened the vendor's installer count once the tool is found.
-pub async fn installed_tools(dirs: AppDirs) -> Vec<Installed> {
-    confirm_pending(&dirs).await;
+pub async fn installed_tools(rt: &crate::runtime::Context, dirs: AppDirs) -> Vec<Installed> {
+    confirm_pending(rt, &dirs).await;
     removable(load_or_logged(&dirs)).into_iter().map(|t| Installed { dependency: t.dependency, name: super::install::name(t.dependency), at: t.at }).collect()
 }
 
@@ -110,9 +110,15 @@ pub async fn installed_tools(dirs: AppDirs) -> Vec<Installed> {
 /// [`virtualbox_image_with`](isothrum_machine::install::macos::virtualbox_image_with)): the one
 /// Homebrew keeps, fetched again first as the player, or, with MacPorts, Oracle's latest, downloaded
 /// into the app's cache.
-async fn virtualbox_dmg(dirs: &AppDirs, packages: Packages, arch: isothrum_machine::Arch, on_line: &mut impl FnMut(String)) -> Result<String> {
+async fn virtualbox_dmg(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    packages: Packages,
+    arch: isothrum_machine::Arch,
+    on_line: &mut impl FnMut(String),
+) -> Result<String> {
     use isothrum_machine::install::macos::{ImageMissing, virtualbox_image_with};
-    let cx = crate::runtime::providers::machine_setup().await;
+    let cx = rt.machine_setup().await;
     // Only MacPorts' download lands there: the app's cache, else the system's temporary folder.
     let folder = dirs.cache().map_or_else(|_| std::env::temp_dir(), std::path::Path::to_path_buf).join("virtualbox");
     let mut lines = Vec::new();
@@ -147,22 +153,22 @@ pub(super) fn not_ours() -> Error {
 }
 
 /// Removes what Cyber CTF's installs added of a tool, streaming the output, then forgets it.
-pub async fn uninstall_dependency(dirs: AppDirs, dependency: Dependency, mut on_line: impl FnMut(String)) -> Result<()> {
+pub async fn uninstall_dependency(rt: &crate::runtime::Context, dirs: AppDirs, dependency: Dependency, mut on_line: impl FnMut(String)) -> Result<()> {
     super::install::installs_allowed(&mut on_line)?;
     let recorded = load(&dirs).map_err(|e| Error::Invalid(format!("the record of the tools Cyber CTF installed can't be read: {e}")))?;
     let Some(added) = removable(recorded).into_iter().find(|t| t.dependency == dependency).map(|t| t.added) else {
         return Err(not_ours());
     };
-    let host = crate::runtime::providers::host().await;
+    let host = rt.host().await;
     let dmg = match (host.os, host.packages, dependency) {
         (HostOs::Macos, Some(packages @ (Packages::Homebrew(_) | Packages::MacPorts(_))), Dependency::Virtualbox)
             if added.contains(&Item::Tool(dependency)) =>
         {
-            Some(virtualbox_dmg(&dirs, packages, host.arch, &mut on_line).await?)
+            Some(virtualbox_dmg(rt, &dirs, packages, host.arch, &mut on_line).await?)
         }
         _ => None,
     };
-    super::steps::run_plan(&plan_on(dependency, &host, &added, dmg.as_deref())?, &mut super::steps::as_lines(&mut on_line)).await?;
+    super::steps::run_plan(rt, &plan_on(dependency, &host, &added, dmg.as_deref())?, true, &mut super::steps::as_lines(&mut on_line)).await?;
     update(&dirs, |tools| tools.retain(|t| t.dependency != dependency));
     on_line("Removed.".into());
     Ok(())
@@ -199,42 +205,50 @@ mod tests {
         std::fs::write(&image, b"dmg").unwrap();
         let image = image.to_string_lossy().into_owned();
         {
-            let _brew = homebrew(Reply::ok("==> Fetching virtualbox"), &image);
+            let brew = homebrew(Reply::ok("==> Fetching virtualbox"), &image);
             let mut lines = Vec::new();
             assert_eq!(
-                virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |l| lines.push(l)).await.unwrap(),
+                virtualbox_dmg(brew.context(), &AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |l| lines.push(l))
+                    .await
+                    .unwrap(),
                 image
             );
             assert!(lines.iter().any(|l| l == "==> Fetching virtualbox"), "{lines:?}");
         }
         {
-            let _brew = homebrew(Reply::ok(""), "/nonexistent/VirtualBox-7.1.4.dmg");
-            let gone =
-                virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {}).await.unwrap_err().to_string();
+            let brew = homebrew(Reply::ok(""), "/nonexistent/VirtualBox-7.1.4.dmg");
+            let gone = virtualbox_dmg(brew.context(), &AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {})
+                .await
+                .unwrap_err()
+                .to_string();
             assert!(gone.contains("(/nonexistent/VirtualBox-7.1.4.dmg)") && gone.contains("brew fetch --cask virtualbox"), "{gone}");
         }
         {
-            let _brew = homebrew(Reply::ok(""), "Warning: no cask named virtualbox");
-            let unsaid =
-                virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {}).await.unwrap_err().to_string();
+            let brew = homebrew(Reply::ok(""), "Warning: no cask named virtualbox");
+            let unsaid = virtualbox_dmg(brew.context(), &AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {})
+                .await
+                .unwrap_err()
+                .to_string();
             assert!(unsaid.starts_with("Homebrew didn't say where VirtualBox's installer image is"), "{unsaid}");
         }
-        let _brew = homebrew(Reply::fail(1, "Error: Download failed"), &image);
-        let failed =
-            virtualbox_dmg(&AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {}).await.unwrap_err().to_string();
+        let brew = homebrew(Reply::fail(1, "Error: Download failed"), &image);
+        let failed = virtualbox_dmg(brew.context(), &AppDirs::new(None, None), Packages::Homebrew(BREW), isothrum_machine::Arch::Arm64, &mut |_| {})
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(failed.contains("exited with exit status: 1"), "{failed}");
     }
 
     #[tokio::test]
     async fn the_policy_refuses_a_removal_before_anything_runs() {
         use crate::platform::policy::{Key, Override};
-        let t = crate::testing::test_app::TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::script().build());
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let dirs = t.dirs();
         record_installed(&dirs, Dependency::Vagrant, &tool(Dependency::Vagrant));
         let _policy = Override::with(&[Key::DisableToolInstalls]);
-        let tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::script().build());
         let mut lines = Vec::new();
-        let err = uninstall_dependency(dirs.clone(), Dependency::Vagrant, |l| lines.push(l)).await.unwrap_err();
+        let err = uninstall_dependency(tools.context(), dirs.clone(), Dependency::Vagrant, |l| lines.push(l)).await.unwrap_err();
         assert_eq!(err.code(), crate::error::Code::TurnedOffByPolicy { setting: "DisableToolInstalls".into() });
         assert_eq!(lines, [err.to_string()], "said on the removal's log");
         assert!(tools.calls().is_empty(), "{:?}", tools.calls());
@@ -268,10 +282,10 @@ mod tests {
         record_installed(&dirs, Dependency::Docker, &tool(Dependency::Docker));
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("couldn't be updated")), "said in the log");
         assert!(load(&dirs).is_err(), "left as it was");
-        let listed = tauri::async_runtime::block_on(installed_tools(dirs.clone()));
+        let listed = tauri::async_runtime::block_on(installed_tools(&crate::testing::context(), dirs.clone()));
         assert!(listed.is_empty());
         assert!(crate::testing::logs::take_warnings().iter().any(|w| w.contains("can't be read")), "listing says why it is empty");
-        let removal = tauri::async_runtime::block_on(uninstall_dependency(dirs, Dependency::Vagrant, |_| {}));
+        let removal = tauri::async_runtime::block_on(uninstall_dependency(&crate::testing::context(), dirs, Dependency::Vagrant, |_| {}));
         assert!(removal.unwrap_err().to_string().contains("can't be read"));
     }
 
@@ -338,6 +352,7 @@ mod tests {
             Dependency::Terraform,
             Dependency::Virtualbox,
             Dependency::Awscli,
+            Dependency::SessionManagerPlugin,
             Dependency::Azurecli,
             Dependency::Gcloud,
         ] {

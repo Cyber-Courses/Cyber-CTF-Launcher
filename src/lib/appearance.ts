@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ignore } from "@/lib/failure";
-import { readStored, writeStored } from "@/lib/local-store";
+import { storedValueWatch } from "@/lib/local-store";
 
 /**
  * The launcher's appearance: Dark (default), Black (true #000, for OLED), Light (Paper), or
@@ -33,8 +33,6 @@ function drawn(mode: Appearance): Exclude<Appearance, "system"> {
   return typeof matchMedia === "function" && matchMedia(SYSTEM_LIGHT).matches ? "light" : "dark";
 }
 
-const getAppearance = (): Appearance => parse(readStored(KEY));
-
 function applyAppearance(mode: Appearance) {
   const root = document.documentElement;
   const theme = drawn(mode);
@@ -53,29 +51,28 @@ function applyWindowTheme(mode: Appearance) {
     .catch(ignore("the window's frame keeps the system's colour; the app itself follows the appearance"));
 }
 
+/** The appearance, followed here and in another window (Settings) that changes it: drawn once
+ *  per change, however many components read it. */
+const watch = storedValueWatch(KEY, (value) => {
+  applyAppearance(parse(value));
+});
+
+/** The appearance saved, or chosen this session where storage refuses to save it. */
+const getAppearance = (): Appearance => parse(watch.read());
+
 /** Saves the appearance (without storage, for this session only) and applies it. */
 function setAppearance(mode: Appearance) {
-  writeStored(KEY, mode);
   applyAppearance(mode);
+  watch.save(mode);
 }
 
 /** The current appearance, following changes made here or in another window. */
 export function useAppearance(): [Appearance, (mode: Appearance) => void] {
-  const [mode, setMode] = useState<Appearance>("dark");
+  // localStorage isn't readable during a server render: dark until mounted.
+  const mode = useSyncExternalStore(watch.subscribe, getAppearance, (): Appearance => "dark");
   useEffect(() => {
-    // Read once on mount (localStorage isn't available during render).
-    const current = getAppearance();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage isn't readable during a server render, so the saved choice can only arrive after mount
-    setMode(current);
     // public/appearance.js set the page's colours before paint; the window frame follows here.
-    applyWindowTheme(current);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== KEY) return;
-      const next = parse(e.newValue);
-      applyAppearance(next);
-      setMode(next);
-    };
-    window.addEventListener("storage", onStorage);
+    applyWindowTheme(getAppearance());
     // On System, the operating system switching light or dark redraws the page.
     const system = typeof matchMedia === "function" ? matchMedia(SYSTEM_LIGHT) : null;
     const onSystem = () => {
@@ -83,17 +80,10 @@ export function useAppearance(): [Appearance, (mode: Appearance) => void] {
     };
     system?.addEventListener("change", onSystem);
     return () => {
-      window.removeEventListener("storage", onStorage);
       system?.removeEventListener("change", onSystem);
     };
   }, []);
-  return [
-    mode,
-    (next) => {
-      setAppearance(next);
-      setMode(next);
-    },
-  ];
+  return [mode, setAppearance];
 }
 
 /** Keeps this window, its page and its system frame's theme, in step with the appearance: the

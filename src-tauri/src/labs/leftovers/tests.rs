@@ -3,6 +3,12 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::testing::test_app::TestApp;
 
+/// [`collect`], each lab claimed on the app's run service, as the app shell's pass does.
+async fn collected(dirs: &AppDirs) -> Result<usize> {
+    let service = crate::run_service::LocalRunService::of_with(dirs, crate::testing::contexts)?;
+    collect(dirs, |id: &str| service.claim(id)).await
+}
+
 const SPEC: &str = "version: 1\nname: invoice\n";
 
 /// A folder `name` under the data folder's `labs`, with a file in it.
@@ -37,7 +43,7 @@ async fn a_pass_deletes_what_removals_updates_and_imports_left_and_nothing_of_an
     let note = t.data().join("offline").join("notes.txt");
     std::fs::write(&note, "mine").unwrap();
 
-    assert_eq!(collect(&t.dirs()).await.unwrap(), 5);
+    assert_eq!(collected(&t.dirs()).await.unwrap(), 5);
 
     for path in gone.iter().chain(&stale) {
         assert!(!path.exists(), "{} is still there", path.display());
@@ -46,7 +52,7 @@ async fn a_pass_deletes_what_removals_updates_and_imports_left_and_nothing_of_an
     assert!(only_copy.join("web").join("index.html").is_file(), "a lab's only copy stays");
     assert!(stray.is_dir() && note.is_file(), "what isn't the app's stays");
     // Nothing left to collect.
-    assert_eq!(collect(&t.dirs()).await.unwrap(), 0);
+    assert_eq!(collected(&t.dirs()).await.unwrap(), 0);
 }
 
 #[tokio::test]
@@ -54,10 +60,10 @@ async fn a_pass_leaves_a_lab_an_operation_acts_on() {
     let t = TestApp::new();
     let staging = aside_copy(t.data(), ".left-busy.staging");
     let held = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap().claim("left-busy").unwrap();
-    assert_eq!(collect(&t.dirs()).await.unwrap(), 0);
+    assert_eq!(collected(&t.dirs()).await.unwrap(), 0);
     assert!(staging.is_dir(), "an install's staging copy stays while it is filled");
     drop(held);
-    assert_eq!(collect(&t.dirs()).await.unwrap(), 1);
+    assert_eq!(collected(&t.dirs()).await.unwrap(), 1);
     assert!(!staging.exists());
 }
 

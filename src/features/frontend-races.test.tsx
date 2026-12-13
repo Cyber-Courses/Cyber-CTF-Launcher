@@ -42,6 +42,7 @@ const status = (p: Partial<LabStatus> = {}): LabStatus => ({
   place: "container",
   provider: "docker",
   perMachine: false,
+  containerService: false,
   outputs: [],
   message: null,
   reapError: null,

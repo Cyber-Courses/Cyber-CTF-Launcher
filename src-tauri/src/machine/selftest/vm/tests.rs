@@ -8,8 +8,8 @@ async fn the_vm_test_picks_no_hypervisor_without_vagrant() {
     let tools = std::sync::Arc::new(FakeProcesses::model(|call| if call.program == "vagrant" { Reply::missing() } else { Reply::ok("") }));
     let runner: std::sync::Arc<dyn isothrum_runner::ProcessRunner> = tools.clone();
     let root = crate::testing::temp_dir("vm-test-no-vagrant");
-    let _machine = crate::runtime::providers::testing::Machine::set(runner, crate::runtime::providers::testing::host(&root));
-    assert_eq!(test_provider(Some(Provider::Virtualbox)).await, None);
+    let machine = crate::runtime::providers::testing::context_on(runner, crate::runtime::providers::testing::host(&root));
+    assert_eq!(test_provider(&machine, Some(Provider::Virtualbox)).await, None);
     assert_eq!(tools.made("vagrant --version").len(), 1, "{:?}", tools.calls());
 }
 
@@ -96,12 +96,12 @@ async fn the_test_box_is_added_once_with_its_progress_said_then_found_there() {
     let t = crate::testing::test_app::TestApp::new();
     let said = Mutex::new(Vec::new());
     let on_line = |l: String| said.lock().unwrap().push(l);
-    let was_there = ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap();
+    let was_there = ensure_box(tools.context(), &t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap();
     assert!(!was_there, "added by this call");
     let lines = std::mem::take(&mut *said.lock().unwrap());
     assert_eq!(lines.first().map(String::as_str), Some("Downloading generic/alpine319 for libvirt, once…"), "{lines:?}");
     assert!(lines.iter().any(|l| l == "Downloading: 4%, 1:05:29 left"), "Vagrant's progress said plainly: {lines:?}");
-    assert!(ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap(), "there now");
+    assert!(ensure_box(tools.context(), &t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap(), "there now");
     assert!(said.lock().unwrap().is_empty(), "nothing downloaded again");
     assert_eq!(tools.made("vagrant box add").len(), 1, "{:?}", tools.lines());
 }
@@ -133,13 +133,13 @@ async fn a_box_download_the_server_turns_away_is_tried_again_then_said_plainly()
     let said = Mutex::new(Vec::new());
     let on_line = |l: String| said.lock().unwrap().push(l);
     {
-        let _tools = refusing(1);
-        assert!(!ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap());
+        let tools = refusing(1);
+        assert!(!ensure_box(tools.context(), &t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap());
         let lines = std::mem::take(&mut *said.lock().unwrap());
         assert!(lines.iter().any(|l| l == "The box server is busy (too many requests): trying again in 30 s…"), "{lines:?}");
     }
-    let _tools = refusing(usize::MAX);
-    let refused = ensure_box(&t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap_err();
+    let tools = refusing(usize::MAX);
+    let refused = ensure_box(tools.context(), &t.dirs(), isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line).await.unwrap_err();
     assert_eq!(refused.to_string(), BOX_SERVER_BUSY);
     assert_eq!(refusals.load(Ordering::Relaxed), 3, "tried three times, then said plainly");
 }
@@ -164,7 +164,7 @@ async fn wait_on_another_download(lines: &[&str], ends: Ends) -> (Result<bool>, 
         let _ = sent.send(l);
     };
     let dirs = t.dirs();
-    let waited = ensure_box(&dirs, isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line);
+    let waited = ensure_box(tools.context(), &dirs, isothrum_runner::Provider::Libvirt, "generic/alpine319", &on_line);
     let other_runs = async {
         let mut heard = vec![said.recv().await.unwrap()];
         for line in lines {

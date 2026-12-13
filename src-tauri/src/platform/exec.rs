@@ -1,8 +1,8 @@
 //! Running the tools labs need (docker, vagrant, terraform, cloud CLIs), never through a shell:
 //! a thin layer over Isothrum's runner ([`crate::platform::processes`]), which keeps each tool
 //! headless on Windows and ends its whole tree when its call is cut short (a timeout, a
-//! cancellation). In a unit test the tools are the test's machine's (`testing::machine_runner`):
-//! scripted, never the real ones.
+//! cancellation). Its caller names the runner: the runtime context's machine's
+//! (`runtime::Context`), in a unit test scripted, never the real tools.
 
 mod docker;
 
@@ -17,28 +17,29 @@ pub use docker::{ImageRef, docker_denied_error, valid_image};
 
 use crate::error::{Error, Result};
 
-/// Which tools answer this thread's calls: the machine's own, or a unit test's scripted ones
-/// (the machine a test set: `runtime::providers::testing::Machine`, each with a set of its own). A cache of the tools' answers keys by
-/// it, so one test's scripted answer never stands for another's while the tests run the cache the
-/// app runs.
+/// Whose tools answer a call: the machine's own, or a unit test's scripted ones (each test's
+/// machine with a set of its own, `runtime::providers::testing::machine`). A cache of the tools'
+/// answers keys by it, so one test's scripted answer never stands for another's while the tests
+/// run the cache the app runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ToolSet(u64);
 
 impl ToolSet {
+    /// The machine's own tools.
+    pub const MACHINES: ToolSet = ToolSet(0);
+
+    /// A unit test's scripted tools, a set no other test has.
+    #[cfg(test)]
+    pub fn fresh() -> ToolSet {
+        static SETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        ToolSet(SETS.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+
     /// Whether these are the machine's own tools, not a test's scripted ones: only they may
     /// reach the machine beyond a tool's answer (a restart's `RunOnce`, a reopen at sign-in).
     pub fn are_the_machines(self) -> bool {
-        self == ToolSet(0)
+        self == ToolSet::MACHINES
     }
-}
-
-/// The [`ToolSet`] answering this thread's calls.
-pub fn tools_in_use() -> ToolSet {
-    #[cfg(test)]
-    if let Some(set) = crate::testing::tool_set() {
-        return ToolSet(set);
-    }
-    ToolSet(0)
 }
 
 /// The bound on `run`/`run_env` when the caller named none. A read probe or a cloud CLI sets its
@@ -64,14 +65,21 @@ pub fn timed_out(e: &Error) -> bool {
     matches!(e, Error::CommandFailed { stderr, .. } if stderr.starts_with("timed out after"))
 }
 
-/// Runs a program without a shell (arguments are never interpolated) and returns stdout.
-pub async fn run(program: &'static str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
-    run_env(program, args, cwd, &[]).await
+/// Runs a program through `runner` without a shell (arguments are never interpolated) and
+/// returns stdout.
+pub async fn run(runner: &dyn isothrum_runner::ProcessRunner, program: &'static str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
+    run_env(runner, program, args, cwd, &[]).await
 }
 
 /// `run` with extra environment variables.
-pub async fn run_env(program: &'static str, args: &[&str], cwd: Option<&Path>, env: &[(String, String)]) -> Result<String> {
-    run_inner(program, args, cwd, env, None).await
+pub async fn run_env(
+    runner: &dyn isothrum_runner::ProcessRunner,
+    program: &'static str,
+    args: &[&str],
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+) -> Result<String> {
+    run_on(runner, program, &spec(program, args, cwd, env), None).await
 }
 
 /// `run_env` that gives up after `timeout`, killing the process, instead of waiting forever.
@@ -79,12 +87,14 @@ pub async fn run_env(program: &'static str, args: &[&str], cwd: Option<&Path>, e
 /// stuck VirtualBox or Docker daemon then surfaces as an error rather than piling up. Only the
 /// real-lab tests use it now.
 #[cfg(test)]
-pub async fn run_env_timed(program: &'static str, args: &[&str], cwd: Option<&Path>, env: &[(String, String)], timeout: Duration) -> Result<String> {
-    run_inner(program, args, cwd, env, Some(timeout)).await
-}
-
-async fn run_inner(program: &'static str, args: &[&str], cwd: Option<&Path>, env: &[(String, String)], timeout: Option<Duration>) -> Result<String> {
-    run_on(runner().as_ref(), program, &spec(program, args, cwd, env), timeout).await
+pub async fn run_env_timed(
+    runner: &dyn isothrum_runner::ProcessRunner,
+    (program, args): (&'static str, &[&str]),
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+    timeout: Duration,
+) -> Result<String> {
+    run_on(runner, program, &spec(program, args, cwd, env), Some(timeout)).await
 }
 
 /// What the runner starts for `program args`: in `cwd` when given, with `env` added.
@@ -116,18 +126,6 @@ async fn run_on(
         return Err(failed(program, &args, captured.stderr_tail.join("\n").trim().to_owned()));
     }
     Ok(captured.stdout.join("\n"))
-}
-
-/// The runner the app's tools start through; a test's machine's in a unit test.
-fn runner() -> std::sync::Arc<dyn isothrum_runner::ProcessRunner> {
-    #[cfg(test)]
-    {
-        crate::testing::machine_runner()
-    }
-    #[cfg(not(test))]
-    {
-        crate::platform::processes::system()
-    }
 }
 
 /// The error of a tool the runner couldn't run to its end: missing, refused, or the OS's reason.

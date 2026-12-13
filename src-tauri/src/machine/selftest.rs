@@ -99,20 +99,26 @@ async fn keep(dirs: &AppDirs, pulled: Option<isothrum_runner::DownloadToAdopt>) 
 
 /// Starts the test downloads early (called when setup opens), recording what they download as
 /// the app's. Errors are ignored by the UI: the test itself retries and reports them.
-pub async fn machine_selftest_prefetch(dirs: AppDirs, kind: Kind, provider: Option<Provider>) -> Result<()> {
+pub async fn machine_selftest_prefetch(
+    rt: &crate::runtime::Context,
+    dirs: AppDirs,
+    kind: Kind,
+    provider: Option<Provider>,
+    context: Option<&str>,
+) -> Result<()> {
     match kind {
-        Kind::Docker => docker::prefetch(&dirs).await,
+        Kind::Docker => docker::prefetch(rt, &dirs, context).await,
         Kind::Vm => {
-            let Some(p) = vm::test_provider(provider).await.and_then(Provider::vagrant) else { return Ok(()) };
+            let Some(p) = vm::test_provider(rt, provider).await.and_then(Provider::vagrant) else { return Ok(()) };
             // No test box for this hypervisor on this CPU (Hyper-V on Arm): nothing to fetch; the
             // test itself says so.
-            let Some((bx, held)) = isothrum_machine::selftest::hypervisor::box_for(&crate::runtime::providers::machine_selftest(), p).await else {
+            let Some((bx, held)) = isothrum_machine::selftest::hypervisor::box_for(&rt.machine(), p).await else {
                 return Ok(());
             };
             if held {
                 return Ok(());
             }
-            vm::ensure_box(&dirs, p, bx, &|_| {}).await.map(drop)
+            vm::ensure_box(rt, &dirs, p, bx, &|_| {}).await.map(drop)
         }
     }
 }
@@ -133,7 +139,7 @@ fn one_at_a_time(kind: Kind) -> &'static tokio::sync::Mutex<()> {
 /// `context`, for containers (the CLI's current one when none is named). Each step's event is
 /// sent to `events`.
 pub async fn machine_selftest(
-    dirs: AppDirs,
+    (rt, dirs): (&crate::runtime::Context, AppDirs),
     kind: Kind,
     provider: Option<Provider>,
     context: Option<String>,
@@ -143,8 +149,8 @@ pub async fn machine_selftest(
     let r = Reporter::explaining(events, explain);
     // Boxed: the steps of a test VM's run make a large future.
     match kind {
-        Kind::Docker => Box::pin(docker::run_test(&dirs, &work_dir(&dirs, "docker")?, context.as_deref(), &r)).await,
-        Kind::Vm => Box::pin(vm::run_test(&dirs, &work_dir(&dirs, "vm")?, provider, &r)).await,
+        Kind::Docker => Box::pin(docker::run_test(rt, &dirs, &work_dir(&dirs, "docker")?, context.as_deref(), &r)).await,
+        Kind::Vm => Box::pin(vm::run_test(rt, &dirs, &work_dir(&dirs, "vm")?, provider, &r)).await,
     }
 }
 
@@ -224,9 +230,9 @@ mod tests {
         let port = web.trim_start_matches("http://127.0.0.1:").trim_end_matches('/').parse().unwrap();
         let runner: std::sync::Arc<dyn isothrum_runner::ProcessRunner> = std::sync::Arc::new(engine(answers, port));
         let host = crate::runtime::providers::testing::host(std::path::Path::new("/nonexistent/cyberctf-test-machine"));
-        let _machine = crate::runtime::providers::testing::Machine::set(runner, host);
+        let machine = crate::runtime::providers::testing::context_on(runner, host);
         let (channel, seen) = events();
-        (machine_selftest(t.dirs(), Kind::Docker, None, None, channel).await, seen)
+        (machine_selftest((&machine, t.dirs()), Kind::Docker, None, None, channel).await, seen)
     }
 
     #[tokio::test]
@@ -258,6 +264,21 @@ mod tests {
         assert_eq!(said[5], ("cleanup:ok:Clean up", ""));
     }
 
+    /// Regression (#129): the prefetch pulled on the CLI's current engine whatever engine the test
+    /// would run on, so the image came down twice.
+    #[tokio::test]
+    async fn the_container_tests_prefetch_pulls_on_the_engine_the_test_runs_on() {
+        use isothrum_runner::fake::{FakeProcesses, Reply};
+        let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|call| {
+            if call.args.iter().any(|a| a == "inspect") { Reply::fail(1, "No such image") } else { Reply::ok("") }
+        }));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
+        let _ = machine_selftest_prefetch(tools.context(), t.dirs(), Kind::Docker, None, Some("colima")).await;
+        let docker: Vec<String> = tools.calls().iter().filter(|c| c.program.ends_with("docker")).map(|c| c.args.join(" ")).collect();
+        assert!(docker.iter().any(|c| c.contains("pull")), "{docker:?}");
+        assert!(docker.iter().all(|c| c.starts_with("--context colima ")), "{docker:?}");
+    }
+
     #[tokio::test]
     async fn a_failed_container_test_says_the_hint_and_stops_at_its_step() {
         let (ran, seen) = engine_test(false).await;
@@ -270,12 +291,11 @@ mod tests {
     async fn a_second_test_of_a_kind_waits_for_the_first() {
         // Regression: the Machine window's and the onboarding's runs shared the test project and
         // tore each other's test lab down.
-        use crate::runtime::providers::testing::no_tools;
-        let t = crate::testing::test_app::TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         let first = one_at_a_time(Kind::Docker).lock().await;
         let (channel, seen) = events();
-        let second = tokio::time::timeout(std::time::Duration::from_millis(200), machine_selftest(t.dirs(), Kind::Docker, None, None, channel)).await;
+        let second =
+            tokio::time::timeout(std::time::Duration::from_millis(200), machine_selftest((tools.context(), t.dirs()), Kind::Docker, None, None, channel)).await;
         assert!(second.is_err(), "it waits");
         assert!(tools.lines().is_empty() && seen.messages().is_empty());
         drop(first);
@@ -323,14 +343,16 @@ mod tests {
     }
 
     /// The VM test on [`hypervisors`]: how it went, its events, and the calls made.
-    async fn vm_test(vagrant: bool) -> (Result<()>, Sink, std::sync::Arc<isothrum_runner::fake::FakeProcesses>, crate::testing::test_app::TestApp) {
+    async fn vm_test(
+        vagrant: bool,
+    ) -> (Result<()>, Sink, std::sync::Arc<isothrum_runner::fake::FakeProcesses>, crate::testing::test_app::TestApp, crate::runtime::Context) {
         let machine = crate::testing::temp_dir("vm-test-machine");
         let tools = std::sync::Arc::new(hypervisors(vagrant));
         let runner: std::sync::Arc<dyn isothrum_runner::ProcessRunner> = tools.clone();
-        let _machine = crate::runtime::providers::testing::Machine::set(runner, crate::runtime::providers::testing::host(&machine));
+        let rt = crate::runtime::providers::testing::context_on(runner, crate::runtime::providers::testing::host(&machine));
         let t = crate::testing::test_app::TestApp::new();
         let (channel, seen) = events();
-        (machine_selftest(t.dirs(), Kind::Vm, None, None, channel).await, seen, tools, t)
+        (machine_selftest((&rt, t.dirs()), Kind::Vm, None, None, channel).await, seen, tools, t, rt)
     }
 
     #[tokio::test]
@@ -338,7 +360,7 @@ mod tests {
     // (isothrum-machine's `box_for`), so no VM boots there.
     #[cfg_attr(all(windows, target_arch = "aarch64"), ignore = "no Hyper-V test box for Arm")]
     async fn the_vm_test_says_each_step_in_the_apps_words_boots_pings_and_deletes_a_vm() {
-        let (ran, seen, tools, t) = vm_test(true).await;
+        let (ran, seen, tools, t, rt) = vm_test(true).await;
         let done: Vec<String> = seen
             .messages()
             .iter()
@@ -372,13 +394,13 @@ mod tests {
         let calls: Vec<String> = tools.calls().iter().map(|c| format!("{} {}", c.program, c.args.join(" "))).collect();
         assert!(calls.iter().any(|c| c.starts_with("vagrant up --provider")) && calls.iter().any(|c| c.starts_with("vagrant destroy")), "{calls:?}");
         // The box is there already: nothing to prefetch.
-        machine_selftest_prefetch(t.dirs(), Kind::Vm, None).await.unwrap();
+        machine_selftest_prefetch(&rt, t.dirs(), Kind::Vm, None, None).await.unwrap();
         assert!(!tools.calls().iter().any(|c| c.args.join(" ").contains("box add")));
     }
 
     #[tokio::test]
     async fn without_vagrant_the_vm_test_stops_at_once() {
-        let (ran, seen, _, _) = vm_test(false).await;
+        let (ran, seen, _, _, _) = vm_test(false).await;
         assert!(ran.is_err());
         assert_eq!(states(&seen), ["vagrant:running", "vagrant:fail"]);
     }

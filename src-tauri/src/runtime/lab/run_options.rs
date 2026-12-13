@@ -91,6 +91,9 @@ pub struct RunOptions {
     pub cloud_docker: Vec<RunPath>,
     /// One cloud VM per machine (`cloud-vm`), by cloud.
     pub cloud_vm: Vec<RunPath>,
+    /// A container lab's containers on the cloud's container service (`cloud-container`), by
+    /// cloud.
+    pub cloud_container: Vec<RunPath>,
     /// Its own cloud services (`cloud-services`), on its cloud.
     pub cloud_services: Vec<RunPath>,
     /// Where a form exists but Isoloom refuses the lab, or this computer's policy turns it off,
@@ -134,6 +137,7 @@ fn generated(lab: &Lab, runtime: Runtime, host: Arch) -> RunOptions {
             out.servers = servers(&mut paths);
             out.cloud_docker = paths.on(Target::CloudDocker, &clouds(Target::CloudDocker));
             out.cloud_vm = paths.on(Target::CloudVm, &clouds(Target::CloudVm));
+            out.cloud_container = paths.on(Target::CloudContainer, &clouds(Target::CloudContainer));
         }
         Runtime::Vm => {
             out.vms = paths.on(Target::Vagrant, &vm_local);
@@ -231,10 +235,12 @@ fn with_policy(mut options: RunOptions, policy: Policy, privileged: bool) -> Run
     let o = &mut options;
     if privileged && policy.is_on(Key::RefusePrivilegedLabs) {
         let every = o.docker.take().into_iter().chain([&mut o.vms, &mut o.servers].into_iter().flat_map(std::mem::take));
-        let every: Vec<RunPath> = every.chain([&mut o.cloud_docker, &mut o.cloud_vm, &mut o.cloud_services].into_iter().flat_map(std::mem::take)).collect();
+        let every: Vec<RunPath> =
+            every.chain([&mut o.cloud_docker, &mut o.cloud_vm, &mut o.cloud_container, &mut o.cloud_services].into_iter().flat_map(std::mem::take)).collect();
         refuse(Key::RefusePrivilegedLabs, every, &mut o.refused);
     } else if policy.is_on(Key::DisableCloudLaunches) {
-        let clouds: Vec<RunPath> = [&mut o.cloud_docker, &mut o.cloud_vm, &mut o.cloud_services].into_iter().flat_map(std::mem::take).collect();
+        let clouds: Vec<RunPath> =
+            [&mut o.cloud_docker, &mut o.cloud_vm, &mut o.cloud_container, &mut o.cloud_services].into_iter().flat_map(std::mem::take).collect();
         refuse(Key::DisableCloudLaunches, clouds, &mut o.refused);
     }
     options

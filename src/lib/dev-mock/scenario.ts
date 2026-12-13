@@ -151,6 +151,7 @@ function fresh(ready: SystemReport): SystemReport {
     vagrant: notInstalled,
     terraform: notInstalled,
     cloudClis: { aws: notInstalled, azure: notInstalled, gcloud: notInstalled },
+    sessionManagerPlugin: notInstalled,
     vmProviders: ready.vmProviders.map((p) =>
       p.remote ? { ...p, available: false, pluginInstalled: false } : { ...p, needs: ["vagrant", ...p.needs.filter((n) => n !== "vagrant")] },
     ),

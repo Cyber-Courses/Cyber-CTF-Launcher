@@ -125,8 +125,7 @@ async fn the_commands_refuse_what_they_can_check_before_asking_the_service() {
 
 #[tokio::test]
 async fn the_launchers_own_service_tells_an_operation_and_its_failure_by_its_id() {
-    let t = TestApp::new();
-    let _tools = crate::runtime::providers::testing::no_tools();
+    let (t, _tools) = TestApp::running_nothing();
     // A resume of a lab that isn't installed fails in the app, before the runner service.
     let id = crate::app::runs::of(t.handle()).start(Request::Resume { lab_id: "local-x".into(), runtime: Runtime::Docker }).unwrap();
     let (outcome, _lines) = finished(t.handle(), &id).await;
@@ -171,8 +170,7 @@ async fn a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_e
 
 #[tokio::test]
 async fn two_starts_of_a_lab_one_is_refused_and_a_start_during_a_stop_is_refused_too() {
-    let t = TestApp::new();
-    let _tools = crate::runtime::providers::testing::no_tools();
+    let (t, _tools) = TestApp::running_nothing();
     t.lab("web", &[]);
     let service = std::sync::Arc::new(super::LocalRunService::new(t.dirs(), crate::testing::contexts()));
     let resume = || Request::Resume { lab_id: "web".into(), runtime: Runtime::Docker };
@@ -251,8 +249,7 @@ async fn a_second_stop_waits_for_the_first_without_cutting_it() {
 
 #[tokio::test]
 async fn an_operation_cut_off_with_its_process_leaves_nothing_holding_the_lab() {
-    let t = TestApp::new();
-    let _tools = crate::runtime::providers::testing::no_tools();
+    let (t, _tools) = TestApp::running_nothing();
     // A process that died mid-operation: its account went with it, and no lock file stayed.
     let dead = std::sync::Arc::new(super::LocalRunService::new(t.dirs(), crate::testing::contexts()));
     std::mem::forget(dead.hold("web", Operation::Launch));
@@ -313,8 +310,7 @@ fn buggy_step() -> crate::error::Result<()> {
 
 #[tokio::test]
 async fn a_watched_lab_has_its_status_told_at_once_then_only_when_it_changes() {
-    let t = TestApp::new();
-    let _tools = crate::runtime::providers::testing::no_tools();
+    let (t, _tools) = TestApp::running_nothing();
     let service = super::LocalRunService::new(t.dirs(), crate::testing::contexts());
     // Not installed: not running, read without touching any engine.
     service.watch(vec![("web".into(), Runtime::Docker)], Vec::new());

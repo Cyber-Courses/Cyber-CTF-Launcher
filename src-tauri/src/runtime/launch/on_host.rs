@@ -4,14 +4,15 @@
 use super::{
     AppDirs, CONTAINERS_NOT_ON_SERVERS, Error, Inputs, LabRef, PER_MACHINE_NOT_ON_SERVERS, Path, Provider, Result, Runtime, isothrum, lab, runner_home, server,
 };
+use crate::runtime::lab::CloudForm;
 
-/// Starts `lab` on server `host` with the launch's `inputs`; `per_machine`: as one VM per machine
-/// (a cloud account only). Only an ESXi host takes the default-ports choice: Terraform's labs
+/// Starts `lab` on server `host` with the launch's `inputs`; `form`: how it runs there (a cloud
+/// account only). Only an ESXi host takes the default-ports choice: Terraform's labs
 /// (Proxmox, a cloud account) publish their own.
 pub(super) async fn start_on_server(
-    dirs: &AppDirs,
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
     lab: LabRef<'_>,
-    (host, per_machine): (&str, bool),
+    (host, form): (&str, CloudForm),
     inputs: Inputs<'_>,
     log: &mut impl FnMut(String),
 ) -> Result<()> {
@@ -21,7 +22,7 @@ pub(super) async fn start_on_server(
     // GCP labs run in the account's labs project: make sure it exists (one free billing slot).
     if conn.provider == Provider::Gcp {
         log("Checking the Cyber CTF labs project on Google Cloud…".into());
-        server::gcp::labs_project(dirs, host).await?;
+        server::gcp::labs_project(rt, dirs, host).await?;
     }
     // The run's record names the host from the start of its run, so a half-created lab can
     // still be destroyed on the same host.
@@ -29,14 +30,14 @@ pub(super) async fn start_on_server(
     // Every server lab runs through the Isothrum runner: a cloud account, an ESXi host (Vagrant),
     // or a Proxmox server (Terraform). The runner keeps the state, the slot and the connection.
     if conn.provider.is_cloud() {
-        return start_cloud_run(dirs, CloudStart { dir, id, runtime, host, conn, inputs, per_machine }, log).await;
+        return start_cloud_run(rt, dirs, CloudStart { dir, id, runtime, host, conn, inputs, form }, log).await;
     }
     if conn.provider == Provider::VmwareEsxi {
         lab::prepare(dir, lab::Target::Vagrant)?;
         return esxi_run(dirs, dir, id, &conn)?.up(inputs, Some(Provider::VmwareEsxi.id()), log).await;
     }
     lab::prepare(dir, lab::terraform(dir, runtime, "proxmox").1)?;
-    let place = server_place(dirs, host, &conn).await?;
+    let place = server_place(rt, dirs, host, &conn).await?;
     if place.jump.is_some() {
         log("The lab bridge is internal to the node: reaching the lab's VMs through the node.".into());
     }
@@ -73,21 +74,26 @@ pub(in crate::runtime) fn esxi_run(dirs: &AppDirs, dir: &Path, id: &str, c: &ser
 /// its profile names none, and the node login SSH goes through first when the lab bridge is
 /// internal (the runner's key, the launcher's own, let in on the node), its host keys the ones the
 /// player confirmed.
-pub(in crate::runtime) async fn server_place(dirs: &AppDirs, host: &str, conn: &server::Connection) -> Result<isothrum::ServerPlace> {
+pub(in crate::runtime) async fn server_place(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    host: &str,
+    conn: &server::Connection,
+) -> Result<isothrum::ServerPlace> {
     let home = runner_home(dirs)?;
     let public = isothrum::public_key(&home).await?;
     // The launcher's own key: SSH signs in with the node's password, and the runner's public key
     // is the one let in.
-    let (key, _) = crate::runtime::ssh::ensure_key(dirs).await?;
+    let (key, _) = crate::runtime::ssh::ensure_key(rt, dirs).await?;
     let mut vars = place_vars(conn, &key, isothrum::key_values(&home).await?);
     // An XCP-ng host: the runner's key let in to its root, and its confirmed certificate's file.
-    vars.extend(server::xcpng::prepare(dirs, host, &key, &public).await?);
+    vars.extend(server::xcpng::prepare(rt, dirs, host, &key, &public).await?);
     Ok(isothrum::ServerPlace {
         label: host.to_owned(),
         name: conn.name.clone(),
         vars,
         node: server::discovered_node(dirs, host).await?,
-        jump: server::proxmox_jump_for_host(dirs, host, &key, &public).await?,
+        jump: server::proxmox_jump_for_host(rt, dirs, host, &key, &public).await?,
         nodes_known_hosts: Some(crate::runtime::ssh::node_known_hosts(&key)),
     })
 }
@@ -115,10 +121,10 @@ pub(crate) struct CloudStart<'a> {
     pub(crate) conn: server::Connection,
     /// The launch's values for the lab's input slots.
     pub(crate) inputs: isothrum::Inputs<'a>,
-    /// The player picked "one VM per machine" (cloud-vm): a container lab's machines as cloud
-    /// instances, not its containers on one cloud VM (cloud-docker). Only for a lab with VM
-    /// recipes; ignored for a VM lab, which is cloud-vm already.
-    pub(crate) per_machine: bool,
+    /// The form the player picked for a container lab: its containers on one cloud VM
+    /// (cloud-docker), its machines as cloud instances (cloud-vm), or its containers on the
+    /// cloud's container service (cloud-container). A VM lab is cloud-vm whatever it says.
+    pub(crate) form: CloudForm,
 }
 
 /// A cloud VM lab (`cloud-vm`, `cloud-docker`) in the player's cloud account through the Isothrum
@@ -126,39 +132,37 @@ pub(crate) struct CloudStart<'a> {
 /// firewall, the GCP labs project (done in [`start_on_server`]), the account's credentials — and
 /// the runner does the work: it delivers the lab over SSH, applies the egress seal, reads the
 /// module's `ssh_user` output and keeps the Terraform state and the run's expiry.
-pub(crate) async fn start_cloud_run(dirs: &AppDirs, start: CloudStart<'_>, log: &mut impl FnMut(String)) -> Result<()> {
-    let CloudStart { dir, id, runtime, host, conn, inputs, per_machine } = start;
+pub(crate) async fn start_cloud_run(rt: &crate::runtime::Context, dirs: &AppDirs, start: CloudStart<'_>, log: &mut impl FnMut(String)) -> Result<()> {
+    let CloudStart { dir, id, runtime, host, conn, inputs, form } = start;
     let cloud = conn.terraform()?;
-    // The form the player picked, resolved to the runtime that drives the cloud module (cloud-vm
-    // for one VM per machine, else cloud-docker): the run's record keeps its module's folder, which
-    // every later cloud dispatch (status, stop, check, the attack box) reads it from.
-    let runtime = cloud_form(runtime, per_machine);
+    // The form the player picked, as the cloud module runs it: the run's record keeps its module's
+    // folder, which every later cloud dispatch (status, stop, check, the attack box) reads it from.
+    let form = cloud_form(runtime, form);
     // Generate the lab's module for this cloud (a cloud a lab can't run on has no module, and the
     // run surfaces that when the directory is missing).
-    let (_, target) = lab::terraform(dir, runtime, cloud);
+    let (_, target) = lab::cloud_module(dir, form, cloud);
     lab::prepare(dir, target)?;
     if conn.provider == Provider::Aws {
-        check_aws_budget(dirs, host, log).await?;
+        check_aws_budget(rt, dirs, host, log).await?;
     }
     log(format!("This lab runs in your {} account and is billed there until you stop it.", conn.provider.label()));
     // The firewall opens the lab's SSH and published ports to this machine's public IP only.
-    let allowed = public_ip().await?;
+    let allowed = public_ip(rt).await?;
     let place = isothrum::CloudPlace::launch(&conn, Some(&allowed));
-    isothrum::Deployment::in_cloud(&runner_home(dirs)?, dir, id, (runtime, cloud), place)?.up(inputs, None, log).await
+    isothrum::Deployment::in_cloud(&runner_home(dirs)?, dir, id, (form, cloud), place)?.up(inputs, None, log).await
 }
 
-/// The runtime that drives a `runtime` lab's Terraform module on a cloud account: for a container
-/// lab, "one VM per machine" (`per_machine`) runs cloud-vm (its VM recipes, one instance per
-/// machine), anything else cloud-docker (its containers on one cloud VM). A VM lab is cloud-vm
-/// whatever the pick says.
-pub(super) fn cloud_form(runtime: Runtime, per_machine: bool) -> Runtime {
-    if per_machine && runtime == Runtime::Docker { Runtime::Vm } else { runtime }
+/// The form a `runtime` lab's Terraform module takes on a cloud account for the player's `form`:
+/// a container lab's as picked, a VM lab's (and a cloud-services lab's, read so) one VM per
+/// machine whatever the pick says.
+pub(super) fn cloud_form(runtime: Runtime, form: CloudForm) -> CloudForm {
+    if runtime == Runtime::Docker { form } else { CloudForm::of_runtime(runtime) }
 }
 
 /// Stops before spending if this AWS account is over its monthly budget, or if a budget is set
 /// and the spend is over it; if the spend can't be read, warns and lets the launch go on.
-pub(in crate::runtime) async fn check_aws_budget(dirs: &AppDirs, host: &str, log: &mut impl FnMut(String)) -> Result<()> {
-    budget_verdict(server::check_budget(dirs, host).await, log)
+pub(in crate::runtime) async fn check_aws_budget(rt: &crate::runtime::Context, dirs: &AppDirs, host: &str, log: &mut impl FnMut(String)) -> Result<()> {
+    budget_verdict(server::check_budget(rt, dirs, host).await, log)
 }
 
 /// What a budget check means for the launch: refused over budget, a note when unverifiable.
@@ -182,14 +186,14 @@ pub(super) fn budget_verdict(check: server::BudgetCheck, log: &mut impl FnMut(St
 /// different companies, agree on ([`isothrum_machine::net::public_ipv4`]), so one that is down
 /// or blocked doesn't fail the launch, and one that answers wrong (compromised, or a captive
 /// portal's page) doesn't open the lab to someone else.
-pub(in crate::runtime) async fn public_ip() -> Result<String> {
+pub(in crate::runtime) async fn public_ip(rt: &crate::runtime::Context) -> Result<String> {
     use isothrum_machine::net;
     // Unit tests never reach the internet: a documentation address stands in. An integration test
     // (a lab in a real account, its firewall opened to this machine) asks for the real one.
     if cfg!(test) && std::env::var_os("CYBERCTF_TEST_CLOUD_REAL_IP").is_none() {
         return Ok("203.0.113.7".into());
     }
-    let cx = crate::runtime::providers::machine();
+    let cx = rt.machine();
     net::public_ipv4(&cx, &net::RESOLVERS).await.map(|ip| ip.to_string()).map_err(ip_unsure)
 }
 

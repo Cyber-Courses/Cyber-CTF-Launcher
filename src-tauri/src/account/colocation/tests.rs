@@ -193,13 +193,10 @@ async fn health(port: u16, token: &str) -> String {
     out
 }
 
-/// The tests over `serve` (the servers of every lab) run one at a time.
-static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 #[tokio::test]
 async fn serve_answers_once_on_loopback_then_closes() {
-    let _serial = ONE_AT_A_TIME.lock().await;
-    let port = super::serve("lab-1", "tok1".into(), "nonce1".into()).await.unwrap();
+    let servers = super::Servers::default();
+    let port = servers.serve("lab-1", "tok1".into(), "nonce1".into()).await.unwrap();
     assert!(health(port, "bad").await.starts_with("HTTP/1.1 403"));
     let ok = health(port, "tok1").await;
     assert!(ok.starts_with("HTTP/1.1 200") && ok.contains("nonce1"), "{ok}");
@@ -212,9 +209,9 @@ async fn serve_answers_once_on_loopback_then_closes() {
 /// waited for its check ended that check: the website couldn't confirm the first lab ran here.
 #[tokio::test]
 async fn labs_launched_at_once_each_keep_their_check() {
-    let _serial = ONE_AT_A_TIME.lock().await;
-    let first = super::serve("lab-1", "tok1".into(), "nonce1".into()).await.unwrap();
-    let second = super::serve("lab-2", "tok2".into(), "nonce2".into()).await.unwrap();
+    let servers = super::Servers::default();
+    let first = servers.serve("lab-1", "tok1".into(), "nonce1".into()).await.unwrap();
+    let second = servers.serve("lab-2", "tok2".into(), "nonce2".into()).await.unwrap();
     assert_ne!(first, second);
     let (one, two) = tokio::join!(health(first, "tok1"), health(second, "tok2"));
     assert!(one.starts_with("HTTP/1.1 200") && one.contains("nonce1"), "{one}");
@@ -223,16 +220,16 @@ async fn labs_launched_at_once_each_keep_their_check() {
 
 #[tokio::test]
 async fn a_labs_new_launch_or_the_lab_stopping_retires_its_server_only() {
-    let _serial = ONE_AT_A_TIME.lock().await;
-    let first = super::serve("lab-1", "tok1".into(), "nonce1".into()).await.unwrap();
-    let other = super::serve("lab-2", "tok2".into(), "nonce2".into()).await.unwrap();
-    let again = super::serve("lab-1", "tok3".into(), "nonce3".into()).await.unwrap();
+    let servers = super::Servers::default();
+    let first = servers.serve("lab-1", "tok1".into(), "nonce1".into()).await.unwrap();
+    let other = servers.serve("lab-2", "tok2".into(), "nonce2".into()).await.unwrap();
+    let again = servers.serve("lab-1", "tok3".into(), "nonce3".into()).await.unwrap();
     tokio::task::yield_now().await;
     assert!(!health(first, "tok1").await.contains("nonce1"), "the lab's earlier launch's server is retired");
     // Another lab stopping leaves it alone; its own lab stopping ends it.
-    super::retire("lab-2");
+    servers.retire("lab-2");
     assert!(health(again, "bad").await.starts_with("HTTP/1.1 403"));
-    super::retire("lab-1");
+    servers.retire("lab-1");
     tokio::task::yield_now().await;
     assert!(!health(again, "tok3").await.contains("nonce3"));
     assert!(!health(other, "tok2").await.contains("nonce2"));

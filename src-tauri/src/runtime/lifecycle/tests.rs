@@ -1,5 +1,4 @@
 use super::{LabRef, Park, clear_parked, park_lab, park_refusal, parked_message, provision_lab, provision_target, refuse_cloud_park, resume_lab, stop_lab};
-use crate::runtime::providers::testing::no_tools;
 use crate::runtime::recorded::Recorded;
 use crate::runtime::test_support::{record_parked, record_run};
 
@@ -9,11 +8,10 @@ use crate::testing::test_app::TestApp;
 
 #[tokio::test]
 async fn a_lab_on_a_cloud_account_is_neither_parked_nor_provisioned_there() {
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     t.lab("web", &[]);
     let host = t.host("az1", "azure", serde_json::json!({}));
     record_run(t.data(), "web", Some(&host), "cloud-docker", "failed");
-    let tools = no_tools();
     let err = park_lab(&t.dirs(), "web", Runtime::Docker, Park::Pause, |_| {}).await.unwrap_err().to_string();
     assert!(err.starts_with("Pausing a lab on a server or a cloud account"), "{err}");
     let err = resume_lab(&t.dirs(), "web", Runtime::Docker, |_| {}).await.unwrap_err().to_string();
@@ -24,7 +22,7 @@ async fn a_lab_on_a_cloud_account_is_neither_parked_nor_provisioned_there() {
     // Stopping it destroys it with Terraform there. Its module is gone and can't be made again
     // (the lab has no spec): what its start made may still bill, so the Stop fails saying where,
     // never "nothing to remove" (#128); the record stays, as nothing was removed.
-    let err = stop_lab(&t.dirs(), "web", Runtime::Docker, std::future::ready(()), |_| {}).await.unwrap_err().to_string();
+    let err = stop_lab((tools.context(), &t.dirs()), "web", Runtime::Docker, std::future::ready(()), |_| {}).await.unwrap_err().to_string();
     assert!(err.starts_with("This lab's files are gone") && err.contains("in the cloud account Host az1"), "{err}");
     assert_eq!(Recorded::of(&t.dirs(), "web").await.unwrap().host(), Some("az1"));
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
@@ -34,10 +32,9 @@ async fn a_lab_on_a_cloud_account_is_neither_parked_nor_provisioned_there() {
 async fn the_policy_refuses_resuming_a_privileged_lab_before_anything_runs() {
     use crate::error::Code;
     use crate::platform::policy::{Key, Override};
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     record_parked(t.data(), "priv", "docker", "pause");
     t.lab("priv", &[("isoloom.yml", crate::runtime::test_support::PRIVILEGED_LAB)]);
-    let tools = no_tools();
     let _policy = Override::with(&[Key::RefusePrivilegedLabs]);
     let err = resume_lab(&t.dirs(), "priv", Runtime::Docker, |_| {}).await.unwrap_err();
     assert_eq!(err.code(), Code::TurnedOffByPolicy { setting: "RefusePrivilegedLabs".into() }, "{err}");
@@ -49,13 +46,12 @@ async fn the_policy_refuses_resuming_a_privileged_lab_before_anything_runs() {
 async fn a_parked_lab_whose_files_cant_be_made_again_is_left_recorded_and_says_why() {
     // Parked by a park, its files and its spec gone: the runner can't be asked to take it down,
     // and nothing here guesses it gone.
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     let dir = t.lab("web", &[]);
     record_parked(t.data(), "web", "docker", "shutdown");
-    let tools = no_tools();
     let mut lines = Vec::<String>::new();
     let lab = LabRef { dir: &dir, id: "web", runtime: Runtime::Docker };
-    let err = clear_parked(&t.dirs(), lab, &mut |l| lines.push(l)).await.unwrap_err().to_string();
+    let err = clear_parked(tools.context(), &t.dirs(), lab, &mut |l| lines.push(l)).await.unwrap_err().to_string();
     assert!(err.starts_with("This lab's files are gone"), "{err}");
     assert!(lines[0].starts_with("A parked copy of an older version"), "{lines:?}");
     assert_eq!(Recorded::of(&t.dirs(), "web").await.unwrap().parked(), Some(Park::Shutdown));
@@ -64,16 +60,15 @@ async fn a_parked_lab_whose_files_cant_be_made_again_is_left_recorded_and_says_w
 
 #[tokio::test]
 async fn a_parked_lab_that_couldnt_be_taken_down_stays_parked_and_says_why() {
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     let dir = t.lab("web", &[]);
     record_parked(t.data(), "web", "docker", "pause");
     // The runner can't run the lab's project: the teardown fails.
     let compose = crate::runtime::lab::compose_file(&dir);
     std::fs::create_dir_all(compose.parent().unwrap()).unwrap();
     std::fs::write(&compose, "not a compose file").unwrap();
-    let _tools = no_tools();
     let lab = LabRef { dir: &dir, id: "web", runtime: Runtime::Docker };
-    assert!(clear_parked(&t.dirs(), lab, &mut |_| {}).await.is_err());
+    assert!(clear_parked(tools.context(), &t.dirs(), lab, &mut |_| {}).await.is_err());
     assert!(Recorded::of(&t.dirs(), "web").await.unwrap().record().is_some(), "still recorded: its machines may still be there");
 }
 
@@ -105,12 +100,11 @@ fn a_lab_is_parked_only_in_a_mode_its_page_is_offered() {
 
 #[tokio::test]
 async fn a_pause_on_qemu_is_refused_before_anything_runs() {
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     let spec =
         "version: 1\nname: t\nnetworks: { lab: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { app: { image: nginx }, os: debian@12, networks: { lab: 10 } }\n";
     t.lab("t", &[("isoloom.yml", spec)]);
     crate::runtime::test_support::record_vms_on(t.data(), "t", "qemu");
-    let tools = no_tools();
     let err = park_lab(&t.dirs(), "t", Runtime::Vm, Park::Pause, |_| {}).await.unwrap_err();
     assert!(matches!(err, crate::error::Error::Refused(_)) && err.to_string().starts_with("QEMU can't pause"), "{err}");
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
@@ -128,10 +122,9 @@ fn a_cloud_lab_is_never_parked() {
 async fn stopping_a_cloud_lab_that_runs_nowhere_runs_nothing() {
     // A cloud-services lab has nothing on this machine: a stop with no account recorded runs
     // nothing.
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     t.lab("goat", &[]);
-    let tools = no_tools();
-    stop_lab(&t.dirs(), "goat", Runtime::Cloud, std::future::ready(()), |_| {}).await.unwrap();
+    stop_lab((tools.context(), &t.dirs()), "goat", Runtime::Cloud, std::future::ready(()), |_| {}).await.unwrap();
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
     // Parking or resuming it is refused on the runtime alone.
     let err = park_lab(&t.dirs(), "goat", Runtime::Cloud, Park::Pause, |_| {}).await.unwrap_err().to_string();
@@ -143,11 +136,10 @@ async fn stopping_a_cloud_lab_that_runs_nowhere_runs_nothing() {
 
 #[tokio::test]
 async fn clearing_a_lab_that_is_not_parked_does_nothing() {
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     let dir = t.lab("web-1", &[]);
-    let tools = no_tools();
     let mut lines = Vec::<String>::new();
-    clear_parked(&t.dirs(), LabRef { dir: &dir, id: "web-1", runtime: Runtime::Vm }, &mut |l| lines.push(l)).await.unwrap();
+    clear_parked(tools.context(), &t.dirs(), LabRef { dir: &dir, id: "web-1", runtime: Runtime::Vm }, &mut |l| lines.push(l)).await.unwrap();
     assert_eq!(lines, [] as [String; 0]);
     assert_eq!(tools.lines(), [] as [String; 0]);
 }
@@ -170,8 +162,7 @@ async fn controls_of(t: &TestApp, dir: &std::path::Path, runtime: Runtime, provi
 
 #[tokio::test]
 async fn the_page_is_offered_what_the_lifecycle_accepts_where_the_lab_runs() {
-    let t = TestApp::new();
-    let _tools = no_tools();
+    let (t, _tools) = TestApp::running_nothing();
     let spec =
         "version: 1\nname: t\nnetworks: { lab: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { app: { image: nginx }, os: debian@12, networks: { lab: 10 } }\n";
     let dir = t.lab("t", &[("isoloom.yml", spec)]);

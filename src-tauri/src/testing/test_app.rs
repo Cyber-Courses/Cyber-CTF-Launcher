@@ -27,6 +27,24 @@ impl TestApp {
         TestApp::built(None, super::context(), super::account())
     }
 
+    /// [`TestApp::new`]'s, its runtime reaching out through `runtime` (a test's machine:
+    /// `runtime::providers::testing::fake`'s context).
+    pub(crate) fn on(runtime: crate::runtime::Context) -> TestApp {
+        TestApp::built(None, runtime, super::account())
+    }
+
+    /// [`TestApp::on`] a machine whose tools are scripted to run nothing: the app, and those
+    /// tools, to say what ran (`no_tools`: anything run fails the test).
+    pub(crate) fn running_nothing() -> (TestApp, crate::runtime::providers::testing::Faked) {
+        let tools = crate::runtime::providers::testing::no_tools();
+        (TestApp::on(tools.context().clone()), tools)
+    }
+
+    /// [`TestApp::on`]'s, its account reaching out through `account` as [`TestApp::reaching`]'s.
+    pub(crate) fn on_reaching(runtime: crate::runtime::Context, account: crate::account::Context) -> TestApp {
+        TestApp::built(None, runtime, account)
+    }
+
     /// [`TestApp::new`]'s, its account reaching CyberBackend and cyber-auth through `account` (a
     /// test's scripted backend: `testing::backend::Backend::account`).
     pub(crate) fn reaching(account: crate::account::Context) -> TestApp {
@@ -57,10 +75,8 @@ impl TestApp {
     /// system's place (`~/Library/Application Support/<identifier>` on macOS) the runner never
     /// reached them: a capped scenario's VMware VMs kept running and its data stayed (#308).
     pub fn scenario() -> TestApp {
-        // A scenario runs this machine's real tools: the app's runner, not a unit test's empty one
-        // (`platform::exec` and detection run through the test machine).
-        crate::runtime::providers::testing::read_this_machine();
-        // The player's context too: the scenario's attack box is set up with the pinned scripts.
+        // The player's context: the scenario runs this machine's real tools, and its attack box is
+        // set up with the pinned scripts.
         TestApp::built(root_of(std::env::var_os(SCENARIO_ROOT)), crate::runtime::Context::default(), crate::account::Context::default())
     }
 

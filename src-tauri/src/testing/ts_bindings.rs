@@ -40,9 +40,11 @@ fn export(dir: &Path) -> Vec<std::ffi::OsString> {
 /// Writes every command type and the index into `dir`, a new folder.
 fn generate(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
+    // A test's machine: what the tables say is worked out from the shapes, never this computer.
+    let rt = crate::testing::context();
     let cfg = Config::new().with_out_dir(dir).with_large_int("number"); // serde_json reads a u64 into a JS number, not a bigint.
     export_types(&cfg).strip_docs(dir);
-    write_values(dir);
+    write_values(&rt, dir);
     write_index(dir);
 }
 
@@ -98,7 +100,7 @@ fn export_types(cfg: &Config) -> Foreign {
         crate::commands::app::ManagedSettings,
         runtime::server::capacity::HostCapacity,
         runtime::server::HostInput,
-        crate::commands::server::HostList,
+        crate::runtime::server::hosts::HostList,
         runtime::server::HostProfile,
         runtime::server::budget::MonthSpend,
         runtime::server::TestResult,
@@ -174,15 +176,15 @@ fn export_one<T: TS + 'static>(cfg: &Config, foreign: &mut Foreign) {
 }
 
 /// Writes the files of values (not types) the webview reads from the core's own tables.
-fn write_values(dir: &Path) {
+fn write_values(rt: &crate::runtime::Context, dir: &Path) {
     write_provider_names(dir);
     write_docker_engines(dir);
     write_host_kinds(dir);
     write_events(dir);
     write_selftest_steps(dir);
     write_deploy_log(dir);
-    write_setup_shapes(dir);
-    write_setup_tables(dir);
+    write_setup_shapes(rt, dir);
+    write_setup_tables(rt, dir);
     write_error_codes(dir);
     write_patterns(dir);
     write_lab_ids(dir);
@@ -193,8 +195,8 @@ fn write_values(dir: &Path) {
 /// the machine check reports it, with the setup options the core works out for it: the webview's
 /// tests render the setup window on them, so it is held to the core's plan (not a type: imported
 /// by its path, by tests only).
-fn write_setup_shapes(dir: &Path) {
-    let shapes = machine::setup::shapes::all();
+fn write_setup_shapes(rt: &crate::runtime::Context, dir: &Path) {
+    let shapes = machine::setup::shapes::all(rt);
     let names = shapes.iter().map(|(name, _)| format!("\"{name}\"")).collect::<Vec<_>>().join(" | ");
     let map: serde_json::Map<String, serde_json::Value> = shapes.iter().map(|(name, r)| ((*name).to_owned(), serde_json::to_value(r).unwrap())).collect();
     let json = serde_json::to_string_pretty(&map).unwrap();
@@ -274,7 +276,7 @@ const DOCKER_ENGINES: &str = "DockerEngines";
 /// rows): which engines each OS offers and recommends, which tool installs a hypervisor on each
 /// OS, and where the player gets what the setup doesn't install. The browser preview works its
 /// setup options out from these, with no core to ask (not a type: imported by its path).
-fn write_setup_tables(dir: &Path) {
+fn write_setup_tables(rt: &crate::runtime::Context, dir: &Path) {
     use crate::machine::tools::install::Dependency;
     use isothrum_machine::HostOs;
     use runtime::providers::Provider;
@@ -303,8 +305,8 @@ fn write_setup_tables(dir: &Path) {
         });
         format!("{{{} }}", pairs.collect::<String>())
     });
-    let asks = install_asks();
-    let own_installs = own_installs();
+    let asks = install_asks(rt);
+    let own_installs = own_installs(rt);
     let share = serde_json::to_string(&crate::machine::tools::install::share_asks()).unwrap();
     let text = format!(
         "{HEADER}import type {{ Dependency }} from \"./Dependency\";\nimport type {{ DockerEngine }} from \"./DockerEngine\";\nimport type {{ Interaction }} from \"./Interaction\";\nimport type {{ Os }} from \"./Os\";\nimport type {{ Provider }} from \"./Provider\";\n\n\
@@ -322,7 +324,7 @@ fn write_setup_tables(dir: &Path) {
 
 /// [`write_setup_tables`]'s `INSTALL_ASKS`: for each OS, CPU and package manager a report names,
 /// what each install that asks something asks ([`machine::setup`]'s actions carry the same).
-fn install_asks() -> String {
+fn install_asks(rt: &crate::runtime::Context) -> String {
     use crate::machine::tools::install::{Dependency, elevation};
     use isothrum_machine::{Arch, HostOs};
     let user = crate::platform::exec::login_name();
@@ -331,9 +333,9 @@ fn install_asks() -> String {
         let managers: &[&str] = if os == HostOs::Linux { &["apt", "dnf"] } else { &[isothrum_machine::host::usual_packages(os)] };
         for arch in [Arch::Amd64, Arch::Arm64] {
             for manager in managers {
-                let mut report = machine::setup::shapes::bare(os, arch);
+                let mut report = machine::setup::shapes::bare(rt, os, arch);
                 report.pkg_manager.name = (*manager).to_owned();
-                let host = machine::setup::host_of(&report);
+                let host = machine::setup::host_of(rt, &report);
                 let mut pairs = String::new();
                 for d in Dependency::ALL {
                     let asks = isothrum_machine::install::interactions(d, &host, elevation(), user.as_deref());
@@ -352,20 +354,20 @@ fn install_asks() -> String {
 /// [`write_setup_tables`]'s `OWN_INSTALLS`: for each OS, CPU and package manager a report names
 /// (on Linux also `none`, none a setup installs through), the tools the setup leaves to the
 /// player there (no vendor build, apt only on dnf, no package manager).
-fn own_installs() -> String {
+fn own_installs(rt: &crate::runtime::Context) -> String {
     use isothrum_machine::{Arch, HostOs};
     let mut rows = String::new();
     for os in isothrum_machine::host::ALL_OSES {
         let managers: &[&str] = if os == HostOs::Linux { &["apt", "dnf", "none"] } else { &[isothrum_machine::host::usual_packages(os)] };
         for arch in [Arch::Amd64, Arch::Arm64] {
             for manager in managers {
-                let mut report = machine::setup::shapes::bare(os, arch);
+                let mut report = machine::setup::shapes::bare(rt, os, arch);
                 if *manager == "none" {
                     report.pkg_manager.installed = false;
                 } else {
                     report.pkg_manager.name = (*manager).to_owned();
                 }
-                let own = machine::setup::options(&report, false).own_installs;
+                let own = machine::setup::options(rt, &report, false).own_installs;
                 let ids = own.iter().map(|d| serde_json::to_string(&dependency_id(*d)).unwrap()).collect::<Vec<_>>().join(", ");
                 let key = table_key(os, arch, manager);
                 let _ = writeln!(rows, "  \"{key}\": [{ids}],");

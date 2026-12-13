@@ -112,7 +112,14 @@ fn start(only: platform::sys::SingleThreaded) -> Started {
 /// test's app (`testing::test_app`) are put together alike, each with its runtime's `context` and
 /// its account's (the player's, or a test's fakes).
 pub(crate) fn services(builder: tauri::Builder<AppRuntime>, context: crate::runtime::Context, account: account::Context) -> tauri::Builder<AppRuntime> {
-    builder.manage(terminal::Terminals::default()).manage(context).manage(account)
+    builder
+        .manage(terminal::Terminals::default())
+        .manage(crate::screen::Screens::default())
+        .manage(quit::Quit::default())
+        .manage(crate::cloud_cli::CliSignIn::default())
+        .manage(crate::machine::system::restart::Restart::default())
+        .manage(context)
+        .manage(account)
 }
 
 /// The app: its plugins, window and menu events, and setup (`proxy_note`: what startup found of
@@ -258,7 +265,10 @@ fn wdio_seed(handle: &crate::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let src = std::path::PathBuf::from(path);
         let started = match crate::labs::local_id(&src) {
-            Ok(id) => crate::labs::run_local(&platform::AppDirs::from(&handle), &id, &src, |_| {}).await.map(|_| ()),
+            Ok(id) => {
+                let rt = handle.state::<runtime::Context>().inner().clone();
+                crate::labs::run_local(&rt, &platform::AppDirs::from(&handle), &id, &src, |_| {}).await.map(|_| ())
+            }
             Err(e) => Err(e),
         };
         if let Err(e) = started {
@@ -322,8 +332,9 @@ fn setup(app: &mut App) {
     {
         use tauri_plugin_deep_link::DeepLinkExt;
         let handle = app.handle().clone();
+        let account = app.state::<account::Context>().inner().clone();
         app.deep_link().on_open_url(move |event| {
-            if event.urls().iter().any(account::auth::deliver_link) {
+            if event.urls().iter().any(|url| account::auth::deliver_link(&account, url)) {
                 window::reveal_main(&handle);
             }
         });
@@ -385,7 +396,9 @@ fn spawn_reaper(app: AppHandle) {
         async move {
             let dirs = platform::AppDirs::from(&app);
             let report = move |title: &str, body: &str| notify(&app, title, body);
-            Box::pin(runtime::reap_expired_labs(&dirs, &report)).await;
+            let service = crate::run_service::LocalRunService::of(&dirs).ok();
+            let busy = |id: &str| service.as_ref().is_some_and(|s| s.is_busy(id));
+            Box::pin(runtime::reap_expired_labs(&dirs, &report, &busy)).await;
         }
     }));
 }
@@ -396,7 +409,11 @@ fn spawn_leftovers(dirs: platform::AppDirs) {
     tauri::async_runtime::spawn(platform::sync::every_pass(REAP_EVERY, move || {
         let dirs = dirs.clone();
         async move {
-            if let Err(e) = crate::labs::leftovers::collect(&dirs).await {
+            let pass = async {
+                let service = crate::run_service::LocalRunService::of(&dirs)?;
+                crate::labs::leftovers::collect(&dirs, |id: &str| service.claim(id)).await
+            };
+            if let Err(e) = pass.await {
                 log::warn!("leftovers: the pass couldn't run: {e}");
             }
         }
@@ -438,7 +455,7 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
     if let RunEvent::Exit = event {
         platform::processes::end_all_now();
         app.state::<terminal::Terminals>().close_all();
-        crate::screen::close_all();
+        crate::app::window::screens(app).close_all();
     }
 }
 

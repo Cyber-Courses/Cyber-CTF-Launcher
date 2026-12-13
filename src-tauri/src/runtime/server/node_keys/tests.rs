@@ -1,7 +1,7 @@
 use super::*;
 use isothrum_runner::fake::{FakeProcesses, Reply};
 
-use crate::runtime::providers::testing::{Faked, fake, no_tools};
+use crate::runtime::providers::testing::{Faked, fake};
 
 /// Two public host keys (made for these tests), with the fingerprints `ssh-keygen -lf` gives them.
 const KEY_1: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIMV/X9GBl8lRmDMg/hSFR41QZH/fgA5PLNatzgxigSSL";
@@ -34,39 +34,39 @@ fn node(offered: &str, confirmed: bool) -> (Faked, crate::testing::TempDir, Path
 #[tokio::test]
 async fn a_node_whose_keys_are_confirmed_asks_nothing() {
     let (tools, _dir, file) = node(KEY_1, true);
-    assert_eq!(unconfirmed_at("10.0.0.5", &file).await.unwrap(), None, "no question: the run goes on");
-    confirm_at("10.0.0.5", &[FINGERPRINT_1.into()], &file).await.unwrap();
+    assert_eq!(unconfirmed_at(tools.context(), "10.0.0.5", &file).await.unwrap(), None, "no question: the run goes on");
+    confirm_at(tools.context(), "10.0.0.5", &[FINGERPRINT_1.into()], &file).await.unwrap();
     assert!(tools.made("ssh-keygen -R").is_empty(), "nothing rewritten: {:?}", tools.lines());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), line("10.0.0.5", KEY_1));
 }
 
 #[tokio::test]
 async fn a_node_never_confirmed_is_shown_then_confirmed_once_for_every_run() {
-    let (_tools, _dir, file) = node(KEY_1, false);
-    let shown = unconfirmed_at("10.0.0.5", &file).await.unwrap().expect("the player is asked");
+    let (tools, _dir, file) = node(KEY_1, false);
+    let shown = unconfirmed_at(tools.context(), "10.0.0.5", &file).await.unwrap().expect("the player is asked");
     assert_eq!(shown.state, known_hosts::State::New);
     assert_eq!(shown.keys.iter().map(|k| k.fingerprint.as_str()).collect::<Vec<_>>(), [FINGERPRINT_1]);
-    confirm_at("10.0.0.5", &[FINGERPRINT_1.into()], &file).await.unwrap();
+    confirm_at(tools.context(), "10.0.0.5", &[FINGERPRINT_1.into()], &file).await.unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), line("10.0.0.5", KEY_1), "the run's jump checks it there");
     // Read again (the next run): nothing asked.
-    assert_eq!(unconfirmed_at("10.0.0.5", &file).await.unwrap(), None);
+    assert_eq!(unconfirmed_at(tools.context(), "10.0.0.5", &file).await.unwrap(), None);
 }
 
 #[tokio::test]
 async fn a_node_never_confirmed_whose_keys_are_declined_stays_unconfirmed() {
-    let (_tools, _dir, file) = node(KEY_1, false);
-    assert!(unconfirmed_at("10.0.0.5", &file).await.unwrap().is_some());
+    let (tools, _dir, file) = node(KEY_1, false);
+    assert!(unconfirmed_at(tools.context(), "10.0.0.5", &file).await.unwrap().is_some());
     // Declined: nothing confirmed, so the next run asks again and the jump trusts nothing.
     assert!(!file.exists(), "nothing written");
-    assert!(unconfirmed_at("10.0.0.5", &file).await.unwrap().is_some());
+    assert!(unconfirmed_at(tools.context(), "10.0.0.5", &file).await.unwrap().is_some());
 }
 
 #[tokio::test]
 async fn a_node_offering_other_keys_than_the_confirmed_ones_is_refused_and_never_replaced() {
     let (tools, _dir, file) = node(KEY_2, true);
-    let refused = unconfirmed_at("10.0.0.5", &file).await.unwrap_err();
+    let refused = unconfirmed_at(tools.context(), "10.0.0.5", &file).await.unwrap_err();
     assert_eq!(refused.code(), Code::SshHostKeyRefused { host: "10.0.0.5".into() }, "the host key changed wording");
-    let refused = confirm_at("10.0.0.5", &[FINGERPRINT_1.into()], &file).await.unwrap_err();
+    let refused = confirm_at(tools.context(), "10.0.0.5", &[FINGERPRINT_1.into()], &file).await.unwrap_err();
     assert_eq!(refused.code(), Code::SshHostKeyRefused { host: "10.0.0.5".into() });
     assert!(tools.made("ssh-keygen -R").is_empty(), "{:?}", tools.lines());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), line("10.0.0.5", KEY_1), "the confirmed keys kept");
@@ -74,10 +74,9 @@ async fn a_node_offering_other_keys_than_the_confirmed_ones_is_refused_and_never
 
 #[tokio::test]
 async fn a_server_whose_labs_dont_go_through_its_node_asks_nothing() {
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let esxi = t.host("esxi1", "vmware_esxi", serde_json::json!({}));
-    let tools = no_tools();
-    assert_eq!(unconfirmed(&t.dirs(), &esxi).await.unwrap(), None);
-    assert!(confirm(&t.dirs(), &esxi, &[FINGERPRINT_1.into()]).await.is_err(), "no node keys to confirm");
+    assert_eq!(unconfirmed(tools.context(), &t.dirs(), &esxi).await.unwrap(), None);
+    assert!(confirm(tools.context(), &t.dirs(), &esxi, &[FINGERPRINT_1.into()]).await.is_err(), "no node keys to confirm");
     assert!(tools.lines().is_empty(), "the node never reached: {:?}", tools.lines());
 }

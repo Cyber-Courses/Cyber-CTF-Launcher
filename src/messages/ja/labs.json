@@ -84,8 +84,10 @@
     "defaultChoice": "デフォルト",
     "cloudFormOneVm": "1台のVM",
     "cloudFormPerMachine": "マシンごとに1台のVM",
+    "cloudFormService": "コンテナサービス",
     "cloudOneVmHint": "コンテナを1台のクラウドVMで実行",
-    "cloudPerMachineHint": "各マシンを独立したクラウドインスタンスとして実行"
+    "cloudPerMachineHint": "各マシンを独立したクラウドインスタンスとして実行",
+    "cloudServiceHint": "コンテナをクラウドのコンテナサービスで実行（管理するVMなし）"
   },
   "ports": {
     "question": "{title} はどのポートを使いますか？",

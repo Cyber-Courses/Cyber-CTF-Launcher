@@ -40,6 +40,7 @@ describe("RunOnPicker", () => {
     servers: [],
     cloudDocker: [],
     cloudVm: [],
+    cloudContainer: [],
     cloudServices: [],
     emulated: false,
     portsFixed: false,
@@ -264,7 +265,18 @@ describe("RunOnPicker", () => {
     installTauri();
     renderPicker({
       offerContainers: true,
-      runOptions: { docker: null, vms: [], servers: [], cloudDocker: [], cloudVm: [], cloudServices: [], refused: [], emulated: false, portsFixed: false },
+      runOptions: {
+        docker: null,
+        vms: [],
+        servers: [],
+        cloudDocker: [],
+        cloudVm: [],
+        cloudContainer: [],
+        cloudServices: [],
+        refused: [],
+        emulated: false,
+        portsFixed: false,
+      },
     });
     expect(screen.queryByText("Container")).toBeNull();
     await flush();

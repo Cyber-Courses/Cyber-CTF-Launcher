@@ -17,7 +17,6 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 use crate::platform::AppDirs;
 use crate::platform::policy::{self, Key};
-use crate::runtime::providers;
 
 #[cfg(test)]
 mod tests;
@@ -40,30 +39,30 @@ pub struct OvftoolCheck {
 
 /// The OVF Tool's answer, asked with `cx`: its version (when `--version` runs) and where it was
 /// found, a hypervisor's own copy first, then the app's (under `data`), then the first on the
-/// `PATH` ([`providers::search_path`]).
-pub async fn probe(cx: &Context, data: Option<&Path>) -> (Tool, Option<Location>) {
+/// `PATH` ([`Context::search_path`](crate::runtime::Context::search_path)).
+pub async fn probe(rt: &crate::runtime::Context, cx: &Context, data: Option<&Path>) -> (Tool, Option<Location>) {
     let managed = data.map(managed_dir);
-    ovftool::probe(cx, managed.as_deref(), providers::search_path().as_deref()).await
+    ovftool::probe(cx, managed.as_deref(), rt.search_path().as_deref()).await
 }
 
 /// The OVF Tool, for the ESXi server setup only: the machine check leaves it out. Fusion's copy is
 /// built for Intel Macs, so on Apple silicon asking its version runs it through Rosetta, and
 /// macOS then warns that Cyber CTF holds a component the next macOS won't open. Only a player
 /// setting up ESXi needs the tool, so only they see that.
-pub async fn check(dirs: &AppDirs) -> OvftoolCheck {
+pub async fn check(rt: &crate::runtime::Context, dirs: &AppDirs) -> OvftoolCheck {
     let data = dirs.data().ok().map(Path::to_path_buf);
     // A copy installed since the last check (from the app or not) is found without a restart.
-    let cx = providers::machine_setup().await;
+    let cx = rt.machine_setup().await;
     crate::platform::env_path::refresh(&cx).await;
-    let (tool, location) = probe(&cx, data.as_deref()).await;
+    let (tool, location) = probe(rt, &cx, data.as_deref()).await;
     OvftoolCheck { tool, location }
 }
 
 /// The OVF Tool a lab on ESXi uploads its VMs with, as the machine check finds it ([`probe`]):
 /// its version, or why it can't be used (`data` is the app data folder). The ESXi server test
 /// checks it before it runs anything on the host.
-pub async fn usable(data: Option<PathBuf>) -> std::result::Result<String, String> {
-    let (tool, location) = probe(&providers::machine_check(), data.as_deref()).await;
+pub async fn usable(rt: &crate::runtime::Context, data: Option<PathBuf>) -> std::result::Result<String, String> {
+    let (tool, location) = probe(rt, &rt.machine_check(), data.as_deref()).await;
     ovftool::usable(tool, location.as_ref())
 }
 
@@ -76,10 +75,10 @@ pub async fn usable(data: Option<PathBuf>) -> std::result::Result<String, String
 /// When this computer's policy turns tool installs off, the app data folder is unknown, or the
 /// copy can't be made or swapped in (a full disk, a permission). A folder that isn't VMware's
 /// OVF Tool is an [`Outcome::Refused`], not an error.
-pub async fn place(dirs: &AppDirs, picked: &Path) -> Result<Outcome> {
+pub async fn place(rt: &crate::runtime::Context, dirs: &AppDirs, picked: &Path) -> Result<Outcome> {
     policy::current().check(Key::DisableToolInstalls)?;
     let dest = managed_dir(dirs.data()?);
-    let outcome = ovftool::place(&providers::machine(), picked, &dest).await.map_err(|e| match e {
+    let outcome = ovftool::place(&rt.machine(), picked, &dest).await.map_err(|e| match e {
         PlaceError::Io(e) => Error::Io(e),
         e => Error::Invalid(e.to_string()),
     })?;
