@@ -80,14 +80,14 @@ pub fn asks_said(interaction: &Interaction) -> String {
 
 /// Runs `plan`'s steps in order, each announced as `$ program args` (redacted) unless it says what
 /// it is ([`said`]), and, first, what it asks of the player when it asks something
-/// ([`Progress::Asks`]).
-pub async fn run_plan(plan: &[Step], on: &mut impl FnMut(Progress)) -> Result<()> {
+/// ([`Progress::Asks`]). `removal` says the plan removes its tool, for the words of its outcome.
+pub async fn run_plan(rt: &crate::runtime::Context, plan: &[Step], removal: bool, on: &mut impl FnMut(Progress)) -> Result<()> {
     for step in plan {
         if !step.interactions.is_empty() {
             on(Progress::Asks { interactions: step.interactions.clone() });
         }
         on(Progress::Line { line: step_said(step) });
-        run_step(step, &mut |line| on(Progress::Line { line })).await?;
+        run_step(rt, step, removal, &mut |line| on(Progress::Line { line })).await?;
     }
     Ok(())
 }
@@ -105,39 +105,46 @@ pub(crate) fn step_said(step: &Step) -> String {
 /// Vagrant's plugins) are forgotten before and after it, so the next machine check asks them
 /// again: a check while the step ran (the Machine page checks whenever it is shown) would
 /// otherwise keep what it read then, the plugin not installed yet, for minutes after the install.
-pub async fn run_step(step: &Step, on_line: &mut impl FnMut(String)) -> Result<()> {
+/// `removal` says the step removes its tool (its caller knows; the step's spelling doesn't), for
+/// the words of its outcome: a cancelled removal never reads as a cancelled installation.
+pub async fn run_step(rt: &crate::runtime::Context, step: &Step, removal: bool, on_line: &mut impl FnMut(String)) -> Result<()> {
     crate::platform::remembered::forget_all();
-    let cx = crate::runtime::providers::machine_setup().await;
-    // Its lines come through a channel: the step's future stays `Send` whatever `on_line` is.
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    let run = async move {
-        let mut send = |line: &str| {
-            // The receiver lives until the step ends: a line is never sent to no one.
-            tx.send(line.to_owned()).ok();
-        };
-        isothrum_machine::install::run_step(&cx, step, &mut send).await
-    };
+    let cx = rt.machine_setup().await;
     // Homebrew says why it refuses on a line of its own, lines before it exits.
-    let shown = async {
-        let mut clt_too_old = false;
-        while let Some(line) = rx.recv().await {
-            clt_too_old |= line.contains(crate::machine::system::CLT_TOO_OLD);
-            on_line(line);
-        }
-        clt_too_old
-    };
-    let (ran, clt_too_old) = tokio::join!(run, shown);
+    let mut clt_too_old = false;
+    let ran = streamed(async move |lines: Lines| isothrum_machine::install::run_step(&cx, step, &mut |l: &str| lines.send(l)).await, &mut |line: String| {
+        clt_too_old |= line.contains(crate::machine::system::CLT_TOO_OLD);
+        on_line(line);
+    })
+    .await;
     crate::platform::remembered::forget_all();
-    let removal = is_removal(step);
     if let Some(done) = ran.map_err(|failed| if clt_too_old { Error::Invalid(BREW_CLT_OUTDATED.into()) } else { step_failed(failed, removal) })? {
         on_line(done_said(done, removal).into());
     }
     Ok(())
 }
 
-/// Whether `step` removes its tool (`winget uninstall …`), for the words of its outcome.
-fn is_removal(step: &Step) -> bool {
-    step.args.first().is_some_and(|a| a == "uninstall")
+/// Where a step's lines go while it runs ([`streamed`]).
+pub(super) struct Lines(tokio::sync::mpsc::UnboundedSender<String>);
+
+impl Lines {
+    /// Passes `line` on (the receiver lives until the run ends: a line is never sent to no one).
+    pub(super) fn send(&self, line: &str) {
+        self.0.send(line.to_owned()).ok();
+    }
+}
+
+/// Runs `run`, its lines (`Lines`) passed to `on_line` as they come, each redacted first: through
+/// a channel, so the run's future stays `Send` whatever `on_line` is. What `run` answers.
+pub(super) async fn streamed<T>(run: impl AsyncFnOnce(Lines) -> T, on_line: &mut impl FnMut(String)) -> T {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let ran = run(Lines(tx));
+    let shown = async {
+        while let Some(line) = rx.recv().await {
+            on_line(crate::platform::redact::redact(&line).into_owned());
+        }
+    };
+    tokio::join!(ran, shown).0
 }
 
 /// What a step is, in the player's words, said before it instead of its command line.

@@ -70,11 +70,12 @@ pub(crate) fn installed_here(app: Option<&NativeApp>) -> Option<String> {
     installed(app, isothrum_runner::this_host(), crate::platform::home_dir().as_deref(), Path::exists, on_path)
 }
 
-/// `name` where this computer's `PATH` has it (on Windows, `name.exe` too).
+/// `name` where this computer's `PATH` has it now (on Windows, `name.exe` too): a client
+/// installed since the app started is found ([`crate::platform::env_path::search_path`]).
 pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
     let names: Vec<String> =
         if cfg!(windows) && Path::new(name).extension().is_none() { vec![name.to_owned(), format!("{name}.exe")] } else { vec![name.to_owned()] };
-    let path = std::env::var_os("PATH")?;
+    let path = crate::platform::env_path::search_path()?;
     std::env::split_paths(&path).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
 }
 
@@ -109,22 +110,20 @@ const FAILS_WITHIN: Duration = Duration::from_secs(5);
 /// Runs `program` with `args` (never through a shell): fails with what it said when it exits
 /// unsuccessfully within [`FAILS_WITHIN`], else leaves it running (its exit reaped in the
 /// background).
-pub(crate) async fn run(program: &Path, args: &[String]) -> Result<()> {
-    #[cfg(test)]
-    if crate::testing::tool_set().is_some() {
-        return on_test_machine(program, args).await;
+pub(crate) async fn run(rt: &crate::runtime::Context, program: &Path, args: &[String]) -> Result<()> {
+    if !rt.machine.tools.are_the_machines() {
+        return on_scripted_machine(rt, program, args).await;
     }
     run_within(program, args, FAILS_WITHIN).await
 }
 
-/// [`run`] in a unit test that scripts its tools (`runtime::providers::testing::fake`): the
-/// program run by the test's scripted tools, never this machine's; a failure said as
-/// [`run_within`] says it.
-#[cfg(test)]
-async fn on_test_machine(program: &Path, args: &[String]) -> Result<()> {
+/// [`run`] on a machine whose tools are scripted (a unit test's,
+/// `runtime::providers::testing::fake`): the program run by its runner, never this machine's;
+/// a failure said as [`run_within`] says it.
+async fn on_scripted_machine(rt: &crate::runtime::Context, program: &Path, args: &[String]) -> Result<()> {
     let name = program.file_name().map_or_else(|| program.display().to_string(), |n| n.to_string_lossy().into_owned());
     let spec = isothrum_runner::ProcessSpec::new(&program.to_string_lossy(), args.iter().map(String::as_str));
-    let runner = crate::runtime::providers::machine().runner;
+    let runner = rt.machine().runner;
     let ran = isothrum_runner::capture(runner.as_ref(), &spec).await.map_err(|e| Error::Invalid(format!("couldn't open {name}: {e}")))?;
     if ran.success() {
         return Ok(());
@@ -249,12 +248,12 @@ mod tests {
         let tools = fake(
             FakeProcesses::script().expect("/bin/VBoxManage startvm", Reply::fail(1, "VBoxManage: error: The machine is already locked for a session")).build(),
         );
-        let err = run(Path::new("/bin/VBoxManage"), &["startvm".into(), "web".into(), "--type".into(), "separate".into()]).await.unwrap_err();
+        let err = run(tools.context(), Path::new("/bin/VBoxManage"), &["startvm".into(), "web".into(), "--type".into(), "separate".into()]).await.unwrap_err();
         assert!(err.to_string().contains("VBoxManage: error: The machine is already locked"), "{err}");
         assert_eq!(tools.calls().iter().map(isothrum_runner::ProcessSpec::line).collect::<Vec<_>>(), ["/bin/VBoxManage startvm web --type separate"]);
         drop(tools);
-        let _ok = fake(FakeProcesses::script().expect("/bin/virt-viewer lab_web", Reply::ok("")).build());
-        run(Path::new("/bin/virt-viewer"), &["lab_web".into()]).await.unwrap();
+        let ok = fake(FakeProcesses::script().expect("/bin/virt-viewer lab_web", Reply::ok("")).build());
+        run(ok.context(), Path::new("/bin/virt-viewer"), &["lab_web".into()]).await.unwrap();
     }
     /// Regression: a viewer left running had its error output's pipe closed under it, so the
     /// first warning it printed after the launcher stopped waiting killed it (SIGPIPE): the VM's

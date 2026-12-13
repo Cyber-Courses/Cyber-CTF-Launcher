@@ -64,14 +64,15 @@ describe("snapshot.sh, run for real", () => {
 
   /** snapshot.sh with `docker` answering `script` on PATH, HOME and TMPDIR its own (`only`: its
    *  --only groups; `tmpLink`: TMPDIR a symlink to the temp folder, as macOS's /tmp is). The
-   *  snapshot, and the TMPDIR it was given. */
+   *  snapshot, and the TMPDIR and HOME it was given (HOME holding a desktop run's folder left
+   *  under its cache folder). */
   function snapshot(docker: string, { only = "", tmpLink = false } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "audit-snapshot-test-"));
     dirs.push(dir);
     const bin = join(dir, "bin");
     mkdirSync(bin);
     mkdirSync(join(dir, "tmp", "cyberctf-e2e.Ab12Cd"), { recursive: true });
-    mkdirSync(join(dir, "home"));
+    mkdirSync(join(dir, "home", ".cache", "cyberctf-e2e", "cyberctf-e2e.Ef34Gh"), { recursive: true });
     writeFileSync(join(bin, "docker"), `#!/bin/sh\n${docker}\n`);
     chmodSync(join(bin, "docker"), 0o755);
     const tmp = tmpLink ? join(dir, "tmp-link") : join(dir, "tmp");
@@ -82,12 +83,13 @@ describe("snapshot.sh, run for real", () => {
       HOME: join(dir, "home"),
       TMPDIR: tmp,
       XDG_DATA_HOME: "",
+      XDG_CACHE_HOME: "",
       VAGRANT_HOME: "",
     };
     const args = [join(AUDIT, "snapshot.sh"), "--out", join(dir, "snap.json"), ...(only ? ["--only", only] : [])];
     const r = spawnSync("bash", args, { env, encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
-    return { snap: readSnapshot(readFileSync(join(dir, "snap.json"), "utf8"), "snap.json"), tmp };
+    return { snap: readSnapshot(readFileSync(join(dir, "snap.json"), "utf8"), "snap.json"), tmp, home: join(dir, "home") };
   }
 
   /** The temp-folder probe's entries in `tmp`, by name. snapshot.sh looks in /tmp and /var/tmp
@@ -119,6 +121,14 @@ describe("snapshot.sh, run for real", () => {
   it("looks into a temp folder that is a symlink, as macOS's /tmp is", () => {
     const { snap, tmp } = snapshot("exit 1", { only: "files", tmpLink: true });
     expect(tempFolders(snap, tmp)).toEqual(["cyberctf-e2e.Ab12Cd"]);
+  });
+
+  it("finds a desktop run's folder left under the cache folder, where Linux runs go without TMPDIR", () => {
+    const { snap, home } = snapshot("exit 1", { only: "files" });
+    const cache = join(home, ".cache", "cyberctf-e2e");
+    const names = (snap.probes.find((p) => p.kind === "temp-folder")?.output ?? "").split("\n");
+    expect(names).toContain(join(cache, "cyberctf-e2e.Ef34Gh"));
+    expect(names, "the parent itself stays: it is no run's").not.toContain(cache);
   });
 
   it("keeps a tool's JSON whole through its own escaping: quotes, backslashes, tabs, line breaks", () => {

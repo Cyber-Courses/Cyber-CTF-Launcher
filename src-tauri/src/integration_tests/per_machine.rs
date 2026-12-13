@@ -57,7 +57,7 @@ async fn up_as_vms(t: &TestApp, dir: &Path, id: &str, f: &mut Vec<String>) {
 /// The lab's own checks, run as the lab page runs them (by its catalogue runtime, the run found
 /// by the form recorded with the lab): they run in the VMs, and pass.
 async fn checks_pass(t: &TestApp, id: &str, f: &mut Vec<String>) {
-    match crate::commands::labs::check_in(&t.dirs(), id, Runtime::Docker).await {
+    match crate::runtime::reads::check(&t.dirs(), id, Runtime::Docker).await {
         Ok(c) => check(
             c.available && c.ok && !c.results.is_empty(),
             format!("its checks pass in the VMs ({:?}: {})", c.results.iter().map(|r| (&r.name, r.ok)).collect::<Vec<_>>(), c.output.trim()),
@@ -89,7 +89,7 @@ async fn a_dual_form_lab_runs_as_one_vm_per_machine_end_to_end() {
             // The launch as the job runs it: the catalogue's runtime, the hypervisor, the override.
             let placement = crate::runtime::placement::Placement::Vms { provider };
             let (lab, to) = (crate::runtime::LabRef { dir: &dir, id: &id, runtime: Runtime::Docker }, crate::runtime::Destination::at(&placement));
-            match crate::runtime::start(&t.dirs(), lab, to, &vm_inputs(), log(&id)).await {
+            match crate::runtime::start((&crate::runtime::Context::default(), &t.dirs()), lab, to, &vm_inputs(), log(&id)).await {
                 Ok(()) => {
                     let recorded = Recorded::of(&t.dirs(), &id).await;
                     check(recorded.as_ref().is_ok_and(Recorded::per_machine), "the form is recorded with the run".into(), f);
@@ -104,7 +104,7 @@ async fn a_dual_form_lab_runs_as_one_vm_per_machine_end_to_end() {
         },
         async |f: &mut Vec<String>| {
             // The page's Stop, with the catalogue runtime: the VMs go, and so does the form.
-            let stopped = stop_lab(&t.dirs(), &id, Runtime::Docker, std::future::ready(()), log(&id)).await;
+            let stopped = stop_lab((&crate::runtime::Context::default(), &t.dirs()), &id, Runtime::Docker, std::future::ready(()), log(&id)).await;
             check(stopped.is_ok(), format!("it stops ({:?})", stopped.err()), f);
             check(Recorded::of(&t.dirs(), &id).await.is_ok_and(|r| !r.per_machine()), "the form is forgotten".into(), f);
             let left = status::still_up(&t.dirs(), &id).await;

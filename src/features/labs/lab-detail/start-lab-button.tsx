@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Play, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PortsStep, RememberToggle } from "@/features/labs/lab-detail/ports-step";
@@ -15,6 +14,7 @@ import { serverOpenSetup, type DockerEngine } from "@/lib/tauri";
 import type { EngineActions } from "@/features/machine/setup-steps/use-engine-actions";
 import { StartEngineButton, engineFirst } from "@/features/labs/lab-detail/start-engine-button";
 import { tell } from "@/lib/failure";
+import { useChoosingAtOnce } from "@/features/labs/lab-detail/use-start-after-sign-in";
 import { useT, type T } from "@/lib/i18n";
 
 type StartLabProps = {
@@ -34,9 +34,10 @@ type StartLabProps = {
   onStart: (target: RunTarget) => void;
   /** The last start failed: the same button, as Retry. */
   retry?: boolean;
-  /** Open "Where should it run?" at once (the player pressed "Sign in to start" and is signed in
-   *  now: the question is the next step of what they asked for, see `useStartAfterSignIn`). */
-  chooseAtOnce?: boolean;
+  /** Open "Where should it run?" at once, then say so (the player pressed "Sign in to start" and
+   *  is signed in now: the question is the next step of what they asked for, asked once, see
+   *  `useStartAfterSignIn`). */
+  askAtOnce?: () => void;
 };
 
 /** Why Start is greyed out (no runtime, signed out), if it is. */
@@ -60,10 +61,10 @@ export function StartLabButton({
   engineStart = {},
   onStart,
   retry = false,
-  chooseAtOnce = false,
+  askAtOnce,
 }: StartLabProps) {
   const t = useT();
-  const [choosing, setChoosing] = useState(chooseAtOnce);
+  const [choosing, setChoosing] = useChoosingAtOnce(askAtOnce);
   const rt = lab.runtime;
   const start = engineFirst({ isDocker, dockerRunning, engineStart, onStart });
   // Containers here are its only place and no engine answers: its start would fail at once, so

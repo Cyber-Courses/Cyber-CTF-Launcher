@@ -160,12 +160,12 @@ fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
 async fn the_policy_refuses_every_one_click_install_before_anything_runs() {
     let _policy = policy::Override::with(&[Key::DisableToolInstalls]);
     let tools = fake(FakeProcesses::script().build());
-    let t = crate::testing::test_app::TestApp::new();
+    let t = crate::testing::test_app::TestApp::on(tools.context().clone());
     let mut lines = Vec::new();
-    let err = install_dependency(t.dirs(), Dependency::Docker, as_lines(|l| lines.push(l))).await.unwrap_err();
+    let err = install_dependency(tools.context(), t.dirs(), Dependency::Docker, as_lines(|l| lines.push(l))).await.unwrap_err();
     assert_eq!(err.code(), crate::error::Code::TurnedOffByPolicy { setting: "DisableToolInstalls".into() });
     assert_eq!(lines, [err.to_string()], "said on the install's log");
-    let err = install_vagrant_plugin("vagrant-vmware-esxi".into(), |_| {}).await.unwrap_err();
+    let err = install_vagrant_plugin(tools.context(), "vagrant-vmware-esxi".into(), |_| {}).await.unwrap_err();
     assert!(err.to_string().contains("DisableToolInstalls"), "{err}");
     assert!(tools.calls().is_empty(), "{:?}", tools.calls());
 }
@@ -295,20 +295,19 @@ async fn a_dependency_this_os_does_not_install_is_refused_in_the_log_before_runn
     let t = TestApp::new();
     let tools = fake(FakeProcesses::script().build());
     let log = Sink::default();
-    let err = install_dependency(t.dirs(), not_here(), as_lines(log.on_line())).await.unwrap_err();
+    let err = install_dependency(tools.context(), t.dirs(), not_here(), as_lines(log.on_line())).await.unwrap_err();
     assert_eq!(log.lines(), [err.to_string()]);
     assert!(tools.calls().is_empty(), "{:?}", tools.calls());
-    assert!(uninstall::installed_tools(t.dirs()).await.is_empty());
+    assert!(uninstall::installed_tools(tools.context(), t.dirs()).await.is_empty());
 }
 
 /// Regression: an install whose plan failed after it had installed the tool returned before
 /// recording it, so Cleanup never listed the tool and its removal was refused as "not ours".
 #[tokio::test]
 async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
-    let t = TestApp::new();
     let installed = Arc::new(AtomicBool::new(false));
     let there = Arc::clone(&installed);
-    let _tools = fake(FakeProcesses::model(move |call| {
+    let tools = fake(FakeProcesses::model(move |call| {
         if matches!(call.program.as_str(), "apt-get" | "dnf") && call.args == ["--version"] {
             return Reply::ok("apt 2.9.8 (amd64)");
         }
@@ -322,31 +321,32 @@ async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
         there.store(true, Ordering::Relaxed);
         Reply::fail(1, "E: Sub-process /usr/bin/dpkg returned an error code (1)")
     }));
-    if plan(Dependency::Terraform).await.is_err() {
+    let t = TestApp::on(tools.context().clone());
+    if plan(tools.context(), Dependency::Terraform).await.is_err() {
         return; // nothing to install through on this host
     }
-    install_dependency(t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap_err();
-    let ours: Vec<_> = uninstall::installed_tools(t.dirs()).await.into_iter().map(|t| t.dependency).collect();
+    install_dependency(tools.context(), t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap_err();
+    let ours: Vec<_> = uninstall::installed_tools(tools.context(), t.dirs()).await.into_iter().map(|t| t.dependency).collect();
     assert_eq!(ours, [Dependency::Terraform], "what it added is Cyber CTF's to remove");
 }
 
 #[tokio::test]
 async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
-    let t = TestApp::new();
     let tools = fake(terraform_tools(Arc::new(AtomicBool::new(false)), true));
+    let t = TestApp::on(tools.context().clone());
     let log = Sink::default();
-    let steps = match plan(Dependency::Terraform).await {
+    let steps = match plan(tools.context(), Dependency::Terraform).await {
         Ok(steps) => steps,
         // A host with nothing to install through (macOS without Homebrew, Linux without apt or
         // dnf): the install is refused as its plan is, before anything runs.
         Err(refused) => {
-            let err = install_dependency(t.dirs(), Dependency::Terraform, as_lines(log.on_line())).await.unwrap_err();
+            let err = install_dependency(tools.context(), t.dirs(), Dependency::Terraform, as_lines(log.on_line())).await.unwrap_err();
             assert_eq!(err.to_string(), refused.to_string());
             assert!(tools.calls().is_empty(), "{:?}", tools.calls());
             return;
         }
     };
-    install_dependency(t.dirs(), Dependency::Terraform, as_lines(log.on_line())).await.unwrap();
+    install_dependency(tools.context(), t.dirs(), Dependency::Terraform, as_lines(log.on_line())).await.unwrap();
     let lines = log.lines();
     // What the step asks of the player first (Linux's pkexec: the system's password window),
     // then its command.
@@ -359,74 +359,73 @@ async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
     // quotes an argument with a space (Linux's `pkexec env sh -c <script>`), so the plan's words
     // joined by spaces are no part of it.
     assert!(tools.calls().iter().any(|c| c.program == steps[0].program && c.args == steps[0].args), "{:?}", tools.calls());
-    let ours: Vec<_> = uninstall::installed_tools(t.dirs()).await.into_iter().map(|t| t.dependency).collect();
+    let ours: Vec<_> = uninstall::installed_tools(tools.context(), t.dirs()).await.into_iter().map(|t| t.dependency).collect();
     assert_eq!(ours, [Dependency::Terraform]);
 
     // Cleanup removes it, then forgets it: a second removal is refused.
     let log = Sink::default();
-    uninstall::uninstall_dependency(t.dirs(), Dependency::Terraform, log.on_line()).await.unwrap();
+    uninstall::uninstall_dependency(tools.context(), t.dirs(), Dependency::Terraform, log.on_line()).await.unwrap();
     assert_eq!(log.lines().last().map(String::as_str), Some("Removed."));
-    assert!(uninstall::installed_tools(t.dirs()).await.is_empty());
-    let err = uninstall::uninstall_dependency(t.dirs(), Dependency::Terraform, Sink::default().on_line()).await.unwrap_err();
+    assert!(uninstall::installed_tools(tools.context(), t.dirs()).await.is_empty());
+    let err = uninstall::uninstall_dependency(tools.context(), t.dirs(), Dependency::Terraform, Sink::default().on_line()).await.unwrap_err();
     assert_eq!(err.to_string(), "Cyber CTF didn't install this tool, so it won't remove it.");
+}
+
+/// A Terraform install on `tools`, where this machine has a way to install it: the app and its
+/// tools; else none (the test has nothing to check here).
+async fn terraform_on(tools: FakeProcesses) -> Option<(TestApp, crate::runtime::providers::testing::Faked)> {
+    plan(&crate::testing::context(), Dependency::Terraform).await.ok()?;
+    Some((TestApp::new(), fake(tools)))
 }
 
 #[tokio::test]
 async fn a_tool_that_was_already_there_is_never_recorded() {
-    if plan(Dependency::Terraform).await.is_err() {
-        return;
-    }
-    let t = TestApp::new();
-    let _tools = fake(terraform_tools(Arc::new(AtomicBool::new(true)), true));
-    install_dependency(t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap();
-    assert!(uninstall::installed_tools(t.dirs()).await.is_empty());
+    let Some((t, tools)) = terraform_on(terraform_tools(Arc::new(AtomicBool::new(true)), true)).await else { return };
+    install_dependency(tools.context(), t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap();
+    assert!(uninstall::installed_tools(tools.context(), t.dirs()).await.is_empty());
 }
 
 #[tokio::test]
 async fn a_tool_not_found_yet_counts_once_a_later_check_finds_it() {
-    if plan(Dependency::Terraform).await.is_err() {
+    if plan(&crate::testing::context(), Dependency::Terraform).await.is_err() {
         return;
     }
     let t = TestApp::new();
     let present = Arc::new(AtomicBool::new(false));
     // The step "works" but the tool isn't on PATH yet (an installer left open).
     let probe = present.clone();
-    let _tools = fake(FakeProcesses::model(move |call| {
+    let tools = fake(FakeProcesses::model(move |call| {
         let found = probe.load(Ordering::Relaxed);
         if let Some(reply) = listed(call, found) {
             return reply;
         }
         if call.program == "terraform" && !found { Reply::fail(1, "not found") } else { Reply::ok("") }
     }));
-    install_dependency(t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap();
-    assert!(uninstall::installed_tools(t.dirs()).await.is_empty(), "pending, not shown");
+    install_dependency(tools.context(), t.dirs(), Dependency::Terraform, as_lines(Sink::default().on_line())).await.unwrap();
+    assert!(uninstall::installed_tools(tools.context(), t.dirs()).await.is_empty(), "pending, not shown");
     present.store(true, Ordering::Relaxed);
-    let ours: Vec<_> = uninstall::installed_tools(t.dirs()).await.into_iter().map(|t| t.dependency).collect();
+    let ours: Vec<_> = uninstall::installed_tools(tools.context(), t.dirs()).await.into_iter().map(|t| t.dependency).collect();
     // Where the tool is a package (Linux), the package manager says right away what an install
     // added: one it doesn't list then was not added, and a later one is someone else's.
-    let whole = isothrum_machine::install::items(Dependency::Terraform, &crate::runtime::providers::host().await)
+    let whole = isothrum_machine::install::items(Dependency::Terraform, &tools.context().host().await)
         .contains(&isothrum_machine::install::Item::Tool(Dependency::Terraform));
     assert_eq!(ours, if whole { vec![Dependency::Terraform] } else { vec![] });
 }
 
 #[tokio::test]
 async fn a_failed_install_says_so_and_records_nothing() {
-    if plan(Dependency::Terraform).await.is_err() {
-        return;
-    }
-    let t = TestApp::new();
-    let _tools = fake(terraform_tools(Arc::new(AtomicBool::new(false)), false));
+    let Some((t, tools)) = terraform_on(terraform_tools(Arc::new(AtomicBool::new(false)), false)).await else { return };
     let log = Sink::default();
-    let err = install_dependency(t.dirs(), Dependency::Terraform, as_lines(log.on_line())).await.unwrap_err();
+    let err = install_dependency(tools.context(), t.dirs(), Dependency::Terraform, as_lines(log.on_line())).await.unwrap_err();
     assert!(err.to_string().contains("exited with"), "{err}");
     assert!(log.lines().contains(&"E: Unable to locate package terraform".to_string()));
     assert!(!log.lines().iter().any(|l| l.starts_with("Done.")));
-    assert!(uninstall::installed_tools(t.dirs()).await.is_empty());
+    assert!(uninstall::installed_tools(tools.context(), t.dirs()).await.is_empty());
 }
 
 #[tokio::test]
 async fn an_invalid_plugin_is_refused_before_running_anything() {
-    let err = install_vagrant_plugin("rails".into(), |_| {}).await.unwrap_err();
+    let err = install_vagrant_plugin(&crate::testing::context(), "rails".into(), |_| {}).await.unwrap_err();
     assert_eq!(err.to_string(), "invalid plugin name `rails`");
 }
 

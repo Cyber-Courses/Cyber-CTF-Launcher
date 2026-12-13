@@ -4,7 +4,7 @@
 //! time never runs.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::oneshot;
@@ -61,19 +61,23 @@ pub enum LaunchPlace {
     Cloud,
 }
 
-/// Launch confirmations awaiting the user's answer, keyed by session id. The agent inserts a
-/// sender and awaits it; `confirm_launch` (from the UI) resolves it. A panic elsewhere while it
-/// was held leaves the map as it was: it is used on.
-pub(super) fn pending_confirmations() -> MutexGuard<'static, HashMap<String, oneshot::Sender<bool>>> {
-    static P: OnceLock<Mutex<HashMap<String, oneshot::Sender<bool>>>> = OnceLock::new();
-    P.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(PoisonError::into_inner)
+/// Launch confirmations awaiting the user's answer, keyed by session id (the agent's,
+/// `agent::Live`). The agent inserts a sender and awaits it; `confirm_launch` (from the UI)
+/// resolves it.
+#[derive(Default)]
+pub(super) struct Waiting(Mutex<HashMap<String, oneshot::Sender<bool>>>);
+
+/// The confirmations `account`'s agent waits for. A panic elsewhere while they were held leaves
+/// them as they were: they are used on.
+pub(super) fn pending_confirmations(account: &crate::account::Context) -> MutexGuard<'_, HashMap<String, oneshot::Sender<bool>>> {
+    account.agent.confirmations.0.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The user's answer to a launch confirmation, from the UI. Whether it reached the waiting launch:
 /// false when the launch no longer waits (its time ran out, or it was answered already), so the UI
 /// says the answer started nothing.
-pub fn confirm_launch(session_id: &str, approve: bool) -> bool {
-    let waiting = pending_confirmations().remove(session_id);
+pub fn confirm_launch(account: &crate::account::Context, session_id: &str, approve: bool) -> bool {
+    let waiting = pending_confirmations(account).remove(session_id);
     let answered = waiting.is_some_and(|tx| tx.send(approve).is_ok());
     if !answered {
         log::info!("an answer to website launch {session_id} came when it no longer waited for one");
@@ -86,10 +90,10 @@ pub fn confirm_launch(session_id: &str, approve: bool) -> bool {
 /// nothing a website asked for runs unattended.
 pub(super) async fn ask(deps: &Deps, request: &LaunchRequest) -> bool {
     let (tx, rx) = oneshot::channel();
-    pending_confirmations().insert(request.session_id.clone(), tx);
+    pending_confirmations(deps.account()).insert(request.session_id.clone(), tx);
     (deps.prompt_launch)(&LaunchRequest { expires_at_ms: unix_ms_after(CONFIRM_WAIT), ..request.clone() });
     let approved = await_answer(rx, CONFIRM_WAIT).await;
-    pending_confirmations().remove(&request.session_id);
+    pending_confirmations(deps.account()).remove(&request.session_id);
     approved
 }
 
@@ -157,11 +161,12 @@ mod tests {
     }
 
     /// Answers the prompt of session `sid` with `approve` as soon as it is asked.
-    fn answer(sid: &'static str, approve: bool) -> tokio::task::JoinHandle<()> {
+    fn answer(deps: &Deps, sid: &'static str, approve: bool) -> tokio::task::JoinHandle<()> {
+        let account = deps.account().clone();
         tokio::spawn(async move {
             loop {
-                if pending_confirmations().contains_key(sid) {
-                    assert!(confirm_launch(sid, approve));
+                if pending_confirmations(&account).contains_key(sid) {
+                    assert!(confirm_launch(&account, sid, approve));
                     return;
                 }
                 tokio::task::yield_now().await;
@@ -205,7 +210,7 @@ mod tests {
         t.lab(id, &[(crate::runtime::lab::COMMIT_MARKER, COMMIT), ("isoloom.yml", &spec(false))]);
         for (sid, approve) in [("s-here-yes", true), ("s-here-no", false)] {
             let request = launch_request(deps.dirs(), &GitHub::REAL, sid, &claim_of(id).launch, None).await.unwrap();
-            let answered = answer(sid, approve);
+            let answered = answer(&deps, sid, approve);
             let r = confirm_here(&deps, &request).await;
             answered.await.unwrap();
             if approve {
@@ -251,31 +256,34 @@ mod tests {
     fn confirm_launch_answers_the_waiting_prompt_once_and_says_so() {
         // Regression: an answer to no waiting launch (late, or twice) vanished, and the prompt
         // closed as if it had been taken.
+        let account = crate::testing::account();
         let (tx, mut rx) = oneshot::channel();
-        pending_confirmations().insert("s-confirm".into(), tx);
-        assert!(!confirm_launch("s-other", true), "no such launch waits");
+        pending_confirmations(&account).insert("s-confirm".into(), tx);
+        assert!(!confirm_launch(&account, "s-other", true), "no such launch waits");
         assert!(rx.try_recv().is_err());
-        assert!(confirm_launch("s-confirm", true));
+        assert!(confirm_launch(&account, "s-confirm", true));
         assert!(rx.try_recv().unwrap());
-        assert!(!pending_confirmations().contains_key("s-confirm"));
-        assert!(!confirm_launch("s-confirm", true), "answered already");
+        assert!(!pending_confirmations(&account).contains_key("s-confirm"));
+        assert!(!confirm_launch(&account, "s-confirm", true), "answered already");
         // The launch stopped waiting (its receiver gone) just before the answer came.
         let (tx, rx) = oneshot::channel();
-        pending_confirmations().insert("s-late".into(), tx);
+        pending_confirmations(&account).insert("s-late".into(), tx);
         drop(rx);
-        assert!(!confirm_launch("s-late", true));
+        assert!(!confirm_launch(&account, "s-late", true));
     }
 
     #[test]
     fn a_panic_while_the_waiting_launches_were_held_doesnt_stop_answers() {
-        let poisoned = std::thread::spawn(|| {
-            let _held = pending_confirmations();
+        let account = crate::testing::account();
+        let held = account.clone();
+        let poisoned = std::thread::spawn(move || {
+            let _held = pending_confirmations(&held);
             panic!("held while panicking");
         });
         assert!(poisoned.join().is_err());
         let (tx, mut rx) = oneshot::channel();
-        pending_confirmations().insert("s-poisoned".into(), tx);
-        assert!(confirm_launch("s-poisoned", false));
+        pending_confirmations(&account).insert("s-poisoned".into(), tx);
+        assert!(confirm_launch(&account, "s-poisoned", false));
         assert!(!rx.try_recv().unwrap());
     }
 

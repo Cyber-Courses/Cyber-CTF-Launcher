@@ -239,14 +239,16 @@ async fn the_sign_in_link_is_given_before_the_wait_and_cancel_ends_it() {
         tx.send(url.to_string()).unwrap();
         Ok(())
     };
-    let mut login = tokio::spawn(async move { login_by_loopback(&account(), open).await });
+    let signing_in = account();
+    let login_with = signing_in.clone();
+    let mut login = tokio::spawn(async move { login_by_loopback(&login_with, open).await });
     let url = url::Url::parse(&rx.await.unwrap()).unwrap();
     assert!(url.path().ends_with("/oauth2/authorize"));
     let redirect = url.query_pairs().find(|(k, _)| k == "redirect_uri").unwrap().1.into_owned();
     // A loopback page (in a test, on any free port: see `callback::bind_loopback`).
     assert!(redirect.starts_with("http://127.0.0.1:") && redirect.ends_with("/callback"), "{redirect}");
     assert!(still_waiting(&mut login).await);
-    auth_login_cancel();
+    auth_login_cancel(&signing_in);
     let Err(err) = login.await.unwrap() else { panic!("a cancelled sign-in went through") };
     assert!(matches!(err, Error::Cancelled));
     assert_eq!(err.code(), Code::SignInCancelled);
@@ -354,11 +356,12 @@ async fn a_sign_in_with_a_code_can_be_cancelled() {
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
     let (base, _) = testing::serve(vec![(200, DEVICE_GRANT)]).await;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut login =
-        tokio::spawn(async move { login_by_device(&signing_in_at(base), move |code| tx.send(code).unwrap(), |_| std::future::pending::<()>()).await });
+    let signing_in = signing_in_at(base);
+    let login_with = signing_in.clone();
+    let mut login = tokio::spawn(async move { login_by_device(&login_with, move |code| tx.send(code).unwrap(), |_| std::future::pending::<()>()).await });
     rx.await.unwrap();
     assert!(still_waiting(&mut login).await);
-    auth_login_cancel();
+    auth_login_cancel(&signing_in);
     assert!(matches!(login.await.unwrap(), Err(Error::Cancelled)));
 }
 
@@ -489,7 +492,7 @@ async fn signing_in_through_the_app_link_keeps_the_session() {
         let authorize: url::Url = rx.await.unwrap();
         assert_eq!(query(&authorize)["redirect_uri"], scheme::REDIRECT_URI);
         let url = url::Url::parse(&format!("{}?code=code-2&state={}", scheme::REDIRECT_URI, query(&authorize)["state"])).unwrap();
-        assert!(deliver_link(&url));
+        assert!(deliver_link(&signing_in, &url));
     };
     let open = |url: &url::Url| {
         tx.send(url.clone()).unwrap();
@@ -504,13 +507,14 @@ async fn signing_in_through_the_app_link_keeps_the_session() {
 async fn a_cancelled_sign_in_ends_without_a_session() {
     let _serial = ONE_AT_A_TIME.lock().await;
     let _one_sign_in = waiting::tests::ONE_AT_A_TIME.lock().await;
-    let cancel_on_open = |_: &url::Url| auth_login_cancel();
-    assert!(matches!(auth_login(&account(), cancel_on_open).await, Err(Error::Cancelled)));
+    let signing_in = account();
+    let cancel_on_open = |_: &url::Url| auth_login_cancel(&signing_in);
+    assert!(matches!(auth_login(&signing_in, cancel_on_open).await, Err(Error::Cancelled)));
     let cancel_on_open = |_: &url::Url| {
-        auth_login_cancel();
+        auth_login_cancel(&signing_in);
         Ok(())
     };
-    assert!(matches!(login_by_link(&account(), cancel_on_open).await, Err(Error::Cancelled)));
+    assert!(matches!(login_by_link(&signing_in, cancel_on_open).await, Err(Error::Cancelled)));
     assert_eq!(signed_in_user(&account()).await.unwrap(), None);
 }
 

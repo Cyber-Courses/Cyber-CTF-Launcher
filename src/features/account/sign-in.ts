@@ -34,6 +34,8 @@ let runningWithCode = false;
 /** The sign-in whose outcome the state shows: an earlier one ending late changes nothing. */
 let generation = 0;
 const listeners = new Set<() => void>();
+/** Who hears each sign-in that went through ([`onSignedIn`]). */
+const signedIn = new Set<(status: AuthStatus) => void>();
 
 function set(next: SignInState) {
   state = next;
@@ -63,6 +65,10 @@ function run(withCode: boolean, start: (update: (part: Partial<SignInState>) => 
         if (current()) {
           set(IDLE);
           announce(status);
+          if (status.loggedIn)
+            signedIn.forEach((l) => {
+              l(status);
+            });
         }
         return status;
       },
@@ -113,6 +119,16 @@ export function signInWithCode(): Promise<AuthStatus | null> {
 
 /** Ends the sign-in waiting: `signIn` resolves with null, nothing is shown. */
 export const cancelSignIn = () => authLoginCancel();
+
+/** Calls `listener` with the status of each sign-in that goes through, wherever it was started
+ *  and whether or not the view that started it is still there (the onboarding skipped while the
+ *  browser is open); answers how to stop. */
+export function onSignedIn(listener: (status: AuthStatus) => void): () => void {
+  signedIn.add(listener);
+  return () => {
+    signedIn.delete(listener);
+  };
+}
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

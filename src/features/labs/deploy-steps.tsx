@@ -10,7 +10,8 @@ import type { ActiveOperation } from "@/lib/tauri";
 import { type Timed } from "@/features/labs/deploy-log";
 import type { SaidStep } from "@/lib/tauri/run-events";
 import { type OperationText, spanOf, stateOf, stepsOf } from "@/features/labs/deploy-timeline";
-import { LiveDuration, RawLog, StepItem, StepMark, AfterReadyStep } from "@/features/labs/deploy-step-parts";
+import { LiveDuration, RawLog, StepItem, AfterReadyStep } from "@/features/labs/deploy-step-parts";
+import { StepMark } from "@/components/ui/step-mark";
 import { useT, type T } from "@/lib/i18n";
 import { failureText, isDoneLine, isFailedLine } from "@/lib/log-marks";
 

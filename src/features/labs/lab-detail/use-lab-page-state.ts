@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { deriveLabState, type LabOperation, type LabStateInput } from "@/features/labs/lab-detail/lab-state";
 import { failureKind } from "@/features/labs/failure-hints";
-import type { ErrorCode } from "@/lib/errors";
+import type { DeployRun } from "@/features/labs/runs/deploy-runs";
 import { operationSeenAt, useActiveOperations, useDeployingLabs } from "@/features/labs/runs/operations";
 import { useOperationLog } from "@/features/labs/runs/operation-log";
 import { failureOf } from "@/lib/log-marks";
@@ -31,28 +31,24 @@ const backendSince = (labId: string, op: LabOperation | undefined) => (op ? oper
 export function useLabPageState(
   labId: string,
   {
+    deploy,
+    ...rest
+  }: Omit<LabStateInput, "backendDeploying" | "backendOp" | "startFailed" | "runOp" | "busy"> & {
+    /** This session's run on the lab: its log, what it is, when it began, how it failed. */
+    deploy: DeployRun;
+  },
+) {
+  const {
     logs,
     times,
     marks,
-    runOp,
-    runStartedAt,
-    runFailureCode,
-    runFailureHolder,
-    runFailureOperation,
-    ...input
-  }: Omit<LabStateInput, "backendDeploying" | "backendOp" | "startFailed" | "runOp"> & {
-    logs: string[];
-    times: number[];
-    /** The steps the runner said among `logs`. */
-    marks?: SaidStep[];
-    /** What this session's last run on the lab was (launch, stop…), and when it began. */
-    runOp?: LabOperation;
-    runStartedAt?: number;
-    runFailureCode?: ErrorCode | null;
-    runFailureHolder?: string | null;
-    runFailureOperation?: string | null;
-  },
-) {
+    op: runOp,
+    startedAt: runStartedAt,
+    failureCode: runFailureCode,
+    failureHolder: runFailureHolder,
+    failureOperation: runFailureOperation,
+  } = deploy;
+  const input = { ...rest, busy: deploy.busy };
   // Labs the backend is still deploying, so a window reload recovers the "starting" state.
   const backendDeploying = useDeployingLabs().has(labId);
   // An operation the runner service runs on the lab after this page reloaded (or the app

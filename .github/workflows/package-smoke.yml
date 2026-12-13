@@ -7,9 +7,10 @@ name: Package smoke test
 # when a launch fails.
 
 on:
-  # Before main: pull requests into dev run the short check only (ci.yml).
+  # Every pull request that touches the app, into dev as into main: an installer broken on dev
+  # would otherwise show first on the way to a release.
   pull_request:
-    branches: [main]
+    branches: [dev, main]
     paths:
       - "src-tauri/**"
       # The installer's own files: its NSIS hooks and the scripts they carry (the hook's path fix
@@ -59,7 +60,9 @@ jobs:
           - os: windows-11-arm
             bundles: nsis
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The Intel Mac runner is the slowest: its build alone took 21 minutes and the job was
+    # cancelled at minute 30 while the app launched (2026-12-12), as gate.yml's Rust job was.
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 60 || 30 }}
     defaults:
       run:
         shell: bash

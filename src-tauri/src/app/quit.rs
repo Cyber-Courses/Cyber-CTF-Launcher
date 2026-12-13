@@ -31,16 +31,23 @@ struct QuitState {
     prompted_at: Option<Instant>,
 }
 
-static QUIT: Mutex<QuitState> = Mutex::new(QuitState { phase: Phase::Open, prompted_at: None });
+/// The app's quit state, in its state (`app::services`).
+pub(crate) struct Quit(Mutex<QuitState>);
+
+impl Default for Quit {
+    fn default() -> Self {
+        Self(Mutex::new(QuitState { phase: Phase::Open, prompted_at: None }))
+    }
+}
 
 /// The quit state, locked (a panic elsewhere doesn't stop a quit).
-fn state() -> std::sync::MutexGuard<'static, QuitState> {
-    QUIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, QuitState> {
+    app.state::<Quit>().inner().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The quit state's phase.
-fn phase() -> Phase {
-    state().phase
+fn phase(app: &AppHandle) -> Phase {
+    state(app).phase
 }
 
 const QUIT_AGAIN_WINDOW: Duration = Duration::from_secs(20);
@@ -55,7 +62,7 @@ pub fn linger_quit(app: AppHandle) {
         let _ = w.hide();
     }
     {
-        let mut state = state();
+        let mut state = state(&app);
         if state.phase == Phase::Open {
             state.phase = Phase::Lingering;
         }
@@ -68,7 +75,7 @@ pub fn linger_quit(app: AppHandle) {
         }
         // Relaunched meanwhile (the windows are back): stay open. A quit forced meanwhile, or
         // before, still exits: the windows are hidden, and nothing would end the app otherwise.
-        if phase() == Phase::Open {
+        if phase(&app) == Phase::Open {
             return;
         }
         exit_now(&app);
@@ -83,14 +90,14 @@ pub fn force_quit(app: &AppHandle) {
 
 fn exit_now(app: &AppHandle) {
     // The lock is let go before exiting: the exit handlers read the state.
-    state().phase = Phase::Forced;
+    state(app).phase = Phase::Forced;
     app.exit(0);
 }
 
 /// The app was opened again (a second launch, a `cyberctf://` link): it stays open instead of
 /// exiting once a background finish is done.
-pub fn stop_lingering() {
-    let mut state = state();
+pub fn stop_lingering(app: &AppHandle) {
+    let mut state = state(app);
     if state.phase == Phase::Lingering {
         state.phase = Phase::Open;
     }
@@ -123,12 +130,12 @@ fn busy(app: &AppHandle) -> usize {
 /// second quit within a few seconds of the prompt: that is the user insisting.
 pub fn intercept(app: &AppHandle) -> bool {
     let busy = busy(app);
-    if phase() == Phase::Forced || busy == 0 {
+    if phase(app) == Phase::Forced || busy == 0 {
         return false;
     }
     let visible = app.webview_windows().values().any(|w| w.is_visible().unwrap_or(false));
     {
-        let mut state = state();
+        let mut state = state(app);
         // Let through, this once: the phase stays, so a quit that doesn't follow (or a later
         // one, during another operation) is asked about again.
         if !should_prompt(visible, state.prompted_at) {
@@ -157,7 +164,7 @@ mod tests {
         }
     }
 
-    /// One test for the three: they share the process-wide quit state.
+    /// One test for the three, on one app's quit state.
     #[test]
     fn a_background_finish_stays_open_once_relaunched_a_quit_is_held_to_ask_and_a_forced_one_exits() {
         let t = crate::testing::test_app::TestApp::new();
@@ -165,14 +172,14 @@ mod tests {
         let service = crate::run_service::LocalRunService::of_with(&t.dirs(), crate::testing::contexts).unwrap();
         let deploy = service.hold("quit-test-linger", crate::runtime::Operation::Launch);
         linger_quit(t.handle().clone());
-        assert_eq!(phase(), Phase::Lingering);
+        assert_eq!(phase(t.handle()), Phase::Lingering);
         // Opened again meanwhile: once the deploy is done, the app stays open.
-        stop_lingering();
-        assert_eq!(phase(), Phase::Open);
+        stop_lingering(t.handle());
+        assert_eq!(phase(t.handle()), Phase::Open);
         drop(deploy);
         // The background finish ends as the deploy does: given a moment to.
         std::thread::sleep(Duration::from_millis(300));
-        assert_ne!(phase(), Phase::Forced, "a relaunched app doesn't exit");
+        assert_ne!(phase(t.handle()), Phase::Forced, "a relaunched app doesn't exit");
 
         // A quit while a deploy runs, with the main window there to ask in: held, the window told
         // how many labs are busy. A second quit right after is the user insisting: let through.
@@ -184,21 +191,21 @@ mod tests {
         assert!(intercept(t.handle()), "held, to ask");
         assert_eq!(*told.lock().unwrap(), ["1"]);
         assert!(!intercept(t.handle()), "insisting");
-        assert_eq!(phase(), Phase::Open, "let through this once, not for good");
+        assert_eq!(phase(t.handle()), Phase::Open, "let through this once, not for good");
         drop(deploy);
         // A later operation's quit is asked about again, once the insisting has passed.
-        state().prompted_at = Instant::now().checked_sub(QUIT_AGAIN_WINDOW + Duration::from_secs(1));
+        state(t.handle()).prompted_at = Instant::now().checked_sub(QUIT_AGAIN_WINDOW + Duration::from_secs(1));
         let deploy = service.hold("quit-test-later", crate::runtime::Operation::Launch);
         assert!(intercept(t.handle()), "asked again");
         drop(deploy);
         window.close().unwrap();
-        state().prompted_at = None;
+        state(t.handle()).prompted_at = None;
 
         // Quit anyway: the quit guard lets go and the runtime is asked to exit (Tauri's mock
         // runtime has no exit to request: it panics there).
         let exit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| force_quit(t.handle())));
         assert!(exit.is_err(), "the runtime was asked to exit");
-        assert_eq!(phase(), Phase::Forced);
+        assert_eq!(phase(t.handle()), Phase::Forced);
         let deploy = service.hold("quit-test-forced", crate::runtime::Operation::Launch);
         assert!(!intercept(t.handle()), "a forced quit is never held");
         drop(deploy);

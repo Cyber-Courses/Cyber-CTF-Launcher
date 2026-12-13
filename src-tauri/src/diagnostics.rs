@@ -63,8 +63,8 @@ pub(crate) struct Sources {
 /// # Errors
 ///
 /// The file can't be written.
-pub(crate) async fn export(sources: &Sources, out: &Path) -> Result<()> {
-    let report = crate::machine::system::system_check(sources.dirs.clone()).await;
+pub(crate) async fn export(rt: &crate::runtime::Context, sources: &Sources, out: &Path) -> Result<()> {
+    let report = crate::machine::system::system_check(rt, sources.dirs.clone()).await;
     let report = serde_json::to_value(report).map_err(|e| Error::Invalid(format!("the machine check can't be written down: {e}")))?;
     let runner = collect::runner_operations(&sources.dirs).await;
     write(sources, &report, runner, out)

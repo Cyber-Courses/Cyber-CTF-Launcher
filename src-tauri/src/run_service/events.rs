@@ -91,7 +91,7 @@ pub enum RunEvent {
     },
     /// A lab's run left its standing state (taken down, a machine retired, failed), as the runner
     /// service told it of another process's operation: what holds onto the run lets go (its
-    /// screens' sessions end, [`crate::screen::on_run_event`]).
+    /// screens' sessions end, [`crate::screen::Screens::on_run_event`]).
     Left {
         /// The lab.
         lab_id: String,

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { CATALOGS } from "@/messages";
-import { oneOf, readStoredOneOf, writeStored } from "@/lib/local-store";
+import { oneOf, readStoredOneOf, storedValueWatch, writeStored } from "@/lib/local-store";
 
 /**
  * The launcher's language: English (the source of truth), French, Spanish, German, Brazilian
@@ -41,7 +41,6 @@ export type MessageKey = Paths<Messages>;
 export type Vars = Record<string, string | number | null | undefined>;
 
 const KEY = "cyberctf.locale";
-const listeners = new Set<() => void>();
 let current: Locale | null = null;
 
 /** A system language tag ("pt-PT", "de-CH", "ja-JP") to ours: same language, any region. */
@@ -74,12 +73,19 @@ export function getLocale(): Locale {
   return current;
 }
 
-function apply(next: Locale) {
+function setCurrent(next: Locale) {
   current = next;
   if (typeof document !== "undefined") document.documentElement.lang = next;
-  listeners.forEach((l) => {
-    l();
-  });
+}
+
+/** The language, followed here and in another window (Settings) that changes it. */
+const watch = storedValueWatch(KEY, (value) => {
+  setCurrent(oneOf(value, LOCALES) ?? systemLocale());
+});
+
+function apply(next: Locale) {
+  setCurrent(next);
+  watch.changed();
 }
 
 /** Saves the language choice ("system": none) and applies it; storage that refuses keeps it for
@@ -87,19 +93,6 @@ function apply(next: Locale) {
 export function setLocalePreference(pref: Locale | "system") {
   writeStored(KEY, pref === "system" ? null : pref);
   apply(pref === "system" ? systemLocale() : pref);
-}
-
-function subscribe(cb: () => void) {
-  listeners.add(cb);
-  // Another window (Settings) changed it.
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) apply(oneOf(e.newValue, LOCALES) ?? systemLocale());
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(cb);
-    window.removeEventListener("storage", onStorage);
-  };
 }
 
 function lookup(catalog: unknown, key: string): unknown {
@@ -166,7 +159,7 @@ function tFor(locale: Locale): T {
 /** The current language, re-rendering when it changes (here or in another window). */
 export function useLocale(): Locale {
   // The server render (static export) is English; the client takes the real one on hydration.
-  return useSyncExternalStore(subscribe, getLocale, () => "en");
+  return useSyncExternalStore(watch.subscribe, getLocale, () => "en");
 }
 
 /** The translator for the current language. */

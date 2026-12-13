@@ -122,3 +122,41 @@ pub(super) fn tool_version(call: &Call) -> Option<Reply> {
 pub(super) fn locked<S>(model: &Mutex<S>) -> MutexGuard<'_, S> {
     model.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+/// A container lab installed for a cloud account (AWS), not started: its folder, its run on a
+/// runner of its own (home [`cloud_runner_home`]), whose Terraform the fake answers (an apply
+/// holds the run for three seconds while `slow` is on), and its generated module's folder.
+pub(super) fn in_cloud(slow: &Arc<std::sync::atomic::AtomicBool>) -> (crate::testing::TempDir, super::Deployment, Arc<FakeProcesses>, PathBuf) {
+    use crate::runtime::Runtime;
+    let dir = crate::runtime::test_support::write_lab(
+        "version: 1\nname: t\nnetworks: { lan: { cidr: 10.70.0.0/24 } }\nmachines:\n  web: { app: { image: nginx }, networks: { lan: 10 } }\n",
+    );
+    let (module, target) = lab::terraform(&dir, Runtime::Docker, "aws");
+    lab::prepare(&dir, target).unwrap();
+    let slow = Arc::clone(slow);
+    let fake = Arc::new(FakeProcesses::model(move |call| match call.args.first().map(String::as_str) {
+        _ if let Some(reply) = crate::testing::runner::runner_keygen(call) => reply,
+        Some("apply") if slow.load(std::sync::atomic::Ordering::SeqCst) => super::scripted_apply(call).after(std::time::Duration::from_secs(3)),
+        Some("apply") => super::scripted_apply(call),
+        Some("show") => Reply::ok(
+            r#"{"values":{"root_module":{"resources":[{"address":"aws_instance.web","mode":"managed","type":"aws_instance","values":{"id":"i-1"}}]}}}"#,
+        ),
+        _ => crate::testing::runner::empty_module(call),
+    }));
+    let mut config = RunnerConfig::new(cloud_runner_home(&dir));
+    config.processes = Arc::clone(&fake) as Arc<dyn ProcessRunner>;
+    let place = super::CloudPlace {
+        label: "aws-1".into(),
+        name: "aws-lab".into(),
+        region: Some("eu-west-3".into()),
+        allowed_cidr: Some("203.0.113.7/32".into()),
+        ..super::CloudPlace::default()
+    };
+    let run = super::Deployment::in_cloud_with(config, &dir, "t", (Runtime::Docker, "aws"), place).unwrap();
+    (dir, run, fake, module)
+}
+
+/// The runner's home of the lab [`in_cloud`] installed in `dir`.
+pub(super) fn cloud_runner_home(dir: &std::path::Path) -> PathBuf {
+    crate::runtime::paths::runner_home_in(&dir.join("home"))
+}

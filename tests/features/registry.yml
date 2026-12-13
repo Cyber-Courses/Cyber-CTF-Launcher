@@ -840,7 +840,7 @@ areas:
           unit:
             - src-tauri/src/run_service/tests.rs > a_second_operation_on_a_busy_lab_is_refused_and_a_panicking_one_still_ends
             - src-tauri/src/run_service/tests.rs > two_starts_of_a_lab_one_is_refused_and_a_start_during_a_stop_is_refused_too
-            - src-tauri/src/run_service/tests.rs > a_stop_waits_for_the_operation_asked_before_it_then_runs
+            - src-tauri/src/run_service/tests.rs > a_stop_cuts_the_operation_asked_before_it_short_then_runs
             - src-tauri/src/run_service/tests.rs > an_operation_cut_off_with_its_process_leaves_nothing_holding_the_lab
             - src-tauri/src/runtime/isothrum/errors/tests.rs > a_refusal_or_the_runners_own_words_keep_the_sentence_the_player_reads
             - src/features/labs/lab-failures.test.tsx > says another operation is still running, as a refusal and not a failed start
@@ -1577,9 +1577,9 @@ areas:
         host: false
         tests:
           unit:
-            - src-tauri/src/run_service/local.rs > a_start_with_the_setting_on_adds_the_box_as_the_settings_say
-            - src-tauri/src/run_service/local.rs > a_box_that_cant_be_added_leaves_the_lab_up_and_says_so
-            - src-tauri/src/run_service/local.rs > no_box_is_added_with_the_setting_off_where_none_is_reached_or_one_runs
+            - src-tauri/src/run_service/local/execute.rs > a_start_with_the_setting_on_adds_the_box_as_the_settings_say
+            - src-tauri/src/run_service/local/execute.rs > a_box_that_cant_be_added_leaves_the_lab_up_and_says_so
+            - src-tauri/src/run_service/local/execute.rs > no_box_is_added_with_the_setting_off_where_none_is_reached_or_one_runs
             - src/lib/lib.test.ts > starts the attack box automatically unless turned off
             - src/features/settings/settings-rows.test.tsx > turns the auto-start off and on
           desktop:

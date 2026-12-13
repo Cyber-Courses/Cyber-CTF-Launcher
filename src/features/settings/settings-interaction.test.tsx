@@ -58,7 +58,9 @@ describe("Settings: appearance", () => {
     installTauri();
     render(<AppearanceSection />);
     await flush();
+    // Another window's save: the shared storage holds it when the event comes.
     act(() => {
+      localStorage.setItem("cyberctf.appearance", "light");
       window.dispatchEvent(new StorageEvent("storage", { key: "cyberctf.appearance", newValue: "light" }));
     });
     expect(screen.getByRole("radio", { name: "Light" }).getAttribute("aria-checked")).toBe("true");

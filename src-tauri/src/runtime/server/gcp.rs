@@ -11,7 +11,7 @@ use crate::platform::AppDirs;
 
 use super::profile::HostProfile;
 use super::store::{find, load, update};
-use crate::cloud_cli::{machine, tool_error};
+use crate::cloud_cli::tool_error;
 use crate::error::{Error, Result};
 use crate::platform::random_hex;
 
@@ -23,7 +23,7 @@ const PROJECT_NAME: &str = "Cyber CTF labs";
 /// who can't see it, timed out) is an error, never "gone": a new project then would leave the
 /// labs running in the old one (stopped against the new one, they'd keep billing) and use up a
 /// billing slot each time.
-pub async fn labs_project(dirs: &AppDirs, id: &str) -> Result<String> {
+pub async fn labs_project(rt: &crate::runtime::Context, dirs: &AppDirs, id: &str) -> Result<String> {
     // One at a time: two launches (or a test and a launch) at once each saw no project yet and
     // created one, and the last to save won. The second waits, then finds the first's project.
     // In this process first, then across processes: the app and the command line are two
@@ -35,17 +35,17 @@ pub async fn labs_project(dirs: &AppDirs, id: &str) -> Result<String> {
     // store may have been edited meanwhile).
     let host = find(&load(dirs)?, id)?;
     if let Some(p) = host.gcp_project.as_deref()
-        && project_state(p).await? == ProjectState::Active
+        && project_state(rt, p).await? == ProjectState::Active
     {
         return Ok(p.to_string());
     }
     // Made, set up and saved (or deleted) on a task of its own, the locks with it: a caller
     // dropped meanwhile (the account's test, its window reloaded) left a project made but never
     // saved nor deleted, holding one of the billing account's few slots.
-    let dirs = dirs.clone();
+    let (dirs, rt) = (dirs.clone(), rt.clone());
     let creating = tokio::spawn(async move {
         let _held = (one_at_a_time, one_process_at_a_time);
-        create_project(&dirs, &host).await
+        create_project(&rt, &dirs, &host).await
     });
     creating.await.map_err(|e| Error::Invalid(format!("creating the Cyber CTF labs project: {e}")))?
 }
@@ -90,8 +90,8 @@ fn creating_lock(dirs: &AppDirs) -> Result<std::path::PathBuf> {
 /// Google says so plainly: it is being deleted, or `NOT_FOUND`. "No permission (or it may not
 /// exist)" is also what another signed-in Google account gets: an error that says to check the
 /// sign-in, never a new project.
-async fn project_state(p: &str) -> Result<ProjectState> {
-    match gcp::project_state(&machine(), p).await {
+async fn project_state(rt: &crate::runtime::Context, p: &str) -> Result<ProjectState> {
+    match gcp::project_state(&rt.machine(), p).await {
         Ok(ProjectState::Other(other)) => {
             Err(Error::Invalid(format!("the Cyber CTF labs project {p} is {other}, so labs can't run in it. Check it in the Google Cloud console.")))
         }
@@ -106,21 +106,21 @@ async fn project_state(p: &str) -> Result<ProjectState> {
 /// Creates a labs project linked to the account's billing account, with Compute Engine enabled,
 /// and saves it as the account's only then. A project whose setup fails is deleted; when even
 /// that fails, the error names it, to delete by hand (it is never saved half set up).
-async fn create_project(dirs: &AppDirs, host: &HostProfile) -> Result<String> {
+async fn create_project(rt: &crate::runtime::Context, dirs: &AppDirs, host: &HostProfile) -> Result<String> {
     let project = format!("cyberctf-labs-{}", random_hex(3));
-    gcp::create_project(&machine(), &project, PROJECT_NAME, host.gcp_org())
+    gcp::create_project(&rt.machine(), &project, PROJECT_NAME, host.gcp_org())
         .await
         .map_err(|e| Error::Invalid(format!("couldn't create the Cyber CTF labs project: {}", last_error_line(&e))))?;
-    if let Err(why) = set_up(&project, host.cloud_account().unwrap_or_default()).await {
-        return Err(discard(&project, why).await);
+    if let Err(why) = set_up(rt, &project, host.cloud_account().unwrap_or_default()).await {
+        return Err(discard(rt, &project, why).await);
     }
     save_project(dirs, &host.id, &project)?;
     Ok(project)
 }
 
 /// Links a new project to `billing` and enables Compute Engine on it; why it failed.
-async fn set_up(project: &str, billing: &str) -> std::result::Result<(), String> {
-    let cx = machine();
+async fn set_up(rt: &crate::runtime::Context, project: &str, billing: &str) -> std::result::Result<(), String> {
+    let cx = rt.machine();
     if let Err(e) = gcp::link_billing(&cx, project, billing).await {
         return Err(link_failure(billing, &e));
     }
@@ -130,8 +130,8 @@ async fn set_up(project: &str, billing: &str) -> std::result::Result<(), String>
 }
 
 /// Deletes a project whose setup failed (`why`), freeing its billing slot; the error to give.
-async fn discard(project: &str, why: String) -> Error {
-    match gcp::delete_project(&machine(), project).await {
+async fn discard(rt: &crate::runtime::Context, project: &str, why: String) -> Error {
+    match gcp::delete_project(&rt.machine(), project).await {
         Ok(()) => Error::Invalid(why),
         Err(_) => {
             Error::Invalid(format!("{why} The project {project} couldn't be deleted either: delete it in the Google Cloud console to free its billing slot."))
@@ -214,7 +214,7 @@ mod tests {
             "timed out after 60s (the tool or its backend may be stuck)",
         ] {
             let tools = fake(FakeProcesses::script().expect("gcloud projects describe", Reply::fail(1, stderr)).build());
-            let err = labs_project(&t.dirs(), &id).await.unwrap_err().to_string();
+            let err = labs_project(tools.context(), &t.dirs(), &id).await.unwrap_err().to_string();
             assert!(err.starts_with("couldn't check the Cyber CTF labs project cyberctf-labs-aaaaaa:"), "{err}");
             assert!(tools.made("gcloud projects create").is_empty(), "{:?}", tools.lines());
             assert_eq!(saved_project(&t).as_deref(), Some("cyberctf-labs-aaaaaa"));
@@ -223,14 +223,14 @@ mod tests {
 
     #[tokio::test]
     async fn an_active_project_is_kept_and_a_deleted_one_replaced() {
-        let t = TestApp::new();
-        let id = account(&t, Some("cyberctf-labs-aaaaaa"));
         let tools = fake(FakeProcesses::script().expect("gcloud projects describe", Reply::ok("ACTIVE\n")).build());
-        assert_eq!(labs_project(&t.dirs(), &id).await.unwrap(), "cyberctf-labs-aaaaaa");
+        let t = TestApp::on(tools.context().clone());
+        let id = account(&t, Some("cyberctf-labs-aaaaaa"));
+        assert_eq!(labs_project(tools.context(), &t.dirs(), &id).await.unwrap(), "cyberctf-labs-aaaaaa");
         assert!(tools.made("gcloud projects create").is_empty() && tools.made("gcloud services enable").is_empty());
         drop(tools);
         let tools = fake(project_made(FakeProcesses::script().expect("gcloud projects describe", Reply::fail(1, "ERROR: NOT_FOUND: project not found"))));
-        let made = labs_project(&t.dirs(), &id).await.unwrap();
+        let made = labs_project(tools.context(), &t.dirs(), &id).await.unwrap();
         assert!(made.starts_with("cyberctf-labs-") && made != "cyberctf-labs-aaaaaa", "{made}");
         assert_eq!(tools.made("gcloud billing projects link").len(), 1);
         assert!(!tools.made(&format!("gcloud billing projects link {made} --billing-account 0X0X0X-0X0X0X-0X0X0X")).is_empty(), "{:?}", tools.lines());
@@ -245,18 +245,18 @@ mod tests {
     /// own here) is waited for, and the project it saved is the one used.
     #[tokio::test]
     async fn a_project_being_made_by_another_process_is_waited_for_then_used() {
-        let t = TestApp::new();
-        let id = account(&t, None);
         let tools = fake(FakeProcesses::script().expect("gcloud projects describe", Reply::ok("ACTIVE\n")).build());
+        let t = TestApp::on(tools.context().clone());
+        let id = account(&t, None);
         let other = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(creating_lock(&t.dirs()).unwrap()).unwrap();
         other.lock().unwrap();
-        let waited = tokio::time::timeout(Duration::from_millis(600), labs_project(&t.dirs(), &id)).await;
+        let waited = tokio::time::timeout(Duration::from_millis(600), labs_project(tools.context(), &t.dirs(), &id)).await;
         assert!(waited.is_err(), "waits while another process makes the project");
         assert!(tools.made("gcloud projects create").is_empty(), "{:?}", tools.lines());
         // The other process saved its project and let go.
         save_project(&t.dirs(), &id, "cyberctf-labs-bbbbbb").unwrap();
         drop(other);
-        assert_eq!(labs_project(&t.dirs(), &id).await.unwrap(), "cyberctf-labs-bbbbbb");
+        assert_eq!(labs_project(tools.context(), &t.dirs(), &id).await.unwrap(), "cyberctf-labs-bbbbbb");
         assert!(tools.made("gcloud projects create").is_empty(), "{:?}", tools.lines());
     }
 
@@ -270,8 +270,8 @@ mod tests {
 
     /// What `project_state` makes of a `describe` answering `describe`.
     async fn state_of(describe: Reply) -> Result<ProjectState> {
-        let _tools = fake(FakeProcesses::script().expect("gcloud projects describe", describe).build());
-        project_state("p").await
+        let tools = fake(FakeProcesses::script().expect("gcloud projects describe", describe).build());
+        project_state(tools.context(), "p").await
     }
 
     #[tokio::test]
@@ -291,12 +291,12 @@ mod tests {
                     .expect("gcloud projects delete", Reply::ok(""))
                     .build(),
             );
-            assert!(labs_project(&t.dirs(), &id).await.is_err());
+            assert!(labs_project(tools.context(), &t.dirs(), &id).await.is_err());
             assert!(!tools.made("gcloud projects delete").is_empty(), "{step}: {:?}", tools.lines());
             assert_eq!(saved_project(&t), None);
         }
         // Not even deletable: the error names it, to delete by hand.
-        let _tools = fake(
+        let faked = fake(
             FakeProcesses::script()
                 .expect("gcloud projects create", Reply::ok(""))
                 .expect("gcloud billing projects link", Reply::ok(""))
@@ -304,17 +304,17 @@ mod tests {
                 .expect("gcloud projects delete", Reply::fail(1, "permission denied"))
                 .build(),
         );
-        let err = labs_project(&t.dirs(), &id).await.unwrap_err().to_string();
+        let err = labs_project(faked.context(), &t.dirs(), &id).await.unwrap_err().to_string();
         assert!(err.contains("couldn't be deleted either: delete it in the Google Cloud console"), "{err}");
         assert_eq!(saved_project(&t), None);
     }
 
     #[tokio::test]
     async fn the_labs_project_is_created_under_the_organization_when_set() {
-        let t = TestApp::new();
-        let id = t.host("gcp1", "gcp", serde_json::json!({ "username": "0X0X0X-0X0X0X-0X0X0X", "node": "42" }));
         let tools = fake(project_made(FakeProcesses::script()));
-        let made = labs_project(&t.dirs(), &id).await.unwrap();
+        let t = TestApp::on(tools.context().clone());
+        let id = t.host("gcp1", "gcp", serde_json::json!({ "username": "0X0X0X-0X0X0X-0X0X0X", "node": "42" }));
+        let made = labs_project(tools.context(), &t.dirs(), &id).await.unwrap();
         let created = tools.made("gcloud projects create");
         assert_eq!(
             created.iter().map(|c| c.args.clone()).collect::<Vec<_>>(),

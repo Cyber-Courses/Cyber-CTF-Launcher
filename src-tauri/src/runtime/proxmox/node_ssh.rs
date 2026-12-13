@@ -31,8 +31,8 @@ pub(super) fn by_password(h: &HostProfile, password: &str, identity: &Path) -> T
 /// Lets the launcher's key into the node's SSH (password hosts; a token setup already needs
 /// it, see `ssh_key_problem`), so labs on an internal bridge can be reached through the node.
 /// Uses the stored password once, through SSH's own askpass hook; idempotent.
-pub async fn authorize_launcher_key(h: &HostProfile, password: &str, identity: &Path, public: &str) -> crate::error::Result<()> {
-    bootstrap::authorize(&ssh::machine(), &by_password(h, password, identity), public).await.map(drop).map_err(|e| {
+pub async fn authorize_launcher_key(rt: &crate::runtime::Context, h: &HostProfile, password: &str, identity: &Path, public: &str) -> crate::error::Result<()> {
+    bootstrap::authorize(&rt.machine(), &by_password(h, password, identity), public).await.map(drop).map_err(|e| {
         if e.host_key_refused { ssh::ssh_error(&h.host, SshError::HostKeyRefused { host: h.host.clone() }) } else { crate::error::Error::Invalid(e.detail) }
     })
 }
@@ -43,10 +43,10 @@ pub(super) const SDN_MISSING: &str = "The node's /etc/network/interfaces doesn't
 /// The problem a launch would hit when the node doesn't source its SDN config (checked over SSH:
 /// the launcher's key `identity` on token setups, the password otherwise). A token setup whose SSH
 /// fails is reported by `ssh_key_problem` already.
-pub(super) async fn sdn_problem(h: &HostProfile, password: &str, identity: &Path) -> Option<String> {
+pub(super) async fn sdn_problem(rt: &crate::runtime::Context, h: &HostProfile, password: &str, identity: &Path) -> Option<String> {
     let token = super::is_token(&h.username);
     let target = if token { by_key(h, identity) } else { by_password(h, password, identity) };
-    sdn_outcome(node::sdn_sourced(&ssh::machine(), &target).await, (!token).then(|| node_login(h)))
+    sdn_outcome(node::sdn_sourced(&rt.machine(), &target).await, (!token).then(|| node_login(h)))
 }
 
 /// `sdn_problem` from what the check over SSH gave: no directive, or SSH itself failed, reported
@@ -67,9 +67,9 @@ pub fn ssh_user(username: &str) -> &str {
 
 /// Token setups upload the snippet over SSH with the launcher's key `identity`: checks it's
 /// authorized.
-pub(super) async fn ssh_key_problem(h: &HostProfile, identity: &Path) -> Option<String> {
+pub(super) async fn ssh_key_problem(rt: &crate::runtime::Context, h: &HostProfile, identity: &Path) -> Option<String> {
     let user = ssh_user(&h.username).to_string();
-    if node::signs_in(&ssh::machine(), &by_key(h, identity)).await.is_ok() {
+    if node::signs_in(&rt.machine(), &by_key(h, identity)).await.is_ok() {
         return None;
     }
     let public = identity.with_extension("pub");

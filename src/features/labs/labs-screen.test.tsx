@@ -175,6 +175,26 @@ describe("Labs list", () => {
     expect(screen.getByText("Active now")).toBeTruthy();
   });
 
+  it("keeps an open lab's page when the catalogue can't be read again after a sign-out", async () => {
+    // Regression (#130): the failed reload replaced the page with the unreachable screen.
+    let offline = false;
+    installTauri({
+      ...idle,
+      api_query: (a) => {
+        if (String(a?.operation) === "labs" && offline) throw new Error("offline");
+        return answer("api_query", a);
+      },
+    });
+    const { rerender } = render(<Labs {...props} openLab={{ slug: "goad-light", tick: 1 }} />);
+    await flush(80);
+    expect(screen.getByRole("heading", { name: "GOAD Light" })).toBeTruthy();
+    offline = true;
+    rerender(<Labs {...props} loggedIn={false} openLab={{ slug: "goad-light", tick: 1 }} />);
+    await flush(80);
+    expect(screen.queryByText("Can’t reach the lab catalogue")).toBeNull();
+    expect(screen.getByRole("heading", { name: "GOAD Light" })).toBeTruthy();
+  });
+
   it("follows navigation to another lab and back to the list", async () => {
     installTauri(idle);
     const { rerender } = render(<Labs {...props} />);

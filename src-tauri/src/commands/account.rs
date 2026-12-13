@@ -47,8 +47,8 @@ pub async fn auth_login_device(app: AppHandle, events: Channel<DeviceCode>) -> R
 
 /// Ends the sign-in waiting for the browser (or for a code's approval), if any.
 #[tauri::command]
-pub fn auth_login_cancel() {
-    auth::auth_login_cancel();
+pub fn auth_login_cancel(app: AppHandle) {
+    auth::auth_login_cancel(&account(&app));
 }
 
 /// Whether the player is signed in, and as whom.
@@ -75,13 +75,13 @@ pub async fn api_query(app: AppHandle, operation: ApiOperation, variables: Optio
 /// This launcher as the website's agent sees it.
 #[tauri::command]
 pub fn agent_info(app: AppHandle) -> Result<AgentInfo> {
-    agent::agent_info(&AppDirs::from(&app))
+    agent::agent_info(&AppDirs::from(&app), &account(&app))
 }
 
 /// The player's answer to a launch the website asked for; whether the launch still waited for it.
 #[tauri::command]
-pub fn confirm_launch(session_id: &str, approve: bool) -> bool {
-    agent::confirm_launch(session_id, approve)
+pub fn confirm_launch(app: AppHandle, session_id: &str, approve: bool) -> bool {
+    agent::confirm_launch(&account(&app), session_id, approve)
 }
 
 #[cfg(test)]
@@ -158,11 +158,12 @@ mod tests {
         let t = crate::testing::test_app::TestApp::new();
         crate::app::links::fail_opening(Some("no browser"));
         crate::testing::logs::take_warnings();
-        let cancel = tokio::spawn(async {
-            while !crate::account::auth::sign_in_waits() {
+        let app = t.handle().clone();
+        let cancel = tokio::spawn(async move {
+            while !crate::account::auth::sign_in_waits(&super::account(&app)) {
                 tokio::task::yield_now().await;
             }
-            super::auth_login_cancel();
+            super::auth_login_cancel(app);
         });
         let ended = super::auth_login(t.handle().clone(), crate::testing::test_app::Sink::default().channel()).await;
         cancel.await.unwrap();
@@ -187,7 +188,7 @@ mod tests {
         let data = super::api_query(t.handle().clone(), crate::account::api_operation::ApiOperation::Labs, None).await.unwrap();
         assert!(data["challenges"].is_array());
         assert_eq!(serde_json::to_value(super::agent_info(t.handle().clone()).unwrap()).unwrap()["state"], "registering");
-        assert!(!super::confirm_launch("no-such-session", true), "no launch waited for it");
+        assert!(!super::confirm_launch(t.handle().clone(), "no-such-session", true), "no launch waited for it");
         super::auth_logout(t.handle().clone()).await.unwrap();
     }
 }

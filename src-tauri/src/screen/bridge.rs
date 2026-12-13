@@ -164,16 +164,21 @@ struct Armed {
     token: Option<String>,
 }
 
-/// One screen window's bridge: its loopback listener, accepting while the window lives.
+/// One screen window's bridge: its loopback listener, accepting while the window lives, and the
+/// connections it relays, ended with it.
 pub(crate) struct Bridge {
     local: SocketAddr,
     armed: Arc<Mutex<Armed>>,
     task: tokio::task::JoinHandle<()>,
+    /// Set when the bridge goes (its window closed, its lab stopped): every connection it relays
+    /// ends, so no viewer keeps a live console of a lab the player closed.
+    closed: tokio::sync::watch::Sender<bool>,
 }
 
 impl Drop for Bridge {
     fn drop(&mut self) {
         self.task.abort();
+        self.closed.send_replace(true);
     }
 }
 
@@ -184,8 +189,9 @@ impl Bridge {
         let local = listener.local_addr().map_err(Error::Io)?;
         let port = local.port();
         let armed = Arc::new(Mutex::new(Armed::default()));
-        let task = tokio::spawn(accept(listener, port, Arc::clone(&armed)));
-        Ok(Bridge { local, armed, task })
+        let (closed, closing) = tokio::sync::watch::channel(false);
+        let task = tokio::spawn(accept(listener, port, Arc::clone(&armed), closing));
+        Ok(Bridge { local, armed, task, closed })
     }
 
     /// Its port on the loopback.
@@ -202,9 +208,19 @@ impl Bridge {
     }
 }
 
-/// Accepts connections on `listener` (`port`), each answered on its own.
-async fn accept(listener: TcpListener, port: u16, armed: Arc<Mutex<Armed>>) {
-    match serve_each(&listener, |socket| serve(socket, port, Arc::clone(&armed))).await {}
+/// Accepts connections on `listener` (`port`), each answered on its own until `closing` says
+/// the bridge went.
+async fn accept(listener: TcpListener, port: u16, armed: Arc<Mutex<Armed>>, closing: tokio::sync::watch::Receiver<bool>) {
+    match serve_each(&listener, |socket| {
+        let (mut closing, served) = (closing.clone(), serve(socket, port, Arc::clone(&armed)));
+        async move {
+            tokio::select! {
+                () = served => {}
+                _ = closing.wait_for(|closed| *closed) => {}
+            }
+        }
+    })
+    .await {}
 }
 
 /// Reads one request (dropped when its head isn't whole: the connection closed first, or sent

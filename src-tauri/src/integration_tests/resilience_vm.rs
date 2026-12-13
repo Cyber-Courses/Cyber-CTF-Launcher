@@ -45,15 +45,17 @@ async fn shown(l: &Run, machine: &str) -> Option<String> {
 
 /// `vagrant <args>` on the run's VMs, as a player would in its folder.
 async fn vagrant(l: &Run, args: &[&str]) -> crate::error::Result<String> {
+    let rt = &crate::runtime::Context::default();
     let env = [("VAGRANT_DOTFILE_PATH".to_owned(), dotfile(l).to_string_lossy().into_owned())];
-    run_env("vagrant", args, Some(&lab::vagrant_dir(&l.dir)), &env).await
+    run_env(&*rt.machine.runner, "vagrant", args, Some(&lab::vagrant_dir(&l.dir)), &env).await
 }
 
 /// The lab started on the hypervisor (the lab page's Start), then up, its URL answering.
 async fn starts_whole(l: &Run, f: &mut Vec<String>, when: &str) -> bool {
+    let rt = &crate::runtime::Context::default();
     let inputs = vm_inputs();
     let start = launch::VmStart { provider: provider(), inputs: launch::Inputs::values(&inputs) };
-    let started = launch::start_vms(&l.home, &l.dir, &l.id, start, &mut log(&l.id)).await;
+    let started = launch::start_vms((rt, &l.home), &l.dir, &l.id, start, &mut log(&l.id)).await;
     whole_after(started, async || status(l).await, f, when).await
 }
 
@@ -170,8 +172,8 @@ async fn a_vm_killed_by_its_hypervisor_while_it_provisions_fails_the_start_and_a
         };
         let inputs = vm_inputs();
         let start = launch::VmStart { provider: p, inputs: launch::Inputs::values(&inputs) };
-        let mut said = log(&l.id);
-        let (started, killed) = tokio::join!(launch::start_vms(&l.home, &l.dir, &l.id, start, &mut said), kill_it);
+        let (mut said, rt) = (log(&l.id), crate::runtime::Context::default());
+        let (started, killed) = tokio::join!(launch::start_vms((&rt, &l.home), &l.dir, &l.id, start, &mut said), kill_it);
         check(killed, "a VM was killed by its hypervisor while the start ran".into(), f);
         let s = status(l).await;
         if let Err(e) = &started {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelHeader } from "@/components/ui/panel";
@@ -14,6 +14,7 @@ import { describeError } from "@/lib/errors";
 import { getAttackImage, OLD_ATTACK_IMAGES } from "@/lib/settings";
 import { machineStorage, machineStorageClean, type Storage } from "@/lib/tauri";
 import { cn } from "@/lib/class-names";
+import { useMounted } from "@/lib/use-mounted";
 
 /** The attack box images to count: the one in use, and an older launcher's default (several GB,
  *  by tag or earlier digest) so it can be cleaned up. The bare repo is `:latest` again. Only the
@@ -29,31 +30,23 @@ function useDownloads() {
   const [readError, setReadError] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const [freed, setFreed] = useState<number | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    // Set on every mount: React's dev StrictMode unmounts and remounts once, and the cleanup
-    // alone left this false for good (the panel never left its skeleton).
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted();
   const load = useCallback(() => {
     machineStorage(attackImages()).then(
       (s) => {
-        if (!alive.current) return;
+        if (!alive()) return;
         setStorage(s);
         setReadError(null);
       },
       (e: unknown) => {
         // Never "nothing downloaded": what is stored is unknown, and the panel says why.
         warn("reading what Cyber CTF downloaded")(e);
-        if (!alive.current) return;
+        if (!alive()) return;
         setStorage(null);
         setReadError(describeError(e));
       },
     );
-  }, []);
+  }, [alive]);
   useEffect(() => {
     load();
   }, [load]);

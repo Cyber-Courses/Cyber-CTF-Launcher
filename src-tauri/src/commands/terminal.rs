@@ -27,7 +27,7 @@ struct Targets<'a>(&'a AppHandle);
 impl terminal::ShellTargets for Targets<'_> {
     fn command(&self, id: &str, runtime: Runtime) -> impl Future<Output = Result<ShellCommand>> + Send {
         let (dirs, id) = (AppDirs::from(self.0), id.to_owned());
-        async move { super::labs::box_shell_command(&dirs, &id, runtime).await }
+        async move { crate::runtime::reads::box_shell_command(&dirs, &id, runtime).await }
     }
 }
 
@@ -71,9 +71,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_shell_for_a_lab_that_is_not_installed_starts_nothing() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         let window = window::builder(t.handle(), "shell-lab-gone", "").unwrap().build().unwrap();
-        let tools = crate::runtime::providers::testing::no_tools();
         let events = Sink::default();
         let err = terminal_open(window, "gone".into(), Runtime::Docker, 80, 24, events.channel()).await.unwrap_err();
         assert_eq!(err.to_string(), "lab `gone` is not installed");
