@@ -1,5 +1,5 @@
 //! Isoloom's path and naming conventions, in one place: where it writes a target's files
-//! (`.isoloom[-<n>]/docker|vagrant|proxmox|cloud-docker/<cloud>|cloud-vm/<cloud>|cloud-services`,
+//! (`.isoloom[-<n>]/docker|vagrant|proxmox|cloud-docker/<cloud>|cloud-vm/<cloud>|cloud-container/<cloud>|cloud-services`,
 //! the Compose file among them), the environment its Vagrantfiles read to reach an ESXi host (`ESXI_*`), and the output of its cloud modules the
 //! launcher reads (`ip`). The rest of the launcher asks here instead of spelling them out.
 
@@ -43,6 +43,59 @@ pub fn target_folder(project: &Path) -> Option<&str> {
     parts.next()
 }
 
+/// How a lab runs in a cloud account: the Isoloom target its module there is generated for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename = "CloudForm")]
+pub enum CloudForm {
+    /// A container lab's containers on one cloud VM (`cloud-docker`).
+    OneVm,
+    /// One cloud VM per machine (`cloud-vm`): a VM lab, or a container lab's VM recipes.
+    VmPerMachine,
+    /// A container lab's containers on the cloud's managed container service
+    /// (`cloud-container`: ECS on AWS), each pulled from its published image.
+    Service,
+}
+
+impl CloudForm {
+    /// Every form, in the order the launcher offers them.
+    pub const ALL: [CloudForm; 3] = [CloudForm::OneVm, CloudForm::VmPerMachine, CloudForm::Service];
+
+    /// The Isoloom target its module is generated for.
+    pub fn target(self) -> Target {
+        match self {
+            CloudForm::OneVm => Target::CloudDocker,
+            CloudForm::VmPerMachine => Target::CloudVm,
+            CloudForm::Service => Target::CloudContainer,
+        }
+    }
+
+    /// The form whose module is in Isoloom's `folder` (`cloud-docker`, `cloud-vm`,
+    /// `cloud-container`); none for another folder.
+    pub fn of_folder(folder: &str) -> Option<CloudForm> {
+        CloudForm::ALL.into_iter().find(|f| f.target().id() == folder)
+    }
+
+    /// The form a `runtime` lab runs in by default: a container lab's containers on one VM, a
+    /// VM lab's VMs (and a cloud-services lab, read as one VM per machine) one per machine.
+    pub fn of_runtime(runtime: Runtime) -> CloudForm {
+        if runtime == Runtime::Docker { CloudForm::OneVm } else { CloudForm::VmPerMachine }
+    }
+
+    /// Whether the lab's machines are VMs in this form.
+    pub fn is_vms(self) -> bool {
+        self == CloudForm::VmPerMachine
+    }
+}
+
+/// The lab's module in `form` for `cloud` (`aws`, `azure`, …) and its Isoloom target. Isoloom
+/// generates a module per cloud it can model the lab on; a cloud a lab doesn't support has no
+/// module, and the run surfaces that when the directory is missing.
+pub fn cloud_module(dir: &Path, form: CloudForm, cloud: &str) -> (PathBuf, Target) {
+    let target = form.target();
+    (out(dir).join(target.id()).join(cloud), target)
+}
+
 /// The Terraform module and its Isoloom target for a server or cloud (`tf` is the launcher's
 /// Terraform target: `proxmox`, `aws`, `azure`, `gcp`, `digitalocean`, `linode`, `oci`). On
 /// Proxmox, a lab runs as one VM per machine whatever its catalogue form.
@@ -50,12 +103,9 @@ pub fn terraform(dir: &Path, runtime: Runtime, tf: &str) -> (PathBuf, Target) {
     let out = out(dir);
     match (runtime, tf) {
         (Runtime::Docker | Runtime::Vm, "proxmox") => (out.join("proxmox"), Target::Proxmox),
-        (Runtime::Docker, cloud) => (out.join("cloud-docker").join(cloud), Target::CloudDocker),
-        // Isoloom generates a cloud-vm module per cloud it can model the lab on; a cloud a lab
-        // doesn't support has no module, and the run surfaces that when the directory is missing.
         // A cloud-services lab has no Isoloom target: it runs its own module (`cloud_services`), and
         // is never asked for here; it reads as one VM per machine.
-        (Runtime::Vm | Runtime::Cloud, cloud) => (out.join("cloud-vm").join(cloud), Target::CloudVm),
+        (runtime, cloud) => cloud_module(dir, CloudForm::of_runtime(runtime), cloud),
     }
 }
 

@@ -70,6 +70,7 @@ export function freshReport(os: Os = "macos"): SystemReport {
     vagrant: missing,
     terraform: missing,
     cloudClis: { aws: missing, azure: missing, gcloud: missing },
+    sessionManagerPlugin: missing,
     ...noHypervisors(r),
   });
 }

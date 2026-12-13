@@ -19,6 +19,7 @@ const options: LabRunOptions = {
   servers: [],
   cloudDocker: [],
   cloudVm: [],
+  cloudContainer: [],
   cloudServices: [],
   refused: [],
   emulated: false,

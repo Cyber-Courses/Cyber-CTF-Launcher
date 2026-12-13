@@ -58,7 +58,7 @@ pub(crate) fn box_is_vm(runtime: Runtime, last: Option<&Placement>) -> bool {
         || match last {
             None | Some(Placement::Docker { .. }) => false,
             Some(Placement::Vms { .. } | Placement::Server { .. }) => true,
-            Some(Placement::Cloud { per_machine, .. }) => *per_machine,
+            Some(Placement::Cloud { form, .. }) => form.is_vms(),
         }
 }
 

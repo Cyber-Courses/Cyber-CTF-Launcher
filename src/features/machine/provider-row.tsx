@@ -7,6 +7,7 @@ import { StatusDot, type Tone } from "@/components/ui/status-pill";
 import { Tip } from "@/components/ui/tip";
 import { MachineSelfTest, type LabKind } from "@/features/machine/machine-parts";
 import type { SelfTestTarget } from "@/features/machine/self-test";
+import { BetaBadge } from "@/components/beta-badge";
 import { cn } from "@/lib/class-names";
 import { useT } from "@/lib/i18n";
 
@@ -115,7 +116,9 @@ function DefaultCell({ kind, isDefault, onUseDefault }: { kind: LabKind; isDefau
 type RowCells = {
   kind: LabKind;
   icon: ReactNode;
-  title: string;
+  title: ReactNode;
+  /** A provider still in beta (Parallels): its name carries the Beta badge. */
+  beta?: boolean;
   status: RowStatus;
   /** The provider labs of this kind use: the Default mark. */
   isDefault?: boolean;
@@ -128,13 +131,19 @@ type RowCells = {
 
 /** A row's five cells, on the list's columns: logo, name over detail (and hint), status, default
  *  slot, action. Every cell is there, filled or not. */
-function RowLine({ kind, icon, title, status, isDefault = false, onUseDefault, detail, hint, actions }: RowCells) {
+function RowLine({ kind, icon, title, beta = false, status, isDefault = false, onUseDefault, detail, hint, actions }: RowCells) {
   return (
     <div className="col-span-full grid grid-cols-subgrid items-center gap-x-3.5 px-4 py-3">
       {icon}
       <div className="min-w-0">
         <p data-slot="name" className="text-[0.8125rem] font-medium break-words text-foreground">
           {title}
+          {beta && (
+            <>
+              {" "}
+              <BetaBadge />
+            </>
+          )}
         </p>
         <p data-slot="detail" className="mt-0.5 font-mono text-[0.6875rem] text-faint">
           {detail}

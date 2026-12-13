@@ -11,7 +11,8 @@
 //! The rule, in order:
 //!
 //! 1. A host picked: a cloud account runs the lab in its cloud form there (one VM with its
-//!    containers, or one VM per machine); a server (ESXi, Proxmox) runs a VM lab.
+//!    containers, one VM per machine, or its containers on the cloud's container service); a
+//!    server (ESXi, Proxmox) runs a VM lab.
 //! 2. A cloud-services lab runs only on a cloud account picked for it (it costs money).
 //! 3. A hypervisor picked here: the lab's VMs on it (a container lab's one VM per machine).
 //! 4. A VM lab, or a container lab asked as one VM per machine: the saved hypervisor when it is
@@ -29,7 +30,7 @@ use crate::error::{Code, Error, Result};
 use crate::platform::AppDirs;
 use crate::settings::{PortMode, Settings};
 
-use super::lab::{self, RunOptions, RunPath};
+use super::lab::{self, CloudForm, RunOptions, RunPath};
 use super::providers::Provider;
 use super::{Runtime, server};
 
@@ -59,9 +60,9 @@ pub enum Placement {
     Cloud {
         /// The cloud account, by id.
         account: String,
-        /// A container lab as one VM per machine (`cloud-vm`) rather than one VM with its
-        /// containers (`cloud-docker`). A VM lab is always one VM per machine there.
-        per_machine: bool,
+        /// How it runs there: a container lab as one VM with its containers, as one VM per
+        /// machine, or on the cloud's container service; a VM lab always as one VM per machine.
+        form: CloudForm,
     },
 }
 
@@ -94,6 +95,8 @@ pub struct Choice {
     pub provider: Option<Provider>,
     /// A container lab as one VM per machine (here, or on a cloud account).
     pub per_machine_vm: bool,
+    /// A container lab on a cloud account's container service rather than on cloud VMs.
+    pub container_service: bool,
     /// The container engine of a container lab here.
     pub engine: Option<Engine>,
     /// A container lab here on its own host ports (`Some(false)`: free ones).
@@ -141,6 +144,7 @@ fn checks_the_saved_engine(runtime: Runtime, choice: &Choice, saved: &Saved) -> 
         && choice.host.is_none()
         && choice.provider.is_none()
         && !choice.per_machine_vm
+        && !choice.container_service
         && choice.engine.is_none()
         && saved.docker_engine.is_some()
 }
@@ -157,7 +161,7 @@ pub fn choose(
 ) -> Result<Placement> {
     if let Some(id) = &choice.host {
         let kind = host_kind(id)?.ok_or_else(|| Error::Invalid("that host is no longer set up in the launcher".into()))?;
-        return on_host(runtime, options, id, kind, choice.per_machine_vm);
+        return on_host(runtime, options, id, kind, cloud_form(runtime, choice));
     }
     if runtime == Runtime::Cloud {
         return Err(Error::coded(Code::PickCloudAccount));
@@ -187,19 +191,32 @@ pub fn choose(
     Ok(Placement::Docker { engine, default_ports })
 }
 
-/// A `runtime` lab on saved host `id` of `kind` (rule 1).
-fn on_host(runtime: Runtime, options: &RunOptions, id: &str, kind: Provider, per_machine: bool) -> Result<Placement> {
+/// The form a `runtime` lab takes in a cloud account for `choice`: a container lab's picked one
+/// (the container service over one VM per machine, both over one VM), else its runtime's.
+fn cloud_form(runtime: Runtime, choice: &Choice) -> CloudForm {
+    match runtime {
+        Runtime::Docker if choice.container_service => CloudForm::Service,
+        Runtime::Docker if choice.per_machine_vm => CloudForm::VmPerMachine,
+        runtime => CloudForm::of_runtime(runtime),
+    }
+}
+
+/// A `runtime` lab on saved host `id` of `kind` in cloud `form` (rule 1); a server takes no
+/// form of its own.
+fn on_host(runtime: Runtime, options: &RunOptions, id: &str, kind: Provider, form: CloudForm) -> Result<Placement> {
     if kind.is_cloud() {
-        let (paths, form) = match runtime {
-            Runtime::Docker if per_machine => (&options.cloud_vm, "one VM per machine"),
-            Runtime::Docker => (&options.cloud_docker, "one VM"),
-            Runtime::Vm => (&options.cloud_vm, "one VM per machine"),
-            Runtime::Cloud => (&options.cloud_services, "its cloud services"),
+        // A VM lab and a cloud-services lab have one form there: a container lab's alone are picked.
+        let form = if runtime == Runtime::Docker { form } else { CloudForm::of_runtime(runtime) };
+        let (paths, named) = match (runtime, form) {
+            (Runtime::Cloud, _) => (&options.cloud_services, "its cloud services"),
+            (_, CloudForm::OneVm) => (&options.cloud_docker, "one VM"),
+            (_, CloudForm::VmPerMachine) => (&options.cloud_vm, "one VM per machine"),
+            (_, CloudForm::Service) => (&options.cloud_container, "containers on the cloud's container service"),
         };
         if !offers(paths, kind) {
-            return Err(refused(options, Some(kind), &format!("{form} on {}", kind.label())));
+            return Err(refused(options, Some(kind), &format!("{named} on {}", kind.label())));
         }
-        return Ok(Placement::Cloud { account: id.to_owned(), per_machine: runtime == Runtime::Vm || (runtime == Runtime::Docker && per_machine) });
+        return Ok(Placement::Cloud { account: id.to_owned(), form });
     }
     match runtime {
         Runtime::Cloud => Err(Error::coded(Code::PickCloudAccount)),
@@ -237,11 +254,11 @@ pub(crate) fn allowed(runtime: Runtime, options: &RunOptions, placement: &Placem
         Placement::Vms { provider } => here_on(options, *provider).map(drop),
         Placement::Server { host } => match kind_of(host)? {
             kind if kind.is_cloud() => Err(Error::Refused("this host is a cloud account, not a server".into())),
-            kind => on_host(runtime, options, host, kind, false).map(drop),
+            kind => on_host(runtime, options, host, kind, CloudForm::of_runtime(runtime)).map(drop),
         },
-        Placement::Cloud { account, per_machine } => match kind_of(account)? {
+        Placement::Cloud { account, form } => match kind_of(account)? {
             kind if !kind.is_cloud() => Err(Error::Refused("this host is a server, not a cloud account".into())),
-            kind => on_host(runtime, options, account, kind, *per_machine).map(drop),
+            kind => on_host(runtime, options, account, kind, *form).map(drop),
         },
     }
 }

@@ -1,5 +1,5 @@
 import type { ActiveOperation } from "@/lib/tauri/run-events";
-import type { ImportedLab, LabPlacementChoice, LabRunOptions, LabRunPath, LabStatus, Provider } from "@/lib/tauri";
+import type { CloudForm, ImportedLab, LabPlacementChoice, LabRunOptions, LabRunPath, LabStatus, Provider } from "@/lib/tauri";
 import { argText, fail } from "@/lib/dev-mock/command";
 import { objectivesAnswer } from "@/lib/dev-mock/objectives";
 import type { Args, Handlers } from "@/lib/dev-mock/types";
@@ -118,6 +118,7 @@ export const invoiceStatus: LabStatus = {
   place: "container",
   provider: null,
   perMachine: false,
+  containerService: false,
   outputs: [],
   message: null,
   reapError: null,
@@ -222,6 +223,7 @@ export const stopped: LabStatus = {
   place: null,
   provider: null,
   perMachine: false,
+  containerService: false,
   reapError: null,
   controls: [],
   networks: [],
@@ -290,8 +292,9 @@ export const labCommands = {
     const choice = (args?.choice ?? {}) as Partial<LabPlacementChoice>;
     const runtime = args?.runtime;
     if (choice.host) {
-      const perMachine = runtime === "VM" || (runtime === "DOCKER" && !!choice.perMachineVm);
-      return choice.host.startsWith("aws") ? { kind: "cloud", account: choice.host, perMachine } : { kind: "server", host: choice.host };
+      return choice.host.startsWith("aws")
+        ? { kind: "cloud", account: choice.host, form: cloudFormOf(runtime, choice) }
+        : { kind: "server", host: choice.host };
     }
     if (runtime === "CLOUD") return fail("This lab runs in your cloud account: pick one of your cloud accounts to start it on.", "pickCloudAccount");
     if (choice.provider) return { kind: "vms", provider: choice.provider };
@@ -343,6 +346,7 @@ const NO_OPTIONS: LabRunOptions = {
   servers: [],
   cloudDocker: [],
   cloudVm: [],
+  cloudContainer: [],
   cloudServices: [],
   refused: [],
   emulated: false,
@@ -350,7 +354,7 @@ const NO_OPTIONS: LabRunOptions = {
 };
 
 /** Where the sample's labs run, as the backend reads it from their spec: a container lab on
- *  Docker or a cloud VM (none has VM recipes too), a VM lab as VMs (not on UTM) here, on a server
+ *  Docker, a cloud VM or AWS's container service (none has VM recipes too), a VM lab as VMs (not on UTM) here, on a server
  *  or a cloud, cloud services on AWS. */
 export function runOptions(runtime: unknown): LabRunOptions {
   const clouds = () => CLOUDS_OF_SAMPLE.map((c) => runPath(c));
@@ -369,6 +373,7 @@ export function runOptions(runtime: unknown): LabRunOptions {
     ...NO_OPTIONS,
     docker: runPath(null),
     cloudDocker: clouds(),
+    cloudContainer: [runPath("aws")],
   };
 }
 
@@ -377,3 +382,12 @@ export function runOptions(runtime: unknown): LabRunOptions {
 export const SAMPLE_IN_FLIGHT: ActiveOperation[] = [
   { labId: "lab-goad", op: "launch", machine: "SRV02", deploying: true, step: "Configure SRV02 (ansible 41/88)" },
 ];
+
+/** How a lab of `runtime` runs on a cloud account, by the backend's rule on `choice`: a container
+ *  lab on the container service or as one VM per machine when picked, else on one VM; a VM lab
+ *  always as one VM per machine. */
+export function cloudFormOf(runtime: unknown, choice: Partial<LabPlacementChoice>): CloudForm {
+  if (runtime !== "DOCKER") return "vmPerMachine";
+  if (choice.containerService) return "service";
+  return choice.perMachineVm ? "vmPerMachine" : "oneVm";
+}

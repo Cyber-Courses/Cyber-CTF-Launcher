@@ -141,7 +141,15 @@ export const askStartPlacement = (id: string, runtime: Runtime, repository: stri
   labPlacement(id, runtime, { repository, commit }, NOTHING_PICKED).catch(() => null);
 
 /** A choice with nothing picked: the saved preference decides. */
-const NOTHING_PICKED: LabPlacementChoice = { here: false, host: null, provider: null, perMachineVm: false, engine: null, defaultPorts: null };
+const NOTHING_PICKED: LabPlacementChoice = {
+  here: false,
+  host: null,
+  provider: null,
+  perMachineVm: false,
+  containerService: false,
+  engine: null,
+  defaultPorts: null,
+};
 
 /** `last`, where a lab (declared `runtime`) was last started, as the choice it was: the player's
  *  own earlier one, every part of it picked. */
@@ -155,7 +163,7 @@ function choiceOfPlacement(last: LabPlacement, runtime: Runtime): LabPlacementCh
     case "server":
       return { ...NOTHING_PICKED, host: last.host };
     case "cloud":
-      return { ...NOTHING_PICKED, host: last.account, perMachineVm: last.perMachine };
+      return { ...NOTHING_PICKED, host: last.account, perMachineVm: last.form === "vmPerMachine", containerService: last.form === "service" };
   }
 }
 
@@ -187,18 +195,22 @@ export const cloudLaunch =
 
 /** How a container lab runs beyond plain containers: as one VM per machine (`perMachine`) — its
  *  VM recipes, as a VM lab runs — here on hypervisor `provider`, or on a cloud account (cloud-vm,
- *  no local `provider`). The launcher never runs its containers inside a VM. */
-export type LocalVmPick = { provider?: Provider; perMachine?: boolean };
+ *  no local `provider`); or on a cloud account's container service (`service`, cloud-container).
+ *  The launcher never runs its containers inside a VM. */
+export type LocalVmPick = { provider?: Provider; perMachine?: boolean; service?: boolean };
 
 /** What the player picked for a (non-cloud) lab: the server or cloud account `host` (null: this
  *  machine; omitted: nothing picked, the saved preference decides); the hypervisor `vmProvider`
- *  here; a container lab as one VM per machine (`perMachineVm`); a container lab's host ports
+ *  here; a container lab as one VM per machine (`perMachineVm`) or on a cloud's container service
+ *  (`containerService`); a container lab's host ports
  *  (`ports`) and engine (`engine`, null: the current context) here. */
 export type LocalWhere = {
   host?: string | null;
   vmProvider?: Provider;
   ports: PortMode | null;
   perMachineVm?: boolean;
+  /** A container lab on a cloud account's container service. */
+  containerService?: boolean;
   /** The container engine a lab here runs on (null: the current context). */
   engine?: DockerEngine | null;
 };
@@ -210,6 +222,7 @@ function choiceOf(where: LocalWhere): LabPlacementChoice {
     host: where.host ?? null,
     provider: where.vmProvider ?? null,
     perMachineVm: where.perMachineVm ?? false,
+    containerService: where.containerService ?? false,
     engine: where.engine ?? null,
     defaultPorts: where.ports === null ? null : where.ports === "default",
   };

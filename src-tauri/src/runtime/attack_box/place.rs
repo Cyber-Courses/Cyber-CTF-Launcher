@@ -32,11 +32,14 @@ pub(crate) struct Placed {
 
 /// Where lab `id`, installed in `dir` and declared `runtime`, runs, as [`host::locate`] finds it:
 /// its run on this machine, on a Proxmox or ESXi server or in a cloud account. `None` where the
-/// launcher adds no box: beside cloud services, which have no machines for it to join
+/// launcher adds no box: on a cloud's container service, not supported yet (the box is a VM or a
+/// container added to the lab's module, and that module has no service of the box's), beside
+/// cloud services, which have no machines for it to join
 /// ([`Host::has_machines`]), wherever they run.
 pub(crate) async fn locate(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtime) -> Result<Option<Placed>> {
     Ok(match host::locate(dirs, dir, id, runtime).await? {
         None => None,
+        Some(host) if host.target() == Some(Target::CloudContainer) => None,
         Some(host) if !host.has_machines() => None,
         // Its machines are VMs wherever its target runs them (on Proxmox, whatever its catalogue form).
         Some(host) => host.target().map(|target| Placed { target, host, dir: dir.to_path_buf(), vm: !matches!(target, Target::Docker | Target::CloudDocker) }),
@@ -341,7 +344,7 @@ mod tests {
         let mut config = isothrum_runner::RunnerConfig::new(runner_home.clone());
         config.processes = Arc::clone(&fake) as Arc<dyn isothrum_runner::ProcessRunner>;
         let place = isothrum::CloudPlace { region: Some("eu-west-3".into()), allowed_cidr: Some("203.0.113.7/32".into()), ..isothrum::CloudPlace::default() };
-        let run = isothrum::Deployment::in_cloud_with(config, &dir, "t", (Runtime::Docker, "aws"), place).unwrap();
+        let run = isothrum::Deployment::in_cloud_with(config, &dir, "t", (crate::runtime::lab::CloudForm::OneVm, "aws"), place).unwrap();
         run.up(isothrum::Inputs::default(), None, &mut |_| {}).await.unwrap();
         expired.turn_on();
         let before = module(&dir, "aws");

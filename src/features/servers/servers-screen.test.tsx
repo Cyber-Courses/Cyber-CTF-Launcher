@@ -471,6 +471,13 @@ describe("HostRow", () => {
     row(pve, { test: "testing" });
     expect(button(/^\s*test$/i).hasAttribute("disabled")).toBe(true);
   });
+  it("marks an ESXi host Beta, and a Proxmox one not", () => {
+    row(esxi, {});
+    expect(screen.getByText("Beta")).toBeTruthy();
+    document.body.innerHTML = "";
+    row(pve, {});
+    expect(screen.queryByText("Beta")).toBeNull();
+  });
 });
 
 describe("ServerSelfTest", () => {

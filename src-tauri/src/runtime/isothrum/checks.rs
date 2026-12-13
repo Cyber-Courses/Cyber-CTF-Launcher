@@ -58,16 +58,36 @@ impl Deployment {
 }
 
 /// One runner of a Terraform module's `checks` output: the position it runs from, the machine it
-/// runs in, and what it runs there: its script (a path from the project folder, read here and
-/// handed over: a server's), or its command (from the project copy in the machine: a cloud's).
+/// runs in (a VM's name, or on a cloud's container service its service and the container in it),
+/// and what it runs there: its script (a path from the project folder, read here and handed
+/// over: a server's, a container service's), or its command (from the project copy in the
+/// machine: a cloud's).
 #[derive(Debug, serde::Deserialize)]
 struct ModuleCheck {
     position: String,
-    machine: String,
+    #[serde(default)]
+    machine: Option<String>,
+    #[serde(default)]
+    service: Option<String>,
+    #[serde(default)]
+    container: Option<String>,
     #[serde(default)]
     script: Option<String>,
     #[serde(default)]
     command: Option<String>,
+}
+
+impl ModuleCheck {
+    /// The machine it runs in, as the runner names it: the VM, or on a container service its
+    /// container in its service (`service/container`, the runner's ECS machine and container).
+    fn machine(&self) -> Result<String> {
+        match (&self.machine, &self.service, &self.container) {
+            (Some(machine), ..) => Ok(machine.clone()),
+            (None, Some(service), Some(container)) => Ok(format!("{service}/{container}")),
+            (None, Some(service), None) => Ok(service.clone()),
+            (None, None, _) => Err(Error::Invalid(format!("the lab's check runner at {} names no machine to run in", self.position))),
+        }
+    }
 }
 
 impl Deployment {
@@ -86,8 +106,9 @@ impl Deployment {
         let (mut lines, mut all_ok) = (Vec::new(), true);
         for check in &checks {
             let argv = ["sh".to_owned(), "-c".to_owned(), self.runner_code(check)?];
+            let machine = check.machine()?;
             let mut said = Vec::new();
-            let ok = match self.run(remote::Act::Exec(&check.machine, &argv), opts, &mut |l| said.push(l)).await {
+            let ok = match self.run(remote::Act::Exec(&machine, &argv), opts, &mut |l| said.push(l)).await {
                 Ok(ok) => ok,
                 Err(_) if said.iter().any(|l| described::check_line(l).is_some()) => false,
                 Err(e) => return Err(e.into_error()),
@@ -98,12 +119,16 @@ impl Deployment {
         Ok(view::check(&lines, all_ok))
     }
 
-    /// What runner `check` runs: its script, from the module's own `checks/` folder (the output
-    /// names it from the project's root, which an instance's folder moves), else its command.
+    /// What runner `check` runs: its script, from the module's own `checks/` folder, or the one
+    /// beside it for a module per cloud (`cloud-container/checks/`; the output names it from the
+    /// project's root, which an instance's folder moves), else its command.
     fn runner_code(&self, check: &ModuleCheck) -> Result<String> {
         if let Some(script) = &check.script {
             let name = Path::new(script).file_name().ok_or_else(|| Error::Invalid(format!("the lab's check runner {script} names no file")))?;
-            let path = self.project().join("checks").join(name);
+            let project = self.project();
+            let beside = project.parent().map(|p| p.join("checks").join(name));
+            let path =
+                std::iter::once(project.join("checks").join(name)).chain(beside).find(|p| p.is_file()).unwrap_or_else(|| project.join("checks").join(name));
             return std::fs::read_to_string(&path).map_err(|e| Error::Invalid(format!("the lab's check runner {} couldn't be read: {e}", path.display())));
         }
         check.command.clone().ok_or_else(|| Error::Invalid(format!("the lab's check runner at {} says nothing to run", check.position)))

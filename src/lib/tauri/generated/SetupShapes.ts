@@ -49,6 +49,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -313,6 +317,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -579,6 +587,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -817,6 +829,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -1073,6 +1089,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -1412,6 +1432,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -1732,6 +1756,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -2054,6 +2082,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -2336,6 +2368,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -2614,6 +2650,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -2904,6 +2944,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -3184,6 +3228,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -3470,6 +3518,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -3760,6 +3812,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -4048,6 +4104,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -4384,6 +4444,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "virtualbox",
@@ -4692,6 +4756,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {
@@ -5022,6 +5090,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "vmware_desktop",
@@ -5334,6 +5406,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "version": null
       }
     },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
+    },
     "vmProviders": [
       {
         "provider": "vmware_desktop",
@@ -5621,6 +5697,10 @@ export const SETUP_SHAPES: Record<"bareWindows" | "windowsWslWaitsForRestart" | 
         "installed": false,
         "version": null
       }
+    },
+    "sessionManagerPlugin": {
+      "installed": false,
+      "version": null
     },
     "vmProviders": [
       {

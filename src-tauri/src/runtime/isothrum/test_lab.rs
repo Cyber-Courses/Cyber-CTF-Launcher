@@ -152,7 +152,7 @@ pub(super) fn in_cloud(slow: &Arc<std::sync::atomic::AtomicBool>) -> (crate::tes
         allowed_cidr: Some("203.0.113.7/32".into()),
         ..super::CloudPlace::default()
     };
-    let run = super::Deployment::in_cloud_with(config, &dir, "t", (Runtime::Docker, "aws"), place).unwrap();
+    let run = super::Deployment::in_cloud_with(config, &dir, "t", (crate::runtime::lab::CloudForm::OneVm, "aws"), place).unwrap();
     (dir, run, fake, module)
 }
 

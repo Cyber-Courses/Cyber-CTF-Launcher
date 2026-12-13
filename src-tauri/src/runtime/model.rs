@@ -235,6 +235,9 @@ pub struct LabStatus {
     /// than its containers: on this machine (Vagrant), or on a cloud account (cloud-vm). Set by
     /// the status dispatcher. The UI names the form.
     pub per_machine: bool,
+    /// A container lab running on a cloud account's container service (cloud-container): its
+    /// containers there, not on a cloud VM. Set by the status dispatcher. The UI names the form.
+    pub container_service: bool,
     /// What a cloud-services lab exposes (its module's outputs, by the spec's names): its
     /// entry points and credentials. Empty for the other labs.
     pub outputs: Vec<Output>,

@@ -50,6 +50,17 @@ pub(crate) fn scripted_apply(call: &isothrum_runner::fake::Call) -> isothrum_run
     isothrum_runner::fake::Reply::ok("")
 }
 
+/// A scripted `ssh-keygen`, for the tests that run a module on scripted tools: it writes the
+/// runner's key pair where it is asked to, as the cloud modules let the runner in with it.
+#[cfg(test)]
+pub(crate) fn scripted_keygen(call: &isothrum_runner::fake::Call) -> isothrum_runner::fake::Reply {
+    if let Some(key) = call.args.iter().skip_while(|a| *a != "-f").nth(1) {
+        std::fs::write(key, "private").unwrap();
+        std::fs::write(format!("{key}.pub"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAItest runner").unwrap();
+    }
+    isothrum_runner::fake::Reply::ok("")
+}
+
 /// The input variables the Terraform module in `dir` declares, read by the runner from the
 /// module itself: nothing runs.
 #[cfg(feature = "cloud-services")]
@@ -141,7 +152,7 @@ pub(crate) async fn follow_under_way(dirs: &crate::platform::AppDirs, id: &str, 
 pub(crate) async fn follow_others(dirs: &crate::platform::AppDirs, on: &mut impl FnMut(remote::Others)) -> Result<()> {
     let home = paths::runner_home(dirs)?;
     let client = remote::client(&home).await?;
-    remote::follow_others(&client, on).await.map_err(Error::Invalid)
+    remote::follow_others(&home, &client, on).await.map_err(Error::Invalid)
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::platform::AppDirs;
 
 use super::host::{self, Host};
+use super::lab::CloudForm;
 use super::paths::lab_dir;
 use super::recorded::Recorded;
 use super::{LabStatus, Login, Place, Runtime, attack_box, isothrum, server};
@@ -47,9 +48,10 @@ pub(crate) async fn status(dirs: &AppDirs, dir: &Path, id: &str, runtime: Runtim
     // Whether this container lab runs as one VM per machine (its VM recipes), locally or as
     // cloud-vm: the UI reads it to name the form.
     let per_machine = runtime == Runtime::Docker && recorded.per_machine();
+    let container_service = runtime == Runtime::Docker && recorded.cloud_form(runtime) == CloudForm::Service;
     // A deployment the auto-stop couldn't destroy, wherever it is: said on the lab's page.
     let reap_error = super::reaper::last_failure(dirs, id);
-    Ok(LabStatus { per_machine, reap_error, controls, ..status }.unless_launch_failed(recorded.failed()))
+    Ok(LabStatus { per_machine, container_service, reap_error, controls, ..status }.unless_launch_failed(recorded.failed()))
 }
 
 /// `s` with each port's login, read from the lab's spec in `dir` (`login` on a port): matched by

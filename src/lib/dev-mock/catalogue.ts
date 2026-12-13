@@ -3,7 +3,7 @@
 // scenario's machine (`lab_run_options`) and where a launch places them (`lab_placement`).
 import { argText, fail } from "@/lib/dev-mock/command";
 import { hostsOf } from "@/lib/dev-mock/hosts";
-import { extraLabs, labs, runOptions, utmPath } from "@/lib/dev-mock/labs";
+import { cloudFormOf, extraLabs, labs, runOptions, utmPath } from "@/lib/dev-mock/labs";
 import type { BrowserHandler } from "@/lib/dev-mock/live";
 import { readyHere } from "@/lib/dev-mock/machine";
 import { answer } from "@/lib/dev-mock/sample";
@@ -51,8 +51,7 @@ export const placementQuery: BrowserHandler = (args, ctx): LabPlacement => {
     const id = choice.host;
     const host = hostsOf(ctx.sc).find((h) => h.id === id);
     if (!host) return fail("that host is no longer set up in the launcher");
-    if (isCloudProvider(argText(host.provider)))
-      return { kind: "cloud", account: id, perMachine: runtime === "VM" || (runtime === "DOCKER" && !!choice.perMachineVm) };
+    if (isCloudProvider(argText(host.provider))) return { kind: "cloud", account: id, form: cloudFormOf(runtime, choice) };
     return { kind: "server", host: id };
   }
   if (runtime === "CLOUD") return fail("This lab runs in your cloud account: pick one of your cloud accounts to start it on.", "pickCloudAccount");

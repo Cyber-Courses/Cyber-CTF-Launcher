@@ -68,6 +68,8 @@ fn entry(lab: &Described, status: &Status) -> Option<String> {
             // network).
             let at = match (published(seen, p), forwarded.get(&format!("{}/{}", d.name, p.name))) {
                 (Some(host), _) => format!("127.0.0.1:{}", host.get()),
+                // A full URL already (a cloud's container service, Cloud Run's `https://…`).
+                (None, Some(url)) if url.contains("://") => return Some(format!("{}/", url.trim_end_matches('/'))),
                 (None, Some(at)) => at.clone(),
                 (None, None) => format!("{}:{}", seen.address.as_deref()?, p.port),
             };

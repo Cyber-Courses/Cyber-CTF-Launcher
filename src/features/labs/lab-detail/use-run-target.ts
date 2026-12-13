@@ -21,18 +21,20 @@ import { useLabAnswer, useLabRunOptions } from "@/features/labs/use-lab-answer";
 import { askStartPlacement } from "@/features/labs/lab-operations";
 import { useSavedHosts } from "@/features/servers/use-server-list";
 
-/** A container lab on cloud account `id`, when the lab's run options have it there in both
- *  forms: one VM (cloud-docker) and one VM per machine (cloud-vm), picked on the form step after
- *  the account. */
+/** A container lab's forms on cloud account `id`, those its run options have there: one VM
+ *  (cloud-docker), one VM per machine (cloud-vm) and the cloud's container service
+ *  (cloud-container). Picked on the form step after the account, so offered only when there are
+ *  two or more; one alone is the account's (its row starts it as the backend's rule decides). */
 function cloudForms(options: LabRunOptions | null, hosts: ServerHost[], id: string): RunTarget[] {
   const h = hosts.find((x) => x.id === id);
   const on = (paths: LabRunOptions["cloudVm"]) => !!h && paths.some((p) => p.provider === h.provider);
-  return options && on(options.cloudDocker) && on(options.cloudVm)
-    ? [
-        { kind: "host", id },
-        { kind: "host", id, perMachine: true },
-      ]
-    : [];
+  if (!options) return [];
+  const forms: RunTarget[] = [
+    ...(on(options.cloudDocker) ? [{ kind: "host", id } as const] : []),
+    ...(on(options.cloudVm) ? [{ kind: "host", id, perMachine: true } as const] : []),
+    ...(on(options.cloudContainer) ? [{ kind: "host", id, service: true } as const] : []),
+  ];
+  return forms.length >= 2 ? forms : [];
 }
 
 /**
@@ -260,10 +262,11 @@ function usePickerSteps(d: StepsDeps) {
   };
   const pickPlatform = (p: Platform) => {
     if (p.kind === "host") {
-      d.setRunOn({ kind: "host", id: p.id });
-      // A cloud account offering both forms opens the form step ("How should it run?"); otherwise
-      // the account is settled and Start runs there.
-      setStep(d.cloudFormsFor(p.id).length >= 2 ? "form" : "platform");
+      // A cloud account offering two forms or more opens the form step ("How should it run?") on
+      // its first; otherwise the account is settled and Start runs there.
+      const forms = d.cloudFormsFor(p.id);
+      d.setRunOn(forms.at(0) ?? { kind: "host", id: p.id });
+      setStep(forms.length >= 2 ? "form" : "platform");
       return;
     }
     if (p.kind === "containers") {

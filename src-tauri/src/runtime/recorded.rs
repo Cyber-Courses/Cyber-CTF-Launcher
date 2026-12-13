@@ -10,6 +10,7 @@
 use isothrum_runner::store::RunRow;
 use isothrum_runner::{RunRecord, RunState};
 
+use super::lab::CloudForm;
 use super::{Park, Runtime, isothrum, lab};
 use crate::error::Result;
 use crate::platform::AppDirs;
@@ -64,6 +65,13 @@ impl Recorded {
     /// folder: Proxmox runs every lab's machines as VMs, a container lab's included).
     pub(crate) fn per_machine(&self) -> bool {
         self.0.as_ref().is_some_and(|r| matches!(lab::target_folder(&r.project), Some("vagrant" | "cloud-vm" | "proxmox")))
+    }
+
+    /// The form a `runtime` lab's run takes in a cloud account, as its module's folder says
+    /// (`cloud-docker`, `cloud-vm`, `cloud-container`); for no record, or a run elsewhere, the
+    /// runtime's own.
+    pub(crate) fn cloud_form(&self, runtime: Runtime) -> CloudForm {
+        self.0.as_ref().and_then(|r| lab::target_folder(&r.project)).and_then(CloudForm::of_folder).unwrap_or_else(|| CloudForm::of_runtime(runtime))
     }
 
     /// How the run was parked, while it stands parked by a park (not one whose machines were
