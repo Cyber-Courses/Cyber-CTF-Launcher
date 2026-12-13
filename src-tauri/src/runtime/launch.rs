@@ -122,7 +122,7 @@ pub(crate) async fn start(
     }
     if runtime == Runtime::Cloud {
         #[cfg(feature = "cloud-services")]
-        return cloud_services::start(dirs, lab, host, env, &mut log).await;
+        return cloud_services::start((rt, dirs), lab, host, env, &mut log).await;
         #[cfg(not(feature = "cloud-services"))]
         return Err(Error::Refused(super::CLOUD_UNSUPPORTED.into()));
     }

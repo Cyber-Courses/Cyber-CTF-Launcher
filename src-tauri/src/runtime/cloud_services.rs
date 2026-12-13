@@ -44,7 +44,13 @@ pub fn cost_line(hourly_usd: Option<f64>, auto_stop_hours: u32) -> String {
 /// launcher keeps the policy: the account is of the lab's cloud, the GCP labs project, the AWS
 /// budget, this machine's public IP where the lab asks for it, every value the module needs
 /// given before anything is created.
-pub(super) async fn start(dirs: &AppDirs, lab: LabRef<'_>, host: Option<&str>, env: &[(String, String)], log: &mut impl FnMut(String)) -> Result<()> {
+pub(super) async fn start(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    lab: LabRef<'_>,
+    host: Option<&str>,
+    env: &[(String, String)],
+    log: &mut impl FnMut(String),
+) -> Result<()> {
     // A cloud-services lab always runs as `Runtime::Cloud`: only its folder and id are read here.
     let LabRef { dir, id, .. } = lab;
     let host = host.ok_or_else(|| Error::coded(crate::error::Code::PickCloudAccount))?;
@@ -54,15 +60,15 @@ pub(super) async fn start(dirs: &AppDirs, lab: LabRef<'_>, host: Option<&str>, e
     values::module_values(&file, &declared, env, file.player_ip_var.as_ref().map(|_| "192.0.2.1"))?;
     let conn = server::connection(dirs, host)?;
     check_account(file.provider, &conn)?;
-    let conn = ready_account(dirs, host, conn, log).await?;
+    let conn = ready_account(rt, dirs, host, conn, log).await?;
     // The run's record names the account from the start of its run, so a half-created lab can
     // still be destroyed with the same account.
     log(super::deploy_log::in_cloud_account(conn.provider.label(), &conn.name, conn.region.as_deref().unwrap_or("default region")));
     if conn.provider == Provider::Aws {
-        check_aws_budget(dirs, host, log).await?;
+        check_aws_budget(rt, dirs, host, log).await?;
     }
     log(cost_line(file.hourly_usd, auto_stop_hours(&conn)));
-    let ip = player_ip(&file, log).await?;
+    let ip = player_ip(rt, &file, log).await?;
     let values = values::module_values(&file, &declared, env, ip.as_deref())?;
     log("Creating the lab's cloud services…".to_owned());
     let place = isothrum::CloudPlace::launch(&conn, None);
@@ -80,12 +86,18 @@ fn check_account(cloud: Cloud, conn: &server::Connection) -> Result<()> {
 
 /// The account ready to run labs in: on GCP, its labs project made sure of (one free billing
 /// slot), and the connection read again with it.
-async fn ready_account(dirs: &AppDirs, host: &str, conn: server::Connection, log: &mut impl FnMut(String)) -> Result<server::Connection> {
+async fn ready_account(
+    rt: &crate::runtime::Context,
+    dirs: &AppDirs,
+    host: &str,
+    conn: server::Connection,
+    log: &mut impl FnMut(String),
+) -> Result<server::Connection> {
     if conn.provider != Provider::Gcp {
         return Ok(conn);
     }
     log("Checking the Cyber CTF labs project on Google Cloud…".into());
-    server::gcp::labs_project(dirs, host).await?;
+    server::gcp::labs_project(rt, dirs, host).await?;
     server::connection(dirs, host)
 }
 
@@ -95,11 +107,11 @@ fn auto_stop_hours(conn: &server::Connection) -> u32 {
 }
 
 /// This machine's public IP when the lab lets only it in somewhere (its `player_ip_var`).
-async fn player_ip(file: &LabFile, log: &mut impl FnMut(String)) -> Result<Option<String>> {
+async fn player_ip(rt: &crate::runtime::Context, file: &LabFile, log: &mut impl FnMut(String)) -> Result<Option<String>> {
     if file.player_ip_var.is_none() {
         return Ok(None);
     }
-    let ip = public_ip().await?;
+    let ip = public_ip(rt).await?;
     log(format!("Only your public IP ({ip}) is let in where the lab asks for an allow-list."));
     Ok(Some(ip))
 }
@@ -215,14 +227,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_start_missing_a_value_or_on_another_clouds_account_is_refused_before_anything_runs() {
-        use crate::runtime::providers::testing::no_tools;
         let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         let dir = t.lab("bucket", &[("cloud/lab.yml", LAB_FILE), ("cloud/main.tf", MODULE)]);
         let start = |host: &'static str, env: Vec<(String, String)>| {
-            let (dirs, dir) = (t.dirs(), dir.clone());
+            let (dirs, dir, rt) = (t.dirs(), dir.clone(), tools.context().clone());
             async move {
                 let lab = LabRef { dir: &dir, id: "bucket", runtime: Runtime::Cloud };
-                start(&dirs, lab, Some(host), &env, &mut |_| {}).await.unwrap_err().to_string()
+                start((&rt, &dirs), lab, Some(host), &env, &mut |_| {}).await.unwrap_err().to_string()
             }
         };
         // No launch token: said before the account (no such account here) is read.
