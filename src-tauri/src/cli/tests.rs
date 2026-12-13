@@ -132,10 +132,11 @@ async fn a_labs_details_mask_its_passwords_unless_asked() {
 #[tokio::test]
 async fn an_operation_on_a_lab_that_isnt_installed_is_not_ready_and_a_bad_id_is_a_usage_error() {
     let (t, tools) = TestApp::running_nothing();
-    let not_installed: [&[&str]; 3] = [
+    let not_installed: [&[&str]; 4] = [
         &["labs", "stop", "gone", "--yes", "--json"],
         &["labs", "resume", "gone", "--runtime", "vm", "--json"],
         &["attack-box", "start", "gone", "--runtime", "docker", "--json"],
+        &["attack-box", "stop", "gone", "--runtime", "cloud", "--json"],
     ];
     for args in not_installed {
         let ran = cyberctf(&t, args).await;
@@ -149,6 +150,18 @@ async fn an_operation_on_a_lab_that_isnt_installed_is_not_ready_and_a_bad_id_is_
     let ran = cyberctf(&t, &["attack-box", "start", "web", "--image", "x;y", "--json"]).await;
     assert_eq!((ran.exit, &ran.last()["error"]["message"]), (Exit::Usage, &json!("invalid attack-box image `x;y`")));
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
+}
+
+/// An installed lab's runtime is the one its spec declares: a cloud's services, VMs when all its
+/// machines are operating systems, else containers.
+#[test]
+fn an_installed_labs_runtime_is_the_one_its_spec_declares() {
+    let t = TestApp::new();
+    let declared = |spec: &str| super::labs::declared_runtime(&t.lab("l", &[("isoloom.yml", spec)]));
+    assert_eq!(declared("cloud: { provider: aws }\n"), crate::runtime::Runtime::Cloud);
+    assert_eq!(declared("machines: { dc: { os: windows } }\n"), crate::runtime::Runtime::Vm);
+    assert_eq!(declared("machines: { dc: { os: windows }, web: { app: nginx } }\n"), crate::runtime::Runtime::Docker);
+    assert_eq!(declared(""), crate::runtime::Runtime::Docker);
 }
 
 #[tokio::test]
