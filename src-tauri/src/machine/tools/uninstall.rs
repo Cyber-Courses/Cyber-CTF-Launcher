@@ -352,6 +352,7 @@ mod tests {
             Dependency::Terraform,
             Dependency::Virtualbox,
             Dependency::Awscli,
+            Dependency::SessionManagerPlugin,
             Dependency::Azurecli,
             Dependency::Gcloud,
         ] {

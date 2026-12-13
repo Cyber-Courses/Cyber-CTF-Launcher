@@ -33,7 +33,12 @@ fn known(report: &ErrorReport) -> Option<Error> {
         | ErrorCode::AddressPoolOverlap
         | ErrorCode::ProviderRefused
         | ErrorCode::ElevationFailed => of_tool(report),
-        ErrorCode::Timeout | ErrorCode::DownloadStalled | ErrorCode::DownloadFailed | ErrorCode::NotReady | ErrorCode::ServerAuthFailed => of_step(report),
+        ErrorCode::Timeout
+        | ErrorCode::DownloadStalled
+        | ErrorCode::DownloadFailed
+        | ErrorCode::NotReady
+        | ErrorCode::ServerAuthFailed
+        | ErrorCode::ServerFull => of_step(report),
         ErrorCode::NothingToResume
         | ErrorCode::SecretMissing
         | ErrorCode::InputInvalid
@@ -59,8 +64,7 @@ fn known(report: &ErrorReport) -> Option<Error> {
         | ErrorCode::StateConflict
         | ErrorCode::StoreVersion
         | ErrorCode::StoreCorrupt
-        | ErrorCode::LeaseHeld
-        | ErrorCode::ServerFull => Error::Invalid(report.message.clone()),
+        | ErrorCode::LeaseHeld => Error::Invalid(report.message.clone()),
         _ => return None,
     })
 }
@@ -138,6 +142,10 @@ fn of_step(report: &ErrorReport) -> Error {
             Error::coded(Code::ServerAuthFailed { server: server.clone() })
         }
         (ErrorCode::ServerAuthFailed, _) => Error::coded(Code::ServerAuthFailed { server: "the server".into() }),
+        (ErrorCode::ServerFull, Some(Detail::ServerFull { node, machines, needed_mb, free_mb, .. })) => Error::RefusedBeforeActing(format!(
+            "The Proxmox VE node `{node}` hasn't the memory for this lab's VMs ({}): they need {needed_mb} MB and it has {free_mb} MB free. Stop another lab or VM there, or give the node more memory, then start this lab again. Nothing was made.",
+            machines.join(", ")
+        )),
         _ => Error::Invalid(report.message.clone()),
     }
 }

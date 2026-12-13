@@ -6,6 +6,15 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The AWS CLI's Session Manager plugin** is a tool the setup knows (`session-manager-plugin`),
+  for Isothrum's ECS Exec: installed with winget on Windows and AWS's signed package on macOS,
+  removed from Settings like the others. On Linux AWS ships it outside any repository, so the
+  setup says to install it from AWS's page.
+- **A Proxmox VE node without the memory for a lab's VMs** is said as such before anything is
+  made: the node, the VMs, what they need and what it has free.
+
 ### Fixed
 
 - **Stop cuts a launch short.** A Stop asked while the lab was still launching (its download, a

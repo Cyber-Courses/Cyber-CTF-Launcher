@@ -1,8 +1,9 @@
 //! The launcher's side of the engines: isothrum-machine's answers in its errors, and starting an
 //! engine. How engines and contexts are read is isothrum-machine's, tested there.
 
-use isothrum_runner::fake::{FakeProcesses, Reply};
 use std::time::Duration;
+
+use isothrum_runner::fake::{FakeProcesses, Reply};
 
 use super::*;
 use crate::runtime::providers::testing::{Faked, fake};
