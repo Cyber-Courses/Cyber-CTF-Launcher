@@ -205,10 +205,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_servers_node_keys_are_asked_and_confirmed_only_when_its_labs_go_through_its_node() {
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         let app = || t.handle().clone();
         let esxi = t.host("esxi1", "vmware_esxi", serde_json::json!({}));
-        let tools = crate::runtime::providers::testing::no_tools();
         // An ESXi server's labs never go through a node: nothing to ask, nothing to confirm.
         assert_eq!(server_node_host_keys(app(), esxi.clone()).await.unwrap(), None);
         let refused = server_trust_node_host_keys(app(), esxi, vec![NODE_FINGERPRINT.into()]).await.unwrap_err();
@@ -289,8 +288,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_vm_test_runs_on_proxmox_and_esxi_hosts_only() {
-        let t = crate::testing::test_app::TestApp::new();
-        let tools = crate::runtime::providers::testing::no_tools();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         let app = || t.handle().clone();
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
 

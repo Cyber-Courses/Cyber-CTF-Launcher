@@ -65,7 +65,8 @@ async fn an_ssh_key_setup_saves_the_token_it_made_like_a_token_setup() {
     use crate::runtime::providers::testing::fake;
     use crate::runtime::test_support::node_over_ssh;
     use isothrum_runner::fake::Reply;
-    let t = crate::testing::test_app::TestApp::new();
+    let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::fail(1, "root@10.0.0.50: Permission denied (publickey)."))]));
+    let t = crate::testing::test_app::TestApp::on(tools.context().clone());
     crate::runtime::server::secrets::use_test_file(t.data().join("secrets.json"));
     // The launcher's key, already made; the player's own key (never read, only its path used).
     let ssh = t.data().join("ssh");
@@ -76,7 +77,6 @@ async fn an_ssh_key_setup_saves_the_token_it_made_like_a_token_setup() {
     std::fs::write(&mine, "PRIVATE KEY CONTENTS").unwrap();
 
     // The node refuses the key: nothing is saved, and the message says which part failed.
-    let tools = fake(node_over_ssh(vec![("authorized_keys", Reply::fail(1, "root@10.0.0.50: Permission denied (publickey)."))]));
     let err = save_with_ssh_key(tools.context(), &t.dirs(), ssh_key_input(&mine)).await.unwrap_err().to_string();
     assert!(err.starts_with("Couldn't sign in to the node over SSH with your key"), "{err}");
     assert!(!tools.lines().iter().any(|l| l.contains("pveum")), "no token is made when SSH fails");

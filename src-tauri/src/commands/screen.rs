@@ -214,12 +214,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_window_with_no_session_reaches_no_screen() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         let w = window::builder(t.handle(), "screen-unopened:web", "").unwrap().build().unwrap();
         assert_eq!(screen_connect(w.clone()).await.unwrap_err().to_string(), "this screen window has no session");
         assert!(screen_password(w.clone()).is_err());
         // No Remote Desktop to open: nothing runs (a client this machine lacks says what to install).
-        let tools = crate::runtime::providers::testing::no_tools();
         assert!(screen_open_rdp(w, false).is_err());
         assert_eq!(tools.lines(), Vec::<String>::new());
     }
@@ -251,8 +250,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_lab_that_is_not_installed_opens_in_no_app() {
-        let t = TestApp::new();
-        let tools = crate::runtime::providers::testing::no_tools();
+        let (t, tools) = TestApp::running_nothing();
         let err = screen_open_native(t.handle().clone(), "gone".into(), Runtime::Vm, "web".into(), None).await.unwrap_err();
         assert_eq!(err.to_string(), "lab `gone` is not installed");
         assert!(tools.lines().is_empty(), "nothing ran: {:?}", tools.lines());
@@ -260,10 +258,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_screen_for_a_lab_that_is_not_installed_reaches_nothing() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         screen_window(t.handle().clone(), "gone".into(), Runtime::Vm, "web".into(), "Gone".into()).await.unwrap();
         let w = t.handle().get_webview_window("screen-gone:web").unwrap();
-        let tools = crate::runtime::providers::testing::no_tools();
         assert!(screen_connect(w).await.is_err());
         assert!(tools.lines().is_empty(), "nothing ran");
         crate::app::window::screens(t.handle()).close("screen-gone:web");

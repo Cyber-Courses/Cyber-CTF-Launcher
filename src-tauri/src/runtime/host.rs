@@ -158,7 +158,6 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::providers::testing::no_tools;
     use crate::runtime::test_support::record_run;
     use crate::testing::test_app::TestApp;
 
@@ -187,8 +186,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_lab_is_found_where_its_run_is_recorded_in_the_form_it_was_started_in() {
-        let t = TestApp::new();
-        let _tools = no_tools();
+        let (t, _tools) = TestApp::running_nothing();
         let dir = t.lab("t", &[("isoloom.yml", SPEC)]);
         // On this machine: as its runtime says, or as one VM per machine; a cloud-services lab on
         // no account runs nowhere.
@@ -221,8 +219,7 @@ mod tests {
     #[cfg(feature = "cloud-services")]
     #[tokio::test]
     async fn cloud_services_have_no_machines_to_check_nor_to_put_an_attack_box_beside() {
-        let t = TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = TestApp::running_nothing();
         let dir = t.lab("t", &[("isoloom.yml", SPEC), ("cloud/lab.yml", "provider: aws\n"), ("cloud/main.tf", "")]);
         record_run(t.data(), "t", Some(&t.host("acct", "aws", serde_json::json!({ "useCliCreds": true }))), "cloud-docker/aws", "ready");
         let host = locate(&t.dirs(), &dir, "t", Runtime::Cloud).await.unwrap().unwrap();

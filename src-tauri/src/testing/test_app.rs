@@ -33,6 +33,13 @@ impl TestApp {
         TestApp::built(None, runtime, super::account())
     }
 
+    /// [`TestApp::on`] a machine whose tools are scripted to run nothing: the app, and those
+    /// tools, to say what ran (`no_tools`: anything run fails the test).
+    pub(crate) fn running_nothing() -> (TestApp, crate::runtime::providers::testing::Faked) {
+        let tools = crate::runtime::providers::testing::no_tools();
+        (TestApp::on(tools.context().clone()), tools)
+    }
+
     /// [`TestApp::on`]'s, its account reaching out through `account` as [`TestApp::reaching`]'s.
     pub(crate) fn on_reaching(runtime: crate::runtime::Context, account: crate::account::Context) -> TestApp {
         TestApp::built(None, runtime, account)

@@ -2,7 +2,7 @@ use super::local::{UTM_NOT_ALLOWED, check_utm};
 use super::{Destination, LabRef, Placement, Provider, Runtime, budget_verdict, cloud_form, containers_run_on, low_memory_warning, per_machine_runs_on};
 use super::{mask_sensitive, server, warn_if_low_memory};
 use crate::runtime::lab::emulated_arches;
-use crate::runtime::providers::testing::{Faked, fake, no_tools};
+use crate::runtime::providers::testing::{Faked, fake};
 use crate::runtime::recorded::Recorded;
 use crate::runtime::start;
 use crate::testing::test_app::TestApp;
@@ -134,10 +134,9 @@ async fn a_container_lab_started_as_vms_takes_the_vm_path_and_every_operation_fo
 
 #[tokio::test]
 async fn one_vm_per_machine_is_refused_on_a_server() {
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     let dir = t.lab("both", &[("isoloom.yml", BOTH_FORMS), ("setup.sh", "true\n")]);
     t.host("pve1", "proxmox", serde_json::json!({}));
-    let tools = no_tools();
     // A server's id sent as a cloud account's, one VM per machine there: refused, never run.
     let to = Placement::Cloud { account: "pve1".into(), per_machine: true };
     let err = start((tools.context(), &t.dirs()), LabRef { dir: &dir, id: "both", runtime: Runtime::Docker }, Destination::at(&to), &[], |_| {})
@@ -246,11 +245,10 @@ async fn a_start_refused_for_a_lab_still_up_elsewhere_changes_nothing() {
     // and a cloud lab kept billing. Only the launcher's own Terraform states were asked, never
     // the runner's record. Refused before anything ran: the record (the way to stop it there)
     // stays, no tool is touched, and the error is a refusal, not a failed deploy.
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     t.lab("web", &[("isoloom.yml", CONTAINERS)]);
     t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
     crate::runtime::test_support::record_run(t.data(), "web", Some("aws1"), "cloud-docker", "ready");
-    let tools = no_tools();
     let (r, log) = start_on_this_machine((tools.context(), &t), "web", Runtime::Docker, None, &[]).await;
     let err = r.unwrap_err();
     assert!(err.is_refusal(), "{err}");
@@ -322,10 +320,9 @@ async fn utm_is_opened_and_answers_before_a_vm_starts() {
 async fn the_policy_refuses_a_start_it_turns_off_before_anything_runs() {
     use crate::error::Code;
     use crate::platform::policy::{Key, Override};
-    let t = TestApp::new();
+    let (t, tools) = TestApp::running_nothing();
     t.lab("priv", &[("isoloom.yml", crate::runtime::test_support::PRIVILEGED_LAB)]);
     let aws = t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
-    let tools = no_tools();
     let refused = |r: crate::error::Result<()>, setting: &str| {
         let err = r.unwrap_err();
         assert_eq!(err.code(), Code::TurnedOffByPolicy { setting: setting.into() }, "{err}");

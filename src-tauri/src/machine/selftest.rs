@@ -269,10 +269,10 @@ mod tests {
     #[tokio::test]
     async fn the_container_tests_prefetch_pulls_on_the_engine_the_test_runs_on() {
         use isothrum_runner::fake::{FakeProcesses, Reply};
-        let t = crate::testing::test_app::TestApp::new();
         let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|call| {
             if call.args.iter().any(|a| a == "inspect") { Reply::fail(1, "No such image") } else { Reply::ok("") }
         }));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let _ = machine_selftest_prefetch(tools.context(), t.dirs(), Kind::Docker, None, Some("colima")).await;
         let docker: Vec<String> = tools.calls().iter().filter(|c| c.program.ends_with("docker")).map(|c| c.args.join(" ")).collect();
         assert!(docker.iter().any(|c| c.contains("pull")), "{docker:?}");
@@ -291,9 +291,7 @@ mod tests {
     async fn a_second_test_of_a_kind_waits_for_the_first() {
         // Regression: the Machine window's and the onboarding's runs shared the test project and
         // tore each other's test lab down.
-        use crate::runtime::providers::testing::no_tools;
-        let t = crate::testing::test_app::TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         let first = one_at_a_time(Kind::Docker).lock().await;
         let (channel, seen) = events();
         let second =

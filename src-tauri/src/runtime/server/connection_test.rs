@@ -111,9 +111,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_host_is_tested_by_its_provider_and_an_unsaved_one_is_an_error() {
-        let t = crate::testing::test_app::TestApp::new();
-        let az = t.host("az1", "azure", serde_json::json!({}));
         let tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::azure_signed_in());
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
+        let az = t.host("az1", "azure", serde_json::json!({}));
         let result = test_connection(tools.context(), &t.dirs(), &az).await.unwrap();
         assert!(!tools.made("az account show").is_empty(), "{:?}", tools.lines());
         assert!(!result.checks.is_empty());
@@ -153,7 +153,8 @@ mod tests {
     #[tokio::test]
     async fn an_ssh_key_setup_is_checked_again_part_by_part() {
         use isothrum_runner::fake::Reply;
-        let t = crate::testing::test_app::TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::node_over_ssh(vec![("authorized_keys", Reply::ok("present"))]));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let ssh = t.data().join("ssh");
         std::fs::create_dir_all(&ssh).unwrap();
         std::fs::write(ssh.join("id_ed25519"), "k").unwrap();
@@ -165,7 +166,6 @@ mod tests {
         );
         let host = load_host(&t.dirs(), &id).unwrap();
         // The key already there: only the authorization is run, and every part passes.
-        let tools = crate::runtime::providers::testing::fake(crate::runtime::test_support::node_over_ssh(vec![("authorized_keys", Reply::ok("present"))]));
         let checks = ssh_key_checks(tools.context(), &t.dirs(), &host, host.ssh_key.as_ref().unwrap()).await;
         let names: Vec<&str> = checks.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["SSH with your key", "API token", "Launcher key"]);

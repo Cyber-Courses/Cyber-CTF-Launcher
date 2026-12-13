@@ -242,11 +242,11 @@ mod tests {
     #[tokio::test]
     async fn the_policy_refuses_a_removal_before_anything_runs() {
         use crate::platform::policy::{Key, Override};
-        let t = crate::testing::test_app::TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::script().build());
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let dirs = t.dirs();
         record_installed(&dirs, Dependency::Vagrant, &tool(Dependency::Vagrant));
         let _policy = Override::with(&[Key::DisableToolInstalls]);
-        let tools = crate::runtime::providers::testing::fake(isothrum_runner::fake::FakeProcesses::script().build());
         let mut lines = Vec::new();
         let err = uninstall_dependency(tools.context(), dirs.clone(), Dependency::Vagrant, |l| lines.push(l)).await.unwrap_err();
         assert_eq!(err.code(), crate::error::Code::TurnedOffByPolicy { setting: "DisableToolInstalls".into() });

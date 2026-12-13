@@ -45,8 +45,7 @@ mod tests {
 
     #[tokio::test]
     async fn tutorial_prepare_lists_the_first_lab_without_starting_it() {
-        let t = TestApp::new();
-        let _tools = crate::runtime::providers::testing::no_tools();
+        let (t, _tools) = TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&AppDirs::from(t.handle())).unwrap());
         tutorial_prepare(t.handle().clone()).await.unwrap();
         let listed = crate::labs::imported::list(&AppDirs::from(t.handle())).unwrap();

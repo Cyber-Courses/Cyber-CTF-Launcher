@@ -1,7 +1,7 @@
 use super::*;
 use isothrum_runner::fake::{FakeProcesses, Reply};
 
-use crate::runtime::providers::testing::{Faked, fake, no_tools};
+use crate::runtime::providers::testing::{Faked, fake};
 
 /// Two public host keys (made for these tests), with the fingerprints `ssh-keygen -lf` gives them.
 const KEY_1: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIMV/X9GBl8lRmDMg/hSFR41QZH/fgA5PLNatzgxigSSL";
@@ -74,9 +74,8 @@ async fn a_node_offering_other_keys_than_the_confirmed_ones_is_refused_and_never
 
 #[tokio::test]
 async fn a_server_whose_labs_dont_go_through_its_node_asks_nothing() {
-    let t = crate::testing::test_app::TestApp::new();
+    let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
     let esxi = t.host("esxi1", "vmware_esxi", serde_json::json!({}));
-    let tools = no_tools();
     assert_eq!(unconfirmed(tools.context(), &t.dirs(), &esxi).await.unwrap(), None);
     assert!(confirm(tools.context(), &t.dirs(), &esxi, &[FINGERPRINT_1.into()]).await.is_err(), "no node keys to confirm");
     assert!(tools.lines().is_empty(), "the node never reached: {:?}", tools.lines());

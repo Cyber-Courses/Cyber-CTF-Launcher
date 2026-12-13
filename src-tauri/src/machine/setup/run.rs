@@ -160,10 +160,10 @@ mod tests {
 
     #[tokio::test]
     async fn each_step_runs_by_the_windows_command_and_a_restart_is_left_to_say() {
-        let t = crate::testing::test_app::TestApp::new();
+        let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let dirs = t.dirs();
         // Every tool refuses: each step the setup runs fails, saying why.
-        let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
         let mut lines = Vec::new();
         for action in [
             Action::Install { dependency: Dependency::Vagrant, interactions: Vec::new() },
@@ -183,8 +183,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_walk_stops_at_the_first_failed_step_when_asked() {
-        let t = crate::testing::test_app::TestApp::new();
         let tools = crate::runtime::providers::testing::fake(FakeProcesses::model(|_| Reply::fail(1, "refused")));
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
         let report = system::system_check(tools.context(), t.dirs()).await;
         let mut events = Vec::new();
         // Ready for containers on a machine without them: its first step (WSL on Windows, Docker

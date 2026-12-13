@@ -451,11 +451,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_new_lab_version_is_installed_unless_the_old_one_still_runs() {
-        use crate::runtime::providers::testing::no_tools;
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
         let gz = tarball(&[("lab-abc/isoloom.yml", SPEC.as_bytes())]);
-        let tools = no_tools();
         let lines = std::sync::Mutex::new(Vec::<String>::new());
         let log = |l: String| lines.lock().unwrap().push(l);
         let dir = install_with(tools.context(), &t.dirs(), invoice("invoice", SHA), &log, async || Ok(gz.clone())).await.unwrap();
@@ -496,7 +494,7 @@ mod tests {
     /// would orphan its machines. The parked copy stays as it was.
     #[tokio::test]
     async fn a_new_lab_version_is_refused_while_a_parked_copy_couldnt_be_taken_down() {
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         // The runner's engine has no networks, and can't take the parked copy down (its Compose
         // file is broken below): this host's Docker is never asked.
         let mut runner = isothrum_runner::RunnerConfig::new(crate::runtime::paths::runner_home(&t.dirs()).unwrap());
@@ -506,7 +504,6 @@ mod tests {
         }));
         crate::testing::service::serve_home(runner);
         let gz = tarball(&[("lab-abc/isoloom.yml", SPEC.as_bytes())]);
-        let tools = crate::runtime::providers::testing::no_tools();
         let dir = install_with(tools.context(), &t.dirs(), invoice("invoice", SHA), &|_| {}, async || Ok(gz.clone())).await.unwrap();
         crate::runtime::test_support::record_parked(t.data(), "invoice", "docker", "shutdown");
         let compose = runtime::lab::compose_file(&dir);
@@ -599,14 +596,12 @@ mod tests {
         // Regression: the import asked this machine's Docker, the lab folder's Vagrant record and
         // `deployments/`, where the runner keeps nothing: a copy the runner ran as VMs here, in a
         // local VM or on a server was swapped out from under it.
-        use crate::runtime::providers::testing::no_tools;
         use crate::runtime::test_support::record_run;
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
         // Removed when the test ends, a failed assertion included (it was left after one).
         let src = crate::testing::temp_dir("import-src");
         std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
-        let tools = no_tools();
         let log = |_: String| {};
         let dir = install_local(tools.context(), &t.dirs(), "local-invoice", &src, &log).await.unwrap();
         std::fs::write(dir.join("mine"), "kept").unwrap();
@@ -631,15 +626,13 @@ mod tests {
     async fn a_lab_of_the_same_name_from_another_folder_is_refused_not_swapped_in() {
         // Regression: both folders' labs got the id `local-invoice`, and importing the second
         // threw the first away, its copy and its records with it, without a word.
-        use crate::runtime::providers::testing::no_tools;
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
         let (a, b) = (crate::testing::temp_dir("import-a"), crate::testing::temp_dir("import-b"));
         for src in [&a, &b] {
             std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
         }
         assert_eq!(local_id(&a).unwrap(), local_id(&b).unwrap());
-        let tools = no_tools();
         let log = |_: String| {};
         let dir = install_local(tools.context(), &t.dirs(), "local-invoice", &a, &log).await.unwrap();
         std::fs::write(dir.join("mine"), "kept").unwrap();
@@ -664,7 +657,7 @@ mod tests {
         // Regression: unlike a download's, the import's staging stayed in `labs/` when the copy of
         // the folder failed.
         use std::os::unix::fs::PermissionsExt as _;
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
         let src = crate::testing::temp_dir("import-unreadable");
         std::fs::write(src.join("isoloom.yml"), SPEC).unwrap();
@@ -673,7 +666,6 @@ mod tests {
         std::fs::write(locked.join("key"), "x").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
         let readable = std::fs::read_dir(&locked).is_ok();
-        let tools = crate::runtime::providers::testing::no_tools();
         let result = install_local(tools.context(), &t.dirs(), "local-invoice", &src, &|_| {}).await;
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         if readable {
@@ -742,10 +734,8 @@ mod tests {
 
     #[tokio::test]
     async fn lab_ids_at_the_validation_boundaries_install_or_are_refused() {
-        use crate::runtime::providers::testing::no_tools;
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&t.dirs()).unwrap());
-        let tools = no_tools();
         let log = |_: String| {};
         let max = "A".repeat(63) + "_";
         let gz = tarball(&[("lab-abc/isoloom.yml", SPEC.as_bytes())]);

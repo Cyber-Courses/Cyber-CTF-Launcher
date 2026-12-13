@@ -88,11 +88,10 @@ mod tests {
 
     #[tokio::test]
     async fn installed_it_is_listed_with_the_imported_labs_before_it_ever_started() {
-        let t = crate::testing::test_app::TestApp::new();
+        let (t, tools) = crate::testing::test_app::TestApp::running_nothing();
         let dirs = t.dirs();
         // Off the real machine: its tools and networks aren't this test's (a runner's own
         // networks took every room the lab could have).
-        let tools = crate::runtime::providers::testing::no_tools();
         crate::testing::service::serve_silent(&crate::runtime::paths::runner_home(&dirs).unwrap());
         install(tools.context(), &dirs).await.unwrap();
         let listed = crate::labs::imported::list(&dirs).unwrap();

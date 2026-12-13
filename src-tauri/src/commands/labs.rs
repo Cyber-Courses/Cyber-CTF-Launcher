@@ -303,7 +303,6 @@ mod tests {
     use crate::run_service::tests::finished;
     use crate::runtime::attack_box::check_image;
     use crate::runtime::placement::{self, Placement};
-    use crate::runtime::providers::testing::no_tools;
     use crate::runtime::reads::box_is_vm;
     use crate::runtime::{Park, Runtime, providers::Provider};
     use crate::testing::test_app::TestApp;
@@ -445,10 +444,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_lab_on_a_server_host_has_no_local_check() {
-        let t = TestApp::new();
+        let (t, _tools) = TestApp::running_nothing();
         t.lab("web", &[]);
         crate::runtime::test_support::record_run(t.data(), "web", Some(&t.host("az1", "azure", serde_json::json!({}))), "cloud-docker/azure", "ready");
-        let _tools = no_tools();
         let check = lab_check(t.handle().clone(), "web".into(), Runtime::Docker).await.unwrap();
         assert!(!check.available);
         let vm = lab_check(t.handle().clone(), "web".into(), Runtime::Vm).await.unwrap();
@@ -458,8 +456,7 @@ mod tests {
     #[tokio::test]
     async fn a_lab_on_a_cloud_account_or_esxi_host_has_its_attack_box_with_its_place() {
         use crate::runtime::test_support::record_run;
-        let t = TestApp::new();
-        let _tools = no_tools();
+        let (t, _tools) = TestApp::running_nothing();
         let dir = t.lab("srv", &[("isoloom.yml", SPEC)]);
         let aws1 = t.host("aws1", "aws", serde_json::json!({ "useCliCreds": true }));
         record_run(t.data(), "srv", Some(&aws1), "cloud-docker/aws", "ready");
@@ -492,8 +489,7 @@ mod tests {
         // Regression (Windows): a launch that died in its download left the lab not
         // installed, and the attack box started with each lab, reading its status when the launch
         // ended, told "The attack box couldn't be added with the lab: lab … is not installed".
-        let t = TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = TestApp::running_nothing();
         let status = lab_status(t.handle().clone(), "gone".into(), Runtime::Docker).await.unwrap();
         assert!(!status.running && status.machines.is_empty() && status.parked.is_none());
         // Not a way around the id's check.
@@ -504,9 +500,8 @@ mod tests {
 
     #[tokio::test]
     async fn lab_commands_refuse_labs_that_are_not_installed_and_bad_input() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         let app = || t.handle().clone();
-        let tools = no_tools();
         let s = sink();
         let missing = "lab `gone` is not installed";
         assert_eq!(start_docker(tools.context(), &t, "gone", channel(s.clone())).await.unwrap_err().to_string(), missing);
@@ -537,8 +532,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_attack_box_is_read_and_changed_only_through_the_runner() {
-        let t = TestApp::new();
-        let tools = no_tools();
+        let (t, tools) = TestApp::running_nothing();
         // Installed but never started: the run has no manifest, so the box reads as down, with no
         // runtime touched (everything goes through the runner, which has nothing to report yet).
         t.lab("web", &[("isoloom.yml", SPEC)]);
@@ -631,9 +625,8 @@ mod tests {
 
     #[tokio::test]
     async fn machine_names_outside_plain_ascii_are_refused_before_an_operation_starts() {
-        let t = TestApp::new();
+        let (t, tools) = TestApp::running_nothing();
         t.lab("ad", &[]);
-        let tools = no_tools();
         let s = sink();
         for bad in ["", "dc01é", "dc01 ", "dc01\n", "ws01/x"] {
             let err = lab_provision(t.handle().clone(), "ad".into(), Runtime::Vm, Some(bad.into())).await.unwrap_err().to_string();

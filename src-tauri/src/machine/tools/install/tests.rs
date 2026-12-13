@@ -160,7 +160,7 @@ fn a_tool_its_vendor_ships_no_build_of_here_is_refused_saying_why() {
 async fn the_policy_refuses_every_one_click_install_before_anything_runs() {
     let _policy = policy::Override::with(&[Key::DisableToolInstalls]);
     let tools = fake(FakeProcesses::script().build());
-    let t = crate::testing::test_app::TestApp::new();
+    let t = crate::testing::test_app::TestApp::on(tools.context().clone());
     let mut lines = Vec::new();
     let err = install_dependency(tools.context(), t.dirs(), Dependency::Docker, as_lines(|l| lines.push(l))).await.unwrap_err();
     assert_eq!(err.code(), crate::error::Code::TurnedOffByPolicy { setting: "DisableToolInstalls".into() });
@@ -304,7 +304,6 @@ async fn a_dependency_this_os_does_not_install_is_refused_in_the_log_before_runn
 /// recording it, so Cleanup never listed the tool and its removal was refused as "not ours".
 #[tokio::test]
 async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
-    let t = TestApp::new();
     let installed = Arc::new(AtomicBool::new(false));
     let there = Arc::clone(&installed);
     let tools = fake(FakeProcesses::model(move |call| {
@@ -321,6 +320,7 @@ async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
         there.store(true, Ordering::Relaxed);
         Reply::fail(1, "E: Sub-process /usr/bin/dpkg returned an error code (1)")
     }));
+    let t = TestApp::on(tools.context().clone());
     if plan(tools.context(), Dependency::Terraform).await.is_err() {
         return; // nothing to install through on this host
     }
@@ -331,8 +331,8 @@ async fn an_install_that_fails_after_adding_the_tool_still_records_it() {
 
 #[tokio::test]
 async fn an_install_streams_its_steps_and_records_a_tool_it_added() {
-    let t = TestApp::new();
     let tools = fake(terraform_tools(Arc::new(AtomicBool::new(false)), true));
+    let t = TestApp::on(tools.context().clone());
     let log = Sink::default();
     let steps = match plan(tools.context(), Dependency::Terraform).await {
         Ok(steps) => steps,

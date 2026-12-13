@@ -159,9 +159,9 @@ mod tests {
         // budget gate read the stored keys.
         use crate::runtime::providers::testing::fake;
         use isothrum_runner::fake::{FakeProcesses, Reply};
-        let t = crate::testing::test_app::TestApp::new();
-        let cli = t.host("aws-cli", "aws", serde_json::json!({ "useCliCreds": true, "awsProfile": "labs", "monthlyLimit": 10.0 }));
         let tools = fake(FakeProcesses::script().expect("aws ce get-cost-and-usage", Reply::ok("7.25\n")).build());
+        let t = crate::testing::test_app::TestApp::on(tools.context().clone());
+        let cli = t.host("aws-cli", "aws", serde_json::json!({ "useCliCreds": true, "awsProfile": "labs", "monthlyLimit": 10.0 }));
         assert_eq!(account_month_spend(tools.context(), &t.dirs(), &cli).await.unwrap(), MonthSpend { spent: 7.25, over: false });
         assert_eq!(tools.last("ce get-cost-and-usage").as_ref().and_then(|c| c.env("AWS_PROFILE")), Some("labs"));
         // At the budget, the verdict the launch gate gives: over.

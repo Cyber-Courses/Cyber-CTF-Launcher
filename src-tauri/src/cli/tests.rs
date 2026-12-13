@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::Exit;
 use isothrum_runner::fake::{FakeProcesses, Reply};
 
-use crate::runtime::providers::testing::{fake, no_tools};
+use crate::runtime::providers::testing::fake;
 use crate::testing::test_app::TestApp;
 
 /// A container lab's spec.
@@ -98,8 +98,7 @@ async fn a_wrong_command_line_is_a_usage_error_said_in_json_too() {
 
 #[tokio::test]
 async fn the_installed_labs_are_listed_with_how_each_runs() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, _tools) = TestApp::running_nothing();
     let ran = cyberctf(&t, &["labs", "list", "--json"]).await;
     assert_eq!((ran.exit, &ran.last()["data"], &ran.last()["command"]), (Exit::Ok, &json!([]), &json!("labs.list")));
     t.lab("web", &[("isoloom.yml", SPEC)]);
@@ -115,8 +114,7 @@ async fn the_installed_labs_are_listed_with_how_each_runs() {
 #[tokio::test]
 async fn a_labs_details_mask_its_passwords_unless_asked() {
     use crate::runtime::attack_box::{self, Kind};
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, _tools) = TestApp::running_nothing();
     let dir = t.lab("web", &[("isoloom.yml", SPEC)]);
     attack_box::add_for_test(&dir, Kind::Container { image: "kalilinux/kali-rolling" }, None);
     let password = crate::runtime::reads::box_sign_in(&t.dirs(), "web").unwrap().unwrap().password;
@@ -133,8 +131,7 @@ async fn a_labs_details_mask_its_passwords_unless_asked() {
 
 #[tokio::test]
 async fn an_operation_on_a_lab_that_isnt_installed_is_not_ready_and_a_bad_id_is_a_usage_error() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, tools) = TestApp::running_nothing();
     let not_installed: [&[&str]; 3] = [
         &["labs", "stop", "gone", "--yes", "--json"],
         &["labs", "resume", "gone", "--runtime", "vm", "--json"],
@@ -156,8 +153,7 @@ async fn an_operation_on_a_lab_that_isnt_installed_is_not_ready_and_a_bad_id_is_
 
 #[tokio::test]
 async fn a_destructive_command_needs_yes_off_a_terminal() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, _tools) = TestApp::running_nothing();
     let dir = t.lab("web", &[("isoloom.yml", SPEC)]);
     for args in [&["labs", "remove", "web", "--json"][..], &["labs", "stop", "web", "--json"], &["storage", "clean", "--json"]] {
         let ran = cyberctf(&t, args).await;
@@ -195,8 +191,7 @@ async fn the_saved_servers_are_listed_and_a_default_needs_a_name() {
 
 #[tokio::test]
 async fn a_saved_server_is_removed_with_yes_the_default_cleared_and_the_launchers_key_shown() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, tools) = TestApp::running_nothing();
     t.host("pve", "proxmox", json!({}));
     let ran = cyberctf(&t, &["servers", "set-default", "pve", "--json"]).await;
     assert_eq!(ran.exit, Exit::Ok);
@@ -243,8 +238,7 @@ async fn the_cloud_clis_status_names_every_cloud_even_with_no_cli_answering() {
 
 #[tokio::test]
 async fn an_installed_lab_that_never_ran_reads_as_not_running() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, _tools) = TestApp::running_nothing();
     t.lab("web", &[("isoloom.yml", SPEC)]);
     let ran = cyberctf(&t, &["labs", "status", "web", "--runtime", "docker", "--json"]).await;
     assert_eq!(ran.exit, Exit::Ok, "{:?}", ran.lines);
@@ -256,8 +250,7 @@ async fn an_installed_lab_that_never_ran_reads_as_not_running() {
 
 #[tokio::test]
 async fn an_unknown_tool_is_a_usage_error_and_a_plugin_isnt_removed_alone() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, tools) = TestApp::running_nothing();
     assert_eq!(cyberctf(&t, &["machine", "tools", "install", "nmap", "--yes", "--json"]).await.exit, Exit::Usage);
     assert_eq!(cyberctf(&t, &["machine", "tools", "remove", "plugin:vagrant-qemu", "--yes", "--json"]).await.exit, Exit::Usage);
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
@@ -288,8 +281,7 @@ async fn the_machine_check_and_the_doctor_say_each_screen_in_json_and_as_text() 
 
 #[tokio::test]
 async fn the_tools_list_is_empty_until_cyber_ctf_installs_one_and_it_removes_only_its_own() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, _tools) = TestApp::running_nothing();
     let listed = cyberctf(&t, &["machine", "tools", "list", "--json"]).await;
     assert_eq!((listed.exit, &listed.last()["data"]), (Exit::Ok, &json!([])), "{:?}", listed.lines);
     assert_eq!(cyberctf(&t, &["machine", "tools", "list"]).await.text.trim(), "Cyber CTF installed no tool here.");
@@ -324,8 +316,7 @@ async fn a_tool_install_asks_first_and_a_vagrant_plugin_installs_with_its_output
 
 #[tokio::test]
 async fn an_unknown_tool_and_a_plugins_removal_are_refused_before_anything_is_asked() {
-    let tools = no_tools();
-    let t = TestApp::on(tools.context().clone());
+    let (t, tools) = TestApp::running_nothing();
     for args in [["machine", "tools", "install", "nmap", "--json"], ["machine", "tools", "remove", "plugin:vagrant-qemu", "--json"]] {
         // On a terminal, without --yes: a question would be asked first.
         let ran = on_a_terminal(&t, &args).await;

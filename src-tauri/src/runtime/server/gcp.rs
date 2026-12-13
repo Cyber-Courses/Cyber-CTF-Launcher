@@ -223,9 +223,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_active_project_is_kept_and_a_deleted_one_replaced() {
-        let t = TestApp::new();
-        let id = account(&t, Some("cyberctf-labs-aaaaaa"));
         let tools = fake(FakeProcesses::script().expect("gcloud projects describe", Reply::ok("ACTIVE\n")).build());
+        let t = TestApp::on(tools.context().clone());
+        let id = account(&t, Some("cyberctf-labs-aaaaaa"));
         assert_eq!(labs_project(tools.context(), &t.dirs(), &id).await.unwrap(), "cyberctf-labs-aaaaaa");
         assert!(tools.made("gcloud projects create").is_empty() && tools.made("gcloud services enable").is_empty());
         drop(tools);
@@ -245,9 +245,9 @@ mod tests {
     /// own here) is waited for, and the project it saved is the one used.
     #[tokio::test]
     async fn a_project_being_made_by_another_process_is_waited_for_then_used() {
-        let t = TestApp::new();
-        let id = account(&t, None);
         let tools = fake(FakeProcesses::script().expect("gcloud projects describe", Reply::ok("ACTIVE\n")).build());
+        let t = TestApp::on(tools.context().clone());
+        let id = account(&t, None);
         let other = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(creating_lock(&t.dirs()).unwrap()).unwrap();
         other.lock().unwrap();
         let waited = tokio::time::timeout(Duration::from_millis(600), labs_project(tools.context(), &t.dirs(), &id)).await;
@@ -311,9 +311,9 @@ mod tests {
 
     #[tokio::test]
     async fn the_labs_project_is_created_under_the_organization_when_set() {
-        let t = TestApp::new();
-        let id = t.host("gcp1", "gcp", serde_json::json!({ "username": "0X0X0X-0X0X0X-0X0X0X", "node": "42" }));
         let tools = fake(project_made(FakeProcesses::script()));
+        let t = TestApp::on(tools.context().clone());
+        let id = t.host("gcp1", "gcp", serde_json::json!({ "username": "0X0X0X-0X0X0X-0X0X0X", "node": "42" }));
         let made = labs_project(tools.context(), &t.dirs(), &id).await.unwrap();
         let created = tools.made("gcloud projects create");
         assert_eq!(
