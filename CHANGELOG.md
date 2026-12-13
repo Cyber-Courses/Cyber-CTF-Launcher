@@ -6,6 +6,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-13
+
 ### Added
 
 - **The AWS CLI's Session Manager plugin** is a tool the setup knows (`session-manager-plugin`),
