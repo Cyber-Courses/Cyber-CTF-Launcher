@@ -51,8 +51,16 @@ test.describe("attack box shell", () => {
     await expect(terminal).toContainText("uid=0(root)");
 
     await run(shell, "exit");
+    await expect(shell.getByText("The shell ended.")).toBeVisible();
+    // Close closes the window itself, which can land before Playwright's click returns: the click
+    // may then reject with the page gone, which is the outcome asked for.
     const closed = shell.waitForEvent("close");
-    await shell.getByRole("button", { name: "Close", exact: true }).click();
+    await shell
+      .getByRole("button", { name: "Close", exact: true })
+      .click()
+      .catch((e: unknown) => {
+        if (!shell.isClosed()) throw e;
+      });
     await closed;
   });
 });
