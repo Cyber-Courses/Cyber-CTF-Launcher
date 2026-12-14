@@ -689,8 +689,9 @@ mod tests {
         assert!(err.starts_with("download refused: it is larger than"), "{err}");
         let missing = serve_once(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()).await;
         assert_eq!(fetch_archive(&missing, 16).await.unwrap_err().to_string(), "download failed: HTTP 404 Not Found");
-        // Nothing listening: a connection error, not a hang.
-        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+        // Nothing listening: a connection error, not a hang. Port 0, which no connection reaches:
+        // a port picked then let go can be taken by a test beside it.
+        let closed = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
         assert!(fetch_archive(&format!("http://{closed}/"), 16).await.unwrap_err().to_string().starts_with("download failed: "));
     }
 

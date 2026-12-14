@@ -331,12 +331,7 @@ fn lets_a_port_go(t: &TestLine) -> bool {
 /// The ports the unit tests let go before they use them, each with why. "A port nothing listens
 /// on" taken this way can be taken by a test beside it before it is used: to replace with a port
 /// held but never accepting, or port 0 itself (which no connection reaches).
-const PORT_ALLOWED: &[(&str, &str, &str)] = &[
-    ("labs.rs", "let closed = tokio::net::TcpListener::bind(\"127.0.0.1:0\")", "a port nothing listens on, let go (to replace)"),
-    ("screen/bridge/tests.rs", "let free = TcpListener::bind(\"127.0.0.1:0\")", "a screen that doesn't answer: a port let go (to replace)"),
-    ("account/api.rs", "let closed = tokio::net::TcpListener::bind(\"127.0.0.1:0\")", "the API unreachable: a port let go (to replace)"),
-    ("account/auth/tokens.rs", "let closed = tokio::net::TcpListener::bind(\"127.0.0.1:0\")", "the sign-in server unreachable: a port let go (to replace)"),
-];
+const PORT_ALLOWED: &[(&str, &str, &str)] = &[];
 
 #[test]
 fn a_unit_test_holds_the_free_port_it_picked_until_it_uses_it() {
