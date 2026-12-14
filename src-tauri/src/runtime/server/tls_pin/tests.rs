@@ -33,7 +33,7 @@ impl rustls::server::ResolvesServerCert for Fixed {
 
 /// A loopback TLS listener offering certificate `cert` signed with key `key`, and its port.
 async fn tls_listener(cert: &str, key: &str) -> (tokio_rustls::TlsAcceptor, tokio::net::TcpListener, u16) {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::ring_provider());
     let signing = provider.key_provider.load_private_key(PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(der(key)))).unwrap();
     let certified = rustls::sign::CertifiedKey::new(vec![CertificateDer::from(der(cert))], signing);
     let config = rustls::ServerConfig::builder_with_provider(provider)

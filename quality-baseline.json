@@ -30,7 +30,8 @@
     },
     "src-tauri/src/lib.rs": {
       "#![cfg_attr(test, allow(clippy::disallowed_methods, reason = \"tests start their stand-in tools directly\"))]": 1,
-      "#[allow(clippy::must_use_candidate, reason = \"ExitCode is must_use itself: clippy 1.100 refuses a second one, which 1.99 still asks for\")]": 1
+      "#[allow(clippy::must_use_candidate, reason = \"ExitCode is must_use itself: clippy 1.100 refuses a second one, which 1.99 still asks for\")]": 1,
+      "#[expect(deprecated, reason = \"ring kept over AWS-LC, see above\")]": 1
     },
     "src-tauri/src/machine/system.rs": {
       "#[expect(dead_code, reason = \"a type only: never built, its variants are the webview's names\")]": 2
