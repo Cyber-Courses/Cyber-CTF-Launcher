@@ -34,6 +34,14 @@ mod terminal;
 mod testing;
 mod version;
 
+/// rustls's crypto provider ring, which the app installs (see `run` for why not AWS-LC). rustls
+/// 0.23.48 deprecates it for lacking post-quantum key exchange, pointing to AWS-LC: ring stays,
+/// as it was, until AWS-LC no longer aborts the process on a nested Windows VM.
+#[expect(deprecated, reason = "ring kept over AWS-LC, see above")]
+pub(crate) fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// The Tauri runtime the app runs on: the real webview, or Tauri's mock in unit tests, so code
 /// that takes an app handle (paths under the app data folder, the commands) runs there too.
 #[cfg(not(test))]
@@ -57,7 +65,7 @@ pub fn run() -> tauri::Result<()> {
     // health test (aws-lc-sys 0.46, tree_jitter_initialize_once: abort(), no message): on a
     // nested Windows 11 VM about one launch in five ended with 0xC0000409, the dumps all on that
     // path. A second install (a test harness's) is no error.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = ring_provider().install_default();
     name_the_app();
     // Before any tool starts: none holds what started the app (#299).
     #[cfg(windows)]

@@ -101,7 +101,7 @@ pub(crate) fn answer_next(answer: &str) {
 pub fn main() -> std::process::ExitCode {
     let args: Vec<OsString> = std::env::args_os().collect();
     // As the app does first (see `crate::run`): rustls's provider, the PATH of the tools it places.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = crate::ring_provider().install_default();
     // Before any process starts (the runner service the client starts, a tool): none holds this
     // one's stdout and stderr. On Windows the runner service it started held them open until it
     // idled out, so a script reading `cyberctf`'s output waited minutes for its end.
