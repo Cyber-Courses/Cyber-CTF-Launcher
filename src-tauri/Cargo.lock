@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "cyberctf-desktop"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -2559,9 +2559,9 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "isoloom-ansible"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be766b9c2328930e7c15c7da23caa5f3a3bfac9a109c16fc83504c97adb24312"
+checksum = "e128375d26611c5cb44ea3049c49309231fa89ac7bcd2c906b24833eed21df94"
 dependencies = [
  "isoloom-catalogue",
  "isoloom-plan",
@@ -2573,9 +2573,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-catalogue"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32db5c9d9ae9313c181ef7bc06ddb0e10943114de8342d6983ff4677fe8f2945"
+checksum = "5d00070d38d0bf9b40c6c86b5cc224e4f9b987246d8e5ac006b90fb611c2cbea"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-spec",
@@ -2589,9 +2589,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-compose"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28a2bd096df914d8068c2452106d69856ca19b9f9152e489f186db689d1e789a"
+checksum = "e5abfcabeba409d1a643c5adbae383592cdabfe362948c1aa63377171f1083d8"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-plan",
@@ -2604,9 +2604,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-kubernetes"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b420d759ac3b39ebb834922f55fd4e09bea01d6f5ab6f89b6f6c821b5dec63be"
+checksum = "bd302a2a328e646c64b6123e51181aa1dcc3e2ca11ceffb7df69bca7db1d2f04"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-plan",
@@ -2620,9 +2620,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-plan"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc2fa83b36388c1ec2db7e86136d07e270395d45103fcca714e94840177071c"
+checksum = "80a90e98218163535be1d0ab2cafe2ede19293afc5225ad07c96a5ba1b055069"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-catalogue",
@@ -2635,9 +2635,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-render"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88fb440be867bef2f449f718aba1ea14e95a1e65a2dda2dade5e891a1b5b7d9c"
+checksum = "029b01acbeff9761652c8c4f5a65879169baa8cf5cf3ebf09e95bc105d361aea"
 dependencies = [
  "flate2",
  "indexmap 2.14.2",
@@ -2650,9 +2650,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-spec"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "141a5b703b72fad40d44775e877952fe6b2732dacf841a3aa9324e7222a14564"
+checksum = "a91d3b40ac5e62e142ad2bec959a90c6c83369e4911aaebce52e1a6c1a466b9a"
 dependencies = [
  "indexmap 2.14.2",
  "saphyr-parser",
@@ -2666,9 +2666,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-targets"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bac31a86aadd28e5cd233694d4796bc9b3c011c2d3ebc76750f1968b358620dd"
+checksum = "db45e9213270d75184d05429c16ecf35131c1b46346f925d02227d5e1eee8523"
 dependencies = [
  "isoloom-ansible",
  "isoloom-compose",
@@ -2686,9 +2686,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-terraform"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23780d46093246cc4314cd4b65a0fb95569dc24b86a8029593c6aa3841485324"
+checksum = "9aba491ac6c80e8385e401ec25eb129979f209ec137c572e4b6bca879cc04e32"
 dependencies = [
  "hcl-rs",
  "indexmap 2.14.2",
@@ -2701,9 +2701,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-vagrant"
-version = "4.0.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a491d04147aa5eaba31434e4a56a9f7ee315dbe989da4561bf604d0c2121e253"
+checksum = "de2dc2f07c52f80c8aa72b3630f99b3c3d3673c59e0947a76512ec59e358dde1"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-plan",
@@ -2714,9 +2714,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-client"
-version = "6.1.0"
+version = "6.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a7aa94823b35fb0e8623e138194a882ec0eead213b45d9cbf1f80960e6a0378"
+checksum = "dd398bf9e2614de8d7cae6220de8f45ad2f1d263230f512025574a36926a7837"
 dependencies = [
  "futures-core",
  "interprocess",
@@ -2731,9 +2731,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-machine"
-version = "6.1.0"
+version = "6.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce936f2c8ad93592b23f975fc0da8fc92ba27c376b2971fcbb1a8949c2f219de"
+checksum = "79817593a075b18fd1608724e359fe182e18c40450ffd4e1de4325dd664efb9d"
 dependencies = [
  "base64 0.23.1",
  "isothrum-runner",
@@ -2749,9 +2749,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-runner"
-version = "6.1.0"
+version = "6.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c48c32e64d436d0b2203c03b3075f4dd3b11e1ad0d9be271e4b1875ed51099a"
+checksum = "b949b98db824074ba9199c7ec0c35d60f3be898436fb01aba8c573b9ca9ed3ed"
 dependencies = [
  "getrandom 0.4.3",
  "hcl-rs",
@@ -2776,9 +2776,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-service"
-version = "6.1.0"
+version = "6.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e173f254f4e54db050e7a89f8857b6c8dcd2fcef7b997e5fe62f4169316fc99"
+checksum = "e0d82f7ddd633953048b5d6a1080d42e0dff1539fc26d466bc7be836f160b88c"
 dependencies = [
  "getrandom 0.4.3",
  "interprocess",
@@ -4638,9 +4638,9 @@ dependencies = [
 
 [[package]]
 name = "saphyr-parser"
-version = "0.3.4"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c98d2738e44a25e6ba2e6d83d91805648df204768abc96f4f1278cb3d5c90bbe"
+checksum = "8af5472a0fd13242ab1e30a2ae6290d5b875a095dd17b21c26d01d556cf766bd"
 dependencies = [
  "arraydeque",
  "thiserror 2.0.21",

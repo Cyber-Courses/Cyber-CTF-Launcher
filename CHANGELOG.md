@@ -6,6 +6,30 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-15
+
+### Changed
+
+- **Container labs start as Docker Compose itself starts them.** A lab no longer brings two
+  helper containers of its own (`isoloom-probe` and `isoloom-jobs-done`, which Docker Desktop
+  listed beside the lab's machines): a machine is checked with its own tools, and a lab's set-up
+  steps run once its machines are up, waited for by Compose. A set-up step that fails says which
+  one, and with what code. Docker Compose 2.20 or later is needed (Docker Desktop has shipped it
+  since 2023). Isoloom 5.0.0 and Isothrum 6.2.0.
+
+### Fixed
+
+- **The attack box's desktop opens on the first try.** Opening its screen sometimes showed
+  "Unable to contact settings server" and needed a few tries: the desktop's session bus ended as
+  soon as it started, and two screens opened at once could each start a desktop. The desktop now
+  starts once, on a session bus that lasts as long as it does.
+
+### Dependencies
+
+- Rust and npm minor and patch updates, windows-sys 0.101, and CI's actions.
+
+## [2.2.0] — 2026-12-13
+
 ### Added
 
 - **Container labs on a cloud's container service.** A container lab whose machines are
@@ -21,16 +45,6 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   Parallels. It shows in the server setup, the servers list, the Machine page's providers and
   Start lab's "Where should it run?" step.
 
-### Fixed
-
-- **A lab in a Google Cloud account runs in the account's labs project.** The project wasn't
-  handed to the lab's module, which then made a project of its own and failed for want of a
-  billing account. A Cloud Run lab's link now opens its page too.
-
-## [2.2.0] — 2026-12-13
-
-### Added
-
 - **The AWS CLI's Session Manager plugin** is a tool the setup knows (`session-manager-plugin`),
   for Isothrum's ECS Exec: installed with winget on Windows and AWS's signed package on macOS,
   removed from Settings like the others. On Linux AWS ships it outside any repository, so the
@@ -39,6 +53,10 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   made: the node, the VMs, what they need and what it has free.
 
 ### Fixed
+
+- **A lab in a Google Cloud account runs in the account's labs project.** The project wasn't
+  handed to the lab's module, which then made a project of its own and failed for want of a
+  billing account. A Cloud Run lab's link now opens its page too.
 
 - **A Fix arriving during an install keeps it.** The setup window's guided steps and Add a
   provider share one setup flow: switching between them while an install runs keeps its log, its
