@@ -6,7 +6,7 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
-## [2.3.0] — 2026-12-15
+## [2.3.0] — 2026-12-18
 
 ### Changed
 
@@ -15,10 +15,17 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
   listed beside the lab's machines): a machine is checked with its own tools, and a lab's set-up
   steps run once its machines are up, waited for by Compose. A set-up step that fails says which
   one, and with what code. Docker Compose 2.20 or later is needed (Docker Desktop has shipped it
-  since 2023). Isoloom 5.0.0 and Isothrum 6.2.0.
+  since 2023).
 
 ### Fixed
 
+- **A lab whose set-up takes more than an hour finishes starting.** A start was stopped at one
+  hour, even while its set-up was still going (GOAD-Light's Active Directory forest takes about
+  75 minutes). It is now stopped only when it has made no progress for an hour, and in any case
+  after six. Isothrum 6.2.1.
+- **Windows VMs made for SPICE start on libvirt.** libvirt refused to create a VM whose box adds
+  a SPICE channel beside the VNC console the launcher opens, so the lab never started. Isoloom
+  5.0.2.
 - **The attack box's desktop opens on the first try.** Opening its screen sometimes showed
   "Unable to contact settings server" and needed a few tries: the desktop's session bus ended as
   soon as it started, and two screens opened at once could each start a desktop. The desktop now
@@ -26,6 +33,7 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Dependencies
 
+- Isoloom 5.0.2 and Isothrum 6.2.1.
 - Rust and npm minor and patch updates, windows-sys 0.101, and CI's actions.
 
 ## [2.2.0] — 2026-12-13
