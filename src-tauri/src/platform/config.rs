@@ -85,9 +85,9 @@ pub fn client_id() -> String {
 pub const REDIRECT_PORTS: [u16; 3] = [47290, 47291, 47292];
 
 /// The website's pages the loopback redirect sends the browser on to (`/done` or `/failed`), so
-/// the tab ends on cyberctf.org rather than on the 127.0.0.1 address. Without a language: the
+/// the tab ends on cyberctf.com rather than on the 127.0.0.1 address. Without a language: the
 /// website picks the browser's.
-pub const SIGN_IN_PAGE: &str = "https://www.cyberctf.org/launcher/sign-in";
+pub const SIGN_IN_PAGE: &str = "https://www.cyberctf.com/launcher/sign-in";
 
 /// Whether sign-in comes back as a `cyberctf://auth/callback` link instead of to a loopback
 /// page (`CYBERCTF_REDIRECT=scheme`; `loopback` otherwise). The OAuth client in cyber-auth must
