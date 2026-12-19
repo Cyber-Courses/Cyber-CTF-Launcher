@@ -6,6 +6,16 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **On libvirt, a lab's VMs boot at once**, each after the ones it depends on, instead of one
+  after the other. GOAD-Light's three Windows Server VMs are up in about 2½ minutes instead of
+  about 12. Every other provider still boots them one at a time.
+
+### Dependencies
+
+- Isoloom 5.1.0.
+
 ## [2.3.0] — 2026-12-18
 
 ### Changed
