@@ -28,10 +28,10 @@
     <p>Every lab comes with a live network map of its machines, services and ports, and a terminal on its attack box.</p>
   </description>
   <launchable type="desktop-id">Cyber CTF.desktop</launchable>
-  <url type="homepage">https://www.cyberctf.org/en/launcher</url>
+  <url type="homepage">https://www.cyberctf.com/en/launcher</url>
   <url type="bugtracker">https://github.com/Cyber-Courses/Cyber-CTF-Launcher/issues</url>
   <url type="vcs-browser">https://github.com/Cyber-Courses/Cyber-CTF-Launcher</url>
-  <url type="contact">https://www.cyberctf.org/contact</url>
+  <url type="contact">https://www.cyberctf.com/contact</url>
   <categories>
     <category>Education</category>
     <category>Network</category>

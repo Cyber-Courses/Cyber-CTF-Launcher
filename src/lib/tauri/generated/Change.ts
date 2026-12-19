@@ -40,4 +40,16 @@ at: number | null,
  * Where: the placement its launch was sent with; none keeps the one noted before (a
  * resume brings the lab back where it was).
  */
-place: LabPlacement | null, } };
+place: LabPlacement | null, } } | { "setting": "startTook", "value": { 
+/**
+ * The lab's id.
+ */
+lab: string, 
+/**
+ * Where: the placement its launch was sent with.
+ */
+place: LabPlacement, 
+/**
+ * From the launch to the run up, in milliseconds.
+ */
+ms: number, } };

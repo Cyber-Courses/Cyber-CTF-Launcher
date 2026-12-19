@@ -76,6 +76,17 @@ impl Placement {
         }
     }
 
+    /// Its kind, as it is serialized (`docker`, `vms`, `server`, `cloud`): where it runs, without
+    /// the engine, hypervisor, server or account.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Placement::Docker { .. } => "docker",
+            Placement::Vms { .. } => "vms",
+            Placement::Server { .. } => "server",
+            Placement::Cloud { .. } => "cloud",
+        }
+    }
+
     /// Its services keep their own host ports.
     pub(crate) fn default_ports(&self) -> bool {
         matches!(self, Placement::Docker { default_ports: true, .. })

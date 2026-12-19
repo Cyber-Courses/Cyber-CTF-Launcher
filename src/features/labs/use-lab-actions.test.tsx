@@ -9,7 +9,8 @@ import { NodeKeysPrompt } from "@/features/servers/node-keys-prompt";
 import { useLabActions } from "@/features/labs/use-lab-actions";
 import type { Lab } from "@/features/labs/use-labs";
 import { getDeploySnapshot } from "@/features/labs/runs/deploy-runs";
-import { getLastPlace, getLastRun, setLastRun } from "@/features/labs/runs/last-run";
+import { forgetLastRun, getLastPlace, getLastRun, setLastRun } from "@/features/labs/runs/last-run";
+import { settingsNow } from "@/lib/settings-store";
 import { SIGNED_OUT_EVENT } from "@/features/account/signed-out";
 import { setLocalePreference } from "@/lib/i18n";
 import type { CommandError } from "@/lib/errors";
@@ -546,6 +547,32 @@ describe("useLabActions: launch", () => {
     await act(() => hook.result.current.launch({ ...dockerLab, id: "act-fail" }, null, undefined, { ports: "random" }));
     expect(logsOf("act-fail")).toEqual(["✗ Port 8000 is already in use"]);
     expect(getDeploySnapshot().runs["act-fail"]?.busy).toBe(false);
+  });
+
+  it("keeps how long a start that went through took, by kind of place, and a failed one keeps the last", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // The runner takes 17 minutes to say the lab is up.
+      const took = { ms: 17 * 60_000 };
+      const { hook } = setup({
+        lab_launch: () => {
+          vi.setSystemTime(Date.now() + took.ms);
+        },
+      });
+      const lab = { ...dockerLab, id: "act-took" };
+      await act(() => hook.result.current.launch(lab, null, undefined, { ports: "random" }));
+      expect(settingsNow().startTimes["act-took"]).toEqual({ docker: 17 * 60_000 });
+      // A start that fails says nothing of how long a start takes: the last good one stays.
+      const failing = setup({ lab_launch: () => rejectWith("Port 8000 is already in use") });
+      await act(() => failing.hook.result.current.launch(lab, null, undefined, { ports: "random" }));
+      expect(logsOf("act-took").at(-1)).toBe("✗ Port 8000 is already in use");
+      expect(settingsNow().startTimes["act-took"]).toEqual({ docker: 17 * 60_000 });
+      // The lab removed forgets it with its last start.
+      forgetLastRun("act-took");
+      expect(settingsNow().startTimes["act-took"]).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does nothing for a lab without a runtime", async () => {

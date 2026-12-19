@@ -147,9 +147,9 @@ mod tests {
     fn the_browser_is_sent_on_to_the_website_page_saying_how_it_went() {
         let done = sign_in_redirect(true);
         assert!(done.starts_with("HTTP/1.1 303 See Other\r\n"), "{done}");
-        assert!(done.contains("\r\nLocation: https://www.cyberctf.org/launcher/sign-in/done\r\n"), "{done}");
+        assert!(done.contains("\r\nLocation: https://www.cyberctf.com/launcher/sign-in/done\r\n"), "{done}");
         assert!(done.contains("Referrer-Policy: no-referrer") && done.ends_with("Content-Length: 0\r\nConnection: close\r\n\r\n"));
-        assert!(sign_in_redirect(false).contains("Location: https://www.cyberctf.org/launcher/sign-in/failed\r\n"));
+        assert!(sign_in_redirect(false).contains("Location: https://www.cyberctf.com/launcher/sign-in/failed\r\n"));
     }
 
     const SIGNED_IN: &str = "/launcher/sign-in/done";

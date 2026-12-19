@@ -1,6 +1,6 @@
 [package]
 name = "cyberctf-desktop"
-version = "2.3.0"
+version = "2.4.0"
 description = "CyberCTF desktop launcher: runs Docker and VM labs locally"
 authors = ["Cyber-Courses"]
 license = "Apache-2.0"
@@ -124,8 +124,8 @@ serde_yaml_ng = "0.10.0"
 # layered crates, the 5.0 line, pinned exactly: their Rust API is not under semver (Isothrum/isothrum#66). Only `src/runtime/lab` calls them (`lab.rs` and `lab/`, its
 # `lab::isolooms_spec_and_generators_are_used_here_alone` test says so): the spec (`isoloom-spec`),
 # the backends' registry, the resolved snapshot and the message filled from it (`isoloom-targets`).
-isoloom-spec = "=5.0.2"
-isoloom-targets = "=5.0.2"
+isoloom-spec = "=5.1.1"
+isoloom-targets = "=5.1.1"
 # The Isothrum runner: runs the native project Isoloom writes (a Compose file, a Vagrantfile, a
 # Terraform module), opened by its folder; every lab runs through it (`runtime/isothrum`). The 6.2
 # line, pinned exactly as Isoloom is.

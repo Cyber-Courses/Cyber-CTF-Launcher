@@ -29,7 +29,9 @@
     "kilobytes": "{n} kB",
     "uptimeDays": "{days} T {hours} h",
     "uptimeHours": "{hours} h {minutes} min",
-    "uptimeMinutes": "{minutes} min"
+    "uptimeMinutes": "{minutes} min",
+    "minutes": "{n} min",
+    "underAMinute": "< 1 min"
   },
   "attackPresets": {
     "cyberctf": "Kali mit dem Standard-Toolset, sofort einsatzbereit",

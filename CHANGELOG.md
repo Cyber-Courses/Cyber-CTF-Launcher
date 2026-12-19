@@ -6,6 +6,38 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-19
+
+### Added
+
+- **How long a lab takes to start**, on its page beside its level and category: "Last start:
+  17 min", how long its last start on this computer took at the kind of place it starts again
+  (here as containers or VMs, a server or a cloud account), else its author's estimate, "≈ 18 min
+  to start". A start that fails or is cancelled keeps the last good time. An imported lab's
+  `.ctf/metadata.json` gives the estimate as `launch_minutes` (1 to 600); catalogue labs show it
+  once Cyber CTF serves it.
+
+### Changed
+
+- **Links and mail point at cyberctf.com.** The website moved to www.cyberctf.com (cyberctf.org
+  redirects there): the sign-in page and its "You're signed in" tab, the app's homepage, the store
+  listings, the support pages and the issue template link there. Send to support, the code of
+  conduct and the security policy use contact@cyberctf.com. Pages served from cyberctf.org are
+  still accepted, for a tab left open from before the move.
+- **On libvirt, a lab's VMs boot at once**, each after the ones it depends on, instead of one
+  after the other. GOAD-Light's three Windows Server VMs are up in about 2½ minutes instead of
+  about 12. Every other provider still boots them one at a time.
+
+### Fixed
+
+- **A Vagrant lab no longer hangs while its controller installs its packages.** The controller
+  (Alpine) downloaded from a mirror that could stall mid-download, leaving the start waiting with
+  no end; it now uses Alpine's CDN, with a timeout and three tries.
+
+### Dependencies
+
+- Isoloom 5.1.1.
+
 ## [2.3.0] — 2026-12-18
 
 ### Changed

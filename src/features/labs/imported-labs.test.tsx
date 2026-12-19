@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { importedLab, isImportedId } from "@/features/labs/imported-labs";
 import { renderLabPage } from "@/features/labs/lab-detail/lab-detail-test-kit";
@@ -7,6 +7,7 @@ import { containerMachine, labStatus, upStatus } from "@/features/labs/labs-test
 import type { ImportedLab, LabStatus } from "@/lib/tauri";
 import { commands, installTauri } from "@/test/tauri";
 import { flush } from "@/test/ui";
+import { seedSettings } from "@/test/settings";
 
 // A lab imported from a folder has no catalogue entry: its page shows what the folder's `.ctf/`
 // defines (read by the core from the installed copy), and nothing where it defines nothing.
@@ -17,6 +18,7 @@ const METADATA = {
   category: "web",
   difficulty: 1,
   capabilities: ["rest-api-read-http", "http-request-headers"],
+  launchMinutes: 18,
 };
 const OBJECTIVES: ImportedLab["objectives"] = [
   {
@@ -89,6 +91,22 @@ describe("an imported lab's page", () => {
     // Nothing of it asked of the backend, which doesn't know the lab: objectives, progress, brief.
     expect(backendOps(calls)).toEqual([]);
     expect(screen.queryByText("Brief")).toBeNull();
+  });
+
+  it("says how long it takes to start, from its metadata, then from its last start here", async () => {
+    await openPage(imported({ metadata: METADATA }), stopped);
+    expect(statusStrip()).toMatch(/Not started.*web.*≈ 18 min to start/);
+    seedSettings({
+      lastPlaces: { "local-invoice-portal-api": { kind: "docker", engine: null, defaultPorts: false } },
+      startTimes: { "local-invoice-portal-api": { docker: 40_000 } },
+    });
+    await openPage(imported({ metadata: METADATA }), stopped);
+    expect(statusStrip()).toMatch(/Last start: < 1 min/);
+    expect(statusStrip()).not.toMatch(/to start/);
+    // Up, it says neither.
+    cleanup();
+    await openPage(imported({ metadata: METADATA }));
+    expect(statusStrip()).not.toMatch(/Last start|to start/);
   });
 
   it("gives the tutorial's lab, which ships in the app, its own Start and an answer field", async () => {
