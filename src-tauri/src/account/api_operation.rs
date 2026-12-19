@@ -40,6 +40,9 @@ impl ApiOperation {
     /// The GraphQL document the operation runs.
     pub fn document(self) -> String {
         match self {
+            // TODO(launchMinutes): add `launchMinutes` after `category` once CyberBackend serves it
+            // on `compatibleLabs` (Cyber-Backend#60): asking a backend without it fails the whole
+            // catalogue, and the launcher then lists no labs. The UI reads it as optional already.
             Self::Labs => catalogue(
                 "id slug title description question difficulty category runtime { runtime architectures providers repository commit docker vm cloud } skills { id name }",
             ),

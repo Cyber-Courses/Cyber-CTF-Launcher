@@ -123,6 +123,35 @@ fn the_tests_and_last_runs_are_kept_by_key_and_a_last_run_is_forgotten_with_its_
 }
 
 #[test]
+fn a_start_time_is_kept_by_lab_and_kind_of_place_and_forgotten_with_the_lab() {
+    let t = TestApp::new();
+    let dirs = t.dirs();
+    let qemu = Placement::Vms { provider: Provider::Qemu };
+    let cloud = Placement::Cloud { account: "aws1".into(), form: crate::runtime::lab::CloudForm::OneVm };
+    settings_change(
+        &dirs,
+        &[
+            Change::StartTook { lab: "web".into(), place: qemu.clone(), ms: 1_020_000 },
+            Change::StartTook { lab: "web".into(), place: cloud, ms: 300_000 },
+            Change::StartTook { lab: "kube".into(), place: Placement::Server { host: "pve1".into() }, ms: 60_000 },
+        ],
+    )
+    .unwrap();
+    // A later start on another hypervisor is the same kind of place: it replaces the time there.
+    let s = settings_change(&dirs, &[Change::StartTook { lab: "web".into(), place: Placement::Vms { provider: Provider::Virtualbox }, ms: 900_000 }]).unwrap();
+    assert_eq!(s.start_times["web"], BTreeMap::from([("cloud".to_owned(), 300_000), ("vms".to_owned(), 900_000)]));
+    assert_eq!(s.start_times["kube"], BTreeMap::from([("server".to_owned(), 60_000)]));
+    // A resume (a later time, no place) keeps them; the lab removed forgets them.
+    let s = settings_change(&dirs, &[Change::LastRun { lab: "web".into(), at: Some(50), place: None }]).unwrap();
+    assert!(s.start_times.contains_key("web"));
+    let s = settings_change(&dirs, &[Change::LastRun { lab: "web".into(), at: None, place: None }]).unwrap();
+    assert_eq!(s.start_times.keys().collect::<Vec<_>>(), ["kube"], "web's times forgotten with it");
+    let change: Change =
+        serde_json::from_str(r#"{ "setting": "startTook", "value": { "lab": "web", "place": { "kind": "vms", "provider": "qemu" }, "ms": 5 } }"#).unwrap();
+    assert_eq!(change, Change::StartTook { lab: "web".into(), place: qemu, ms: 5 });
+}
+
+#[test]
 fn a_kept_value_this_version_cant_read_reads_as_the_default_and_is_said() {
     let t = TestApp::new();
     let dirs = t.dirs();

@@ -6,6 +6,15 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **How long a lab takes to start**, on its page beside its level and category: "Last start:
+  17 min", how long its last start on this computer took at the kind of place it starts again
+  (here as containers or VMs, a server or a cloud account), else its author's estimate, "≈ 18 min
+  to start". A start that fails or is cancelled keeps the last good time. An imported lab's
+  `.ctf/metadata.json` gives the estimate as `launch_minutes` (1 to 600); catalogue labs show it
+  once Cyber CTF serves it.
+
 ### Changed
 
 - **Links and mail point at cyberctf.com.** The website moved to www.cyberctf.com (cyberctf.org

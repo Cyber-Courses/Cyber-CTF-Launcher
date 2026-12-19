@@ -17,10 +17,10 @@ Without a `.ctf/` folder, the lab's page is the lab itself: its name, state, dep
 log, network diagram, where it runs, the attack box, and Stop, Open in browser and the shell. With
 one, the page also shows what these files define, each read on its own:
 
-| File                   | On the page                                                                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.ctf/metadata.json`   | the title, description, difficulty (1 to 3), category and capabilities (as tags); without it, the title is the spec's `name` and the rest is left out |
-| `.ctf/objectives.json` | the objectives (`{ "objectives": [...] }`): each one's title, prompt and guided steps, to read only; without it, no objectives section                |
+| File                   | On the page                                                                                                                                                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.ctf/metadata.json`   | the title, description, difficulty (1 to 3), category, capabilities (as tags) and `launch_minutes` (about how long it takes to start, 1 to 600, shown until the player has started it); without it, the title is the spec's `name` and the rest is left out |
+| `.ctf/objectives.json` | the objectives (`{ "objectives": [...] }`): each one's title, prompt and guided steps, to read only; without it, no objectives section                                                                                                                      |
 
 The objectives are read only: progress and answers are checked and kept by Cyber CTF for
 published labs, so an imported lab's page says so instead of offering an answer field. The answers

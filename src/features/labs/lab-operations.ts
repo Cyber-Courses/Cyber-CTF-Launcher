@@ -179,9 +179,16 @@ export const launchAgain =
  *  server, the start offered offline when Cyber CTF can't be reached, then the ready notice. */
 async function launchAt(lab: Lab, placement: LabPlacement, log: (line: string) => void) {
   if (placement.kind === "server") await nodeKeysConfirmed(placement.host);
-  await launchOrOfferOffline(lab.title, (offline) => labLaunch({ labId: lab.id, placement, offline }, log));
+  // Timed from the launch sent to the runner's run up (`labLaunch` resolves then), without the
+  // questions asked before (the node's keys, starting offline): the start that went through.
+  let took = 0;
+  await launchOrOfferOffline(lab.title, async (offline) => {
+    const sent = Date.now();
+    await labLaunch({ labId: lab.id, placement, offline }, log);
+    took = Date.now() - sent;
+  });
   log(translate("labs.actions.labRunning"));
-  setLastRun(lab.id, placement);
+  setLastRun(lab.id, placement, took);
   void notify(translate("labs.actions.labReady"), translate(readyKey(placement), { title: lab.title }));
 }
 

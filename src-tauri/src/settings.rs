@@ -1,7 +1,7 @@
 //! The player's settings and what the launcher remembers of this machine for them: the attack
 //! box's options, where labs run here (the hypervisor, the Docker engine, the host ports, a
 //! dual-form lab's VM form), the last self-tests and server VM tests, and when and where each lab
-//! was last started. One typed set ([`Settings`]), each setting with its default here and nowhere else,
+//! was last started, and how long its last start took there. One typed set ([`Settings`]), each setting with its default here and nowhere else,
 //! kept in the launcher's store (`crate::store`, one key each), so the app, its command line and
 //! its background work read the same values without a window. The webview reads them whole
 //! (`settings_get`) and changes them one by one (`settings_change`).
@@ -105,6 +105,11 @@ pub struct Settings {
     /// Where each lab was last started here, by lab id: the placement its launch was sent with,
     /// the player's own earlier choice, which starting it again with nothing newly picked repeats.
     pub last_places: BTreeMap<String, Placement>,
+    /// How long each lab's last start that went through took here, in milliseconds, by lab id
+    /// and then by the kind of place it ran (`docker`, `vms`, `server`, `cloud`): from the
+    /// launch to the run up, as the runner said it. A start that failed or was cancelled keeps
+    /// the one before.
+    pub start_times: BTreeMap<String, BTreeMap<String, u64>>,
 }
 
 impl Default for Settings {
@@ -125,6 +130,7 @@ impl Default for Settings {
             server_tests: BTreeMap::new(),
             last_runs: BTreeMap::new(),
             last_places: BTreeMap::new(),
+            start_times: BTreeMap::new(),
         }
     }
 }
@@ -169,7 +175,8 @@ pub enum Change {
         /// How and when it ended.
         record: TestRecord,
     },
-    /// When and where a lab was last started here; none forgets both (the lab was removed).
+    /// When and where a lab was last started here; none forgets both, and its start times (the
+    /// lab was removed).
     LastRun {
         /// The lab's id.
         lab: String,
@@ -178,6 +185,16 @@ pub enum Change {
         /// Where: the placement its launch was sent with; none keeps the one noted before (a
         /// resume brings the lab back where it was).
         place: Option<Placement>,
+    },
+    /// How long a lab's start that went through took, at the place it was sent to: kept for that
+    /// kind of place, replacing the one before.
+    StartTook {
+        /// The lab's id.
+        lab: String,
+        /// Where: the placement its launch was sent with.
+        place: Placement,
+        /// From the launch to the run up, in milliseconds.
+        ms: u64,
     },
 }
 
@@ -197,6 +214,7 @@ mod key {
     pub(super) const SERVER_TESTS: &str = "server_tests";
     pub(super) const LAST_RUNS: &str = "last_runs";
     pub(super) const LAST_PLACES: &str = "last_places";
+    pub(super) const START_TIMES: &str = "start_times";
 }
 
 /// The settings kept in the store of `dirs`.
@@ -242,6 +260,7 @@ pub(crate) fn load(conn: &Connection) -> Result<Settings> {
         server_tests: lenient_map(conn, key::SERVER_TESTS)?,
         last_runs: lenient_map(conn, key::LAST_RUNS)?,
         last_places: lenient_map(conn, key::LAST_PLACES)?,
+        start_times: lenient_map(conn, key::START_TIMES)?,
     })
 }
 
@@ -308,10 +327,22 @@ fn apply(conn: &Connection, change: &Change) -> Result<()> {
         Change::LastRun { lab, at, place } => {
             update_map(conn, key::LAST_RUNS, lab, *at)?;
             match (at, place) {
-                (None, _) => update_map::<Placement>(conn, key::LAST_PLACES, lab, None),
+                (None, _) => {
+                    update_map::<Placement>(conn, key::LAST_PLACES, lab, None)?;
+                    update_map::<BTreeMap<String, u64>>(conn, key::START_TIMES, lab, None)
+                }
                 (Some(_), Some(place)) => update_map(conn, key::LAST_PLACES, lab, Some(place.clone())),
                 (Some(_), None) => Ok(()),
             }
+        }
+        Change::StartTook { lab, place, ms } => {
+            // The lab's times at its other places kept, a newer build's among them.
+            let mut times: BTreeMap<String, serde_json::Value> = lenient::<BTreeMap<String, serde_json::Value>>(conn, key::START_TIMES)?
+                .and_then(|mut all| all.remove(lab))
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            times.insert(place.kind().to_owned(), serde_json::Value::from(*ms));
+            update_map(conn, key::START_TIMES, lab, Some(times))
         }
     }
 }

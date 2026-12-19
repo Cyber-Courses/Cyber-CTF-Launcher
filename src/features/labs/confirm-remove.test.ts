@@ -42,7 +42,7 @@ describe("Delete's second half: the lab's files", () => {
   const imported = importedLab({
     id: "local-supplier-portal",
     name: "supplier-portal",
-    metadata: { title: "Supplier portal", description: null, category: null, difficulty: null, capabilities: [] },
+    metadata: { title: "Supplier portal", description: null, category: null, difficulty: null, capabilities: [], launchMinutes: null },
     objectives: null,
     problems: [],
   });

@@ -29,7 +29,9 @@
     "kilobytes": "{n} kB",
     "uptimeDays": "{days}日 {hours}時間",
     "uptimeHours": "{hours}時間 {minutes}分",
-    "uptimeMinutes": "{minutes}分"
+    "uptimeMinutes": "{minutes}分",
+    "minutes": "{n} 分",
+    "underAMinute": "1 分未満"
   },
   "attackPresets": {
     "cyberctf": "標準ツール一式入りの Kali、すぐに使えます",

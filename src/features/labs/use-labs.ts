@@ -34,6 +34,10 @@ export interface Lab {
   difficulty: number;
   category: string;
   runtime: LabRuntimeInfo | null;
+  /** About how many minutes the lab takes to start (1 to 600), as its author declares it; absent
+   *  or null when it doesn't say. Not asked of the catalogue yet (see the `Labs` operation in
+   *  src-tauri/src/account/api_operation.rs): an imported lab's metadata gives it meanwhile. */
+  launchMinutes?: number | null;
   /** Skills the lab exercises (from the capabilities it targets), for grouping. */
   skills: { id: string; name: string }[];
   /** The lab asks for its network not to be drawn (finding the machines is part of it): its page

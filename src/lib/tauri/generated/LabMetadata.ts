@@ -24,4 +24,9 @@ difficulty: number | null,
 /**
  * The skills it exercises, by id (`rest-api-read-http`).
  */
-capabilities: Array<string>, };
+capabilities: Array<string>, 
+/**
+ * About how many minutes it takes to start, 1 to 600, when its author says
+ * (`launch_minutes`).
+ */
+launchMinutes: number | null, };

@@ -38,6 +38,9 @@ pub struct Metadata {
     pub difficulty: Option<u8>,
     /// The skills it exercises, by id (`rest-api-read-http`).
     pub capabilities: Vec<String>,
+    /// About how many minutes it takes to start, 1 to 600, when its author says
+    /// (`launch_minutes`).
+    pub launch_minutes: Option<u16>,
 }
 
 /// A challenge of the lab, as `.ctf/objectives.json` lists it: what it asks, never its answer.
@@ -151,11 +154,13 @@ struct MetadataFile {
     difficulty: Option<u8>,
     #[serde(default)]
     capabilities: Vec<String>,
+    #[serde(default)]
+    launch_minutes: Option<u16>,
 }
 
 impl MetadataFile {
-    /// The entry, once its values are ones the page can show: a title, a difficulty of 1 to 3.
-    /// Blank optional texts are absent.
+    /// The entry, once its values are ones the page can show: a title, a difficulty of 1 to 3, a
+    /// start time of 1 to 600 minutes. Blank optional texts are absent.
     fn checked(self) -> Result<Metadata, String> {
         let title = self.title.trim().to_owned();
         if title.is_empty() {
@@ -166,6 +171,11 @@ impl MetadataFile {
         {
             return Err(format!("`difficulty` is {d}, not 1, 2 or 3"));
         }
+        if let Some(m) = self.launch_minutes
+            && !(1..=600).contains(&m)
+        {
+            return Err(format!("`launch_minutes` is {m}, not 1 to 600"));
+        }
         let text = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
         Ok(Metadata {
             title,
@@ -173,6 +183,7 @@ impl MetadataFile {
             category: text(self.category),
             difficulty: self.difficulty,
             capabilities: self.capabilities.into_iter().map(|c| c.trim().to_owned()).filter(|c| !c.is_empty()).collect(),
+            launch_minutes: self.launch_minutes,
         })
     }
 }
@@ -260,7 +271,7 @@ mod tests {
 
     const METADATA_JSON: &str = r#"{
       "project_name": "cyberlabs-invoice-portal-api", "slug": "invoice-portal-api", "title": "Supplier portal API",
-      "description": "Look an invoice up.", "category": "web", "difficulty": 1, "evidence_kind": "AMOUNT",
+      "description": "Look an invoice up.", "category": "web", "difficulty": 1, "launch_minutes": 18, "evidence_kind": "AMOUNT",
       "evidence_params": { "min": 1000 }, "dev_evidence": "15600.00",
       "capabilities": ["rest-api-read-http", "http-request-headers"], "question": "Report the amount.", "providers": ["virtualbox"]
     }"#;
@@ -285,6 +296,7 @@ mod tests {
                 category: Some("web".into()),
                 difficulty: Some(1),
                 capabilities: vec!["rest-api-read-http".into(), "http-request-headers".into()],
+                launch_minutes: Some(18),
             })
         );
         let challenges = ctf.objectives.unwrap();
@@ -319,6 +331,15 @@ mod tests {
     }
 
     #[test]
+    fn the_start_time_is_optional_and_read_from_1_to_600_minutes() {
+        let minutes = |body: &str| read(&Lab::with(&[(".ctf/metadata.json", body)]).dir).metadata.map(|m| m.launch_minutes);
+        assert_eq!(minutes(r#"{ "title": "A" }"#), Some(None));
+        assert_eq!(minutes(r#"{ "title": "A", "launch_minutes": null }"#), Some(None));
+        assert_eq!(minutes(r#"{ "title": "A", "launch_minutes": 1 }"#), Some(Some(1)));
+        assert_eq!(minutes(r#"{ "title": "A", "launch_minutes": 600 }"#), Some(Some(600)));
+    }
+
+    #[test]
     fn a_lab_without_a_ctf_folder_gives_nothing_and_no_problem() {
         assert_eq!(read(&Lab::with(&[("isoloom.yml", "version: 1\n")]).dir), Ctf::default());
         // An empty folder too.
@@ -343,6 +364,10 @@ mod tests {
             (".ctf/metadata.json", r#"{ "title": "  " }"#, "`title` is empty"),
             (".ctf/metadata.json", r#"{ "title": "A", "difficulty": 7 }"#, "`difficulty` is 7"),
             (".ctf/metadata.json", r#"{ "title": "A", "difficulty": "hard" }"#, "invalid type"),
+            (".ctf/metadata.json", r#"{ "title": "A", "launch_minutes": 0 }"#, "`launch_minutes` is 0, not 1 to 600"),
+            (".ctf/metadata.json", r#"{ "title": "A", "launch_minutes": 601 }"#, "`launch_minutes` is 601"),
+            (".ctf/metadata.json", r#"{ "title": "A", "launch_minutes": -5 }"#, "invalid value"),
+            (".ctf/metadata.json", r#"{ "title": "A", "launch_minutes": "18" }"#, "invalid type"),
             (".ctf/metadata.json", r#"["A"]"#, "not a JSON object"),
             (".ctf/metadata.json", "", "not a JSON object"),
             (".ctf/objectives.json", r#"{ "objectives": {} }"#, "invalid type"),

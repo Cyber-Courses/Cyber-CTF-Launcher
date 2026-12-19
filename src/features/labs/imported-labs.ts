@@ -21,7 +21,7 @@ export const isImportedId = (id: string) => id.startsWith(IMPORTED_LAB_PREFIX);
 const RUNTIME: LabRuntimeInfo = { runtime: "DOCKER", architectures: [], providers: [], docker: true, vm: false, cloud: false };
 
 /** An imported lab as the pages read a lab: its id for a slug, its `.ctf/metadata.json`'s title
- *  (else its spec's name), description, category, difficulty and capabilities when it gives them,
+ *  (else its spec's name), description, category, difficulty, start time and capabilities when it gives them,
  *  none of them when it doesn't. No question: its challenges are its `.ctf/objectives.json`'s. */
 export function importedLab(i: ImportedLab): Lab {
   const m = i.metadata;
@@ -33,6 +33,7 @@ export function importedLab(i: ImportedLab): Lab {
     question: null,
     difficulty: m?.difficulty ?? 0,
     category: m?.category ?? "",
+    launchMinutes: m?.launchMinutes ?? null,
     runtime: RUNTIME,
     skills: (m?.capabilities ?? []).map((c) => ({ id: c, name: c })),
     imported: { objectives: i.objectives, problems: i.problems },
