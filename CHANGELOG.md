@@ -8,6 +8,14 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Changed
 
+- **Links and mail point at cyberctf.com.** The website moved to www.cyberctf.com (cyberctf.org
+  redirects there): the sign-in page and its "You're signed in" tab, the app's homepage, the store
+  listings, the support pages and the issue template link there. Send to support, the code of
+  conduct and the security policy use contact@cyberctf.com. Pages served from cyberctf.org are
+  still accepted, for a tab left open from before the move.
+
+### Changed
+
 - **On libvirt, a lab's VMs boot at once**, each after the ones it depends on, instead of one
   after the other. GOAD-Light's three Windows Server VMs are up in about 2½ minutes instead of
   about 12. Every other provider still boots them one at a time.

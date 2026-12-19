@@ -86,7 +86,7 @@
     "category": "Education",
     "shortDescription": "Hands-on cybersecurity labs on your own machine",
     "longDescription": "Cyber CTF is the desktop launcher for hands-on cybersecurity labs. Pick a lab, press Start, and a deliberately vulnerable environment builds itself, with your own attack box already on the lab network. Run labs on this computer (Docker, or virtual machines), on your own Proxmox VE or VMware ESXi server, or in your own AWS, Azure or Google Cloud account.",
-    "homepage": "https://www.cyberctf.org/en/launcher",
+    "homepage": "https://www.cyberctf.com/en/launcher",
     "publisher": "Cyber CTF"
   },
   "plugins": {
