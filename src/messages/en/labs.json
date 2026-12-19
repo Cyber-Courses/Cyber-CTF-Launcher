@@ -278,6 +278,8 @@
     "containers": "containers",
     "vms": "VMs",
     "emulatedSlower": "emulated (slower)",
+    "startEstimate": "≈ {time} to start",
+    "lastStart": "Last start: {time}",
     "setupStopped": "The setup stopped, but the machines are built. Run it again to continue from where it failed, or Stop & clean up to start over.",
     "rerunSetup": "Re-run setup",
     "loading": "Loading the lab",

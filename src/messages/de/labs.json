@@ -283,6 +283,8 @@
     "containers": "Container",
     "vms": "VMs",
     "emulatedSlower": "emuliert (langsamer)",
+    "startEstimate": "≈ {time} bis zum Start",
+    "lastStart": "Letzter Start: {time}",
     "setupStopped": "Die Einrichtung wurde abgebrochen, aber die Maschinen sind erstellt. Führe sie erneut aus, um an der Fehlerstelle weiterzumachen, oder wähle Stoppen & aufräumen, um neu anzufangen.",
     "rerunSetup": "Einrichtung wiederholen",
     "loading": "Lab wird geladen",

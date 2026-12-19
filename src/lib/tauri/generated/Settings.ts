@@ -70,4 +70,11 @@ lastRuns: { [key in string]: number },
  * Where each lab was last started here, by lab id: the placement its launch was sent with,
  * the player's own earlier choice, which starting it again with nothing newly picked repeats.
  */
-lastPlaces: { [key in string]: LabPlacement }, };
+lastPlaces: { [key in string]: LabPlacement }, 
+/**
+ * How long each lab's last start that went through took here, in milliseconds, by lab id
+ * and then by the kind of place it ran (`docker`, `vms`, `server`, `cloud`): from the
+ * launch to the run up, as the runner said it. A start that failed or was cancelled keeps
+ * the one before.
+ */
+startTimes: { [key in string]: { [key in string]: number } }, };

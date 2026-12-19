@@ -283,6 +283,8 @@
     "containers": "contêineres",
     "vms": "VMs",
     "emulatedSlower": "emulado (mais lento)",
+    "startEstimate": "≈ {time} para iniciar",
+    "lastStart": "Último início: {time}",
     "setupStopped": "A configuração parou, mas as máquinas estão construídas. Rode-a de novo para continuar de onde falhou, ou use Parar e limpar para recomeçar.",
     "rerunSetup": "Rodar configuração de novo",
     "loading": "Carregando o lab",

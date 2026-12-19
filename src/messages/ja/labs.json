@@ -283,6 +283,8 @@
     "containers": "コンテナ",
     "vms": "VM",
     "emulatedSlower": "エミュレーション（低速）",
+    "startEstimate": "起動まで約 {time}",
+    "lastStart": "前回の起動: {time}",
     "setupStopped": "セットアップは停止しましたが、マシンは構築済みです。もう一度実行して失敗した箇所から続行するか、「停止してクリーンアップ」でやり直してください。",
     "rerunSetup": "セットアップを再実行",
     "loading": "ラボを読み込み中",

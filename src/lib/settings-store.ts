@@ -57,9 +57,15 @@ export function applyChange(settings: Settings, change: Change): Settings {
       const without = <T>(map: Partial<Record<string, T>>) => Object.fromEntries(Object.entries(map).filter(([id]) => id !== lab)) as Record<string, T>;
       const lastRuns = without(settings.lastRuns);
       const lastPlaces = without(settings.lastPlaces);
-      if (at === null) return { ...settings, lastRuns, lastPlaces };
+      // The lab removed: its start times go with it.
+      if (at === null) return { ...settings, lastRuns, lastPlaces, startTimes: without(settings.startTimes) };
       // No place: a resume, the lab back where it was.
       return { ...settings, lastRuns: { ...lastRuns, [lab]: at }, lastPlaces: place === null ? settings.lastPlaces : { ...lastPlaces, [lab]: place } };
+    }
+    case "startTook": {
+      // Kept by the kind of place, as the core keeps it (`Placement::kind`).
+      const { lab, place, ms } = change.value;
+      return { ...settings, startTimes: { ...settings.startTimes, [lab]: { ...settings.startTimes[lab], [place.kind]: ms } } };
     }
     case "attackImage":
       return { ...settings, attackImage: change.value?.trim() || null };

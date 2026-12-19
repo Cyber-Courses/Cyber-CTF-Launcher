@@ -20,6 +20,7 @@ export const labs = [
     question: "What is the total amount of invoice INV-2041?",
     difficulty: 1,
     category: "Web",
+    launchMinutes: 2,
     runtime: { runtime: "DOCKER", architectures: ["arm64", "x86_64"], providers: ["docker", "aws"], ...source("invoice-portal-api") },
     skills: [
       { id: "s1", name: "API keys" },
@@ -34,6 +35,7 @@ export const labs = [
     question: "Which account holds the NTLM hash you recovered?",
     difficulty: 3,
     category: "Active Directory",
+    launchMinutes: 75,
     runtime: { runtime: "VM", architectures: ["x86_64"], providers: ["virtualbox", "vmware_esxi", "proxmox"], ...source("goad-light") },
     skills: [{ id: "s3", name: "Kerberoasting" }],
   },
@@ -243,6 +245,7 @@ export const importedSample: ImportedLab = {
     category: "web",
     difficulty: 1,
     capabilities: ["IDOR"],
+    launchMinutes: 2,
   },
   objectives: null,
   problems: [],
@@ -258,6 +261,7 @@ export const firstLab: ImportedLab = {
     category: "Tutorial",
     difficulty: 1,
     capabilities: [],
+    launchMinutes: null,
   },
   objectives: [
     {

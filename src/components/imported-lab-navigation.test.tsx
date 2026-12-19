@@ -17,7 +17,7 @@ const ID = "local-invoice-portal-api";
 const invoice: ImportedLab = {
   id: ID,
   name: "invoice-portal-api",
-  metadata: { title: "Supplier portal API", description: "Look an invoice up.", category: "web", difficulty: 1, capabilities: [] },
+  metadata: { title: "Supplier portal API", description: "Look an invoice up.", category: "web", difficulty: 1, capabilities: [], launchMinutes: null },
   objectives: null,
   problems: [],
 };

@@ -11,6 +11,16 @@ import { difficultyLabel, type Lab } from "@/features/labs/use-labs";
 import { operationStatus } from "@/features/labs/runs/operations";
 import type { LabStatus } from "@/lib/tauri";
 import { useT, type T } from "@/lib/i18n";
+import { useSetting } from "@/lib/use-setting";
+import { settingsNow } from "@/lib/settings-store";
+import { launchTimeOf, launchTimeText } from "@/features/labs/launch-time";
+
+/** Lab `lab`'s start time, kept current as a start here records a new one. */
+function useLaunchTime(lab: Lab) {
+  const startTimes = useSetting(() => settingsNow().startTimes);
+  const lastPlace = useSetting(() => settingsNow().lastPlaces[lab.id]);
+  return launchTimeOf(lab, startTimes, lastPlace);
+}
 
 /** The page's state as one dot and one word. */
 function stateWord(t: T, s: LabState): { tone: Tone; word: string; pulse?: boolean } {
@@ -31,11 +41,12 @@ function stateWord(t: T, s: LabState): { tone: Tone; word: string; pulse?: boole
     : words[s.phase];
 }
 
-/** Under the title: the status strip (state, where, runtime, level, category), the skills and
+/** Under the title: the status strip (state, where, runtime, level, category, start time), the skills and
  *  the description. */
 export function HeaderLead({ lab, state: s, status, place = null }: { lab: Lab; state: LabState; status?: LabStatus; place?: Place | null }) {
   const t = useT();
   const state = stateWord(t, s);
+  const launchTime = useLaunchTime(lab);
   const strip: React.ReactNode[] = [
     <span key="state" className="inline-flex items-center gap-2">
       <StatusDot tone={state.tone} pulse={state.pulse} />
@@ -61,6 +72,8 @@ export function HeaderLead({ lab, state: s, status, place = null }: { lab: Lab; 
     );
   // An imported lab without a category has none: no empty slot.
   if (lab.category) strip.push(<span key="cat">{lab.category}</span>);
+  // How long it takes to start, while it isn't up: the last start here, else the author's estimate.
+  if (lab.runtime && !s.running && launchTime) strip.push(<span key="time">{launchTimeText(t, launchTime)}</span>);
 
   return (
     <div className="space-y-2.5">

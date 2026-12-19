@@ -20,5 +20,6 @@ export const SETTINGS_DEFAULTS: Settings = {
   "selfTests": {},
   "serverTests": {},
   "lastRuns": {},
-  "lastPlaces": {}
+  "lastPlaces": {},
+  "startTimes": {}
 };
