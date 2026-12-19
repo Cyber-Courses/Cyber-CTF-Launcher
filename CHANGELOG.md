@@ -6,6 +6,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-19
+
 ### Added
 
 - **How long a lab takes to start**, on its page beside its level and category: "Last start:
