@@ -6,6 +6,14 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.5.0] — 2026-12-20
+
+### Added
+
+- **A catalogue lab's start estimate.** A catalogue lab now shows its author's estimate, "≈ 18 min
+  to start", until it has started once on this computer: Cyber CTF serves the `launch_minutes`
+  the lab declares.
+
 ## [2.4.0] — 2026-12-19
 
 ### Added
