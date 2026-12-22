@@ -200,6 +200,13 @@ fn a_form_isoloom_doesnt_generate_there_is_refused_in_its_words() {
         ..vms()
     };
     assert_eq!(said(placed(Runtime::Vm, &refusing, &ready(), &provider(Qemu), &none)), "This lab can't run as QEMU: QEMU links a VM on one network only.");
+    // The launcher's own reason, as Isoloom's: a Windows lab on Proxmox.
+    let on_pve = RunOptions {
+        servers: Vec::new(),
+        refused: vec![Refusal { provider: Some(Proxmox), target: "proxmox".into(), cause: RefusalCause::Launcher { reason: "no Windows template".into() } }],
+        ..vms()
+    };
+    assert_eq!(said(placed(Runtime::Vm, &on_pve, &ready(), &host("pve"), &none)), "This lab can't run as Proxmox: no Windows template.");
     let no_clouds = RunOptions { cloud_vm: Vec::new(), ..refusing };
     assert_eq!(code(placed(Runtime::Vm, &no_clouds, &ready(), &host("aws1"), &none)), Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
     // A container lab whose containers Isoloom doesn't generate.

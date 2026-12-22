@@ -284,7 +284,9 @@ fn offers(paths: &[RunPath], provider: Provider) -> bool {
 fn refused(options: &RunOptions, provider: Option<Provider>, there: &str) -> Error {
     match options.refused.iter().find(|r| r.provider == provider).map(|r| &r.cause) {
         Some(lab::RefusalCause::Policy { setting }) => Error::coded(Code::TurnedOffByPolicy { setting: setting.clone() }),
-        Some(lab::RefusalCause::Isoloom { reason }) => Error::Refused(format!("This lab can't run as {there}: {reason}.")),
+        Some(lab::RefusalCause::Isoloom { reason } | lab::RefusalCause::Launcher { reason }) => {
+            Error::Refused(format!("This lab can't run as {there}: {reason}."))
+        }
         None => Error::Refused(format!("This lab doesn't run as {there}.")),
     }
 }

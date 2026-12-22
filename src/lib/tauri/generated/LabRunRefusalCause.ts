@@ -7,6 +7,10 @@ export type LabRunRefusalCause = { "kind": "isoloom",
 /**
  * Isoloom's reason.
  */
+reason: string, } | { "kind": "launcher", 
+/**
+ * The launcher's reason.
+ */
 reason: string, } | { "kind": "policy", 
 /**
  * The name of the policy switch.
