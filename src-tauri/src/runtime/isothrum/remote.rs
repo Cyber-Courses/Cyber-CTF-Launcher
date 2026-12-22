@@ -2,8 +2,8 @@
 //! runs a home's operations, one per run at a time (a second is refused: `locked`, the launcher's
 //! `AlreadyInProgress`), so they outlive the window (and the app) that asked for them, and that
 //! alone opens the home's store. The launcher hosts the service itself
-//! (`run_service::host`), started on first use by [`Client::connect_exact`] as this executable, of
-//! this release. An operation is a command on the wire (the run's folder, format and name, its
+//! (`run_service::host`), started on first use by [`Client::connect_exact`] as the command line's
+//! executable (the app's and the command line's one service), of this release. An operation is a command on the wire (the run's folder, format and name, its
 //! values and secrets), its events read back as the deploy log's lines; a run's record, its
 //! consoles and the runner's key are asked of it the same way. A service that can't be reached is
 //! [`Code::RunnerUnreachable`]: nothing runs in this process instead.
@@ -21,16 +21,17 @@ use super::{errors, progress};
 use crate::error::{Code, Error, Result};
 
 /// The connected services, by home: one connection per home in this process, made again once
-/// when it breaks. The service started when none runs is this executable's (a test serves the home
+/// when it breaks. The service started when none runs is the command line's executable's
+/// (`run_service::host::service_executable`; a test serves the home
 /// in its own process instead, `testing::service`).
 static POOL: LazyLock<Pool> = LazyLock::new(|| {
     #[cfg(test)]
     return Pool::with(|home| Box::pin(async move { crate::testing::service::client(&home).await }));
     #[cfg(not(test))]
-    Pool::new(std::env::current_exe().ok())
+    Pool::new(crate::run_service::host::service_executable())
 });
 
-/// The runner service of `home`, connected (started first when none runs: this executable, as
+/// The runner service of `home`, connected (started first when none runs: the command line, as
 /// `serve --home <home> --detach`).
 ///
 /// # Errors
