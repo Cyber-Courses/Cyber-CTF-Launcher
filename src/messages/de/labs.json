@@ -69,6 +69,7 @@
     "hostSubtitleCloud": "{kind}, auf deine Rechnung · {host}",
     "unsupportedKind": "Dieses Lab unterstützt {kind} nicht",
     "refusedHere": "Isoloom kann dieses Lab hier nicht ausführen: {reason}",
+    "refusedByLauncher": "Cyber CTF kann dieses Lab hier noch nicht ausführen: {reason}",
     "thisMachine": "Dieser Rechner",
     "running": "Läuft",
     "engineStopped": "Engine gestoppt",

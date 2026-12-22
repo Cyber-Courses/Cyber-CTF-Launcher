@@ -6,6 +6,14 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Windows lab isn't offered on Proxmox.** On Proxmox a Windows machine is cloned from a
+  Windows template made by hand on the node, which Cyber CTF doesn't make yet, so a start such as
+  GOAD-Light's stopped on the missing template. The picker now greys Proxmox out for a lab with
+  Windows machines and says why, and a start there (from the app or `cyberctf labs start`) is
+  refused before anything is created. ESXi, the hypervisors here and the cloud accounts still run it.
+
 ## [2.5.0] — 2026-12-20
 
 ### Added

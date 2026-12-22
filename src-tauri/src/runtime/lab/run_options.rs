@@ -58,6 +58,11 @@ pub enum RefusalCause {
         /// Isoloom's reason.
         reason: String,
     },
+    /// Isoloom generates the lab there, but Cyber CTF can't run it there yet: its reason.
+    Launcher {
+        /// The launcher's reason.
+        reason: String,
+    },
     /// This computer's policy turns it off: the policy switch that does (`policy::Key`'s name).
     Policy {
         /// The name of the policy switch.
@@ -198,13 +203,13 @@ impl Paths<'_> {
         if !self.has(target) {
             return None;
         }
-        match lab::refusal_on(self.lab, target, provider) {
-            Some(reason) => {
-                self.refused.push(Refusal::by_isoloom(Some(provider), target.id().to_owned(), reason));
-                None
-            }
-            None => Some(RunPath { provider: Some(provider), ..Paths::path(target, tier) }),
-        }
+        let cause = match (lab::refusal_on(self.lab, target, provider), launcher_refusal(self.lab, target)) {
+            (Some(reason), _) => RefusalCause::Isoloom { reason },
+            (None, Some(reason)) => RefusalCause::Launcher { reason },
+            (None, None) => return Some(RunPath { provider: Some(provider), ..Paths::path(target, tier) }),
+        };
+        self.refused.push(Refusal { provider: Some(provider), target: target.id().to_owned(), cause });
+        None
     }
 
     /// The lab as containers on this machine's Docker, unless the spec doesn't generate them or
@@ -223,6 +228,19 @@ impl Paths<'_> {
         }
     }
 }
+
+/// Why Cyber CTF can't run `lab` as `target` yet, though Isoloom generates it there. On Proxmox a
+/// Windows machine is a full clone of a Windows template on the node (installed from Microsoft's
+/// ISO with the `VirtIO` drivers and cloudbase-init, then sysprepped), which Isoloom leaves to whoever
+/// runs the module and Cyber CTF doesn't make: the start would stop on the template's missing VM
+/// id (GOAD-Light on the Proxmox test server did).
+fn launcher_refusal(lab: &Lab, target: Target) -> Option<String> {
+    let windows = || lab.spec().machines.values().filter_map(|m| m.vm.as_ref()).any(|vm| isoloom_spec::images::is_windows(&vm.os));
+    (target == Target::Proxmox && windows()).then(|| PROXMOX_WINDOWS.to_owned())
+}
+
+/// The launcher's reason for a Windows lab on Proxmox ([`launcher_refusal`]).
+pub(crate) const PROXMOX_WINDOWS: &str = "a Windows machine on Proxmox is cloned from a Windows template made by hand on the node, and Cyber CTF doesn't make one yet. Run it on ESXi, on a hypervisor here or in your cloud account";
 
 /// `options` with the ways `policy` turns off moved to its refusals, naming the setting (what
 /// `launch::policy_allows` refuses at the start): every way, for a `privileged` lab under
