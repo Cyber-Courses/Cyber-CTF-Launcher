@@ -1,12 +1,13 @@
 {
-  "image": "cyberctf/attack-box@sha256:c64d0d0332e513b0d11361264c379ecf9cea07be715af531f20c7d1a8178de65",
+  "image": "cyberctf/attack-box@sha256:bfa1d9a414a4b915c137acc0cea204dcdd9882b3a1fb182e52e1b4fc360dd473",
   "previous": [
     "cyberctf/attack-box@sha256:04d62c3a7a6e13b322e04e8c719926d5cecadc082493edefe446ef8b272090d7",
     "cyberctf/attack-box@sha256:1d3081624cfa33d85058e3b07841e828754eed12bafd123e3e9e18c44f9075be",
     "cyberctf/attack-box@sha256:5e083303cfbab36e3c1d2ad40c97057eaee5c98cb8bfd8aa73bfa45b1f899ec6",
     "cyberctf/attack-box@sha256:828435d69fdea36fee304e419a1e46ff0e4c658fb5da4fb41988bdb10d3ae1b5",
     "cyberctf/attack-box@sha256:9a7f9862a0639ef70f8eeab5537407871da74002c6732ae0aebed31fc4522180",
-    "cyberctf/attack-box@sha256:a2628d9c17869fcf25374de89c9b9c71fc8e2bc280a67749cd516ffc102c33b4"
+    "cyberctf/attack-box@sha256:a2628d9c17869fcf25374de89c9b9c71fc8e2bc280a67749cd516ffc102c33b4",
+    "cyberctf/attack-box@sha256:c64d0d0332e513b0d11361264c379ecf9cea07be715af531f20c7d1a8178de65"
   ],
   "commit": "1a0c30eba8d9977e0956b4242d5e4d1352d46a88",
   "files": {
@@ -15,5 +16,5 @@
     "vm/toolset.sh": "8a5f1e084c7f101d1886a6268a26e0978560304868fbe3cbd68926d711c32925",
     "vm/desktop.sh": "db38493422bebceb373c179f15cb8a6821e07aa1948aca380c778d4a11552c16"
   },
-  "desktop": "cyberctf/attack-box@sha256:cce0c69efc1d3c315fa5b8b660bfa2c25c11b532df3a11c8f123592a2cb0c099"
+  "desktop": "cyberctf/attack-box@sha256:3c38fec041d23d762525a2c3dca7047c6f12ce124b20c8fb2cc3a383b6d036ba"
 }
