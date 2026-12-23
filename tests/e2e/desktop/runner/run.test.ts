@@ -355,6 +355,21 @@ const binds = `{
 /** The pids the stubborn apps wrote in `pids`. */
 const pidsIn = (pids: string) => readdirSync(pids).map(Number);
 
+/** A TCP port free on 127.0.0.1, which the system picked (listening on port 0) and let go: a port
+ *  drawn at random could be one the system had already handed out as a connection's own (Linux's
+ *  ephemeral ports reach 60999), and an app the test starts on it couldn't listen there. Picked by
+ *  a process of its own so a synchronous setup can ask for one. */
+function freePort(): string {
+  const r = spawnSync(
+    process.execPath,
+    ["-e", 'const s = require("node:net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });'],
+    { encoding: "utf8" },
+  );
+  const port = r.stdout.trim();
+  if (!/^\d+$/.test(port)) throw new Error(`no free port: ${r.stderr}`);
+  return port;
+}
+
 /** The runner on a fake plan with a fake app and a fake docker (`dockerUp`: whether it answers). */
 function runRunner(
   planDir: string,
@@ -431,7 +446,7 @@ function runnerSetup({ dockerUp = true, env = {}, docker }: { dockerUp?: boolean
     CYBERCTF_TEST_LOCAL_LAB: lab,
     CYBERCTF_TEST_ACCOUNT_SESSION: "",
     CYBERCTF_TEST_VM_PROVIDER: "",
-    TAURI_WEBDRIVER_PORT: String(40000 + Math.floor(Math.random() * 20000)),
+    TAURI_WEBDRIVER_PORT: freePort(),
     TMPDIR: dir,
     ...env,
   };
@@ -764,7 +779,7 @@ describe.skipIf(!unix)("run.mjs and the apps a spec leaves", () => {
       next: { body: `${binds}\nprocess.exit(0);` },
       last: { body: 'console.log("ok: it (0s) fine"); process.exit(0);' },
     });
-    const port = String(40000 + Math.floor(Math.random() * 20000));
+    const port = freePort();
     const r = runRunner(planDir, ["--all", "--port-wait", "1"], { env: { FAKE_APP: app.script, FAKE_PIDS: app.pids, TAURI_WEBDRIVER_PORT: port } });
     expect(r.status, r.out).toBe(1);
     const held = new RegExp(`^the previous app still holds port ${port}( \\(pid \\d+.*\\))?$`);
@@ -778,10 +793,12 @@ describe.skipIf(!unix)("run.mjs and the apps a spec leaves", () => {
 
   it("refuses to run while another app answers on the port", async () => {
     const app = stubbornApp();
-    const port = String(40000 + Math.floor(Math.random() * 20000));
+    const port = freePort();
     const other = spawn(process.execPath, [app.script], { stdio: "ignore", env: { ...process.env, TAURI_WEBDRIVER_PORT: port, FAKE_PIDS: app.pids } });
     for (let i = 0; i < 100 && pidsIn(app.pids).length === 0; i++) await new Promise((res) => setTimeout(res, 100));
     try {
+      // The other app answers on the port before the run starts: else the run finds the port free.
+      expect(pidsIn(app.pids), "the other app never listened on the port").toHaveLength(1);
       const r = runRunner(fakePlan({ a: { body: 'console.log("ok: it (0s) fine"); process.exit(0);' } }), ["--all", "--port-wait", "1"], {
         env: { TAURI_WEBDRIVER_PORT: port },
       });
