@@ -113,6 +113,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
+      # The toolchain rust-toolchain.toml pins, installed before the tests: a harness test asks
+      # cargo where it builds, and rustup installing the toolchain on that first call could outlast
+      # the test. No cargo cache: nothing is built here.
+      - run: rustup toolchain install
       - run: scripts/release/release-check.sh
         env:
           ONLY: prereqs install unit-web unit-harness
