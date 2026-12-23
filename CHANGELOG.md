@@ -6,6 +6,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **GOAD-Light no longer fails on Hyper-V while Windows is still setting itself up.** A Windows
+  machine can take more than two minutes to get its address on its first boot, and the start gave
+  up on it. It now has 15 minutes. Isoloom 5.1.3.
+
 ## [2.5.1] — 2026-12-23
 
 ### Fixed
