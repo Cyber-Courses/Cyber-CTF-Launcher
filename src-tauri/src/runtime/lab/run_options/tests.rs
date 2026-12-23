@@ -51,8 +51,13 @@ fn a_vm_lab_runs_its_vms_where_its_spec_and_isoloom_allow() {
     assert!(!providers(&o.vms).contains(&Provider::Utm));
     let utm = o.refused.iter().find(|r| r.provider == Some(Provider::Utm) && r.target == "vagrant").expect("UTM's refusal");
     assert!(matches!(&utm.cause, RefusalCause::Isoloom { reason } if reason.contains("boxes.utm")), "{:?}", utm.cause);
-    // Proxmox's own target has one form: no provider in its evidence.
-    assert_eq!(paths_of(&o.servers), [(Some(Provider::VmwareEsxi), "vagrant", Some("vmware_esxi")), (Some(Provider::Proxmox), "proxmox", None)]);
+    // ESXi, not Proxmox: Isoloom generates Proxmox's module, but its Windows machines clone a
+    // template made by hand on the node, which Cyber CTF doesn't make (regression: GOAD-Light was
+    // offered Proxmox, and its start stopped on `template_windows_server_2019`).
+    assert_eq!(paths_of(&o.servers), [(Some(Provider::VmwareEsxi), "vagrant", Some("vmware_esxi"))]);
+    let pve = o.refused.iter().find(|r| r.provider == Some(Provider::Proxmox)).expect("Proxmox's refusal");
+    assert_eq!(pve.target, "proxmox");
+    assert!(matches!(&pve.cause, RefusalCause::Launcher { reason } if reason.contains("Windows template")), "{:?}", pve.cause);
     // Windows runs on the clouds whose cloud-vm module takes it: AWS, Azure and Google Cloud.
     assert_eq!(providers(&o.cloud_vm), [Provider::Aws, Provider::Azure, Provider::Gcp]);
     // Its targets leave Proxmox out: ESXi only.

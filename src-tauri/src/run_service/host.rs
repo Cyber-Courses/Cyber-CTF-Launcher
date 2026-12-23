@@ -1,10 +1,15 @@
-//! The runner service this app hosts: its own executable, run as `<exe> serve --home <home>
-//! [--detach]` (internal, never listed), is the Isothrum runner service of a home. The app and the
-//! `cyberctf` command line connect with `isothrum_client::Client::connect_exact`, which starts this
-//! executable as the service when none of this release runs, so the service a client meets is
-//! always of the client's own release: whichever starts it first serves the other, and an older one
-//! left by a partial update is replaced (or, still busy, said so). One service per home, whatever
-//! starts it.
+//! The runner service this app hosts: the `cyberctf` command line's executable, run as `<exe>
+//! serve --home <home> [--detach]` (internal, never listed), is the Isothrum runner service of a
+//! home. The app and the command line connect with `isothrum_client::Client::connect_exact`, which
+//! starts that executable as the service when none of this release and build runs, so the service a
+//! client meets is always of the client's own release: whichever starts it first serves the other,
+//! as Docker Desktop and the `docker` command share one engine, and an older one left by a partial
+//! update is replaced (or, still busy, said so). One service per home, whatever starts it.
+//!
+//! Both clients name the same executable ([`service_executable`]): Isothrum tells builds apart by
+//! the file it would start (its size and modification time), so with each starting its own the app
+//! and the command line of one release replaced each other's service, and one busy with a lab's
+//! start left the other unable to reach the runner at all.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -69,6 +74,24 @@ pub(crate) fn serve_if_asked(args: impl IntoIterator<Item = OsString>) -> Option
     })
 }
 
+/// The command line's executable, without its `.exe` on Windows.
+const CLI: &str = "cyberctf";
+
+/// The executable both clients start as the runner service: the `cyberctf` command line beside
+/// this one (the app's bundles put it there on every platform), else this executable itself (the
+/// command line, or an app run without it, as in `tauri dev`). A test serves its home in its own
+/// process instead (`testing::service`).
+#[cfg(not(test))]
+pub(crate) fn service_executable() -> Option<PathBuf> {
+    std::env::current_exe().ok().map(|exe| service_executable_of(&exe))
+}
+
+/// [`service_executable`] for a client running as `exe`.
+fn service_executable_of(exe: &std::path::Path) -> PathBuf {
+    let cli = exe.with_file_name(format!("{CLI}{}", std::env::consts::EXE_SUFFIX));
+    if cli.is_file() { cli } else { exe.to_path_buf() }
+}
+
 /// Runs the service `serve` asks for, in this process, until it is asked to stop (a client's
 /// `shutdown`, Ctrl-C) or, detached, idles out: the process's exit code.
 pub(crate) fn main(serve: Serve) -> i32 {
@@ -123,9 +146,29 @@ async fn run(serve: Serve) -> std::result::Result<(), Box<dyn std::error::Error>
 
 #[cfg(test)]
 mod tests {
-    use super::{Serve, request};
+    use super::{Serve, request, service_executable_of};
     use std::ffi::OsString;
     use std::path::PathBuf;
+
+    #[test]
+    fn the_app_and_the_command_line_start_one_executable_as_the_service() {
+        // Regression: each started its own, so Isothrum saw two builds of one release, and a
+        // `cyberctf labs start` replaced the app's service (the app then said the runner was busy).
+        let dir = tempfile::tempdir().unwrap();
+        let named = |name: &str| dir.path().join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        let (app, cli) = (named("cyberctf-desktop"), named("cyberctf"));
+        std::fs::write(&app, b"app").unwrap();
+        // Without the command line beside it, the app serves with its own executable.
+        assert_eq!(service_executable_of(&app), app);
+        std::fs::write(&cli, b"cli").unwrap();
+        assert_eq!(service_executable_of(&app), cli, "the app starts the command line");
+        assert_eq!(service_executable_of(&cli), cli, "the command line starts itself");
+        // A folder of that name is no executable.
+        let other = tempfile::tempdir().unwrap();
+        std::fs::create_dir(other.path().join(format!("cyberctf{}", std::env::consts::EXE_SUFFIX))).unwrap();
+        let lone = other.path().join("cyberctf-desktop");
+        assert_eq!(service_executable_of(&lone), lone);
+    }
 
     fn args(list: &[&str]) -> Vec<OsString> {
         std::iter::once("cyberctf-desktop").chain(list.iter().copied()).map(OsString::from).collect()

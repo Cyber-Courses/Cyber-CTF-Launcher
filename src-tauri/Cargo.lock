@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "cyberctf-desktop"
-version = "2.5.0"
+version = "2.5.1"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -2559,9 +2559,9 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "isoloom-ansible"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57574af51223949ede67ff5fb39885ed91c8bcde908afcd5511adce3e07ac418"
+checksum = "f577addcf7a4ae44df033aabe0b2dcaaf2bf5beabe8615b9d937de011ddc8358"
 dependencies = [
  "isoloom-catalogue",
  "isoloom-plan",
@@ -2573,9 +2573,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-catalogue"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5887e68425ea3f1d3e12f0ac2db280ba929130f259177cd9a34696256d0945d"
+checksum = "9d3ed2a6167d368826679269479f558a4df98ae4680b75946842c74c70a6a3fc"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-spec",
@@ -2589,9 +2589,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-compose"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01b600343fac57b9dca0ea0a6215caaad0c453c9ba808328c0c68ed464373427"
+checksum = "2ac3a5b791a927cc8f04048ce16134bcc1a250e4116e4e8b0853fb53470975f6"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-plan",
@@ -2604,9 +2604,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-kubernetes"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8fcec6de77a1f78d0f0e096918cb828162c133cc5e0d63988cb4cd252d1d94b"
+checksum = "674b3fa68c0d81883c0b7f7f48de1756ba5d525991c50e904824f94236a59cd4"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-plan",
@@ -2620,9 +2620,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-plan"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "783f2d4f4c3e976f908477d0337d50a242c9d3275b4ffc426d434e9f2a2fdd27"
+checksum = "be88bc7f4879d0d646e36eeca6136262d17092a9741863e469b64c0508a27fce"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-catalogue",
@@ -2635,9 +2635,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-render"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3954bdf9d0c8165ae1ad324fd572cbc247a46ae14911201dca60ca3acd28b88f"
+checksum = "031bac48cdb7a428c7d7a11284d983e6e7c57d1135856353186b841111bcbcb3"
 dependencies = [
  "flate2",
  "indexmap 2.14.2",
@@ -2650,9 +2650,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-spec"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb64e4d3058239b507421cedaeb0b88955b3b3e1230fe018b0605ddeb29c26d9"
+checksum = "061adafe008566ee85203712e2ca255e612b15c56f1c3c85e89da9084fb64269"
 dependencies = [
  "indexmap 2.14.2",
  "saphyr-parser",
@@ -2666,9 +2666,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-targets"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9537c8229f922b1f95f4800accd35e354afdf7ba9e7c97c612a204f196d4ad6"
+checksum = "3d7f0c8f72ed898322056cdabd5b9a4649c77a194fef3229e3856414fec3d619"
 dependencies = [
  "isoloom-ansible",
  "isoloom-compose",
@@ -2686,9 +2686,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-terraform"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a64ff2549b552349ca996580f817fcfbeea3e924176416982f0ab02f0338040"
+checksum = "ea68b41bb0be6a6042e069e3e4f0cd0cf0503bf5f60356f9f70ebc47537d138b"
 dependencies = [
  "hcl-rs",
  "indexmap 2.14.2",
@@ -2701,9 +2701,9 @@ dependencies = [
 
 [[package]]
 name = "isoloom-vagrant"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5cc80297956e353ea8c21f32cec6fa09e04d12c73964530fb3953df50a1a1e6"
+checksum = "4567260eecca826c5581bba76e138b81572e7bfe977a8409bb599a04008ae954"
 dependencies = [
  "indexmap 2.14.2",
  "isoloom-plan",
@@ -2714,9 +2714,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-client"
-version = "6.2.1"
+version = "6.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3e695d031a2c42edff1ad4d81f3d7f1e115aefcf7d71fe699043c568579f542"
+checksum = "b753eb279a53986bcec92ef9e66081427ce0293ea85b431588d4a8fdeabe5cd8"
 dependencies = [
  "futures-core",
  "interprocess",
@@ -2731,9 +2731,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-machine"
-version = "6.2.1"
+version = "6.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea70f5f76d4643b7bc7e10d914b2e1206542351e73732451a6cf85a03a3f8b9e"
+checksum = "25fadcf0873faf5046846ea6064238010d4a9856dc93fbdbadfb078a7bcae441"
 dependencies = [
  "base64 0.23.1",
  "isothrum-runner",
@@ -2749,9 +2749,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-runner"
-version = "6.2.1"
+version = "6.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3160d79dc11364ead2bd5273a69cd4dfbf1c895eecdea403d2ec10bea731910"
+checksum = "d780a863f2f6e609ef5ff54c0ad06c6674e3a0860d60ac425eaca1dea8d10f8b"
 dependencies = [
  "getrandom 0.4.3",
  "hcl-rs",
@@ -2776,9 +2776,9 @@ dependencies = [
 
 [[package]]
 name = "isothrum-service"
-version = "6.2.1"
+version = "6.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "faa3318067d88badca0d0bd3402ef02f55bb0772efa1f737965fd71e31126c33"
+checksum = "bb5ead2806e45275cd7a7ff58fb694c9a45437b8a9b06ad3d8d01e0e385d40dd"
 dependencies = [
  "getrandom 0.4.3",
  "interprocess",

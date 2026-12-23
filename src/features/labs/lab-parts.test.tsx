@@ -217,7 +217,7 @@ describe("RunOnPicker", () => {
     expect(onPickPlatform).not.toHaveBeenCalled();
   });
 
-  it("says Isoloom's reason on a place it refuses the lab, and offers no containers the run options don't give it", async () => {
+  it("says Isoloom's or Cyber CTF's reason on a place it refuses the lab, and offers no containers the run options don't give it", async () => {
     // Regression: the picker offered containers by the catalogue's word and said only "doesn't
     // support" on a refused host; Docker's refusal wasn't even sent (a refusal named a provider).
     installTauri();
@@ -225,14 +225,15 @@ describe("RunOnPicker", () => {
       offerContainers: true,
       runOptions: refusing([
         { provider: null, cause: { kind: "isoloom", reason: "environment-level steps don't run on Docker" } },
-        { provider: "proxmox", cause: { kind: "isoloom", reason: "a Windows machine on Proxmox" } },
+        { provider: "proxmox", cause: { kind: "launcher", reason: "a Windows machine on Proxmox needs a template" } },
       ]),
     });
     const containers = must(screen.getByText("Container").closest<HTMLElement>("[role=radio]"), "the Containers row");
     expect(containers.getAttribute("aria-disabled")).toBe("true");
     expect(containers.getAttribute("title")).toBe("Isoloom can't run this lab here: environment-level steps don't run on Docker");
     const pve = must(screen.getByText("homelab-pve").closest<HTMLElement>("[role=radio]"), "the Proxmox row");
-    expect(pve.getAttribute("title")).toBe("Isoloom can't run this lab here: a Windows machine on Proxmox");
+    // Cyber CTF's own reason names Cyber CTF, not Isoloom (which generates the lab there).
+    expect(pve.getAttribute("title")).toBe("Cyber CTF can't run this lab here yet: a Windows machine on Proxmox needs a template");
     await flush();
   });
 

@@ -5,7 +5,7 @@ import type { LabRunOptions, LabRunRefusalCause, Provider } from "@/lib/tauri";
 import type { T } from "@/lib/i18n";
 
 // Why the lab is refused on a place of "Where should it run?": where Isoloom refuses it
-// (`labRunOptions`), or where this computer's policy turns it off.
+// (`labRunOptions`), where Cyber CTF can't run it yet, or where this computer's policy turns it off.
 
 /** Why the lab is refused on `provider` (none: as containers on this machine's Docker), if it is:
  *  Isoloom's reason, or the policy setting that turns it off. */
@@ -20,8 +20,15 @@ export function refusalOnHypervisors(t: T, options: LabRunOptions | null): strin
   return refusal && said(t, refusal.cause);
 }
 
-/** A refusal's `cause` in the player's words, naming who refuses: Isoloom, or the organization's
- *  policy. */
+/** A refusal's `cause` in the player's words, naming who refuses: Isoloom, Cyber CTF itself, or
+ *  the organization's policy. */
 function said(t: T, cause: LabRunRefusalCause): string {
-  return cause.kind === "isoloom" ? t("labs.runOn.refusedHere", { reason: cause.reason }) : t("errors.codes.turnedOffByPolicy", { setting: cause.setting });
+  switch (cause.kind) {
+    case "isoloom":
+      return t("labs.runOn.refusedHere", { reason: cause.reason });
+    case "launcher":
+      return t("labs.runOn.refusedByLauncher", { reason: cause.reason });
+    case "policy":
+      return t("errors.codes.turnedOffByPolicy", { setting: cause.setting });
+  }
 }

@@ -6,6 +6,28 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.5.1] — 2026-12-23
+
+### Fixed
+
+- **A Windows lab isn't offered on Proxmox.** On Proxmox a Windows machine is cloned from a
+  Windows template made by hand on the node, which Cyber CTF doesn't make yet, so a start such as
+  GOAD-Light's stopped on the missing template. The picker now greys Proxmox out for a lab with
+  Windows machines and says why, and a start there (from the app or `cyberctf labs start`) is
+  refused before anything is created. ESXi, the hypervisors here and the cloud accounts still run it.
+- **The app and `cyberctf` share one runner service.** Each started its own executable as the
+  service, which Isothrum took for two builds, so a `cyberctf labs start` replaced the app's
+  service, and while it was busy the app couldn't reach the runner. Both now start the command
+  line's executable: whichever starts first serves the other, as Docker Desktop and the `docker`
+  command share one engine.
+- **GOAD-Light's start on libvirt ends ready.** At the end of its set-up the lab's controller
+  powers itself off, and libvirt calls it `inaccessible` for a moment as it goes down: the start
+  was marked failed, though the lab was ready a moment later. A start now waits up to a minute for
+  a machine still between two states. Isothrum 6.2.3.
+- **A lab whose set-up prints a lot no longer freezes on Windows.** After some 500 lines of a
+  tool's output the run stopped reading it, and the tool blocked: GOAD-Light's set-up stopped
+  partway. Isothrum 6.2.3.
+
 ## [2.5.0] — 2026-12-20
 
 ### Added
