@@ -6,6 +6,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.5.1] — 2026-12-23
+
 ### Fixed
 
 - **A Windows lab isn't offered on Proxmox.** On Proxmox a Windows machine is cloned from a
