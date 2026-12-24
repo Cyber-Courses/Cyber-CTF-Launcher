@@ -21,7 +21,7 @@ export function WdioLaunch() {
       /* no storage */
     }
     if (!path) return;
-    void labLaunchLocal(path, () => {})
+    void labLaunchLocal(path, null, () => {})
       .then(() => notify(t("labs.import.started")))
       .catch(tell(t("labs.import.failed")));
   }, [t]);

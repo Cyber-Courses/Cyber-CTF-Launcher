@@ -8,12 +8,15 @@ use crate::error::{Error, Result};
 use crate::labs;
 use crate::platform::AppDirs;
 use crate::runtime::paths::lab_dir;
+use crate::runtime::placement::Choice;
 
 /// The request that imports and starts the lab in folder `src`, under the id it gets here
-/// ([`labs::local_id`]): refused for a folder that isn't a lab.
-pub(crate) fn local_request(src: PathBuf) -> Result<Request> {
-    let lab_id = labs::local_id(&src)?;
-    Ok(Request::LaunchLocal { lab_id, src })
+/// ([`labs::local_id`]), where the one rule puts it for the player's `choice`: refused for a
+/// folder that isn't a lab, and for a place it can't run on.
+pub(crate) async fn local_request(on: (&crate::runtime::Context, &AppDirs), src: PathBuf, choice: &Choice) -> Result<Request> {
+    let folder = labs::Folder::read(&src)?;
+    let placement = folder.place(on, choice).await?;
+    Ok(Request::LaunchLocal { lab_id: folder.lab_id, src, runtime: folder.runtime, placement })
 }
 
 /// Starts `request` on `service` once it passes the checks every caller of the run service makes

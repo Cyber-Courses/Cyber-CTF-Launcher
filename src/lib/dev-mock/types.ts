@@ -12,6 +12,7 @@ import type {
   GcpOrganization,
   HostCapacity,
   ImportedLab,
+  LocalLab,
   LabRemoval,
   InstalledTool,
   LabCheck,
@@ -66,6 +67,7 @@ type Answers = {
   lab_requirements: LabRequirements | null;
   lab_placement: LabPlacement;
   lab_run_options: LabRunOptions;
+  lab_local: LocalLab;
   running_labs: string[];
   busy_labs: string[];
   lab_tools: LabTool[];

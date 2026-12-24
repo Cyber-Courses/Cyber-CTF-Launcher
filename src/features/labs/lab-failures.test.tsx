@@ -4,6 +4,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportLab } from "@/features/labs/import-lab";
+import { importThroughButton } from "@/features/labs/import-lab-test-kit";
 import { LabBrief } from "@/features/labs/lab-brief";
 import { RowAction } from "@/features/labs/lab-row-actions";
 import { SignInBanner } from "@/features/labs/labs-list";
@@ -62,24 +63,11 @@ afterEach(() => {
   picker.answer = () => Promise.resolve(null);
 });
 
-/** Renders the Import button with the toaster and clicks it: the picker answers as `picker` says. */
-async function importFromPicker() {
-  const user = userEvent.setup();
-  render(
-    <>
-      <ImportLab />
-      <Toaster />
-    </>,
-  );
-  await user.click(screen.getByRole("button", { name: /Import a lab/ }));
-  await flush();
-}
-
 describe("importing a local lab", () => {
   it("says the import failed when the folder picker fails, and offers to import again", async () => {
     picker.answer = () => Promise.reject(new Error("no dialog here"));
     installTauri();
-    await importFromPicker();
+    await importThroughButton();
     expect(alerts().join("\n")).toContain("Couldn't import that lab");
     expect(alerts().join("\n")).toContain("no dialog here");
     expect(screen.getByRole("button", { name: /Import a lab/ }).hasAttribute("disabled")).toBe(false);
@@ -87,8 +75,12 @@ describe("importing a local lab", () => {
 
   it("says the import failed when the lab can't start, with the reason, and is ready for another", async () => {
     picker.answer = () => Promise.resolve("/Users/player/labs/mine");
-    const calls = installTauri({ lab_launch_local: rejects({ code: "other", message: "no isoloom.yml in /Users/player/labs/mine" }) });
-    await importFromPicker();
+    // Nowhere else to run it: the import starts without asking where.
+    const calls = installTauri({
+      server_list: () => ({ default: null, hosts: [] }),
+      lab_launch_local: rejects({ code: "other", message: "no isoloom.yml in /Users/player/labs/mine" }),
+    });
+    await importThroughButton();
     expect(calls.find((c) => c.cmd === "lab_launch_local")?.args).toMatchObject({ path: "/Users/player/labs/mine" });
     expect(alerts().join("\n")).toContain("Couldn't import that lab");
     expect(alerts().join("\n")).toContain("no isoloom.yml");

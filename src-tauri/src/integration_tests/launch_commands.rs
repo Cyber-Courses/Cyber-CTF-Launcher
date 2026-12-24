@@ -34,7 +34,8 @@ async fn a_local_lab_launches_and_tears_down_through_the_commands() {
         async |f: &mut Vec<String>| {
             // The operation's log, which the lab page's deploy log shows: counted as it streams.
             let lines = std::cell::Cell::new(0_usize);
-            let started = run_local(&crate::runtime::Context::default(), &dirs, &id, &src, |l: String| {
+            let here = crate::runtime::placement::Placement::Docker { engine: None, default_ports: false };
+            let started = run_local((&crate::runtime::Context::default(), &dirs), &id, &src, here, |l: String| {
                 lines.set(lines.get() + 1);
                 println!("[{id}] {l}");
             })
