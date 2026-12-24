@@ -188,6 +188,24 @@ pub(crate) mod testing {
         Faked { context: on(machine), fake }
     }
 
+    /// What `docker <line>` says where an engine runs.
+    pub(crate) fn running_docker(line: &str) -> Reply {
+        if line.starts_with("--version") || line.starts_with("version") {
+            Reply::ok("Docker version 29.1.0, build 1\n")
+        } else if line.starts_with("compose") {
+            Reply::ok("Docker Compose version v2.40.0\n")
+        } else if line.starts_with("context") {
+            Reply::ok("{\"Name\":\"default\",\"Current\":true,\"DockerEndpoint\":\"unix:///var/run/docker.sock\"}\n")
+        } else {
+            Reply::ok("{\"ServerVersion\":\"29.1.0\",\"OperatingSystem\":\"Debian GNU/Linux 13 (trixie)\",\"Name\":\"host\"}\n")
+        }
+    }
+
+    /// A machine with a Docker engine that answers, and no other tool ([`fake`]).
+    pub(crate) fn docker_answers() -> Faked {
+        fake(FakeProcesses::model(|call| if call.program == "docker" { running_docker(&call.args.join(" ")) } else { Reply::missing() }))
+    }
+
     /// A machine on which no tool may run: any call the code under test makes fails the test
     /// ([`fake`] with an empty script).
     pub(crate) fn no_tools() -> Faked {

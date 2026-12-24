@@ -52,6 +52,8 @@ pub struct Imported {
     /// The name its `isoloom.yml` gives (its id when it gives none, or can't be read): its title
     /// when `.ctf/metadata.json` gives none.
     pub name: String,
+    /// How it runs, by its spec.
+    pub runtime: runtime::Runtime,
     /// Its `.ctf/metadata.json`, when there and readable.
     pub metadata: Option<Metadata>,
     /// Its `.ctf/objectives.json`'s challenges, when there and readable.
@@ -85,7 +87,7 @@ pub(crate) fn list(dirs: &AppDirs) -> crate::error::Result<Vec<Imported>> {
 fn read(dir: &Path, id: String) -> Imported {
     let name = runtime::lab::load(dir).ok().map(|spec| spec.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| id.clone());
     let ctf::Ctf { metadata, objectives, problems } = ctf::read(dir);
-    Imported { id, name, metadata, objectives, problems }
+    Imported { id, name, runtime: runtime::lab::declared_runtime(dir), metadata, objectives, problems }
 }
 
 #[cfg(test)]
@@ -110,7 +112,17 @@ mod tests {
         let ids: Vec<_> = labs.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, ["local-bare", "local-broken", "local-invoice"]);
         // No .ctf: the spec's name, nothing else.
-        assert_eq!(labs[0], Imported { id: "local-bare".into(), name: "invoice-portal".into(), metadata: None, objectives: None, problems: vec![] });
+        assert_eq!(
+            labs[0],
+            Imported {
+                id: "local-bare".into(),
+                name: "invoice-portal".into(),
+                runtime: runtime::Runtime::Docker,
+                metadata: None,
+                objectives: None,
+                problems: vec![]
+            }
+        );
         // No spec it can read: named by its id, and the unreadable file said.
         assert_eq!(labs[1].name, "local-broken");
         assert_eq!(labs[1].problems.iter().map(|p| p.file.as_str()).collect::<Vec<_>>(), ["metadata.json"]);

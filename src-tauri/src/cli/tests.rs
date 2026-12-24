@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::Exit;
 use isothrum_runner::fake::{FakeProcesses, Reply};
 
-use crate::runtime::providers::testing::fake;
+use crate::runtime::providers::testing::{docker_answers, fake};
 use crate::testing::test_app::TestApp;
 
 /// A container lab's spec.
@@ -152,15 +152,23 @@ async fn an_operation_on_a_lab_that_isnt_installed_is_not_ready_and_a_bad_id_is_
     assert!(tools.lines().is_empty(), "{:?}", tools.lines());
 }
 
-/// An installed lab's runtime is the one its spec declares: a cloud's services, VMs when all its
-/// machines are operating systems, else containers.
+/// An installed lab's runtime is the one its spec declares: a cloud's services, containers when
+/// every machine has a container form, else VMs, wherever the spec gives a machine its form.
 #[test]
 fn an_installed_labs_runtime_is_the_one_its_spec_declares() {
     let t = TestApp::new();
-    let declared = |spec: &str| super::labs::declared_runtime(&t.lab("l", &[("isoloom.yml", spec)]));
+    let declared = |spec: &str| crate::runtime::lab::declared_runtime(&t.lab("l", &[("isoloom.yml", spec)]));
+    let lab = |common: &str, machine: &str| {
+        format!("version: 1\nname: l\nnetworks:\n  lab: {{ cidr: 10.30.0.0/24 }}\n{common}machines:\n  dc:\n    networks: {{ lab: 10 }}\n{machine}")
+    };
     assert_eq!(declared("cloud: { provider: aws }\n"), crate::runtime::Runtime::Cloud);
-    assert_eq!(declared("machines: { dc: { os: windows } }\n"), crate::runtime::Runtime::Vm);
-    assert_eq!(declared("machines: { dc: { os: windows }, web: { app: nginx } }\n"), crate::runtime::Runtime::Docker);
+    assert_eq!(declared(&lab("", "    os: windows-server@2022\n")), crate::runtime::Runtime::Vm);
+    // Regression: machines whose system is in `common:` (GOAD-Light's) read as containers.
+    assert_eq!(declared(&lab("common:\n  os: windows-server@2022\n", "")), crate::runtime::Runtime::Vm);
+    assert_eq!(declared(&lab("", "    app: { image: nginx:1.27 }\n")), crate::runtime::Runtime::Docker);
+    // One machine with no container form, one with no VM form: nothing runs the whole lab.
+    let mixed = lab("", "    os: windows-server@2022\n  web:\n    networks: { lab: 11 }\n    app: { image: nginx:1.27 }\n");
+    assert_eq!(declared(&mixed), crate::runtime::Runtime::Docker);
     assert_eq!(declared(""), crate::runtime::Runtime::Docker);
 }
 
@@ -358,7 +366,7 @@ fn bare_linux(install_fails: bool) -> (crate::runtime::providers::testing::Faked
                 docker.0.store(true, Ordering::Relaxed);
                 Reply::ok("Setting up docker-ce (5:29.1.0) ...\n")
             }
-            "docker" if docker.get() => running_docker(&line),
+            "docker" if docker.get() => crate::runtime::providers::testing::running_docker(&line),
             "id" | "getent" => Reply::ok("player : player docker\n"),
             _ => Reply::missing(),
         }
@@ -375,19 +383,6 @@ struct Installed(std::sync::Arc<std::sync::atomic::AtomicBool>);
 impl Installed {
     fn get(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::Relaxed)
-    }
-}
-
-/// What an installed, running Docker Engine answers to `docker <line>`.
-fn running_docker(line: &str) -> Reply {
-    if line.starts_with("--version") || line.starts_with("version") {
-        Reply::ok("Docker version 29.1.0, build 1\n")
-    } else if line.starts_with("compose") {
-        Reply::ok("Docker Compose version v2.40.0\n")
-    } else if line.starts_with("context") {
-        Reply::ok("{\"Name\":\"default\",\"Current\":true,\"DockerEndpoint\":\"unix:///var/run/docker.sock\"}\n")
-    } else {
-        Reply::ok("{\"ServerVersion\":\"29.1.0\",\"OperatingSystem\":\"Debian GNU/Linux 13 (trixie)\",\"Name\":\"host\"}\n")
     }
 }
 
@@ -541,7 +536,8 @@ async fn a_sign_in_shows_its_code_or_its_link_and_keeps_the_session() {
 #[tokio::test]
 async fn a_lab_from_a_folder_runs_is_shown_parked_resumed_and_stopped_from_the_command_line() {
     use crate::runtime::isothrum::compose_engine::{self, Containers};
-    let t = TestApp::new();
+    let docker = docker_answers();
+    let t = TestApp::on(docker.context().clone());
     let engine = compose_engine::serve_for(&t.dirs());
     let src = crate::testing::temp_dir("cli-local-lab");
     let folder = src.join("web");
@@ -580,7 +576,8 @@ async fn a_lab_from_a_folder_runs_is_shown_parked_resumed_and_stopped_from_the_c
 #[tokio::test]
 async fn a_lab_that_fails_to_start_says_why_with_its_operation() {
     use crate::runtime::isothrum::compose_engine;
-    let t = TestApp::new();
+    let docker = docker_answers();
+    let t = TestApp::on(docker.context().clone());
     let engine = compose_engine::serve_for(&t.dirs());
     engine.lock().unwrap().failing_up = true;
     let src = crate::testing::temp_dir("cli-failing-lab");
@@ -601,7 +598,7 @@ async fn a_catalogue_lab_is_downloaded_and_started_from_the_command_line() {
     let started = json!({ "data": { "startLab": { "labId": "web", "runtime": "DOCKER", "repository": "CyberCTF/web", "commit": commit, "env": [] } } });
     let backend = crate::testing::backend::Backend::serve(vec![(200, listed.clone()), (200, listed), (200, started)]).await;
     // Docker installed and running here, as the launcher's checks ask it.
-    let docker = fake(FakeProcesses::model(|call| if call.program == "docker" { running_docker(&call.args.join(" ")) } else { Reply::missing() }));
+    let docker = docker_answers();
     let t = TestApp::on_reaching(docker.context().clone(), backend.account());
     let engine = compose_engine::serve_for(&t.dirs());
     let github = crate::testing::github::Github::serve(&[("isoloom.yml", SPEC)]).await;

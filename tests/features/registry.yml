@@ -413,14 +413,19 @@ areas:
     title: Imported labs
     features:
       - id: imports.import-folder
-        what: Import a lab from a local folder (Import a lab, system folder picker); it starts at once, a folder without a lab is refused, and cancelling the picker starts nothing.
+        what: Import a lab from a local folder (Import a lab, system folder picker), run as its spec says (containers or VMs) where the player picks; it starts at once when there is nothing to choose, a folder without a lab is refused, and cancelling the picker starts nothing.
         providers:
           - docker
         host: true
         commands:
           - lab_launch_local
+          - lab_local
         tests:
           unit:
+            - src/features/labs/import-lab.test.tsx > asks where a lab of VMs runs, and imports it on the server picked
+            - src/features/labs/import-lab.test.tsx > imports a lab of containers at once when there is nowhere else to run it
+            - src-tauri/src/commands/labs.rs > a_folders_vm_lab_is_offered_where_its_vms_run_never_as_containers
+            - src-tauri/src/commands/labs.rs > a_folders_vm_lab_with_no_hypervisor_ready_is_refused_before_anything_is_installed
             - src/features/labs/lab-failures.test.tsx > says the import failed when the folder picker fails, and offers to import again
             - src/features/labs/lab-failures.test.tsx > says the import failed when the lab can't start, with the reason
             - src/features/labs/lab-failures.test.tsx > starts nothing when the player cancels the picker

@@ -74,6 +74,10 @@ pub(crate) enum Request {
         lab_id: String,
         /// The folder the player picked.
         src: PathBuf,
+        /// How it runs, by its spec.
+        runtime: Runtime,
+        /// Where and how it runs, as picked: taken as it is.
+        placement: crate::runtime::placement::Placement,
     },
     /// Bring a parked lab back (or the machines of a lab that went down).
     Resume {
@@ -166,8 +170,8 @@ impl Request {
     pub(crate) fn runtime(&self) -> Option<Runtime> {
         match self {
             Request::Launch(_) => None,
-            Request::LaunchLocal { .. } => Some(Runtime::Docker),
-            Request::Resume { runtime, .. }
+            Request::LaunchLocal { runtime, .. }
+            | Request::Resume { runtime, .. }
             | Request::Park { runtime, .. }
             | Request::Provision { runtime, .. }
             | Request::Stop { runtime, .. }

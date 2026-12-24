@@ -239,6 +239,7 @@ export const stopped: LabStatus = {
 export const importedSample: ImportedLab = {
   id: "local-supplier-portal",
   name: "supplier-portal",
+  runtime: "DOCKER",
   metadata: {
     title: "Supplier portal",
     description: "An unpublished lab, imported from its folder: a supplier API that trusts its invoice numbers.",
@@ -255,6 +256,7 @@ export const importedSample: ImportedLab = {
 export const firstLab: ImportedLab = {
   id: "local-first-lab",
   name: "first-lab",
+  runtime: "DOCKER",
   metadata: {
     title: "Your first lab",
     description: "A two-minute lab to learn the launcher: start it, open the attack box and read a flag from a web server.",
@@ -307,6 +309,12 @@ export const labCommands = {
     return { kind: "docker", engine: choice.engine ?? null, defaultPorts: choice.defaultPorts ?? false };
   },
   lab_run_options: (args) => runOptions(args?.runtime),
+  // The folder picked to import: a lab of containers, or of VMs when its path says so.
+  lab_local: (args) => {
+    const name = argText(args?.path).split(/[\\/]/).pop() ?? "lab";
+    const runtime = name.endsWith("-vms") ? "VM" : "DOCKER";
+    return { id: `local-${name}`, name, runtime, options: runOptions(runtime), place: null };
+  },
   running_labs: () => ["lab-invoice"],
   busy_labs: () => ["lab-goad"],
   lab_tools: () => [{ name: "Burp Suite", image: null, addresses: [{ network: "default", ip: "10.42.0.9" }], publish: null }],

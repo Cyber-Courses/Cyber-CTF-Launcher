@@ -1,7 +1,16 @@
 "use client";
 
 import { useCallback } from "react";
-import { labRunOptions, systemCheck, type ActiveOperation, type DockerEngine, type Park, type Provider } from "@/lib/tauri";
+import {
+  labRunOptions,
+  systemCheck,
+  type ActiveOperation,
+  type DockerEngine,
+  type LabRunOptions,
+  type Park,
+  type Provider,
+  type SystemReport,
+} from "@/lib/tauri";
 import { getPortMode, getVmProviderAsk, type PortMode } from "@/lib/settings";
 import { askHypervisor } from "@/features/labs/hypervisor-prompt";
 import { askPortMode } from "@/features/labs/port-mode-prompt";
@@ -32,7 +41,7 @@ import {
  * A launch's "ready" notice names where it runs from its placement (a server, a cloud account).
  */
 /** The player said no to the ports question: no start. */
-const CANCELLED = Symbol("cancelled");
+export const CANCELLED = Symbol("cancelled");
 
 /** The host ports a container lab here starts on: `picked`, else Settings' choice, else asked;
  *  none (the rule's) when every port the lab publishes is fixed, so there is nothing to ask. */
@@ -61,11 +70,15 @@ async function hypervisorHere(lab: Lab): Promise<Provider | null | typeof CANCEL
   const rt = lab.runtime;
   if (!getVmProviderAsk() || !rt?.repository || !rt.commit) return null;
   const read = await Promise.all([labRunOptions(lab.id, rt.runtime, rt.repository, rt.commit), systemCheck()]).catch(() => null);
-  if (!read) return null;
-  const [options, report] = read;
+  return read && hypervisorAmong(lab.title, ...read);
+}
+
+/** [`hypervisorHere`] for the lab `title`, once its run options and this machine are read. */
+export async function hypervisorAmong(title: string, options: LabRunOptions, report: SystemReport): Promise<Provider | null | typeof CANCELLED> {
+  if (!getVmProviderAsk()) return null;
   const ready = report.readyHypervisors.filter((p) => options.vms.some((path) => path.provider === p));
   if (ready.length < 2) return null;
-  return (await askHypervisor({ title: lab.title, ready, os: report.os })) ?? CANCELLED;
+  return (await askHypervisor({ title, ready, os: report.os })) ?? CANCELLED;
 }
 
 export function useLabActions(refresh: (lab: Lab, opts?: { fresh?: boolean }) => Promise<void> | void) {

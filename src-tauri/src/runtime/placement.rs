@@ -302,12 +302,17 @@ pub(crate) async fn for_lab(
     choice: &Choice,
 ) -> Result<Placement> {
     let options = options_at(dirs, lab_id, runtime, source).await?;
+    among((rt, dirs), (runtime, &options), choice).await
+}
+
+/// [`for_lab`] among a lab's `options`, once read.
+pub(crate) async fn among((rt, dirs): (&crate::runtime::Context, &AppDirs), (runtime, options): (Runtime, &RunOptions), choice: &Choice) -> Result<Placement> {
     let saved = Saved::of(&crate::settings::settings_get(dirs)?, server::default_server(dirs)?);
     let ready = Ready {
         hypervisors: if picks_a_hypervisor(runtime, choice) { super::providers::ready_here(rt).await } else { Vec::new() },
         engines: if checks_the_saved_engine(runtime, choice, &saved) { engines_running(rt).await } else { Vec::new() },
     };
-    choose((runtime, &options), &ready, choice, &saved, |id| server::host_provider(dirs, id))
+    choose((runtime, options), &ready, choice, &saved, |id| server::host_provider(dirs, id))
 }
 
 /// Every way lab `lab_id`, declared `runtime`, can start, from its spec at `source`

@@ -29,10 +29,38 @@ pub async fn lab_launch(app: AppHandle, lab_id: String, placement: Placement, of
 }
 
 /// Imports and starts a lab from a local directory `path` (an unpublished lab; see
-/// [`labs::local_id`]): the operation's id.
+/// [`labs::local_id`]), where the one rule puts it for the player's `choice` (none: nothing
+/// picked, their saved preference decides): the operation's id.
 #[tauri::command]
-pub async fn lab_launch_local(app: AppHandle, path: String) -> Result<OperationId> {
-    crate::app::runs::of(&app).start(checked::local_request(PathBuf::from(path))?)
+pub async fn lab_launch_local(app: AppHandle, path: String, choice: Option<placement::Choice>) -> Result<OperationId> {
+    let (rt, dirs) = (super::runtime_of(&app), AppDirs::from(&app));
+    let request = checked::local_request((&rt, &dirs), PathBuf::from(path), &choice.unwrap_or_default()).await?;
+    crate::app::runs::of(&app).start(request)
+}
+
+/// A lab folder the player picked to import, as the launch picker reads it before it starts.
+#[derive(Debug, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalLab {
+    /// The id it is installed as.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// How it runs, by its spec.
+    pub runtime: Runtime,
+    /// Every way it can start.
+    pub options: lab::RunOptions,
+    /// Where it starts with nothing picked; none when it starts nowhere yet.
+    pub place: Option<Placement>,
+}
+
+/// The lab in the local directory `path`, read for the launch picker: nothing is installed.
+#[tauri::command]
+pub async fn lab_local(app: AppHandle, path: String) -> Result<LocalLab> {
+    let (rt, dirs) = (super::runtime_of(&app), AppDirs::from(&app));
+    let folder = labs::Folder::read(&PathBuf::from(path))?;
+    let place = folder.place((&rt, &dirs), &placement::Choice::default()).await.ok();
+    Ok(LocalLab { id: folder.lab_id, name: folder.name, runtime: folder.runtime, options: folder.options, place })
 }
 
 /// Starts `request` on the app's run service, checked ([`checked::start_checked`]).
@@ -293,13 +321,13 @@ pub async fn lab_attack_shell(app: AppHandle, id: String, runtime: Runtime) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{AttachPick, LabSource};
+    use super::{AttachPick, LabSource, Request, lab_local};
     use super::{
         attack_box_attach, attack_box_detach, attack_box_sign_in, attack_box_status, imported_labs, lab_attack_shell, lab_check, lab_installed, lab_launch,
         lab_launch_local, lab_park, lab_placement, lab_provision, lab_remove, lab_resume, lab_run_options, lab_status, lab_stop, lab_tools,
     };
     use crate::commands::lines;
-    use crate::run_service::checked::valid_machine_name;
+    use crate::run_service::checked::{self, valid_machine_name};
     use crate::run_service::tests::finished;
     use crate::runtime::attack_box::check_image;
     use crate::runtime::placement::{self, Placement};
@@ -662,6 +690,42 @@ mod tests {
         assert!(outcome.is_err(), "{outcome:?}");
     }
 
+    /// A folder holding a lab of VMs, their system given once under `common:`, as GOAD-Light's is.
+    fn vm_lab_folder() -> crate::testing::TempDir {
+        let src = crate::testing::temp_dir("vm-lab");
+        let spec = "version: 1\nname: ad\nnetworks: { lan: { cidr: 10.20.0.0/24 } }\ncommon: { os: windows-server@2022 }\nmachines:\n  dc: { networks: { lan: 10 } }\n";
+        std::fs::write(src.join("isoloom.yml"), spec).unwrap();
+        src
+    }
+
+    #[tokio::test]
+    async fn a_folders_vm_lab_is_offered_where_its_vms_run_never_as_containers() {
+        // Regression: an imported lab always ran as containers, a lab of VMs failing at its start.
+        let t = TestApp::new();
+        let src = vm_lab_folder();
+        let read = lab_local(t.handle().clone(), src.to_string_lossy().into_owned()).await.unwrap();
+        assert_eq!((read.id.as_str(), read.name.as_str(), read.runtime), ("local-ad", "ad", Runtime::Vm));
+        assert!(read.options.docker.is_none() && !read.options.vms.is_empty(), "{:?}", read.options);
+        assert_eq!(crate::labs::imported::list(&t.dirs()).unwrap(), [], "reading it installs nothing");
+        // A saved server picked: placed there, as the lab of VMs it is.
+        let esxi = t.host("esxi", "vmware_esxi", serde_json::json!({}));
+        let choice = placement::Choice { host: Some(esxi.clone()), ..placement::Choice::default() };
+        let (rt, dirs) = (t.context(), t.dirs());
+        let request = checked::local_request((&rt, &dirs), src.to_path_buf(), &choice).await.unwrap();
+        let Request::LaunchLocal { runtime, placement, .. } = request else { panic!("{request:?}") };
+        assert_eq!((runtime, placement), (Runtime::Vm, Placement::Server { host: esxi }));
+    }
+
+    #[tokio::test]
+    async fn a_folders_vm_lab_with_no_hypervisor_ready_is_refused_before_anything_is_installed() {
+        let t = TestApp::new();
+        let src = vm_lab_folder();
+        let err = lab_launch_local(t.handle().clone(), src.to_string_lossy().into_owned(), None).await.unwrap_err();
+        assert_eq!(err.code(), crate::error::Code::NoHypervisor, "{err}");
+        assert_eq!(crate::labs::imported::list(&t.dirs()).unwrap(), []);
+        assert!(crate::app::runs::of(t.handle()).events().since(None).is_empty(), "nothing ran");
+    }
+
     #[tokio::test]
     async fn lab_launch_local_refuses_a_folder_without_a_lab() {
         let t = TestApp::new();
@@ -669,7 +733,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // No isoloom.yml: there is no local id, so the command refuses before it runs anything.
-        let err = lab_launch_local(t.handle().clone(), dir.to_string_lossy().into_owned()).await;
+        let err = lab_launch_local(t.handle().clone(), dir.to_string_lossy().into_owned(), None).await;
         let _ = std::fs::remove_dir_all(&dir);
         assert!(err.is_err(), "a folder with no isoloom.yml is not a lab");
     }

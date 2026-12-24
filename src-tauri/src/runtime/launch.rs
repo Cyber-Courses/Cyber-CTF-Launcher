@@ -49,6 +49,7 @@ pub(crate) struct Destination<'a> {
 
 impl<'a> Destination<'a> {
     /// `placement`, on the current Docker context.
+    #[cfg(test)]
     pub(crate) fn at(placement: &'a Placement) -> Destination<'a> {
         Destination { placement, docker_context: None }
     }

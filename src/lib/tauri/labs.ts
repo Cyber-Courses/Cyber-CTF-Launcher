@@ -24,6 +24,7 @@ import type {
   LabRunOptions,
   LabRunPath,
   LabRunRefusalCause,
+  LocalLab,
   LabService,
   LabPlacement,
   LabPlacementChoice,
@@ -79,6 +80,7 @@ export type {
   LabRunOptions,
   LabRunPath,
   LabRunRefusalCause,
+  LocalLab,
   LabService,
   LabPlacement,
   LabPlacementChoice,
@@ -181,10 +183,15 @@ export type LabLaunch = { labId: string; placement: LabPlacement; offline?: bool
 export const labLaunch = ({ offline = false, ...launch }: LabLaunch, onLog: (line: string) => void) =>
   invokeOperation("lab_launch", { ...launch, offline }, onLog);
 
+/** The lab in the local directory `path`, read before its import: its name, how it runs, every way
+ *  it can start and where it starts with nothing picked. Nothing is installed. */
+export const labLocal = (path: string) => invoke<LocalLab>("lab_local", { path });
+
 /** Imports and starts a lab from a local directory `path` (an unpublished lab, bypassing the
- *  catalogue and the backend); the deploy's log is streamed to `onLog`. The lab then appears in
+ *  catalogue and the backend) where the rule puts it for `choice` (null: the saved preference); the deploy's log is streamed to `onLog`. The lab then appears in
  *  the running labs by its derived `local-<name>` id, driven by the ordinary lifecycle commands. */
-export const labLaunchLocal = (path: string, onLog: (line: string) => void) => invokeOperation("lab_launch_local", { path }, onLog);
+export const labLaunchLocal = (path: string, choice: LabPlacementChoice | null, onLog: (line: string) => void) =>
+  invokeOperation("lab_launch_local", { path, choice }, onLog);
 
 /** Installs the first lab without starting it: the Labs list then has it. */
 export const tutorialPrepare = () => invoke("tutorial_prepare");

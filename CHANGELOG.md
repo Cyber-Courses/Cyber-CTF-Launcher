@@ -6,8 +6,20 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A lab imported from a folder runs as VMs too, where you choose.** An import always started the
+  lab as containers on this computer, so one made of virtual machines, such as GOAD-Light, couldn't
+  start. **Import a lab** now reads how the lab runs from its spec and asks where, as for a
+  catalogue lab: a hypervisor here, a server or a cloud account. `cyberctf labs install` takes the
+  same options as `labs start` (`--provider`, `--host`, …). A place the lab can't run on is
+  refused, with the reason, before anything is installed.
+
 ### Fixed
 
+- **`cyberctf` acts on a lab of VMs as one.** A lab whose spec gives its machines' system once for
+  all of them, as GOAD-Light's does, was listed as `DOCKER` by `cyberctf labs list`, and the other
+  commands took it for one of containers.
 - **GOAD-Light no longer fails on Hyper-V while Windows is still setting itself up.** A Windows
   machine can take more than two minutes to get its address on its first boot, and the start gave
   up on it. It now has 15 minutes. Isoloom 5.1.3.
