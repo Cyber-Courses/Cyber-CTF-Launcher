@@ -23,6 +23,9 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 - **GOAD-Light no longer fails on Hyper-V while Windows is still setting itself up.** A Windows
   machine can take more than two minutes to get its address on its first boot, and the start gave
   up on it. It now has 15 minutes. Isoloom 5.1.3.
+- **Pausing a lab of VMs on Hyper-V saves them.** The pause could fail and leave the lab running.
+  Each VM is now saved as it is and goes on from there when the lab resumes; one already off, such
+  as the controller that set the lab up, is left alone. Isothrum 6.2.4.
 
 ## [2.5.1] — 2026-12-23
 
