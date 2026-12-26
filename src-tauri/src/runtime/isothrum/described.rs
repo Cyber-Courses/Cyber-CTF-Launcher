@@ -144,6 +144,10 @@ fn vagrant_runners(project: &Path) -> Vec<String> {
 /// host first (`vagrant provision <vm> --provision-with checks`).
 pub(super) const VAGRANT_CHECKS: &str = "checks";
 
+/// The provisioner of Isoloom's Vagrantfiles that halts its controller once the lab is set up
+/// (absent when the spec keeps the controller running).
+pub(super) const VAGRANT_HALT: &str = "halt";
+
 /// What marks a check runner's line (Isoloom's `isoloom-check/1` protocol), wherever it starts
 /// in the line its tool prints.
 const MARKER: &str = "isoloom-check: ";

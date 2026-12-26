@@ -157,7 +157,7 @@ fn what_the_spec_cant_do_or_isnt_ready_is_refused_never_replaced() {
     // A server picked as a hypervisor here.
     assert!(said(placed(Runtime::Vm, &vms(), &ready(), &provider(Proxmox), &none)).contains("pick a server host"));
     // A container lab on a server Isoloom doesn't generate it for: refused, in its words.
-    assert_eq!(said(placed(Runtime::Docker, &dual(), &ready(), &host("pve"), &none)), "This lab doesn't run as Proxmox.");
+    assert_eq!(said(placed(Runtime::Docker, &dual(), &ready(), &host("pve"), &none)), "This lab doesn't run on Proxmox.");
 }
 
 /// A container lab Isoloom generates for a server runs there as its VM form, one VM per machine,
@@ -181,8 +181,8 @@ fn a_form_isoloom_doesnt_generate_there_is_refused_in_its_words() {
     let code = |r: Result<Placement>| r.unwrap_err().code();
     let said = |r: Result<Placement>| r.unwrap_err().to_string();
     // Forms Isoloom doesn't generate there: ESXi, a hypervisor or a cloud form it lacks.
-    assert_eq!(said(placed(Runtime::Vm, &vms(), &ready(), &host("esx"), &none)), "This lab doesn't run as VMware ESXi.");
-    assert_eq!(said(placed(Runtime::Vm, &vms(), &ready(), &provider(Qemu), &none)), "This lab doesn't run as QEMU.");
+    assert_eq!(said(placed(Runtime::Vm, &vms(), &ready(), &host("esx"), &none)), "This lab doesn't run on VMware ESXi.");
+    assert_eq!(said(placed(Runtime::Vm, &vms(), &ready(), &provider(Qemu), &none)), "This lab doesn't run on QEMU.");
     let gcp_per_machine = Choice { host: Some("gcp1".into()), per_machine_vm: true, ..Choice::default() };
     assert!(said(placed(Runtime::Docker, &dual(), &ready(), &gcp_per_machine, &none)).starts_with("This lab doesn't run as one VM per machine on"));
     // Isoloom runs the container service on AWS alone so far.
@@ -199,14 +199,14 @@ fn a_form_isoloom_doesnt_generate_there_is_refused_in_its_words() {
         ],
         ..vms()
     };
-    assert_eq!(said(placed(Runtime::Vm, &refusing, &ready(), &provider(Qemu), &none)), "This lab can't run as QEMU: QEMU links a VM on one network only.");
+    assert_eq!(said(placed(Runtime::Vm, &refusing, &ready(), &provider(Qemu), &none)), "This lab can't run on QEMU: QEMU links a VM on one network only.");
     // The launcher's own reason, as Isoloom's: a Windows lab on Proxmox.
     let on_pve = RunOptions {
         servers: Vec::new(),
         refused: vec![Refusal { provider: Some(Proxmox), target: "proxmox".into(), cause: RefusalCause::Launcher { reason: "no Windows template".into() } }],
         ..vms()
     };
-    assert_eq!(said(placed(Runtime::Vm, &on_pve, &ready(), &host("pve"), &none)), "This lab can't run as Proxmox: no Windows template.");
+    assert_eq!(said(placed(Runtime::Vm, &on_pve, &ready(), &host("pve"), &none)), "This lab can't run on Proxmox: no Windows template.");
     let no_clouds = RunOptions { cloud_vm: Vec::new(), ..refusing };
     assert_eq!(code(placed(Runtime::Vm, &no_clouds, &ready(), &host("aws1"), &none)), Code::TurnedOffByPolicy { setting: "DisableCloudLaunches".into() });
     // A container lab whose containers Isoloom doesn't generate.
@@ -240,7 +240,7 @@ fn a_placement_picked_already_is_allowed_only_where_the_rule_would_put_it() {
     let said = |r: Result<()>| r.unwrap_err().to_string();
     // A VM lab on a server: Proxmox it runs on, ESXi it doesn't, an account isn't a server.
     allowed(Runtime::Vm, &vms(), &server("pve")).unwrap();
-    assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("esx"))), "This lab doesn't run as VMware ESXi.");
+    assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("esx"))), "This lab doesn't run on VMware ESXi.");
     assert_eq!(said(allowed(Runtime::Vm, &vms(), &server("aws1"))), "this host is a cloud account, not a server");
     // In a cloud account: one VM per machine on AWS, none on GCP; a server isn't an account.
     allowed(Runtime::Vm, &vms(), &account("aws1", VmPerMachine)).unwrap();

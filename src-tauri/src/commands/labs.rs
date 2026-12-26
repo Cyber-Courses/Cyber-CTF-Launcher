@@ -454,7 +454,7 @@ mod tests {
         // A server picked that Isoloom can't run this lab on (an app machine has no VM form on
         // Proxmox): refused in its words, never moved elsewhere.
         let on_pve = placement::Choice { host: Some("pve".into()), ..placement::Choice::default() };
-        assert_eq!(place(on_pve).await.unwrap_err().to_string(), "This lab doesn't run as Proxmox.");
+        assert_eq!(place(on_pve).await.unwrap_err().to_string(), "This lab doesn't run on Proxmox.");
     }
 
     #[tokio::test]
