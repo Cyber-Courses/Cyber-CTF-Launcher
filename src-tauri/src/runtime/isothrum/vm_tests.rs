@@ -83,6 +83,10 @@ fn vagrant(s: &mut BTreeMap<String, String>, call: &Call) -> Reply {
         ("vagrant", ["provision", "--provision-with", "checks", vm]) if s.get(*vm).is_none_or(|state| state != "running") => {
             Reply::fail(1, &format!("The VM '{vm}' must be running to provision it."))
         }
+        ("vagrant", ["provision", "--provision-with", "halt", vm]) => {
+            set(s, &[*vm], "poweroff");
+            Reply::ok("")
+        }
         ("vagrant", ["provision", "--provision-with", "checks", ..]) => Reply::ok("isoloom-check: PASS http://web/\nisoloom-check: END 1 passed, 0 failed"),
         ("vagrant", ["ssh", ..]) => Reply::fail(1, ""),
         // ESXi forwards nothing (the VM's own address is the way in); the others forward web's 80.
@@ -332,6 +336,7 @@ async fn a_vm_lab_is_checked_parked_resumed_reprovisioned_and_stopped() {
     assert!(c.available && c.ok, "{}", c.output);
     let booted = |c: &Call| c.program == "vagrant" && c.args.first().is_some_and(|a| a == "up") && c.args.last().is_some_and(|a| a == "isoloom-controller");
     assert!(f.fake.calls().iter().any(booted), "the halted controller is booted for its checks");
+    assert_eq!(f.state("isoloom-controller"), "poweroff", "and halted again after them");
     run.park(Park::Pause, &mut |_| {}).await.unwrap();
     assert_eq!(f.state("web"), "saved", "paused: its state saved");
     assert_eq!(run.status().await.unwrap().parked, Some(Park::Pause), "as the runner recorded it");

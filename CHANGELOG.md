@@ -17,6 +17,12 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ### Fixed
 
+- **A VM lab's controller is off again after its checks.** At the end of a VM lab's set-up its
+  controller powers itself off. Checking the lab booted it for its checks and left it running,
+  holding its memory until the lab stopped. It is now halted again after them, as at the end of the
+  set-up; a controller the lab keeps running is left as it is.
+- **A refusal says where the lab can't run.** "This lab can't run as Proxmox" now reads "This lab
+  can't run on Proxmox", and so for each hypervisor and server.
 - **`cyberctf` acts on a lab of VMs as one.** A lab whose spec gives its machines' system once for
   all of them, as GOAD-Light's does, was listed as `DOCKER` by `cyberctf labs list`, and the other
   commands took it for one of containers.
