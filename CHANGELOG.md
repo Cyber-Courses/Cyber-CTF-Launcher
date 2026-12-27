@@ -6,6 +6,8 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.5.2] — 2026-12-27
+
 ### Added
 
 - **A lab imported from a folder runs as VMs too, where you choose.** An import always started the
