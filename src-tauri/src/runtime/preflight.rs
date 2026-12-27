@@ -32,8 +32,19 @@ pub(crate) async fn check(
         let options = lab::run_options(&lab, runtime);
         (Some(lab), options)
     };
+    check_read((rt, dirs), lab_id, runtime, (lab.as_ref(), &options), placement).await
+}
+
+/// [`check`] of a lab whose spec (none for a cloud-services lab) and run options are read.
+pub(crate) async fn check_read(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    lab_id: &str,
+    runtime: Runtime,
+    (lab, options): (Option<&Lab>, &RunOptions),
+    placement: &Placement,
+) -> Result<()> {
     let present = super::lab_present(dirs, lab_id).await;
-    verdict(Box::pin(problems(rt, dirs, &Checked { runtime, lab: lab.as_ref(), options: &options, placement, present })).await)
+    verdict(Box::pin(problems(rt, dirs, &Checked { runtime, lab, options, placement, present })).await)
 }
 
 /// What one launch is checked against.

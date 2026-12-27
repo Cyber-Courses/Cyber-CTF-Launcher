@@ -36,6 +36,7 @@ const OBJECTIVES: ImportedLab["objectives"] = [
 const imported = (p: Partial<ImportedLab> = {}): ImportedLab => ({
   id: "local-invoice-portal-api",
   name: "invoice-portal-api",
+  runtime: "DOCKER",
   metadata: null,
   objectives: null,
   problems: [],
@@ -110,7 +111,7 @@ describe("an imported lab's page", () => {
   });
 
   it("gives the tutorial's lab, which ships in the app, its own Start and an answer field", async () => {
-    await openPage(imported({ id: "local-first-lab", name: "first-lab", objectives: [OBJECTIVES[0]] }), stopped);
+    await openPage(imported({ id: "local-first-lab", name: "first-lab", runtime: "DOCKER", objectives: [OBJECTIVES[0]] }), stopped);
     // Started from the app's own copy: no folder to import again.
     expect(screen.getByRole("button", { name: /Start lab/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Import/ })).toBeNull();

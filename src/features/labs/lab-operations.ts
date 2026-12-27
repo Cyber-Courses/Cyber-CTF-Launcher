@@ -1,5 +1,6 @@
 import {
   labLaunch,
+  labLaunchLocal,
   labPlacement,
   labPark,
   labProvision,
@@ -241,6 +242,20 @@ export const localLaunch =
   async (log, rt) => {
     await launchAt(lab, await placementFor(lab, rt, choiceOf(where)), log);
   };
+
+/** Imports the lab in folder `path` and starts it where `where` says (the rule fills what it
+ *  leaves unpicked), the keys of `server`'s node confirmed first. False when the player declined
+ *  them: nothing ran. */
+export async function importLaunch(path: string, where: LocalWhere, server: string | null, log: (line: string) => void): Promise<boolean> {
+  try {
+    await nodeKeysConfirmed(server);
+  } catch (e) {
+    if (e instanceof CalledOff) return false;
+    throw e;
+  }
+  await labLaunchLocal(path, choiceOf(where), log);
+  return true;
+}
 
 /** The ready notification's text for a lab started at `placement`. */
 function readyKey(placement: LabPlacement): MessageKey {

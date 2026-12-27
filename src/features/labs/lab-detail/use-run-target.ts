@@ -16,7 +16,7 @@ import {
   setVmProvider,
   type PortMode,
 } from "@/lib/settings";
-import { type DockerEngine, type LabPlacement, type LabRunOptions, type Provider, type ServerHost } from "@/lib/tauri";
+import { type DockerEngine, type LabPlacement, type LabRunOptions, type LocalLab, type Provider, type ServerHost } from "@/lib/tauri";
 import { useLabAnswer, useLabRunOptions } from "@/features/labs/use-lab-answer";
 import { askStartPlacement } from "@/features/labs/lab-operations";
 import { useSavedHosts } from "@/features/servers/use-server-list";
@@ -42,12 +42,15 @@ function cloudForms(options: LabRunOptions | null, hosts: ServerHost[], id: stri
  * only when there is a choice — the form, its hypervisor, or the container engine and ports. Each
  * extra choice is its own step (full rows, no inline switches); a step with nothing to choose, or a
  * remembered choice, is skipped, and "don't ask again" on the last step remembers the whole path.
+ * `folder`: a lab about to be imported, whose answers were read with its folder (`labLocal`), not
+ * from the catalogue's spec.
  */
 export function useRunTarget(
   lab: { id: string; runtime: LabRuntimeInfo | null },
   readyVms: Provider[],
   dockerEngine: DockerEngine | null = null,
   dockerEnginesRunning: DockerEngine[] = [],
+  folder: Pick<LocalLab, "options" | "place"> | null = null,
 ) {
   const rt = lab.runtime;
   const isCloud = isCloudLab(rt);
@@ -61,11 +64,13 @@ export function useRunTarget(
   // A container lab here: its host ports (Settings' choice first).
   const [ports, setPorts] = useState<PortMode>(() => getPortMode() ?? "random");
   // Every way the lab starts, and where it starts with nothing picked: the backend's answers.
-  const optionsRead = useLabRunOptions(lab.id, rt);
+  const catalogued = useLabRunOptions(lab.id, rt);
+  const optionsRead = folder ? { value: folder.options, pending: false, error: null } : catalogued;
   const options = optionsRead.value;
-  const place = useLabAnswer(lab.id, rt, askStartPlacement).value;
+  const startPlace = useLabAnswer(lab.id, rt, askStartPlacement).value;
+  const place = folder ? folder.place : startPlace;
   // The VM form a container lab can run here as, and the hypervisors it can run on.
-  const vm = useLocalVmChoice(rt, { readyVms, options }, isDocker, setRunOn);
+  const vm = useLocalVmChoice(rt, { readyVms, options }, setRunOn);
   const { perMachineVm, perMachineVms, perMachine, pickProvider } = vm;
   const hostOk = useCallback((h: ServerHost) => hostSupports(rt, h, options), [rt, options]);
   const { hosts } = useSavedHosts();
@@ -126,12 +131,21 @@ export function useRunTarget(
     pickedAccount: runOn.kind === "host" ? cloudAccounts.find((h) => h.id === runOn.id) : undefined,
     /** With servers saved, a VM here, several container engines not yet settled, or a cloud lab,
      *  Start asks first; otherwise it runs here at once (carrying any saved engine). */
-    hasChoice: isCloud || hosts.length > 0 || perMachine !== null || (engines.length > 1 && getDockerEngine() === null),
+    hasChoice: isCloud || asksWhere({ hosts, vmsHere: perMachineVms, engines }),
     /** The target picked, with the host ports and chosen engine for a container lab here. */
     chosen: (): RunTarget =>
       runOn.kind === "local" && isDocker ? { kind: "local", ports: portsFixed ? undefined : ports, engine: chosenEngine ?? undefined } : runOn,
   };
 }
+
+/** Whether a lab of machines has somewhere to choose: servers saved, a container lab's VMs here
+ *  (`vmsHere`, the hypervisors ready for them), or several container engines not yet settled. */
+export const asksWhere = ({ hosts, vmsHere, engines }: { hosts: ServerHost[]; vmsHere: Provider[]; engines: DockerEngine[] }) =>
+  hosts.length > 0 || vmsHere.length > 0 || (engines.length > 1 && getDockerEngine() === null);
+
+/** The hypervisors ready here a container lab can run on, as one VM per machine. */
+export const vmsHereOf = (rt: LabRuntimeInfo | null, readyVms: Provider[], options: LabRunOptions | null): Provider[] =>
+  isContainerLab(rt) && options ? readyVms.filter((p) => formProviders(options.vms).includes(p)) : [];
 
 /** `e` when it is one of the container engines that answer here, else null. */
 function runningOf(e: DockerEngine | null, engines: DockerEngine[]): DockerEngine | null {
@@ -186,12 +200,11 @@ function saveLaunchChoice(runOn: RunTarget, { ports, engine, engineCount, hyperv
 function useLocalVmChoice(
   rt: LabRuntimeInfo | null,
   { readyVms, options }: { readyVms: Provider[]; options: LabRunOptions | null },
-  isDocker: boolean,
   setRunOn: (t: RunTarget) => void,
 ) {
   // One VM per machine runs the lab's own CPU, on an emulator only when that is another (the
   // backend's run options say which).
-  const perMachineVms = isDocker && rt && options ? readyVms.filter((p) => formProviders(options.vms).includes(p)) : [];
+  const perMachineVms = vmsHereOf(rt, readyVms, options);
   const [switched, setSwitched] = useState<Provider | null>(null);
   const resolved = (list: Provider[]) => (switched && list.includes(switched) ? switched : list.at(0)) ?? null;
   const perMachineVm = resolved(perMachineVms);

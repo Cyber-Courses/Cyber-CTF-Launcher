@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { importedLabs, type ImportedLab } from "@/lib/tauri";
+import { importedLabs, type ImportedLab, type Runtime } from "@/lib/tauri";
 import { IMPORTED_LAB_PREFIX } from "@/lib/tauri/generated/LabIds";
 import type { Lab, LabRuntimeInfo } from "@/features/labs/use-labs";
 import { refreshStatus, useLabState } from "@/features/labs/lab-store";
@@ -12,13 +12,21 @@ import { registerReset } from "@/lib/module-state";
 
 // The labs imported from a folder (Labs > Import a lab) installed here. No catalogue lists them:
 // what their page shows comes from their own `.ctf/` folder, read by the core from the installed
-// copy (`imported_labs`), and they run as containers on this machine only.
+// copy (`imported_labs`), how they run included.
 
 /** Whether `id` is an imported lab's (`local-<name>`, the core's `IMPORTED_LAB_PREFIX`). */
 export const isImportedId = (id: string) => id.startsWith(IMPORTED_LAB_PREFIX);
 
-/** Where an imported lab runs: as containers, here (the import starts it so, and nothing else). */
-const RUNTIME: LabRuntimeInfo = { runtime: "DOCKER", architectures: [], providers: [], docker: true, vm: false, cloud: false };
+/** How an imported lab runs (`runtime`, by its spec), as the pages read a lab's. Where it can run
+ *  isn't here: the import asks it of the folder (`labLocal`). */
+export const importedRuntime = (runtime: Runtime): LabRuntimeInfo => ({
+  runtime,
+  architectures: [],
+  providers: [],
+  docker: runtime === "DOCKER",
+  vm: runtime === "VM",
+  cloud: runtime === "CLOUD",
+});
 
 /** An imported lab as the pages read a lab: its id for a slug, its `.ctf/metadata.json`'s title
  *  (else its spec's name), description, category, difficulty, start time and capabilities when it gives them,
@@ -34,7 +42,7 @@ export function importedLab(i: ImportedLab): Lab {
     difficulty: m?.difficulty ?? 0,
     category: m?.category ?? "",
     launchMinutes: m?.launchMinutes ?? null,
-    runtime: RUNTIME,
+    runtime: importedRuntime(i.runtime),
     skills: (m?.capabilities ?? []).map((c) => ({ id: c, name: c })),
     imported: { objectives: i.objectives, problems: i.problems },
   };

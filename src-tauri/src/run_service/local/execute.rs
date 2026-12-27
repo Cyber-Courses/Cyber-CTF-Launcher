@@ -39,10 +39,10 @@ pub(super) async fn execute(env: Env<'_>, request: Request, earlier_ended: impl 
             let up = crate::labs::start((rt, dirs), &env.ctx.github, launch, place.destination(), line);
             Box::pin(up_with_box(env, &id, runtime, up, Arc::clone(&log))).await
         }
-        Request::LaunchLocal { lab_id, src } => {
+        Request::LaunchLocal { lab_id, src, runtime, placement } => {
             let line = Arc::clone(&log);
-            let up = crate::labs::run_local(rt, dirs, &lab_id, &src, move |l| line(l));
-            Box::pin(up_with_box(env, &lab_id, Runtime::Docker, up, log)).await
+            let up = crate::labs::run_local((rt, dirs), &lab_id, &src, placement, move |l| line(l));
+            Box::pin(up_with_box(env, &lab_id, runtime, up, log)).await
         }
         Request::Resume { lab_id, runtime } => {
             let line = Arc::clone(&log);

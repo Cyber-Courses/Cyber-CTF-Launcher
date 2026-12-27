@@ -86,6 +86,7 @@ pub fn register(builder: tauri::Builder<AppRuntime>) -> tauri::Builder<AppRuntim
         labs::lab_launch,
         labs::imported_labs,
         labs::lab_launch_local,
+        labs::lab_local,
         tutorial::tutorial_start,
         tutorial::tutorial_check,
         tutorial::tutorial_prepare,

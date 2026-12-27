@@ -195,7 +195,7 @@ pub fn choose(
         return Err(Error::coded(Code::NoHypervisor));
     }
     if options.docker.is_none() {
-        return Err(refused(options, None, "containers on this machine"));
+        return Err(refused(options, None, "as containers on this machine"));
     }
     let engine = choice.engine.or(saved.docker_engine.filter(|e| ready.engines.contains(e)));
     let default_ports = choice.default_ports.unwrap_or(saved.port_mode == Some(PortMode::Default));
@@ -225,7 +225,7 @@ fn on_host(runtime: Runtime, options: &RunOptions, id: &str, kind: Provider, for
             (_, CloudForm::Service) => (&options.cloud_container, "containers on the cloud's container service"),
         };
         if !offers(paths, kind) {
-            return Err(refused(options, Some(kind), &format!("{named} on {}", kind.label())));
+            return Err(refused(options, Some(kind), &format!("as {named} on {}", kind.label())));
         }
         return Ok(Placement::Cloud { account: id.to_owned(), form });
     }
@@ -234,7 +234,7 @@ fn on_host(runtime: Runtime, options: &RunOptions, id: &str, kind: Provider, for
         // A server runs a lab's VMs, one per machine: a container lab's VM form, whichever form
         // was asked for.
         Runtime::Docker | Runtime::Vm if offers(&options.servers, kind) => Ok(Placement::Server { host: id.to_owned() }),
-        Runtime::Docker | Runtime::Vm => Err(refused(options, Some(kind), kind.label())),
+        Runtime::Docker | Runtime::Vm => Err(refused(options, Some(kind), &format!("on {}", kind.label()))),
     }
 }
 
@@ -247,7 +247,7 @@ fn here_on(options: &RunOptions, provider: Provider) -> Result<Placement> {
         return Err(Error::Refused("pick a server host to run on ESXi or Proxmox".into()));
     }
     if !offers(&options.vms, provider) {
-        return Err(refused(options, Some(provider), provider.label()));
+        return Err(refused(options, Some(provider), &format!("on {}", provider.label())));
     }
     Ok(Placement::Vms { provider })
 }
@@ -260,7 +260,7 @@ pub(crate) fn allowed(runtime: Runtime, options: &RunOptions, placement: &Placem
     match placement {
         _ if runtime == Runtime::Cloud && !matches!(placement, Placement::Cloud { .. }) => Err(Error::coded(Code::PickCloudAccount)),
         Placement::Docker { .. } if runtime == Runtime::Vm => Err(Error::coded(Code::NoHypervisor)),
-        Placement::Docker { .. } if options.docker.is_none() => Err(refused(options, None, "containers on this machine")),
+        Placement::Docker { .. } if options.docker.is_none() => Err(refused(options, None, "as containers on this machine")),
         Placement::Docker { .. } => Ok(()),
         Placement::Vms { provider } => here_on(options, *provider).map(drop),
         Placement::Server { host } => match kind_of(host)? {
@@ -279,15 +279,16 @@ fn offers(paths: &[RunPath], provider: Provider) -> bool {
     paths.iter().any(|p| p.provider == Some(provider))
 }
 
-/// The lab refused `there` (on `provider`; none: containers here): Isoloom's or the policy's own
-/// refusal when `options` has one, else that the lab has no such form.
+/// The lab refused `there` (on `provider`; none: containers here), a phrase that reads after "run"
+/// ("on Proxmox", "as containers on this machine"): Isoloom's or the policy's own refusal when
+/// `options` has one, else that the lab has no such form.
 fn refused(options: &RunOptions, provider: Option<Provider>, there: &str) -> Error {
     match options.refused.iter().find(|r| r.provider == provider).map(|r| &r.cause) {
         Some(lab::RefusalCause::Policy { setting }) => Error::coded(Code::TurnedOffByPolicy { setting: setting.clone() }),
         Some(lab::RefusalCause::Isoloom { reason } | lab::RefusalCause::Launcher { reason }) => {
-            Error::Refused(format!("This lab can't run as {there}: {reason}."))
+            Error::Refused(format!("This lab can't run {there}: {reason}."))
         }
-        None => Error::Refused(format!("This lab doesn't run as {there}.")),
+        None => Error::Refused(format!("This lab doesn't run {there}.")),
     }
 }
 
@@ -302,12 +303,17 @@ pub(crate) async fn for_lab(
     choice: &Choice,
 ) -> Result<Placement> {
     let options = options_at(dirs, lab_id, runtime, source).await?;
+    among((rt, dirs), (runtime, &options), choice).await
+}
+
+/// [`for_lab`] among a lab's `options`, once read.
+pub(crate) async fn among((rt, dirs): (&crate::runtime::Context, &AppDirs), (runtime, options): (Runtime, &RunOptions), choice: &Choice) -> Result<Placement> {
     let saved = Saved::of(&crate::settings::settings_get(dirs)?, server::default_server(dirs)?);
     let ready = Ready {
         hypervisors: if picks_a_hypervisor(runtime, choice) { super::providers::ready_here(rt).await } else { Vec::new() },
         engines: if checks_the_saved_engine(runtime, choice, &saved) { engines_running(rt).await } else { Vec::new() },
     };
-    choose((runtime, &options), &ready, choice, &saved, |id| server::host_provider(dirs, id))
+    choose((runtime, options), &ready, choice, &saved, |id| server::host_provider(dirs, id))
 }
 
 /// Every way lab `lab_id`, declared `runtime`, can start, from its spec at `source`

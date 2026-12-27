@@ -44,15 +44,43 @@ impl Deployment {
     /// check's line; one that printed none never ran them, and its error is the answer.
     async fn vm_checks(&self, vm: &str) -> Result<(Vec<String>, bool)> {
         let mut said = Vec::new();
+        // Halted once it set the lab up: booted (not set up again) for its checks, then halted
+        // again as its set-up ends, by the same provisioner. One the spec keeps running, or that
+        // can't be read, is left as it is.
+        let halted = vm == lab::CONTROLLER && self.controller_halted().await;
         if vm == lab::CONTROLLER {
-            // Halted once it set the lab up: booted (not set up again) for its checks.
             self.run(remote::Act::Attach(vm), &self.placed(RunOptions::new()), &mut |l| said.push(l)).await.map_err(remote::Failure::into_error)?;
         }
         let act = remote::Act::Provision(Some(vm), Some(described::VAGRANT_CHECKS));
-        match self.run(act, &self.placed(RunOptions::new()), &mut |l| said.push(l)).await {
+        let checked = match self.run(act, &self.placed(RunOptions::new()), &mut |l| said.push(l)).await {
             Ok(ok) => Ok((said, ok)),
             Err(_) if said.iter().any(|l| described::check_line(l).is_some()) => Ok((said, false)),
             Err(e) => Err(e.into_error()),
+        };
+        if halted {
+            self.halt_controller().await;
+        }
+        checked
+    }
+
+    /// Whether Isoloom's controller is stopped: halted at the end of the lab's set-up.
+    async fn controller_halted(&self) -> bool {
+        match self.served.status(&self.placed(RunOptions::new())).await {
+            Ok(status) => status.machines.iter().any(|m| m.name == lab::CONTROLLER && m.state == isothrum_runner::MachineState::Stopped),
+            Err(e) => {
+                log::warn!("the lab's controller wasn't read before its checks, and stays up after them: {}", e.into_error());
+                false
+            }
+        }
+    }
+
+    /// Isoloom's controller halted again after its checks, by its Vagrantfile's own provisioner.
+    /// Best effort: the checks' answer stands whatever happens, and a controller left up only
+    /// holds its memory until the lab stops.
+    async fn halt_controller(&self) {
+        let act = remote::Act::Provision(Some(lab::CONTROLLER), Some(described::VAGRANT_HALT));
+        if let Err(e) = self.run(act, &self.placed(RunOptions::new()), &mut |_| {}).await {
+            log::warn!("the lab's controller stays up after its checks: {}", e.into_error());
         }
     }
 }

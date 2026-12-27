@@ -264,14 +264,13 @@ fn wdio_seed(handle: &crate::AppHandle) {
     let handle = handle.clone();
     tauri::async_runtime::spawn(async move {
         let src = std::path::PathBuf::from(path);
-        let started = match crate::labs::local_id(&src) {
-            Ok(id) => {
-                let rt = handle.state::<runtime::Context>().inner().clone();
-                crate::labs::run_local(&rt, &platform::AppDirs::from(&handle), &id, &src, |_| {}).await.map(|_| ())
-            }
-            Err(e) => Err(e),
+        let (rt, dirs) = (handle.state::<runtime::Context>().inner().clone(), platform::AppDirs::from(&handle));
+        let started = async {
+            let folder = crate::labs::Folder::read(&src)?;
+            let placement = folder.place((&rt, &dirs), &runtime::placement::Choice::default()).await?;
+            crate::labs::run_local((&rt, &dirs), &folder.lab_id, &src, placement, |_| {}).await
         };
-        if let Err(e) = started {
+        if let Err(e) = started.await {
             log::error!("wdio: the seed lab {} didn't start: {e}", src.display());
         }
     });

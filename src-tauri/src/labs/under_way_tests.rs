@@ -9,6 +9,9 @@ use crate::testing::test_app::TestApp;
 
 const SPEC: &str = "version: 1\nname: web\nnetworks:\n  lab: { cidr: 10.30.0.0/24 }\nmachines:\n  web:\n    networks: { lab: 10 }\n    ports: { web: { port: 80, protocol: http } }\n    app: { image: nginx:1.27 }\n";
 
+/// On this machine's Docker, on free ports.
+const HERE: crate::runtime::placement::Placement = crate::runtime::placement::Placement::Docker { engine: None, default_ports: false };
+
 /// A folder of its own holding the lab's spec, as a lab is imported from: the folder's root (kept
 /// while the test runs) and the lab's folder.
 fn lab_folder() -> (crate::testing::TempDir, std::path::PathBuf) {
@@ -23,11 +26,12 @@ fn lab_folder() -> (crate::testing::TempDir, std::path::PathBuf) {
 /// end by another caller; one following the service's others hears the run leave its state.
 #[tokio::test]
 async fn an_operation_under_way_is_seen_journaled_and_followed_to_its_end() {
-    let t = TestApp::new();
+    let docker = crate::runtime::providers::testing::docker_answers();
+    let t = TestApp::on(docker.context().clone());
     let dirs = t.dirs();
     let engine = serve_for(&dirs);
     let (_src, folder) = lab_folder();
-    crate::labs::run_local(&t.context(), &dirs, "local-web", &folder, |_| {}).await.unwrap();
+    crate::labs::run_local((&t.context(), &dirs), "local-web", &folder, HERE, |_| {}).await.unwrap();
     // A resume on a slow engine: under way for a while.
     crate::runtime::park_lab(&dirs, "local-web", crate::runtime::Runtime::Docker, crate::runtime::Park::Shutdown, |_| {}).await.unwrap();
     engine.lock().unwrap().slow_up = Some(Duration::from_secs(3));

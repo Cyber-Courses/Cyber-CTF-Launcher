@@ -33,6 +33,7 @@ permissions = [
   "allow-lab-cloud-preview",
   "allow-lab-launch",
   "allow-lab-launch-local",
+  "allow-lab-local",
   "allow-lab-park",
   "allow-lab-placement",
   "allow-lab-provision",

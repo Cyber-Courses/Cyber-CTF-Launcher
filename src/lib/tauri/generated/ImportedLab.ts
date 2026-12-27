@@ -2,6 +2,7 @@
 import type { LabChallenge } from "./LabChallenge";
 import type { LabFileProblem } from "./LabFileProblem";
 import type { LabMetadata } from "./LabMetadata";
+import type { Runtime } from "./Runtime";
 
 /**
  * An imported lab as its page shows it.
@@ -16,6 +17,10 @@ id: string,
  * when `.ctf/metadata.json` gives none.
  */
 name: string, 
+/**
+ * How it runs, by its spec.
+ */
+runtime: Runtime, 
 /**
  * Its `.ctf/metadata.json`, when there and readable.
  */

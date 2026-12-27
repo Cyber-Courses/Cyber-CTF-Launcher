@@ -443,6 +443,25 @@ fn parsed(text: &str) -> Result<Lab> {
     isoloom_spec::parse(text).map(|s| Lab::new(s).with_host_access(granted())).map_err(|e| Error::Invalid(format!("this lab's isoloom.yml: {e}")))
 }
 
+/// How `lab` runs, as the catalogue says it of a published one: as containers when Isoloom can
+/// run it so, else as VMs. A machine's form may come from `common:`, a group or an image, so only
+/// Isoloom's reading of the whole spec says it.
+pub fn runtime_of(lab: &Lab) -> super::Runtime {
+    let possible = lab.possible();
+    if !possible.contains(&Target::Docker) && possible.contains(&Target::Vagrant) { super::Runtime::Vm } else { super::Runtime::Docker }
+}
+
+/// How the lab in folder `dir` runs, by its author's `isoloom.yml`: cloud services when it declares
+/// a cloud, else as [`runtime_of`] says; containers when it can't be read.
+pub fn declared_runtime(dir: &Path) -> super::Runtime {
+    let text = std::fs::read_to_string(dir.join(isoloom_spec::SPEC_FILE)).unwrap_or_default();
+    let raw: serde_json::Value = serde_yaml_ng::from_str(&text).unwrap_or_default();
+    if !raw["cloud"].is_null() {
+        return super::Runtime::Cloud;
+    }
+    parsed(&text).map_or(super::Runtime::Docker, |lab| runtime_of(&lab))
+}
+
 /// The `isoloom.yml` at `url`, read through the API client with its size limit.
 async fn fetch_spec(url: String) -> Result<String> {
     use crate::platform::http::{MAX_LAB_SPEC, api_client, body_limited};

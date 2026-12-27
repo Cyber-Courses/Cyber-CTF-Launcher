@@ -6,6 +6,35 @@ All notable changes to Cyber CTF Desktop are recorded here. The format follows
 
 ## [Unreleased]
 
+## [2.5.2] — 2026-12-27
+
+### Added
+
+- **A lab imported from a folder runs as VMs too, where you choose.** An import always started the
+  lab as containers on this computer, so one made of virtual machines, such as GOAD-Light, couldn't
+  start. **Import a lab** now reads how the lab runs from its spec and asks where, as for a
+  catalogue lab: a hypervisor here, a server or a cloud account. `cyberctf labs install` takes the
+  same options as `labs start` (`--provider`, `--host`, …). A place the lab can't run on is
+  refused, with the reason, before anything is installed.
+
+### Fixed
+
+- **A VM lab's controller is off again after its checks.** At the end of a VM lab's set-up its
+  controller powers itself off. Checking the lab booted it for its checks and left it running,
+  holding its memory until the lab stopped. It is now halted again after them, as at the end of the
+  set-up; a controller the lab keeps running is left as it is.
+- **A refusal says where the lab can't run.** "This lab can't run as Proxmox" now reads "This lab
+  can't run on Proxmox", and so for each hypervisor and server.
+- **`cyberctf` acts on a lab of VMs as one.** A lab whose spec gives its machines' system once for
+  all of them, as GOAD-Light's does, was listed as `DOCKER` by `cyberctf labs list`, and the other
+  commands took it for one of containers.
+- **GOAD-Light no longer fails on Hyper-V while Windows is still setting itself up.** A Windows
+  machine can take more than two minutes to get its address on its first boot, and the start gave
+  up on it. It now has 15 minutes. Isoloom 5.1.3.
+- **Pausing a lab of VMs on Hyper-V saves them.** The pause could fail and leave the lab running.
+  Each VM is now saved as it is and goes on from there when the lab resumes; one already off, such
+  as the controller that set the lab up, is left alone. Isothrum 6.2.4.
+
 ## [2.5.1] — 2026-12-23
 
 ### Fixed

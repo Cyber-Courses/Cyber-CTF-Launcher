@@ -8,7 +8,7 @@ use isothrum_client::v1::OperationRow;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::args::{AttackBox, LabArg, Labs, RuntimeArg, StartArgs};
+use super::args::{AttackBox, LabArg, Labs, PlaceArgs, RuntimeArg, StartArgs};
 use super::output::masked;
 use super::{Answer, Context, Exit, Failure, Output, id_of, to_json};
 use crate::labs::LaunchRequest;
@@ -40,9 +40,9 @@ pub(super) async fn labs(command: Labs, ctx: &Context, out: &mut Output<'_>) -> 
             let answer = status(ctx, &lab).await;
             out.show(answer, status_text)
         }
-        Labs::Install { folder } => match local_request(folder) {
+        Labs::Install { folder, place } => match install_request(ctx, folder, &place).await {
             Ok(request) => operate(ctx, out, request).await,
-            Err(e) => out.fail(&e.into()),
+            Err(e) => out.fail(&e),
         },
         Labs::Start(start) => start_lab(ctx, out, start).await,
         Labs::Stop { lab } => stop(ctx, out, lab).await,
@@ -92,20 +92,7 @@ fn with_runtime(ctx: &Context, lab: &LabArg) -> Result<Runtime, Failure> {
             RuntimeArg::Cloud => Runtime::Cloud,
         });
     }
-    Ok(declared_runtime(&lab_dir(&ctx.dirs, &lab.id)?))
-}
-
-/// How the lab installed in `dir` runs, by its spec: cloud services when it declares a cloud, VMs
-/// when its machines are operating systems with no container among them, else containers. What
-/// the catalogue says of it; the app has it from there, a command on an installed lab from here.
-pub(crate) fn declared_runtime(dir: &Path) -> Runtime {
-    let spec: Value = std::fs::read_to_string(dir.join("isoloom.yml")).ok().and_then(|text| serde_yaml_ng::from_str(&text).ok()).unwrap_or(Value::Null);
-    if !spec["cloud"].is_null() {
-        return Runtime::Cloud;
-    }
-    let machines: Vec<&Value> = spec["machines"].as_object().map(|m| m.values().collect()).unwrap_or_default();
-    let vm = |m: &&Value| !m["os"].is_null() && m["app"].is_null();
-    if !machines.is_empty() && machines.iter().all(vm) { Runtime::Vm } else { Runtime::Docker }
+    Ok(crate::runtime::lab::declared_runtime(&lab_dir(&ctx.dirs, &lab.id)?))
 }
 
 /// Runs `make(lab id, runtime)` on lab `lab`, as an operation.
@@ -124,20 +111,27 @@ async fn start_lab(ctx: &Context, out: &mut Output<'_>, start: StartArgs) -> Exi
     }
 }
 
+/// The import and start of the lab in `folder`, placed as [`launch_request`] places a catalogue
+/// lab: by the flags, else the saved preference, among what its spec allows and what is ready here.
+async fn install_request(ctx: &Context, folder: std::path::PathBuf, place: &PlaceArgs) -> Result<Request, Failure> {
+    let choice = choice_of(place)?;
+    Ok(local_request((&ctx.runtime, &ctx.dirs), folder, &choice).await?)
+}
+
 /// A catalogue launch's request, from the command line's options: its placement the app's one
 /// rule ([`placement::choose`]) gives for the flags, else the saved preference, among what the
 /// lab's spec at the catalogue's commit allows and what is ready here. Sent explicit, as the
 /// window sends it.
 async fn launch_request(ctx: &Context, s: StartArgs) -> Result<Request, Failure> {
     let rt = &ctx.runtime;
-    let choice = choice_of(&s)?;
+    let choice = choice_of(&s.place)?;
     let listed = crate::labs::catalogue_source(&ctx.dirs, &ctx.account, &s.id, s.offline).await?;
     let placement = placement::for_lab((rt, &ctx.dirs), &s.id, listed.runtime, listed.source(&ctx.runtime.github), &choice).await?;
     Ok(Request::Launch(LaunchRequest { lab_id: s.id, placement, offline: s.offline }))
 }
 
 /// What the command line's flags pick; what they leave unset, the saved preference decides.
-fn choice_of(s: &StartArgs) -> Result<placement::Choice, Failure> {
+fn choice_of(s: &PlaceArgs) -> Result<placement::Choice, Failure> {
     let provider = match s.provider.as_deref() {
         Some(id) => Some(Provider::from_id(id).ok_or_else(|| Failure::usage(format!("unknown provider `{id}`")))?),
         None => None,
@@ -234,7 +228,7 @@ pub(super) async fn list(ctx: &Context) -> Result<Vec<InstalledLab>, Failure> {
         let Some(dir) = installed_lab_dir(&ctx.dirs, &id)? else { continue };
         labs.push(InstalledLab {
             name: spec_name(&dir),
-            runtime: declared_runtime(&dir),
+            runtime: crate::runtime::lab::declared_runtime(&dir),
             imported: imported.contains(&id),
             host: crate::runtime::recorded::Recorded::of(&ctx.dirs, &id).await.ok().and_then(|r| r.host().map(str::to_owned)),
             running: running.contains(&id),
@@ -473,12 +467,12 @@ fn box_text(b: &BoxShown) -> String {
 mod tests {
     use super::*;
 
-    fn start(flags: &[&str]) -> StartArgs {
+    fn start(flags: &[&str]) -> PlaceArgs {
         use clap::Parser;
         let mut args = vec!["cyberctf", "labs", "start", "web"];
         args.extend_from_slice(flags);
         match super::super::args::Cli::try_parse_from(args).unwrap().command {
-            super::super::args::Command::Labs(Labs::Start(s)) => s,
+            super::super::args::Command::Labs(Labs::Start(s)) => s.place,
             other => panic!("{other:?}"),
         }
     }

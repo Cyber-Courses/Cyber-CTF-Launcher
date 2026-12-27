@@ -10,7 +10,7 @@ import { flush } from "@/test/ui";
 // Reading the imported labs: one read at a time, but a read asked right after an import or a
 // removal never joins the one under way, which may have listed the labs before that change.
 
-const supplier: ImportedLab = { id: "local-supplier-portal", name: "supplier-portal", metadata: null, objectives: null, problems: [] };
+const supplier: ImportedLab = { id: "local-supplier-portal", name: "supplier-portal", runtime: "DOCKER", metadata: null, objectives: null, problems: [] };
 
 /** The core's answers to `imported_labs`, each given when the test says so, in the order asked. */
 function heldReads() {

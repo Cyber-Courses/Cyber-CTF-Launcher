@@ -62,6 +62,7 @@ export type * from "./LabStatus";
 export type * from "./LabTool";
 export type * from "./LaunchConfirmPlace";
 export type * from "./LaunchConfirmRequest";
+export type * from "./LocalLab";
 export type * from "./MachineMetrics";
 export type * from "./ManagedSettings";
 export type * from "./ManualReason";

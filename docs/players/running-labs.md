@@ -85,9 +85,15 @@ Closing the window ends the session.
 ## Importing a lab from a folder
 
 **Labs > Import a lab** runs a lab that isn't in the catalogue: pick a folder with an
-`isoloom.yml`. The launcher copies the folder and starts the lab as containers on this machine,
-without your Cyber CTF account (no sign-in, no flags, no progress saved). It is listed under
-**Imported from a folder** on the Labs screen and under **Running** in the sidebar.
+`isoloom.yml`. The launcher copies the folder and starts the lab without your Cyber CTF account (no
+sign-in, no flags, no progress saved). It is listed under **Imported from a folder** on the Labs
+screen and under **Running** in the sidebar.
+
+It runs the way its spec says, as a catalogue lab does: a lab of containers on Docker, a lab of VMs
+on a hypervisor here or on one of your servers or cloud accounts. When there is a choice, **Where
+should it run?** asks first. A lab that can't run where you ask (no hypervisor ready, say) is
+refused with the reason before anything is installed. A lab that runs its own cloud services
+starts from the catalogue only.
 
 Its page shows the title, description and objectives the lab's own folder gives (how to write
 them: [a lab's folder](../lab-authors/lab-folder.md)); the objectives are for reading only, since

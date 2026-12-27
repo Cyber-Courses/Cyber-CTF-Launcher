@@ -114,16 +114,16 @@ export function StartLabButton({
 
 /** "Where should it run?", with the host ports for a container lab here and a cloud lab's cost;
  *  Start goes with the target picked. */
-function StartDialog({
+export function StartDialog({
   lab,
   run,
   isDocker,
-  cloud,
+  cloud = null,
   busy,
   dockerRunning,
   onClose,
   onStart,
-}: Pick<StartLabProps, "lab" | "run" | "isDocker" | "busy" | "dockerRunning" | "onStart"> & { cloud: StartLabProps["cloud"]; onClose: () => void }) {
+}: Pick<StartLabProps, "run" | "isDocker" | "cloud" | "busy" | "dockerRunning" | "onStart"> & { lab: Pick<Lab, "title">; onClose: () => void }) {
   const t = useT();
   const { agreed, consent } = useCloudConsent(cloud ? run.pickedAccount : undefined);
   const footer = <StartFooter run={run} cloudGated={!!cloud} agreed={agreed} onClose={onClose} onStart={onStart} />;

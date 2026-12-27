@@ -103,6 +103,9 @@ pub enum Labs {
     Install {
         /// The lab's folder (with its isoloom.yml).
         folder: PathBuf,
+        /// Where and how it runs.
+        #[command(flatten)]
+        place: PlaceArgs,
     },
     /// Starts a lab of the catalogue (signed in), downloading it first.
     Start(StartArgs),
@@ -153,6 +156,18 @@ pub enum Labs {
 pub struct StartArgs {
     /// The lab's id in the catalogue.
     pub id: String,
+    /// Where and how it runs.
+    #[command(flatten)]
+    pub place: PlaceArgs,
+    /// Start the installed copy without asking Cyber CTF.
+    #[arg(long)]
+    pub offline: bool,
+}
+
+/// Where and how a lab starts, from the catalogue or a folder: what is left unset, the saved
+/// preference decides.
+#[derive(Args, Debug)]
+pub struct PlaceArgs {
     /// The hypervisor or cloud to run it on (`virtualbox`, `libvirt`, `aws`, …).
     #[arg(long)]
     pub provider: Option<String>,
@@ -162,9 +177,6 @@ pub struct StartArgs {
     /// Publish the lab's ports on their own numbers (unset: as the saved port mode says).
     #[arg(long)]
     pub default_ports: bool,
-    /// Start the installed copy without asking Cyber CTF.
-    #[arg(long)]
-    pub offline: bool,
     /// How a container lab runs beyond plain containers.
     #[command(flatten)]
     pub form: FormArgs,

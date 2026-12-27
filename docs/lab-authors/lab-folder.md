@@ -7,9 +7,10 @@ instead.
 ## The lab: `isoloom.yml`
 
 The folder must hold an `isoloom.yml`, the lab's description in
-[Isoloom](https://www.isoloom.com)'s format. The launcher copies the folder and runs the lab as
-containers on the player's machine, named after the spec's `name`. Deliberately vulnerable web
-applications a lab can run are in [training apps](training-apps.md).
+[Isoloom](https://www.isoloom.com)'s format. The launcher copies the folder and runs the lab, named
+after the spec's `name`, as containers when every machine has a container form, else as VMs; the
+player picks where, as for a catalogue lab. Deliberately vulnerable web applications a lab can run
+are in [training apps](training-apps.md).
 
 ## Its page: `.ctf/`
 

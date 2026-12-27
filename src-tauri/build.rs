@@ -46,6 +46,7 @@ const COMMANDS: &[&str] = &[
     "lab_installed",
     "lab_launch",
     "lab_launch_local",
+    "lab_local",
     "lab_park",
     "lab_placement",
     "lab_provision",

@@ -11,7 +11,8 @@ use crate::run_service::OperationId;
 /// from a folder is ([`super::labs::lab_launch_local`]): the operation's id.
 #[tauri::command]
 pub async fn tutorial_start(app: AppHandle) -> Result<OperationId> {
-    let request = crate::run_service::checked::local_request(tutorial::place(&AppDirs::from(&app))?)?;
+    let (rt, dirs) = (super::runtime_of(&app), AppDirs::from(&app));
+    let request = crate::run_service::checked::local_request((&rt, &dirs), tutorial::place(&dirs)?, &tutorial::HERE).await?;
     crate::app::runs::of(&app).start(request)
 }
 

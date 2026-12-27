@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crate::error::Result;
 use crate::platform::AppDirs;
 use crate::run_service::AttachPick;
+use crate::runtime::placement::Choice;
 
 /// The folder under the app's data folder the lab is written to: always the same one, since an
 /// imported lab is refused from another folder than its first ([`super::imported`]).
@@ -15,6 +16,10 @@ const FOLDER: &str = "tutorial/first-lab";
 
 /// The lab's id: its spec's name, as an imported lab's id is made ([`super::local_id`]).
 pub(crate) const LAB_ID: &str = "local-first-lab";
+
+/// Where it runs: as containers on this machine, on free ports, whatever the settings say.
+pub(crate) const HERE: Choice =
+    Choice { here: true, host: None, provider: None, per_machine_vm: false, container_service: false, engine: None, default_ports: Some(false) };
 
 /// The flag on the web server's page.
 const FLAG: &str = "CTF{my-first-lab}";

@@ -225,7 +225,7 @@ async fn install_local(rt: &crate::runtime::Context, dirs: &AppDirs, lab_id: &st
     let slot = Slot::of(dirs, lab_id).await?;
     // Another folder's lab of the same name is installed under this id: refused, not replaced.
     imported::refuse_another_folder(&slot.dir, lab_id, &source)?;
-    install_into((rt, dirs), &slot, (lab_id, Runtime::Docker), log, async move || {
+    install_into((rt, dirs), &slot, (lab_id, runtime::lab::declared_runtime(&slot.dir)), log, async move || {
         log(runtime::deploy_log::importing(lab_id, src));
         let from = src.to_path_buf();
         Ok(move |staging: &Path| {
@@ -239,17 +239,65 @@ async fn install_local(rt: &crate::runtime::Context, dirs: &AppDirs, lab_id: &st
     Ok(slot.dir)
 }
 
-/// Installs and starts the lab in the local directory `src` as a Docker lab with development
+/// A lab folder about to be imported, as the launcher reads it: the id it gets, how it runs and
+/// every way it can start.
+pub(crate) struct Folder {
+    /// The id it is installed as ([`local_id`]).
+    pub(crate) lab_id: String,
+    /// The name its spec gives it (its folder's when it gives none).
+    pub(crate) name: String,
+    /// How it runs, by its spec.
+    pub(crate) runtime: Runtime,
+    /// Its spec, checked with the files it names.
+    lab: Box<runtime::lab::Lab>,
+    /// Every way it can start.
+    pub(crate) options: runtime::lab::RunOptions,
+}
+
+impl Folder {
+    /// The lab in folder `src`; an error when it isn't one, its spec has mistakes, or
+    /// it runs cloud services.
+    pub(crate) fn read(src: &Path) -> Result<Folder> {
+        let lab_id = local_id(src)?;
+        let spec = runtime::lab::load(src)?;
+        let name = if spec.name.is_empty() { src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { spec.name };
+        let runtime = runtime::lab::declared_runtime(src);
+        // Its services cost money: what they cost is shown and agreed to from the catalogue alone.
+        if runtime == Runtime::Cloud {
+            return Err(Error::Refused("This lab runs cloud services: it can start from the catalogue only, not from a folder.".into()));
+        }
+        let lab = Box::new(runtime::lab::lab(src)?);
+        let options = runtime::lab::run_options(&lab, runtime);
+        Ok(Folder { lab_id, name, runtime, lab, options })
+    }
+
+    /// Where it runs for the player's `choice`, by the one rule ([`runtime::placement::choose`]).
+    pub(crate) async fn place(&self, on: (&crate::runtime::Context, &AppDirs), choice: &runtime::placement::Choice) -> Result<runtime::placement::Placement> {
+        Box::pin(runtime::placement::among(on, (self.runtime, &self.options), choice)).await
+    }
+}
+
+/// Installs and starts the lab in the local directory `src` at `placement`, with development
 /// inputs (no backend, no flags): an imported custom lab, for running one not published yet.
-/// Returns its local URL.
-pub(crate) async fn run_local(rt: &crate::runtime::Context, dirs: &AppDirs, lab_id: &str, src: &Path, log: impl Fn(String)) -> Result<Option<String>> {
+/// What would stop it here is refused before anything is installed, as for a catalogue lab
+/// ([`runtime::preflight`]). Returns its local URL.
+pub(crate) async fn run_local(
+    (rt, dirs): (&crate::runtime::Context, &AppDirs),
+    lab_id: &str,
+    src: &Path,
+    placement: runtime::placement::Placement,
+    log: impl Fn(String),
+) -> Result<Option<String>> {
     runtime::validate_id(lab_id)?;
+    // The folder is read again here: it may have changed since the import was asked for.
+    let folder = Folder::read(src)?;
+    Box::pin(runtime::preflight::check_read((rt, dirs), lab_id, folder.runtime, (Some(&folder.lab), &folder.options), &placement)).await?;
+    let docker_context = pinned_context(rt, &placement).await?;
+    let place = runtime::Placed { placement, docker_context };
     let dir = install_local(rt, dirs, lab_id, src, &log).await?;
-    let lab = runtime::LabRef { dir: &dir, id: lab_id, runtime: Runtime::Docker };
-    // An imported lab runs here: a container lab on the current context, on free ports.
-    let here = runtime::placement::Placement::Docker { engine: None, default_ports: false };
-    runtime::start((rt, dirs), lab, runtime::Destination::at(&here), &[], log).await?;
-    Ok(runtime::primary_url(dirs, &dir, lab_id, Runtime::Docker).await)
+    let lab = runtime::LabRef { dir: &dir, id: lab_id, runtime: folder.runtime };
+    runtime::start((rt, dirs), lab, place.destination(), &[], log).await?;
+    Ok(runtime::primary_url(dirs, &dir, lab_id, folder.runtime).await)
 }
 
 /// An update and an import as a launch and the import run them, for the integration tests.
